@@ -27,9 +27,8 @@ for swizz_dep in qtbase5-swizzin qttools5-swizzin qt6-swizzin cmake-swizzin; do
     fi
 done
 
-if [[ -f /install/.nginx.lock ]]; then
-    systemctl reload nginx
-    rm -f /etc/nginx/apps/qbittorrent.conf
-    rm -f /etc/nginx/conf.d/*.qbittorrent.conf
-fi
+rm -f /etc/nginx/apps/qbittorrent.conf
+rm -f /etc/nginx/apps/qbtindex.conf
+rm -f /etc/nginx/conf.d/*.qbittorrent.conf
+nginx_reload
 rm /install/.qbittorrent.lock

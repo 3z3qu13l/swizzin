@@ -293,6 +293,10 @@ FIAC
         echo_progress_done
     fi
 
+    # box remove used to leave these download listings answering
+    [[ -f /install/.qbittorrent.lock ]] || rm -f /etc/nginx/apps/qbtindex.conf
+    [[ -f /install/.transmission.lock ]] || rm -f /etc/nginx/apps/tmsindex.conf
+
     #TODO: This needs an if statement
     echo_progress_start "Restarting php-fpm and nginx"
     #shellcheck source=sources/functions/php
