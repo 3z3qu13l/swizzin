@@ -204,6 +204,7 @@ proxy_cache_bypass \$cookie_session;
 proxy_no_cache \$cookie_session;
 proxy_buffers 32 4k;
 PROX
+nginx_gzip_conf
 echo_progress_done "Config installed"
 
 echo_progress_start "Installing fancyindex"
