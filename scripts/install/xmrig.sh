@@ -100,7 +100,6 @@ After=network.target
 Type=forking
 User=$user
 Group=$user
-KillMode=none
 ExecStart=/usr/bin/screen -d -m -fa -S xmrig /usr/local/bin/xmrig -c /home/${user}/.xmrig/config.json
 ExecStop=/usr/bin/screen -X -S xmrig quit
 
