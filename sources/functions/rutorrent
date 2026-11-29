@@ -898,11 +898,22 @@ function rutorrent_perms_needed() {
     return 1
 }
 
+# The club-QuickBox repository: swizzin's fork, which carries fixes QuickBox's release lacks
+function rutorrent_cqb_url() {
+    echo https://github.com/3z3qu13l/club-QuickBox.git
+}
+
+# Clones club-QuickBox (the fork's main branch) into $1, which must not exist, readable by nginx whatever root's umask.
+# No credential prompt if the repository went private
+function rutorrent_cqb_clone() {
+    GIT_TERMINAL_PROMPT=0 timeout 60 git clone --depth 1 -b main "$(rutorrent_cqb_url)" "$1" >> "$log" 2>&1 &&
+        chmod -R u=rwX,go=rX "$1"
+}
+
 # Installs the club-QuickBox theme from GitHub, or from the copy kept in sources/vendor when GitHub cannot provide it
 function rutorrent_club_quickbox() {
     local dest=/srv/rutorrent/plugins/theme/themes/club-QuickBox
-    # no credential prompt if the repository went private
-    if GIT_TERMINAL_PROMPT=0 timeout 60 git clone --depth 1 -b latest https://github.com/QuickBox/club-QuickBox.git "$dest" >> "$log" 2>&1; then
+    if rutorrent_cqb_clone "$dest"; then
         return 0
     fi
     rm -rf "$dest"
