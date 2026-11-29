@@ -21,17 +21,16 @@ if [ -f /install/.rutorrent.lock ]; then
 
     # Only a clone of its own: a copy without .git would make git act on /srv/rutorrent itself.
     # No credential prompt if the repository went private.
-    if [[ -d $cqbdir/.git ]]; then
+    if [[ -d $cqbdir/.git && $(git -C "$cqbdir" config --get remote.origin.url) == "$(rutorrent_cqb_url)" ]]; then
         if timeout 60 env GIT_TERMINAL_PROMPT=0 git -C "$cqbdir" fetch >> $log 2>&1 &&
             [[ ! $(git -C "$cqbdir" rev-parse HEAD) == $(git -C "$cqbdir" rev-parse @{u}) ]]; then
             echo_progress_start "Updating rutorrent theme"
-            git -C "$cqbdir" reset HEAD --hard >> $log 2>&1
-            timeout 60 env GIT_TERMINAL_PROMPT=0 git -C "$cqbdir" pull >> $log 2>&1
+            # not a pull: a shallow clone cannot merge once the fork's branch is rewritten
+            git -C "$cqbdir" reset --hard @{u} >> $log 2>&1
             echo_progress_done
         fi
-    elif [[ -d $cqbdir ]] && rm -rf "${cqbdir}.new" &&
-        GIT_TERMINAL_PROMPT=0 timeout 60 git clone --depth 1 -b latest https://github.com/QuickBox/club-QuickBox.git "${cqbdir}.new" >> $log 2>&1; then
-        # the copy kept by swizzin was installed while GitHub was unavailable, switch back to GitHub
+    elif [[ -d $cqbdir ]] && rm -rf "${cqbdir}.new" && rutorrent_cqb_clone "${cqbdir}.new"; then
+        # QuickBox's own clone, or the copy kept by swizzin while GitHub was unavailable: switch to swizzin's fork
         echo_progress_start "Updating rutorrent theme from GitHub"
         rm -rf "${cqbdir}.old" && mv "$cqbdir" "${cqbdir}.old" && mv "${cqbdir}.new" "$cqbdir" && rm -rf "${cqbdir}.old"
         echo_progress_done

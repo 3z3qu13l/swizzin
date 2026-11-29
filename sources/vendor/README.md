@@ -6,14 +6,14 @@ Local copies of third-party web assets, kept in case their GitHub repository bec
 
 | Folder | Source | Version | License |
 |---|---|---|---|
-| `club-QuickBox/` | https://github.com/QuickBox/club-QuickBox, branch `latest` | commit `e24bfbd38cf7710f3bd38e97d06e6099c07a1c1f` (2026-11-18), theme 2.7.2 | Unlicense |
+| `club-QuickBox/` | https://github.com/3z3qu13l/club-QuickBox (swizzin's fork of QuickBox/club-QuickBox), branch `main` | commit `e199355e0738ba5804bc5d778e2f1a137fa30c24` (2026-11-29), theme 2.7.2 and the reduced-motion fix | Unlicense |
 
 `club-QuickBox/` holds the runtime files only (the repository's `bin/`, `docs/`, `.github/`, `changelogs/`, README and TRANSLATING are left out).
 
 ## Refreshing the copy
 
 ```
-git clone --depth 1 -b latest https://github.com/QuickBox/club-QuickBox.git
+git clone --depth 1 -b main https://github.com/3z3qu13l/club-QuickBox.git
 ```
 
 Copy `css images js lang init.js plugin.info plugins.css stable.css style.css LICENSE CHANGELOG.md` into `club-QuickBox/`, then update the table above.
