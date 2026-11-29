@@ -13,8 +13,8 @@ function _string() { perl -le 'print map {(a..z,A..Z,0..9)[rand 62] } 0..pop' 15
 
 function _rconf() {
     local piece_mem
-    # rTorrent's default ignores the RAM (32 GB on 0.16): a quarter of it, 256 MB at least
-    piece_mem=$(awk '/^MemTotal:/ {m = int($2 / 4096); print (m < 256 ? 256 : m)}' /proc/meminfo)
+    # rTorrent's default ignores the RAM (32 GB on 0.16): a quarter of it per user, from 256 MB to 4 GB
+    piece_mem=$(awk '/^MemTotal:/ {m = int($2 / 4096); print (m < 256 ? 256 : m > 4096 ? 4096 : m)}' /proc/meminfo)
     cat > /home/${user}/.rtorrent.rc << EOF
 # -- START HERE --
 directory.default.set = /home/${user}/torrents/rtorrent

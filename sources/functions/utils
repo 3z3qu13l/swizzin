@@ -144,14 +144,15 @@ function nginx_reload() {
     fi
 }
 
-# nginx_gzip_conf: writes /etc/nginx/conf.d/gzip.conf so nginx also compresses scripts, styles and data,
-# not only HTML. Leaves an existing file, and an nginx.conf that already sets these directives, alone
+# nginx_gzip_conf: writes /etc/nginx/conf.d/swizzin.gzip.conf so nginx also compresses scripts, styles and data,
+# not only HTML. Leaves an existing file, and an http block that already sets these directives, alone
 function nginx_gzip_conf() {
-    local conf=/etc/nginx/conf.d/gzip.conf
+    # the dot keeps it out of box deluser's conf.d/<user>.* cleanup
+    local conf=/etc/nginx/conf.d/swizzin.gzip.conf
     [[ -f $conf ]] && return 0
     # a directive set twice in the http block stops nginx from starting
-    if grep -qE '^\s*gzip_(types|vary|comp_level|min_length)\b' /etc/nginx/nginx.conf; then
-        echo_log_only "nginx.conf already sets gzip directives, ${conf} not written"
+    if grep -qsE '^\s*gzip_(types|vary|comp_level|min_length)\b' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf; then
+        echo_log_only "nginx already sets gzip directives, ${conf} not written"
         return 0
     fi
     mkdir -p /etc/nginx/conf.d
@@ -162,6 +163,10 @@ gzip_comp_level 5;
 gzip_min_length 1024;
 gzip_types text/css text/plain text/xml application/javascript application/json application/xml image/svg+xml;
 GZIP
+    if ! nginx -t >> "$log" 2>&1; then
+        rm -f "$conf"
+        echo_warn "nginx rejected ${conf}, removed it"
+    fi
 }
 
 # remove_unit <unit>...: stops and disables each service, deletes /etc/systemd/system/<unit>.service, then reloads systemd once
