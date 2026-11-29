@@ -143,9 +143,10 @@ function rtorrent_rc_convert() {
 # Prints the ExecStop of rtorrent@.service: SIGINT is rTorrent's clean shutdown on every version (stopped
 # announces, session saved), then waits for it to exit before systemd sends SIGTERM to what is left of the unit.
 # Not screen quit: it hangs up rTorrent and returns at once, and 0.9.6 has no SIGHUP handler, it died unsaved.
-# Matched on its command line: libtorrent renames the process (rtorrent main, rtorrent-main)
+# Matched on its user (one rTorrent each) and command line: libtorrent renames the process (rtorrent-main), and
+# MainPID is unknown when the unit started next to a left-over rTorrent
 function rtorrent_execstop() {
-    echo "/bin/sh -c 'pkill -INT -P \"\$MAINPID\" -f ^/usr/bin/rtorrent; while pgrep -P \"\$MAINPID\" -f ^/usr/bin/rtorrent > /dev/null; do sleep 1; done'"
+    echo "/bin/sh -c 'pkill -INT -u %i -f ^/usr/bin/rtorrent; while pgrep -u %i -f ^/usr/bin/rtorrent > /dev/null; do sleep 1; done'"
 }
 
 function configure_rtorrent() {
