@@ -293,6 +293,10 @@ FIAC
         echo_progress_done
     fi
 
+    #shellcheck source=sources/functions/utils
+    . /etc/swizzin/sources/functions/utils
+    nginx_gzip_conf
+
     # box remove used to leave these download listings answering
     [[ -f /install/.qbittorrent.lock ]] || rm -f /etc/nginx/apps/qbtindex.conf
     [[ -f /install/.transmission.lock ]] || rm -f /etc/nginx/apps/tmsindex.conf
