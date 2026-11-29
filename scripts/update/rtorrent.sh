@@ -5,6 +5,20 @@ users=($(cut -d: -f1 < /etc/htpasswd))
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
 
+# KillMode=none is deprecated, and a restart started the new rTorrent while the old one was still saving its session.
+# Edited in place to keep any line added by hand; rTorrent running now stops with the new ExecStop, no restart needed
+unit=/etc/systemd/system/rtorrent@.service
+if [[ -f $unit ]] && grep -q '^KillMode=none$' "$unit"; then
+    if grep -q '^ExecStop=/usr/bin/screen -X -S rtorrent quit$' "$unit"; then
+        echo_progress_start "Letting systemd wait for rTorrent to save its session on stop"
+        sed -i -e '/^KillMode=none$/d' -e "s|^ExecStop=/usr/bin/screen -X -S rtorrent quit\$|ExecStop=$(rtorrent_execstop)|" "$unit"
+        systemctl daemon-reload
+        echo_progress_done
+    else
+        echo_warn "${unit} has an ExecStop edited by hand and the deprecated KillMode=none: replace both with ExecStop=$(rtorrent_execstop), then systemctl daemon-reload"
+    fi
+fi
+
 for u in "${users[@]}"; do
     restart=0
     # Create tmpfiles.d for user if not exists
