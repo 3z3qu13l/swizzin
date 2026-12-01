@@ -93,6 +93,25 @@ Long-term support branches only:
 -   Debian 11/12/13
 -   Ubuntu 20.04/22.04/24.04/26.04
 
+### Security updates
+
+swizzin upgrades the system once, at install, then only updates its apps: `box update` and `box upgrade` do not apply Debian or Ubuntu security fixes. The `unattended-upgrades` package applies them every day, and swizzin does not install it. Ubuntu ships it turned on, many Debian servers lack it. To check, this must print `"1"`:
+```bash
+apt-config dump APT::Periodic::Unattended-Upgrade
+```
+Otherwise, install it, and turn it on if the check still fails:
+```bash
+apt-get install -y unattended-upgrades
+dpkg-reconfigure -plow unattended-upgrades
+```
+What to expect:
+
+-   It installs security fixes, and on Debian also the stable point releases, every few months. Packages from other repositories (Plex, Jellyfin, Node.js…) are not included.
+-   It never reboots the server. A kernel fix takes effect at the next reboot, and so may a library fix (OpenSSL) for services the update does not restart.
+-   The services it updates restart for a few seconds. On Ubuntu, `needrestart` can also restart services using an updated library, torrent clients included.
+-   The installer and `box` commands wait for it, up to 10 minutes.
+-   Debian 11 and Ubuntu 20.04 no longer get free security fixes (Ubuntu 20.04 needs Ubuntu Pro): upgrade the OS.
+
 ## Support and Help
 
 If you have any questions, please read the [documentation](https://swizzin.ltd/getting-started) first. If you still have questions or would like to bounce some ideas off other humans, feel free to join us in [discord](https://discord.gg/bDFqAUF).

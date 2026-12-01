@@ -115,7 +115,8 @@ export -f _apt_logcheck
 
 # Waits up to 10 minutes for another apt or dpkg to let go of its locks: on a fresh server unattended-upgrades
 # runs for minutes, and apt-get update fails at once on a held lock (DPkg::Lock::Timeout, passed to the
-# apt-get calls that run dpkg, does not cover it)
+# apt-get calls that run dpkg, does not cover it). swizzin never installs unattended-upgrades: see README,
+# "Security updates"
 _apt_wait_locks() {
     local i f ino pid held
     for ((i = 0; i < 120; i++)); do
