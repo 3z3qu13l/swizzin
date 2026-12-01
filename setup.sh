@@ -28,10 +28,10 @@ touch $log
 # Setting up /etc/swizzin
 #shellcheck disable=SC2120
 function _source_setup() {
-    echo -e "...\tInstalling git"      # The one true dependency
-    apt-get update -q >> $log 2>&1     # Force update just in case sources were never pulled
-    apt-get install git -y -qq >> $log # DO NOT PUT MORE DEPENDENCIES HERE
-    echo -e "\tGit Installed"          # All dependencies go to scripts/update/10-dependencies.sh
+    echo -e "...\tInstalling git"                                 # The one true dependency
+    apt-get update -q >> $log 2>&1                                # Force update just in case sources were never pulled
+    apt-get install -o DPkg::Lock::Timeout=600 git -y -qq >> $log # DO NOT PUT MORE DEPENDENCIES HERE
+    echo -e "\tGit Installed"                                     # All dependencies go to scripts/update/10-dependencies.sh
 
     if [[ "$*" =~ '--local' ]]; then
         RelativeScriptPath=$(dirname "${BASH_SOURCE[0]}")
@@ -189,8 +189,12 @@ _os() {
     if [ ! -d /install ]; then mkdir /install; fi
     if [ ! -d /root/logs ]; then mkdir /root/logs; fi
     if ! which lsb_release > /dev/null; then
-        echo -e "...\tInstalling lsb-release"      # Okay MAYBE there's one more depend until we gut this app in favour of /etc/os-release
-        apt-get install lsb-release -y -qq >> $log # DO NOT PUT MORE DEPENDENCIES HERE
+        echo -e "...\tInstalling lsb-release" # Okay MAYBE there's one more depend until we gut this app in favour of /etc/os-release
+        # without it the distribution check below would report "not supported"
+        apt-get install -o DPkg::Lock::Timeout=600 lsb-release -y -qq >> $log || { # DO NOT PUT MORE DEPENDENCIES HERE
+            echo_error "Could not install lsb-release (is apt busy?): see $log and run setup again"
+            exit 1
+        }
     fi
     distribution=$(lsb_release -is)
     codename=$(lsb_release -cs)
@@ -206,7 +210,7 @@ _os() {
 
 function _preparation() {
     echo_info "Preparing system"
-    apt-get install uuid-runtime -yy >> $log 2>&1
+    apt-get install -o DPkg::Lock::Timeout=600 uuid-runtime -yy >> $log 2>&1
     apt_update # Do this because sometimes the system install is so fresh it's got a good stam but it is "empty"
     apt_upgrade
 
