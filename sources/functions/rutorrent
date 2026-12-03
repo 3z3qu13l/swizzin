@@ -290,7 +290,8 @@ function _rutorrent_perms() {
         [[ -d $d ]] || continue
         u=${d##*/}
         # each owner in turn: www-data, while it still reaches share/users, then the user, then rutorrent
-        [[ -z $strip ]] && { _rutorrent_profile_acl "$readers" www-data "$u" "$d" || echo_warn "Could not close the ruTorrent profile $d to other users"; }
+        # a profile www-data neither enters nor owns holds nothing it can reach: its owner's own pass closes it
+        [[ -z $strip ]] && { _test_as www-data -x "$d" || [[ $(stat -c %U "$d") == www-data ]]; } && { _rutorrent_profile_acl "$readers" www-data "$u" "$d" || echo_warn "Could not close the ruTorrent profile $d to other users"; }
         if id -u "$u" > /dev/null 2>&1; then
             _rutorrent_profile_acl "$readers" "$u" "$u" "$d" "$strip" || echo_warn "Could not share the ruTorrent profile $d between $u and ruTorrent"
         fi
