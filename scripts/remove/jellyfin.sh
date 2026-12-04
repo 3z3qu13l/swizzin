@@ -13,6 +13,9 @@ rm_if_exists /etc/jellyfin
 rm_if_exists /var/log/jellyfin
 rm_if_exists /var/cache/jellyfin
 rm_if_exists /usr/share/jellyfin/web
+# without them apt keeps querying the Jellyfin repository on every update
+rm_if_exists /etc/apt/sources.list.d/jellyfin.list
+rm_if_exists /usr/share/keyrings/jellyfin-archive-keyring.gpg
 #
 # Remove the nginx conf and reload nginx.
 if [[ -f /install/.nginx.lock ]]; then

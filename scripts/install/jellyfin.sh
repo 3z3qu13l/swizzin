@@ -14,17 +14,8 @@
 #shellcheck source=sources/functions/ssl
 . /etc/swizzin/sources/functions/ssl
 #
-# awaiting pull to remove
-function dist_info() {
-    #shellcheck disable=SC1091
-    DIST_CODENAME="$(source /etc/os-release && echo "$VERSION_CODENAME")"
-    #shellcheck disable=SC1091
-    DIST_ID="$(source /etc/os-release && echo "$ID")"
-}
-#
 # Get our some useful information from functions in the sourced utils script
 username="$(_get_master_username)"
-dist_info # get our distribution ID, set to DIST_ID, and VERSION_CODENAME, set to DIST_CODENAME, from /etc/os-release
 
 if [[ $(systemctl is-active emby) == "active" ]]; then
     active=emby
@@ -65,29 +56,6 @@ chmod -R g+r "/home/${username}/.ssl"
 mkdir -p /etc/jellyfin
 chmod 755 /etc/jellyfin
 #
-# Create the dnla.xml so that we can Disable DNLA
-cat > /etc/jellyfin/dlna.xml <<- CONFIG
-	<?xml version="1.0"?>
-	<DlnaOptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-	  <EnablePlayTo>false</EnablePlayTo>
-	  <EnableServer>false</EnableServer>
-	  <EnableDebugLog>false</EnableDebugLog>
-	  <BlastAliveMessages>false</BlastAliveMessages>
-	  <SendOnlyMatchedHost>true</SendOnlyMatchedHost>
-	  <ClientDiscoveryIntervalSeconds>60</ClientDiscoveryIntervalSeconds>
-	  <BlastAliveMessageIntervalSeconds>1800</BlastAliveMessageIntervalSeconds>
-	</DlnaOptions>
-CONFIG
-#
-# Create the system.xml. This is the applications main configuration file.
-#cat > /etc/jellyfin/system.xml <<- CONFIG
-#	<?xml version="1.0"?>
-#	<ServerConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-#	  <IsStartupWizardCompleted>false</IsStartupWizardCompleted>
-#	  <IsPortAuthorized>true</IsPortAuthorized>
-#	</ServerConfiguration>
-#CONFIG
-
 # Create the network.xml. This is the applications network configuration file.
 cat > /etc/jellyfin/network.xml <<- CONFIG
 <?xml version="1.0" encoding="utf-8"?>
@@ -118,14 +86,14 @@ cat > /etc/jellyfin/network.xml <<- CONFIG
 CONFIG
 
 #
-# Add the jellyfin official repository and key to our installation so we can use apt-get to install it jellyfin and jellyfin-ffmepg.
-apt_key_install "https://repo.jellyfin.org/$DIST_ID/jellyfin_team.gpg.key" /usr/share/keyrings/jellyfin-archive-keyring.gpg || {
+# Add the jellyfin official repository and key to our installation so we can use apt-get to install jellyfin.
+apt_key_install "https://repo.jellyfin.org/$(_os_distro)/jellyfin_team.gpg.key" /usr/share/keyrings/jellyfin-archive-keyring.gpg || {
     echo_error "The Jellyfin signing key could not be downloaded"
     exit 1
 }
-echo "deb [signed-by=/usr/share/keyrings/jellyfin-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://repo.jellyfin.org/$DIST_ID $DIST_CODENAME main" > /etc/apt/sources.list.d/jellyfin.list
+echo "deb [signed-by=/usr/share/keyrings/jellyfin-archive-keyring.gpg arch=$(_os_arch)] https://repo.jellyfin.org/$(_os_distro) $(_os_codename) main" > /etc/apt/sources.list.d/jellyfin.list
 #
-# install jellyfin and jellyfin-ffmepg using apt functions.
+# install jellyfin (it pulls its own jellyfin-ffmpeg) using apt functions.
 apt_update #forces apt refresh
 apt_install jellyfin
 
@@ -134,7 +102,6 @@ apt_install jellyfin
 out=$(_media_acl jellyfin "/home/${username}/.ssl" rX 2>&1) || echo_warn "Jellyfin cannot read its certificate in /home/${username}/.ssl: $out"
 #
 
-chown jellyfin:jellyfin /etc/jellyfin/dlna.xml
 chown jellyfin:jellyfin /etc/jellyfin/network.xml
 chown jellyfin:adm /etc/jellyfin
 #
