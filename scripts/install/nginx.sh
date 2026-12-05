@@ -52,6 +52,8 @@ cd /etc/nginx/ssl
 # Create temp.log for openssl dhparm generation to prevent a race condition with logging
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 templog="/root/logs/temp.log"
 rm_if_exists $templog
 touch $templog
@@ -127,8 +129,7 @@ server {
 
 # SSL configuration
 server {
-  listen 443 ssl http2 default_server;
-  listen [::]:443 ssl http2 default_server;
+$(nginx_ssl_listen 443 default_server)
   server_name _;
   ssl_certificate /etc/ssl/certs/ssl-cert-snakeoil.pem;
   ssl_certificate_key /etc/ssl/private/ssl-cert-snakeoil.key;

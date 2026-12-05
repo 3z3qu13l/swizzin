@@ -1,0 +1,21 @@
+#!/bin/bash
+# nginx server block helpers: HTTPS listen lines with HTTP/2 in the form the installed nginx expects
+
+# nginx_http2_directive: succeeds when nginx takes "http2 on;" (1.25.1+), where "listen ... http2" is deprecated
+function nginx_http2_directive() {
+    local version
+    version=$(nginx -v 2>&1 | grep -oP 'nginx/\K[0-9.]+')
+    [[ -n $version ]] && dpkg --compare-versions "$version" ge 1.25.1
+}
+
+# nginx_ssl_listen <port> [<listen option>...]: prints a server block's IPv4 and IPv6 HTTPS listen lines with HTTP/2
+function nginx_ssl_listen() {
+    local port=$1
+    shift
+    local options=${*:+ $*}
+    if nginx_http2_directive; then
+        printf '  listen %s ssl%s;\n  listen [::]:%s ssl%s;\n  http2 on;\n' "$port" "$options" "$port" "$options"
+    else
+        printf '  listen %s ssl http2%s;\n  listen [::]:%s ssl http2%s;\n' "$port" "$options" "$port" "$options"
+    fi
+}

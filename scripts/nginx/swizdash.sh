@@ -1,6 +1,9 @@
 #!/bin/bash
 # swizdash gets its own HTTPS port with the swizzin login
 
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+
 listen_port=$(grep -oP 'listen \K[0-9]+' /etc/nginx/sites-enabled/swizdash 2> /dev/null | head -1)
 if [[ -z $listen_port ]]; then
     listen_port=8444
@@ -23,8 +26,7 @@ fi
 
 cat > /etc/nginx/sites-enabled/swizdash << NGINX
 server {
-  listen ${listen_port} ssl http2;
-  listen [::]:${listen_port} ssl http2;
+$(nginx_ssl_listen "${listen_port}")
   server_name _;
   ssl_certificate ${cert};
   ssl_certificate_key ${key};

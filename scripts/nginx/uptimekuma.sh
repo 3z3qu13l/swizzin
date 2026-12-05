@@ -3,6 +3,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/uptimekuma
 . /etc/swizzin/sources/functions/uptimekuma
 
@@ -25,8 +27,7 @@ fi
 # no basic auth: Uptime Kuma has its own login, and its status pages, badges and push URLs are public
 cat > "$uptimekuma_nginx_conf" << NGINX
 server {
-  listen ${listen_port} ssl http2;
-  listen [::]:${listen_port} ssl http2;
+$(nginx_ssl_listen "${listen_port}")
   server_name _;
   ssl_certificate ${cert};
   ssl_certificate_key ${key};

@@ -2,16 +2,19 @@
 
 function update_nginx() {
     # Install missing nginx packages
-    # PHP 8.5 (resolute) builds opcache in, there is no php-opcache package any more
-    [[ $(lsb_release -cs) == resolute ]] && opcache="" || opcache="php-opcache"
-    LIST="php-fpm php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring ${opcache} php-xml php-zip"
+    LIST="php-fpm php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring php-xml php-zip"
     apt_install $LIST
-    cd /etc/php
-    phpv=$(ls -d */ | cut -d/ -f1)
     # Include php functions and set vars
     #shellcheck source=sources/functions/php
     . /etc/swizzin/sources/functions/php
     phpversion=$(php_service_version)
+    # php-opcache is a virtual package on Debian 13, which apt_install always takes for missing: its versioned one is checked.
+    # PHP 8.5 (resolute) builds opcache in, there is no php-opcache package any more
+    if [[ $(lsb_release -cs) != resolute ]] && ! check_installed "php${phpversion}-opcache"; then
+        apt_install php-opcache
+    fi
+    cd /etc/php
+    phpv=$(ls -d */ | cut -d/ -f1)
     # Reconfigure php.ini for php-fpm, enable opcache php module, set environment PATH var for php
     for version in $phpv; do
         if [[ -f /etc/php/$version/fpm/php.ini ]]; then
@@ -228,6 +231,34 @@ DIN
     # box remove used to leave these download listings answering
     [[ -f /install/.qbittorrent.lock ]] || rm -f /etc/nginx/apps/qbtindex.conf
     [[ -f /install/.transmission.lock ]] || rm -f /etc/nginx/apps/tmsindex.conf
+
+    # nginx 1.25.1+ deprecates "listen ... ssl http2" for "http2 on;": the HTTPS server blocks get the new form
+    #shellcheck source=sources/functions/nginx
+    . /etc/swizzin/sources/functions/nginx
+    readarray -t h2confs < <(grep -lsE '^\s*listen\s.*\sssl\s+http2\b' /etc/nginx/sites-enabled/*)
+    if ((${#h2confs[@]})) && nginx_http2_directive; then
+        echo_progress_start "Moving HTTP/2 from the listen lines to http2 on"
+        bak=$(mktemp -d)
+        for f in "${h2confs[@]}"; do
+            orig="${bak}/$(basename "$f")"
+            cp "$f" "$orig"
+            # written through the path, not replaced: a site linked from sites-available stays linked
+            awk -v has="$(grep -cE '^\s*http2\s+on\s*;' "$orig")" '
+                /^[ \t]*listen[ \t].*[ \t]ssl[ \t]+http2[ \t;]/ {
+                    sub(/[ \t]+http2/, ""); print; pending = 1
+                    match($0, /^[ \t]*/); indent = substr($0, 1, RLENGTH); next
+                }
+                pending && !/^[ \t]*listen[ \t]/ { if (!has) print indent "http2 on;"; pending = 0 }
+                { print }
+            ' "$orig" > "$f"
+        done
+        if ! nginx -t >> "$log" 2>&1; then
+            for f in "${h2confs[@]}"; do cp "${bak}/$(basename "$f")" "$f"; done
+            echo_warn "nginx rejected http2 on, ${h2confs[*]} kept as they were"
+        fi
+        rm -rf "$bak"
+        echo_progress_done
+    fi
 
     #TODO: This needs an if statement
     echo_progress_start "Restarting php-fpm and nginx"
