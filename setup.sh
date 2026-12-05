@@ -43,7 +43,7 @@ function _source_setup() {
             echo "/etc/swizzin/.dev.lock created"
         fi
         echo "Best of luck and please follow the contribution guidelines cheerio"
-    elif [[ ! -e /etc/swizzin || -z $(ls -A /etc/swizzin) ]]; then
+    elif [[ ! -e /etc/swizzin && ! -L /etc/swizzin ]] || [[ -d /etc/swizzin && -z $(ls -A /etc/swizzin) ]]; then
         echo -e "...\tCloning swizzin repo to localhost"
         git clone https://github.com/3z3qu13l/swizzin.git /etc/swizzin >> ${log} 2>&1 || {
             echo "Could not clone swizzin: see $log and run setup again"
@@ -54,10 +54,10 @@ function _source_setup() {
         echo "/etc/swizzin exists but is not a swizzin copy: move it away (or delete it) and run setup again"
         exit 1
     else
-        echo -e "\tUsing the existing /etc/swizzin"
+        echo -e "\tUsing the existing /etc/swizzin ($(git -C /etc/swizzin remote get-url origin 2> /dev/null))"
     fi
 
-    ln -s /etc/swizzin/scripts/ /usr/local/bin/swizzin
+    ln -sfn /etc/swizzin/scripts/ /usr/local/bin/swizzin
     #shellcheck source=sources/globals.sh
     . /etc/swizzin/sources/globals.sh
 
