@@ -8,6 +8,7 @@ if [[ -f $unit ]] && grep -q '^KillMode=none$' "$unit"; then
 fi
 
 # installs without a wallet mined for the swizzin pool, and every build sent xmrig's donation there
-if [[ -f /install/.xmrig.lock ]] && grep -qs diglett.swizzin.ltd /home/*/.xmrig/config.json /usr/local/bin/xmrig; then
+# the master's config only, the one the installer writes; -D skip: a FIFO a user put there would block grep
+if [[ -f /install/.xmrig.lock ]] && grep -qs -D skip diglett.swizzin.ltd "/home/$(_get_master_username)/.xmrig/config.json" /usr/local/bin/xmrig; then
     echo_warn "xmrig still mines or donates to diglett.swizzin.ltd. To mine for your own wallet: box remove xmrig, then box install xmrig"
 fi

@@ -13,21 +13,21 @@ latest=$(github_latest_version xmrig/xmrig) || {
 
 # xmrig accepts a donate-level from 1 to 99 (%)
 fee=$XMRIG_DONATE_LEVEL
-until [[ $fee =~ ^[0-9]+$ ]] && ((fee >= 1 && fee <= 99)); do
+# no leading zero: the value goes into config.json as a JSON number
+until [[ $fee =~ ^[1-9][0-9]?$ ]]; do
     echo_query "Donation to the xmrig developers, in % (1-99)" "1"
-    read -r fee || {
+    read -r fee || [[ -n $fee ]] || {
         echo_error "No donation level given"
         exit 1
     }
     fee=${fee:-1}
 done
 
-password=$(hostname)
-
+address=$XMRIG_POOL
 if [[ -z $address ]]; then
     address=pool.supportxmr.com:5555
     echo_query "Please enter your desired pool and port. Default: pool.supportxmr.com:5555"
-    read 'custom'
+    read -r custom
     address="${custom:-$address}"
 fi
 
