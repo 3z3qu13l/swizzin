@@ -7,16 +7,6 @@ for u in $(_get_user_list); do
 done
 master=$(cut -d: -f1 < /root/.master.info)
 
-if grep -q 'export PATH=$PATH:/usr/local/bin/swizzin' /root/.profile; then
-    sed -i '/export PATH=$PATH:\/usr\/local\/bin\/swizzin/d' /root/.profile
-fi
-
-if grep -q 'export PATH=$PATH:/usr/local/bin/swizzin' /root/.bashrc; then
-    :
-else
-    echo 'export PATH=$PATH:/usr/local/bin/swizzin' >> /root/.bashrc
-fi
-
 # Ensure .config dir is correctly owned
 if [[ -e /home/${master}/.config ]]; then
     # TODO do for all users maybe?

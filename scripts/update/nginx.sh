@@ -1,14 +1,6 @@
 #!/bin/bash
 
 function update_nginx() {
-    # Deprecate nginx-extras in favour of installing fancyindex alone
-    if dpkg -s nginx-extras > /dev/null 2>&1; then
-        apt_remove nginx-extras
-        apt_install nginx libnginx-mod-http-fancyindex
-        apt_autoremove
-        rm $(ls -d /etc/nginx/modules-enabled/*.removed)
-        systemctl reload nginx
-    fi
     # Install missing nginx packages
     # PHP 8.5 (resolute) builds opcache in, there is no php-opcache package any more
     [[ $(lsb_release -cs) == resolute ]] && opcache="" || opcache="php-opcache"
@@ -20,7 +12,6 @@ function update_nginx() {
     #shellcheck source=sources/functions/php
     . /etc/swizzin/sources/functions/php
     phpversion=$(php_service_version)
-    sock="php${phpversion}-fpm"
     # Reconfigure php.ini for php-fpm, enable opcache php module, set environment PATH var for php
     for version in $phpv; do
         if [[ -f /etc/php/$version/fpm/php.ini ]]; then
@@ -199,64 +190,10 @@ DIN
         fi
     fi
 
-    # Remove php directive at the root level since we no longer use php
-    # on root and we define php manually for nested locations
-    if grep -q '\.php\$' /etc/nginx/sites-enabled/default; then
-        echo_progress_start "Removing php directive from root location"
-        sed -i -e '/location ~ \\.php$ {/,/}/d' /etc/nginx/sites-enabled/default
-        echo_progress_done
-    fi
-
     # Sync body size in proxy.conf with server value.
     if grep -q 'client_max_body_size 10M;' /etc/nginx/snippets/proxy.conf; then
         echo_progress_start "Setting client_max_body_size default to 40MB"
         sed -i 's|client_max_body_size 10M;|client_max_body_size 40M;|g' /etc/nginx/snippets/proxy.conf
-        echo_progress_done
-    fi
-
-    # Remove fancy index location block because it's now an app conf
-    if grep -q 'fancyindex' /etc/nginx/sites-enabled/default; then
-        echo_progress_start "Removing fancyindex location block"
-        sed -i -e '/location \/fancyindex {/,/}/d' /etc/nginx/sites-enabled/default
-        echo_progress_done
-    fi
-
-    # Create fancyindex conf if not exists
-    if [[ ! -f /etc/nginx/apps/fancyindex.conf ]] || grep -q posterity /etc/nginx/apps/fancyindex.conf > /dev/null 2>&1; then
-        echo_progress_start "Creating fancyindex app conf"
-        cat > /etc/nginx/apps/fancyindex.conf << FIAC
-location /fancyindex {
-    location ~ \.php($|/) {
-        fastcgi_split_path_info ^(.+?\.php)(/.+)$;
-        # Work around annoying nginx "feature" (https://trac.nginx.org/nginx/ticket/321)
-        set \$path_info \$fastcgi_path_info;
-        fastcgi_param PATH_INFO \$path_info;
-
-        try_files \$fastcgi_script_name =404;
-        fastcgi_pass unix:/run/php/${sock}.sock;
-        fastcgi_param SCRIPT_FILENAME \$request_filename;
-        include fastcgi_params;
-        fastcgi_index index.php;
-    }
-}
-FIAC
-        echo_progress_done
-
-    fi
-
-    if grep -q 'index.html' /etc/nginx/sites-enabled/default; then
-        echo_progress_start "Removing index.html from root location"
-        sed -i '/index.html/d' /etc/nginx/sites-enabled/default
-        echo_progress_done
-    fi
-
-    # Upgrade SSL Protocols
-    if grep -q 'ssl_protocols TLSv1 TLSv1.1 TLSv1.2;' /etc/nginx/snippets/ssl-params.conf; then
-        echo_progress_start "Upgrading SSL Protocols"
-        # Upgrades protocols to 1.2/1.3
-        sed 's|ssl_protocols TLSv1 TLSv1.1 TLSv1.2;|ssl_protocols TLSv1.2 TLSv1.3;|g' -i /etc/nginx/snippets/ssl-params.conf
-        # Changes cyphers
-        sed 's|ssl_ciphers "EECDH+AESGCM:EDH+AESGCM:AES256+EECDH:AES256+EDH";|ssl_ciphers ECDHE-RSA-AES256-GCM-SHA512:DHE-RSA-AES256-GCM-SHA512:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-GCM-SHA384:EECDH+AESGCM:EDH+AESGCM;|g' -i /etc/nginx/snippets/ssl-params.conf
         echo_progress_done
     fi
 
@@ -265,30 +202,6 @@ FIAC
         echo_progress_start "Upgrading SSL ciphers"
         sed -e 's|^ssl_ciphers ECDHE-RSA-AES256-GCM-SHA512:DHE-RSA-AES256-GCM-SHA512:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-GCM-SHA384:EECDH+AESGCM:EDH+AESGCM;$|ssl_ciphers ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;|' \
             -e 's|^ssl_ecdh_curve secp384r1;$|ssl_ecdh_curve auto;|' -i /etc/nginx/snippets/ssl-params.conf
-        echo_progress_done
-    fi
-
-    # Upgrade to http/2
-    if grep -q 'listen 443 ssl default_server;' /etc/nginx/sites-enabled/default; then
-        echo_progress_start "Upgrading to http/2"
-        # IPV4 http2 upgrade
-        sed 's|listen 443 ssl default_server;|listen 443 ssl http2 default_server;|g' -i /etc/nginx/sites-enabled/default
-        # IPV6 http2 upgrade
-        sed 's|listen \[::]\:443 ssl default_server;|listen \[::]\:443 ssl http2 default_server;|g' -i /etc/nginx/sites-enabled/default
-        echo_progress_done
-    fi
-
-    # Disable emitting nginx version for HTTP protocol
-    if [[ $(grep -c 'server_tokens' /etc/nginx/sites-enabled/default) -lt 2 ]]; then
-        echo_progress_start "Disable emitting nginx version for HTTP protocol"
-        sed '/listen 80 default_server;/a \ \ server_tokens off;' -i /etc/nginx/sites-enabled/default
-        echo_progress_done
-    fi
-
-    # fix /etc/nginx/sites-enabled/default to not cause nginx to fail on reloading when there are subdirectories in /etc/nginx/apps like /etc/nginx/apps/authelia
-    if ! grep -q "include /etc/nginx/apps/\*.conf;" /etc/nginx/sites-enabled/default; then
-        echo_progress_start "Fixing nginx for recursive configs"
-        sed 's|include /etc/nginx/apps/\*;|include /etc/nginx/apps/\*.conf;|g' -i /etc/nginx/sites-enabled/default
         echo_progress_done
     fi
 

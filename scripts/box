@@ -207,8 +207,6 @@ We URGE you to migrate to a supported release if/while you still have the chance
     else
         echo_warn "$noupdate_message"
     fi
-    SWIZ_REPO_SCRIPT_RAN=true
-    export SWIZ_REPO_SCRIPT_RAN
 
     echo_log_only "Re-sourcing globals.sh"
     # source globals again in case changes were made
