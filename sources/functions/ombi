@@ -42,7 +42,7 @@ function ombi_github_service() {
     fi
     # its databases hold the API keys of Plex and the *arr apps
     chmod 750 /etc/Ombi
-    # not /etc/systemd/system/ombi.service: update/ombi.sh deletes that one
+    # a vendor unit, where the apt package had its own: the ombi.service.d/override.conf of install/ and nginx/ombi.sh applies on top
     mkdir -p /usr/local/lib/systemd/system
     cat > /usr/local/lib/systemd/system/ombi.service << UNIT
 [Unit]

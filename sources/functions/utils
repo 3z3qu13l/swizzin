@@ -116,19 +116,6 @@ function github_latest_version() {
     echo "${url##*/}"
 }
 
-# An app that moved from a templated <app>@ unit to <app>.service: drops a template left behind,
-# warns when the app still runs from it. $1 = app, $2 = its name for the user
-function legacy_template_unit() {
-    local app=$1 name=$2
-    [[ -f /etc/systemd/system/${app}@.service ]] || return 0
-    if [[ -f /etc/systemd/system/${app}.service ]]; then
-        rm -f "/etc/systemd/system/${app}@.service"
-        systemctl daemon-reload
-    else
-        echo_warn "${name} still runs from its ${app}@ service, which is no longer supported. Back up its settings, run systemctl disable --now ${app}@$(_get_master_username) and delete /etc/systemd/system/${app}@.service, then box remove ${app} && box install ${app}"
-    fi
-}
-
 # github_release_asset <owner/repo> <regex>: prints the first download URL of the latest release matching the regex (grep -E). Nothing, and a failure, when there is none
 function github_release_asset() {
     local url

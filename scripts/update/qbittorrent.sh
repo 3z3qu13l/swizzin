@@ -3,24 +3,6 @@
 if [[ -f /install/.qbittorrent.lock ]]; then
     #shellcheck source=sources/functions/qbittorrent
     . /etc/swizzin/sources/functions/qbittorrent
-    #Check systemd service for updates
-    type=simple
-    if [[ $(systemctl --version | awk 'NR==1 {print $2}') -ge 240 ]]; then
-        unittype=exec
-    fi
-    if ! grep -q Type=$unittype /etc/systemd/system/qbittorrent@.service; then
-        sed -i "s/Type=.*/Type=$unittype/g" /etc/systemd/system/qbittorrent@.service
-        reloadsys=true
-    fi
-    if grep -q "qbittorrent-nox -d" /etc/systemd/system/qbittorrent@.service; then
-        sed -i 's|/usr/bin/qbittorrent-nox -d|/usr/bin/qbittorrent-nox|g' /etc/systemd/system/qbittorrent@.service
-        reloadsys=true
-    fi
-    if [[ $reloadsys == true ]]; then
-        systemctl daemon-reload
-        echo_info "qBittorrent systemd services have been updated. Please restart qBittorrent services at your convenience."
-    fi
-    #End systemd service updates
     # A config qBittorrent could not read (root-owned under a restrictive umask) was replaced by its
     # defaults: WebUI on *:8080, no user, no password. Nothing to keep there, swizzin's config is written again.
     #shellcheck source=sources/functions/utils
@@ -51,14 +33,7 @@ if [[ -f /install/.qbittorrent.lock ]]; then
         fi
         echo_progress_done
     done
-    #Check for proxy_cookie_path in nginx to prevent writing cookies to /
     if [[ -f /install/.nginx.lock ]]; then
-        if ! grep -q proxy_cookie_path /etc/nginx/apps/qbittorrent.conf; then
-            echo_progress_start "Updating qBittorrent nginx config"
-            sed -r 's|(rewrite .*)|\1\n    proxy_cookie_path / "/qbittorrent/; Secure";|g' -i /etc/nginx/apps/qbittorrent.conf
-            systemctl reload nginx
-            echo_progress_done
-        fi
         if ! grep -qE '^\s*proxy_set_header\s+Authorization' /etc/nginx/apps/qbittorrent.conf; then
             echo_progress_start "Updating qBittorrent nginx config for 5.2+ authentication"
             sed -r 's|(proxy_http_version .*)|\1\n    proxy_set_header        Authorization           "";|' -i /etc/nginx/apps/qbittorrent.conf

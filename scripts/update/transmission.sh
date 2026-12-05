@@ -1,18 +1,6 @@
 #!/bin/bash
 
 if [ -f /install/.transmission.lock ]; then
-
-    if ! grep -q "\-\-logfile" /etc/systemd/system/transmission@.service; then
-        echo_progress_start "Moving transmission's logs to a file instead of syslog"
-        sed "s|ExecStart=.*|ExecStart=/usr/bin/transmission-daemon -f --log-error --logfile /home/%i/.config/transmission-daemon/transmission.log|g" -i /etc/systemd/system/transmission@.service
-        systemctl daemon-reload
-        readarray -t users < <(_get_user_list)
-        for user in "${users[@]}"; do
-            systemctl restart transmission@"$user"
-        done
-        echo_progress_done "Logs moved for all users"
-    fi
-
     # A settings.json Transmission could not read (root-owned under a restrictive umask) was replaced by
     # its defaults: rpc-port 9091, no rpc user. swizzin's config is written again, on the port nginx expects.
     readarray -t users < <(_get_user_list)

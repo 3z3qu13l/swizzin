@@ -21,18 +21,7 @@ fi
 
 for u in "${users[@]}"; do
     restart=0
-    # Create tmpfiles.d for user if not exists
-    if [[ ! -f /etc/tmpfiles.d/${u}.conf ]]; then
-        echo_progress_start "Creating rtorrent tmpfiles.d for ${u}"
-        echo "D /var/run/${u} 0750 ${u} ${u} -" >> /etc/tmpfiles.d/${u}.conf
-        systemd-tmpfiles /etc/tmpfiles.d/${u}.conf --create
-        echo_progress_done
-    fi
-
     if [[ -f /home/${u}/.rtorrent.rc ]]; then
-        if ! grep -q network.scgi.open_local /home/${u}/.rtorrent.rc && grep -qE '^\s*network\.scgi\.open_port' /home/${u}/.rtorrent.rc; then
-            echo_warn "rTorrent for ${u} still listens on an SCGI port, which ruTorrent and Flood no longer use: in /home/${u}/.rtorrent.rc, replace the network.scgi.open_port line with network.scgi.open_local = /var/run/${u}/.rtorrent.sock, then systemctl restart rtorrent@${u}"
-        fi
         # rTorrent opened its session folder to everyone at each start, and chmodded an rpc.socket nothing uses.
         # Run as the user: a link they put there is never followed as root
         if runuser -u "${u}" -- grep -qE "^execute.nothrow = chmod,777,/home/${u}/(\.config/rpc\.socket|\.sessions)$" /home/${u}/.rtorrent.rc; then
@@ -53,8 +42,5 @@ for u in "${users[@]}"; do
         echo_progress_start "Restarting rtorrent for ${u} after config update"
         systemctl try-restart rtorrent@${u}
         echo_progress_done
-    fi
-    if [[ -f /home/${u}/.flood/config.js ]] && grep -q "socket: false" /home/${u}/.flood/config.js; then
-        echo_warn "Flood for ${u} still uses its v1 config (~/.flood/config.js), which is no longer supported: back up its settings, then reinstall it with box remove flood && box install flood"
     fi
 done
