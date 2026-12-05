@@ -5,8 +5,8 @@
 swizdash_dir="/opt/swizdash"
 # The release box installs, and its SHA-256: an archive changed on GitHub afterwards is refused.
 # A new swizdash release is installed by updating both here (box update, then box upgrade swizdash).
-swizdash_version="0.1.15"
-swizdash_sha256="deb4b0b4db8a6f35a3eb3ebee8b90db58b9cd198f382b21dd06c3b563afd16d8"
+swizdash_version="0.1.16"
+swizdash_sha256="7d7f6505cc68b03b5f5abd240f89f8ea1ddfbe349b75d6bde9c9c3eb99bb706a"
 swizdash_release="https://github.com/3z3qu13l/swizzin-dashboard/releases/download/v${swizdash_version}/swizdash.tar.gz"
 
 #shellcheck source=sources/functions/npm
