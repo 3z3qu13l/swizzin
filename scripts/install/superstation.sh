@@ -9,6 +9,12 @@
 
 user=$(_get_master_username)
 datadir=$(_superstation_datadir)
+# the site password is the master's, checked before anything is installed
+pass=$(_get_user_password "$user")
+if [[ -z $pass ]] || ((${#pass} < 6)); then
+    echo_error "Superstation needs the master password, of at least 6 characters (box chpasswd ${user})"
+    exit 1
+fi
 port=$(port 10001 32001)
 # nginx serves it on its own HTTPS port, nginx/superstation.sh
 host=0.0.0.0
@@ -29,7 +35,7 @@ echo_progress_start "Configuring Superstation"
 runuser -u "$user" -- mkdir -p -m 700 "$datadir"
 
 # the setup page would let whoever opens it first choose the site password
-if ! superstation_set_password "$user" "$(_get_user_password "$user")"; then
+if ! superstation_set_password "$user" "$pass"; then
     echo_error "Could not set the Superstation password (see $log)"
     exit 1
 fi
@@ -86,3 +92,4 @@ else
     echo_success "Superstation installed, on http://<your server>:${port}"
 fi
 echo_info "The site password is your swizzin master password; the first profile you create is the admin"
+echo_warn "Everyone who watches needs this password, and it also opens SSH and sudo: share it only with people you trust"

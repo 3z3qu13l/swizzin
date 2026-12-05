@@ -78,13 +78,16 @@ function superstation_download_latest() {
     echo_progress_done
 
     systemctl -q is-active superstation && active=1 && systemctl stop superstation
-    # the new version may change the data on its first start: the last version's copy stays next to it,
-    # without the guide and image caches, which are downloaded again
+    # the new version may change the data on its first start: the last version's copy stays next to it, without
+    # what the app's own backup leaves out (recordings, caches, downloaded models), private to the master
     if [[ -f $datadir/accounts.json ]]; then
         old_version=$("$superstation_node" -p "require('${superstation_dir}/package.json').version" 2> /dev/null)
         backup="${datadir}.${old_version:-old}.bak.tar"
         rm -f "$datadir".*.bak.tar
-        if ! runuser -u "$user" -- tar -C "$datadir" --exclude=./epg --exclude=./cache -cf "$backup" . >> "$log" 2>&1; then
+        # shellcheck disable=SC2016 # $1 and $2 are the inner shell's arguments
+        if ! runuser -u "$user" -- sh -c 'umask 077 && exec tar -C "$1" --exclude=./tmp --exclude=./cache --exclude=./epg \
+            --exclude=./thumbs --exclude=./xt --exclude=./backups --exclude=./meta --exclude=./recordings \
+            --exclude=./people --exclude=./whisper -cf "$2" .' sh "$datadir" "$backup" >> "$log" 2>&1; then
             rm -rf "$new"
             rm -f "$backup"
             [[ -n $active ]] && systemctl start superstation
@@ -128,6 +131,10 @@ function superstation_set_password() {
     # _get_user_password prints nothing without /root/<user>.info: the site would open with no password
     if [[ -z $pass ]]; then
         echo "Superstation: no password for ${user}, site password left as it is" >> "$log"
+        return 1
+    fi
+    if ((${#pass} < 6)); then
+        echo_warn "Superstation needs a password of at least 6 characters: its site password was not changed"
         return 1
     fi
     active=$(systemctl is-active superstation 2> /dev/null)

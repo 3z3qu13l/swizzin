@@ -10,8 +10,14 @@ remove_unit superstation
 rm_if_exists "$superstation_dir"
 rm_if_exists "${superstation_dir}.new"
 rm_if_exists "${superstation_dir}.old"
-rm -f "$(_superstation_datadir)".*.bak.tar
-rm_if_exists "$(_superstation_datadir)"
+# the profiles, lists and recordings stay unless the master asks; SUPERSTATION_PURGE=yes answers without a question
+datadir=$(_superstation_datadir)
+if [[ $SUPERSTATION_PURGE == yes ]] || { [[ -z $SUPERSTATION_PURGE ]] && ask "Delete Superstation's profiles, lists and recordings in ${datadir}?" N; }; then
+    rm -f "$datadir".*.bak.tar
+    rm_if_exists "$datadir"
+else
+    echo_info "Superstation's data stays in ${datadir}: a new install uses it again"
+fi
 if [[ -f $superstation_nginx_conf ]]; then
     rm -f "$superstation_nginx_conf"
     nginx_reload
