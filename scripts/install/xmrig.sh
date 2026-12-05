@@ -11,20 +11,15 @@ latest=$(github_latest_version xmrig/xmrig) || {
     exit 1
 }
 
-while true; do
-    echo_query "Please choose a dev donation amount. Minimum fee is 1%."
-    read -r fee
-    floatReg='^([0-9]*\.[0-9])$'
-    if [[ ! $fee =~ $floatReg ]]; then
-        if (($(echo "$fee < 1" | bc -l))); then
-            echo_info "Minimum fee is 1"
-        else
-            echo_info "Configurable fee has been set to $fee"
-            break
-        fi
-    else
-        echo_warn "Must not be a decimal! E.g. 5"
-    fi
+# xmrig accepts a donate-level from 1 to 99 (%)
+fee=$XMRIG_DONATE_LEVEL
+until [[ $fee =~ ^[0-9]+$ ]] && ((fee >= 1 && fee <= 99)); do
+    echo_query "Donation to the xmrig developers, in % (1-99)" "1"
+    read -r fee || {
+        echo_error "No donation level given"
+        exit 1
+    }
+    fee=${fee:-1}
 done
 
 password=$(hostname)
@@ -34,15 +29,16 @@ if [[ -z $address ]]; then
     echo_query "Please enter your desired pool and port. Default: pool.supportxmr.com:5555"
     read 'custom'
     address="${custom:-$address}"
+fi
 
-    echo_query "Enter wallet address for miner. If you do not enter an address, the installer will default to a 100% donation: "
-    read 'wallet'
-    if [[ -z $wallet ]]; then
-        echo_info "Thank you for your donation!"
-        fee=100
-        address=diglett.swizzin.ltd:5555
-        wallet=$(hostname)
-    fi
+wallet=$XMRIG_WALLET
+if [[ -z $wallet ]]; then
+    echo_query "Enter the wallet address for the miner"
+    read -r wallet
+fi
+if [[ -z $wallet ]]; then
+    echo_error "A wallet address is required"
+    exit 1
 fi
 
 apt_install screen git build-essential cmake libuv1-dev libmicrohttpd-dev libssl-dev libhwloc-dev
@@ -53,9 +49,6 @@ git clone --depth 1 --single-branch --branch ${latest} https://github.com/xmrig/
 echo_progress_done
 
 cd xmrig
-sed -i "s/donate.ssl.xmrig.com/diglett.swizzin.ltd/g" src/net/strategies/DonateStrategy.cpp
-sed -i "s/donate.v2.xmrig.com/diglett.swizzin.ltd/g" src/net/strategies/DonateStrategy.cpp
-sed -i "s/kDefaultDonateLevel = 5/kDefaultDonateLevel = $fee/g" src/donate.h
 
 if [[ -n $noexec ]]; then
     mount -o remount,exec /tmp
@@ -76,6 +69,7 @@ chown -R ${user}: /home/${user}/.xmrig
 
 sed -i 's/"coin":.*/"coin": "monero",/g' /home/${user}/.xmrig/config.json
 sed -i 's/"nicehash":.*/"nicehash": true,/g' /home/${user}/.xmrig/config.json
+sed -i "s/\"donate-level\":.*/\"donate-level\": ${fee},/" "/home/${user}/.xmrig/config.json"
 sed -i "s/donate.v2.xmrig.com:3333/${address}/g" /home/${user}/.xmrig/config.json
 sed -i "s/YOUR_WALLET_ADDRESS/${wallet}/g" /home/${user}/.xmrig/config.json
 sed -i "s/YOUR_WALLET_ADDRESS/${wallet}/g" /home/${user}/.xmrig/config.json
