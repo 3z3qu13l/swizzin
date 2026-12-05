@@ -21,7 +21,6 @@ echo_query "Insert your Plex claim token" "e.g. 'claim-...' or blank"
 read 'claim'
 
 echo_progress_start "Installing plex keys and sources ... "
-apt_install apt-transport-https
 apt_key_install https://downloads.plex.tv/plex-keys/PlexSign.v2.key /usr/share/keyrings/plexmediaserver.v2.gpg || {
     echo_error "The Plex signing key could not be downloaded"
     exit 1

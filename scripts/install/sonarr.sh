@@ -41,7 +41,7 @@ _install() {
 
     echo_progress_start "Downloading release archive"
 
-    urlbase="https://services.sonarr.tv/v1/download/develop/latest?version=4&os=linux"
+    urlbase="https://services.sonarr.tv/v1/download/main/latest?version=4&os=linux"
     dlurl=$(servarr_url "$urlbase") || exit 1
 
     if ! curl "$dlurl" -L -o "/tmp/$app_name.tar.gz" >> "$log" 2>&1; then

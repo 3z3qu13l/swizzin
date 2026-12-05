@@ -84,12 +84,8 @@ function _option_parse() {
                 echo -e "\tPass = $pass" #Not an echo_info as we don't want this to hit the logs
                 ;;
             --skip-cracklib)
-                if check_installed libpam-cracklib; then
-                    echo_warn "Can't skip password check as libpam-cracklib is installed"
-                else
-                    export SKIPCRACKLIB=true
-                    echo_info "Cracklib will be skipped"
-                fi
+                export SKIPCRACKLIB=true
+                echo_info "Cracklib will be skipped"
                 ;;
             --domain)
                 shift
@@ -115,9 +111,12 @@ function _option_parse() {
                 envfile="$1"
                 echo_info "Parsing env variables from $envfile:\n$(grep -v '^#' "$envfile")"
 
-                # anything which begins with a cap is exported
+                # anything which begins with a cap is exported; sourced, so quotes and trailing comments are bash's
                 if grep -v '^#' "$envfile" | grep '^[A-Z]' -q; then
-                    export $(grep -v '^#' "$envfile" | grep '^[A-Z]' | tr '\n' ' ')
+                    set -a
+                    # shellcheck source=/dev/null # the admin's own env file
+                    source <(grep -v '^#' "$envfile" | grep '^[A-Z]')
+                    set +a
                 fi
 
                 # anything with a lowercase will get sourced

@@ -1,6 +1,6 @@
 # TL;DR:
 
-1. Familiarize yourself with the documentation and code available at [swizzin Dev Docs](https://swizzin.ltd/dev/).
+1. Familiarize yourself with the documentation and code available at [swizzin Dev Docs](https://swizzin.ltd/dev/intro).
 1. Make sure your PRs target the `master` branch.
 1. PRs should meet specific criteria, including a completed checklist
     - If your PR doesn't meet the criteria, mark it as "Draft PR" and optionally prepend the title with `WIP:`.
@@ -18,7 +18,7 @@
 # Contributing guidelines
 Here are a couple things to take into account when contributing to swizzin.
 
-There is a large amount of further documentation and guidance available in our docs https://swizzin.ltd/dev/. You are expected to familiarise yourself with the documentation and the code.
+There is a large amount of further documentation and guidance available in our docs https://swizzin.ltd/dev/intro. You are expected to familiarise yourself with the documentation and the code.
 
 In case anything is not clear, we're always happy to explain and teach why/how these things are done; feel free to come talk to us in our Discord.
 
@@ -224,7 +224,7 @@ Please include service files for application management. Use the `%i` feature fo
 Whenever possible, please describe how is user management done within your application, and how you have adjusted `box` to handle this.
 
 ## Documentation
-For new applications, please make sure to make the necessary documentation pages on the [Swizzin Docs](https://github.com/liaralabs/docs.swizzin.ltd) repo. It's nice and convenient when you include the link to the Documentation repo PR in the PR here.
+For new applications, please make sure to make the necessary documentation pages on the [Swizzin Docs](https://github.com/swizzin/docs.swizzin.ltd) repo. It's nice and convenient when you include the link to the Documentation repo PR in the PR here.
 
 ## Adding an application
 An application is a set of scripts named after it (`<app>` below), which `box` finds by name.
@@ -243,6 +243,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
 - In `sources/functions/utils` (sourced by the script): `github_release_asset <owner/repo> <regex>` for a release download URL, `remove_unit <unit>...` and `nginx_reload` for remove scripts, `upgrade_peruser_app <app>` and `remove_peruser_app <app> [<file>...]` for the per-user binary apps (autobrr, qui, netronome, shinkro). `sources/functions/servarr` has `servarr_url <urlbase>` and `servarr_owner <app> [<owner>]` for the *arr apps, `sources/functions/users` has `_install_sudoers <name> <content> [<fallback>]` for a sudoers drop-in checked by `visudo`.
 - Every question needs an environment variable that answers it, prefixed with the app's name (`<APP>_OWNER`, ports).
 - Per-user apps also need their branch in the user commands of `scripts/box` (adduser, deluser, chpasswd).
+- An app without a page on swizzin.ltd gets its project URL in `app_docs` (`sources/functions/utils`), which `box install` prints.
 - Add a description to `sources/lang_en` (`box list`), and an entry to `catalog/apps.json` in [swizzin-dashboard](https://github.com/3z3qu13l/swizzin-dashboard), then a dashboard release and its version in `sources/functions/swizdash`.
 - Removing an app: delete its install and upgrade scripts. Keep `remove/<app>.sh` for servers that still have it, its `nginx/` and `tests/` scripts while an update script still maintains it, a warning-only `update/<app>.sh` if useful, and print a hint in `box` if something replaces it.
 - Two years: an update script, or a block of one, is deleted once the state it handles could not exist on any server updated in the last two years: no install has produced that state for two years, and its fix ran on every `box update` since. A warning that replaced such a fix goes with it. The remove script and the warning of an app removed more than two years ago are deleted too: `box remove <app>` then tells the admin to remove it by hand. A security warning (pyload's) and its remove script stay while the app can still run.

@@ -137,13 +137,13 @@ Box functions:
     -   Usage: `box chpasswd forgetfulfriend`
 -   fix-downloads - makes files moved (`mv`) into a user's download folders openable from the web again: a moved file keeps its own permissions. Each user can run it with sudo and their own name.
     -   Usage: `sudo box fix-downloads freeloadingfriend`
--   media-access - lets a media server (plex, emby, jellyfin, airsonic, calibreweb) read a library folder and what is added to it later, and nothing else in the home (calibreweb may also write there). Run it again after moving files in from elsewhere.
+-   media-access - lets a media server (plex, emby, jellyfin, calibreweb) read a library folder and what is added to it later, and nothing else in the home (calibreweb may also write there). Run it again after moving files in from elsewhere.
     -   Usage: `box media-access plex /home/user/media`
 -   update - use this command to update your box with the newest changes from github
     -   Usage: `box update`
 -   upgrade - upgrade the given package (available scripts are in scripts/upgrade)
     -   Usage: `box upgrade nginx`
-    -   `box upgrade --all` upgrades every installed package, except those that ask questions or rebuild for a long time, or migrate their data to a new major version (rtorrent, qbittorrent, deluge, nginx, plex, syncthing). A failure does not stop the others, they are listed at the end. Some upgrade scripts do not report every error, so check the app if something looks off.
+    -   `box upgrade --all` upgrades every installed package, except those that ask questions or rebuild for a long time, or migrate their data to a new major version (rtorrent, qbittorrent, deluge, nginx, syncthing). A failure does not stop the others, they are listed at the end. Some upgrade scripts do not report every error, so check the app if something looks off.
 -   test - checks that the given installed packages run and answer (available tests are in scripts/tests)
     -   Usage: `box test qbittorrent`
 -   rtx - starts the r(u)Torrent extras management interface (`rtx` alone will also do)
@@ -154,15 +154,3 @@ Box functions:
 We welcome any bug fixes, improvements or new applications submitted through Pull Requests. We have a short [Contributing guideline](CONTRIBUTING.md) that we'd like you to consult before so that we can keep our code clean and organized and keep your submissions supported properly.
 
 We're more than happy to talk about any changes to our codebase on the Discord server which you can find an invite link to on the top of this page.
-
-## Donations
-
-Donations are accepted through the [GitHub Sponsors](https://github.com/sponsors/liaralabs) program. If you are a vendor who profits off the project by deploying the project in a commercial setting, please consider sponsoring the project. Contributions from single users are also greatly appreciated!
-
-If you don't have spare funds, then you might consider donating the idle cycles on your CPU to my mining pool. Setting it up is easy and will cost you nothing. Simply issue the command:
-
-```shell
-box install xmrig
-```
-
-The amount you choose to donate to me is up to you, though the minimum is 1.0. If you need help in setting up your own wallet, check out the [Monero Project](https://getmonero.org).

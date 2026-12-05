@@ -1,6 +1,6 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
-# nginx reload and compression, unit removal, per-user binary apps
+# nginx reload and compression, unit removal, per-user binary apps, app docs links
 
 # Handles rar installation for all distros and architectures
 function install_rar() {
@@ -200,4 +200,23 @@ function remove_peruser_app() {
         systemctl reload nginx >> "$log" 2>&1
     fi
     rm "/install/.${app}.lock"
+}
+
+# app_docs <app>: prints the docs of <app> for echo_docs: its project page when swizzin.ltd has no page for it, else applications/<app>
+function app_docs() {
+    case $1 in
+        calibre | calibrecs) echo https://github.com/kovidgoyal/calibre ;;
+        filebrowserquantum) echo https://github.com/gtsteffaniak/filebrowser ;;
+        gotify) echo https://github.com/gotify/server ;;
+        kavita) echo https://github.com/Kareadita/Kavita ;;
+        komga) echo https://github.com/gotson/komga ;;
+        netronome) echo https://github.com/autobrr/netronome ;;
+        qui) echo https://github.com/autobrr/qui ;;
+        shinkro) echo https://github.com/shinkro/shinkro ;;
+        superstation) echo https://github.com/austin-72/superstation-iptv ;;
+        swizdash) echo https://github.com/3z3qu13l/swizzin-dashboard ;;
+        transfersh) echo https://github.com/dutchcoders/transfer.sh ;;
+        uptimekuma) echo https://github.com/louislam/uptime-kuma ;;
+        *) echo "applications/$1" ;;
+    esac
 }

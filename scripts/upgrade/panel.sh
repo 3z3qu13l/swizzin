@@ -12,6 +12,10 @@ if [[ -f /install/.panel.lock ]]; then
         echo_progress_done
         restart_needed=1
     fi
+    # older installs cloned it from liaralabs, which GitHub only redirects while no repository takes that name
+    if [[ $(sudo -u swizzin git -C /opt/swizzin remote get-url origin 2> /dev/null) == *liaralabs/swizzin_dashboard* ]]; then
+        sudo -u swizzin git -C /opt/swizzin remote set-url origin https://github.com/swizzin/swizzin_dashboard.git
+    fi
     sudo -u swizzin git -C /opt/swizzin fetch origin master >> ${log} 2>&1 || {
         echo_error "Failed to fetch latest commits for panel"
         exit 1

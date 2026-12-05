@@ -20,6 +20,8 @@ Read the app's own docs for a non-Docker install. The user rejects Docker: serve
 
 Follow `CONTRIBUTING.md`, section "Adding an application". It lists the scripts, the shared helpers, the env-var rule for questions, the `sources/lang_en` line and the rules for removing an app. Do not restate it; read it.
 
+An app without a page on swizzin.ltd gets its project URL in `app_docs` (`sources/functions/utils`), which `box install` prints.
+
 The template for a single-binary app is FileBrowser Quantum:
 
 - `scripts/{install,nginx,remove,upgrade,tests}/filebrowserquantum.sh`;

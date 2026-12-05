@@ -80,9 +80,11 @@ export -f echo_info
 # \
 # \
 # Parameters:
-# - `$1` = a URL suffix such as `applications/panel`
+# - `$1` = a URL suffix such as `applications/panel`, or a full https:// URL
 echo_docs() {
-    colorprint "${cyan}${bold}DOCS" "${nc}${cyan}${italic}Further reference: ${under}https://swizzin.ltd/$1"
+    local url=$1
+    [[ $url == https://* ]] || url="https://swizzin.ltd/$1"
+    colorprint "${cyan}${bold}DOCS" "${nc}${cyan}${italic}Further reference: ${under}${url}"
 }
 export -f echo_docs
 

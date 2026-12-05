@@ -1166,7 +1166,6 @@ function rutorrent_fix_quota() {
 # LOCAL REPOS
 # Local _ packages   :   ~/QuickBox/rtplugins
 # Author             :   QuickBox.IO
-# URL                :   https://plaza.quickbox.io
 #
 #################################################################################
   require_once( '../../php/util.php' );

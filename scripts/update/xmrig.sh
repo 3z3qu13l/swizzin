@@ -6,3 +6,7 @@ if [[ -f $unit ]] && grep -q '^KillMode=none$' "$unit"; then
     sed -i '/^KillMode=none$/d' "$unit"
     systemctl daemon-reload
 fi
+
+if [[ -f /install/.xmrig.lock ]]; then
+    echo_warn "swizzin no longer installs xmrig, a cryptocurrency miner: remove it with box remove xmrig"
+fi

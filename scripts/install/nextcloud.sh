@@ -54,13 +54,16 @@ else
     cd /tmp
 
     echo_progress_start "Downloading and extracting Nextcloud"
-    wget https://download.nextcloud.com/server/releases/latest.zip >> ${log} 2>&1 || {
+    zip=latest.zip
+    # Nextcloud 35 needs PHP 8.3, bookworm has 8.2: drop this with bookworm
+    [[ $(_os_codename) == bookworm ]] && zip=latest-34.zip
+    wget "https://download.nextcloud.com/server/releases/$zip" >> ${log} 2>&1 || {
         echo_error "Could not download nextcloud"
         exit 1
     }
-    unzip latest.zip >> ${log} 2>&1
+    unzip "$zip" >> ${log} 2>&1
     mv nextcloud /srv
-    rm -rf /tmp/latest.zip
+    rm -rf "/tmp/$zip"
     echo_progress_done "Nextcloud extracted"
 
     #Set permissions as per nextcloud

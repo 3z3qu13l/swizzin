@@ -88,7 +88,7 @@ if [[ ${cf} == yes ]]; then
         echo_query "CF Email"
         read -e email
     else
-        api=$LE_CF_EMAIL
+        email=$LE_CF_EMAIL
     fi
 
     export CF_Key="${api}"
