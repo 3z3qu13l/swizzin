@@ -31,28 +31,8 @@ master=$(_get_master_username)
 
 useradd -r swizzin -s /usr/sbin/nologin > /dev/null 2>&1
 
-systempy3_ver=$(get_candidate_version python3)
-
-if dpkg --compare-versions ${systempy3_ver} lt 3.6.0; then
-    LIST='acl'
-    PYENV=True
-else
-    LIST='python3-pip python3-venv acl'
-fi
-
-apt_install $LIST
-
-case ${PYENV} in
-    True)
-        pyenv_install
-        pyenv_install_version 3.8.6
-        pyenv_create_venv 3.8.6 /opt/.venv/swizzin
-        chown -R swizzin: /opt/.venv/swizzin
-        ;;
-    *)
-        python3_venv swizzin swizzin
-        ;;
-esac
+apt_install python3-pip python3-venv acl
+python3_venv swizzin swizzin
 
 echo_progress_start "Cloning panel"
 git clone https://github.com/liaralabs/swizzin_dashboard.git /opt/swizzin >> ${log} 2>&1

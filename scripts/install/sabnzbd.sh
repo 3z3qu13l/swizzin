@@ -23,30 +23,9 @@ latestversion=$(github_latest_version sabnzbd/sabnzbd) || {
 }
 latest="https://github.com/sabnzbd/sabnzbd/archive/refs/tags/${latestversion}.tar.gz"
 
-systempy3_ver=$(get_candidate_version python3)
-
-#Version 4.0 is going to raise the min python version to 3.8 so we have to differentiate whether or not to build a pyenv
-if dpkg --compare-versions ${systempy3_ver} lt 3.8.0 && dpkg --compare-versions ${latestversion} ge 3.5.0; then
-    LIST='par2 p7zip-full libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev'
-    PYENV=True
-else
-    LIST='par2 p7zip-full python3-dev python3-setuptools python3-pip python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev'
-fi
-
-apt_install $LIST
+apt_install par2 p7zip-full python3-dev python3-setuptools python3-pip python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev
 install_rar
-
-case ${PYENV} in
-    True)
-        pyenv_install
-        pyenv_install_version 3.11.3
-        pyenv_create_venv 3.11.3 /opt/.venv/sabnzbd
-        chown -R ${user}: /opt/.venv/sabnzbd
-        ;;
-    *)
-        python3_venv ${user} sabnzbd
-        ;;
-esac
+python3_venv ${user} sabnzbd
 
 echo_progress_start "Downloading and extracting sabnzbd"
 mkdir -p /opt/sabnzbd

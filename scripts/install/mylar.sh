@@ -10,32 +10,13 @@
 . /etc/swizzin/sources/functions/mylar
 
 http_port="9645"
-systempy3_ver="$(get_candidate_version python3)"
 mylar_owner="${mylar_owner:-$(_get_master_username)}"
 
 echo_info "Setting Mylar owner = ${mylar_owner}"
 swizdb set "mylar/owner" "${mylar_owner}"
 
-if dpkg --compare-versions "${systempy3_ver}" lt 3.7.5; then
-    pyenv_install="true"
-    dependency_list=("libsqlite3-dev")
-else
-    dependency_list=("python3-pip" "python3-venv" "libsqlite3-dev")
-fi
-
-apt_install "${dependency_list[@]}"
-
-case "${pyenv_install}" in
-    true)
-        pyenv_install
-        pyenv_install_version 3.8.1
-        pyenv_create_venv 3.8.1 /opt/.venv/mylar
-        chown -R "${mylar_owner}": /opt/.venv/mylar
-        ;;
-    *)
-        python3_venv "${mylar_owner}" mylar
-        ;;
-esac
+apt_install python3-pip python3-venv libsqlite3-dev
+python3_venv "${mylar_owner}" mylar
 
 _download_latest
 echo_progress_done

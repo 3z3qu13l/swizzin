@@ -9,30 +9,14 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
-codename=$(lsb_release -cs)
 _install() {
 
     user=$(cut -d: -f1 < /root/.master.info)
     #shellcheck source=sources/functions/pyenv
     . /etc/swizzin/sources/functions/pyenv
-    systempy3_ver=$(get_candidate_version python3)
 
-    if dpkg --compare-versions ${systempy3_ver} lt 3.8.0; then
-        PYENV=True
-    fi
-
-    case ${PYENV} in
-        True)
-            pyenv_install
-            pyenv_install_version 3.11.3
-            pyenv_create_venv 3.11.3 /opt/.venv/bazarr
-            chown -R ${user}: /opt/.venv/bazarr
-            ;;
-        *)
-            apt_install python3-pip python3-dev python3-venv
-            python3_venv ${user} bazarr
-            ;;
-    esac
+    apt_install python3-pip python3-dev python3-venv
+    python3_venv ${user} bazarr
 
     if [[ $(_os_arch) =~ "arm" ]]; then
         arm_deps=(libxml2-dev libxslt1-dev python3-libxml2 python3-lxml unrar-free ffmpeg)
