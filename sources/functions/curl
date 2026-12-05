@@ -1,17 +1,40 @@
 #!/bin/bash
 # Removal of the curl and c-ares that swizzin used to build into /usr/local: every program now uses the system libcurl
 
-# Removes the curl and c-ares that rTorrent's installer and box upgrade curl built into /usr/local, if present.
-# ld.so loaded them before the system ones for every program (php, transmission, cmake, /usr/bin/curl), and they got
-# no security fixes. Recognised by their libcurl.pc linking c-ares, which the system libcurl does not.
-# A running rTorrent keeps the removed library mapped and moves to the system libcurl at its next restart.
+#shellcheck source=sources/functions/php
+. /etc/swizzin/sources/functions/php
+
+# Removes the curl and c-ares that rTorrent's installer and box upgrade curl built into /usr/local, if present, and
+# the /usr/local/bin line box upgrade curl added to /etc/ld.so.conf. ld.so loaded them before the system ones for
+# every program (php, transmission, cmake, /usr/bin/curl), and they got no security fixes.
+# Recognised by a libcurl.pc naming c-ares (rTorrent's builds since 2023), the configure flags of box upgrade curl
+# (2020-2023), or else by a /usr/local curl that lost one of its libraries (Debian release upgrade).
+# Reloads PHP-FPM; Transmission and rTorrent keep the removed library until their next restart.
 curl_local_remove() {
-    grep -qs -- '-lcares' /usr/local/lib/pkgconfig/libcurl.pc || return 0
-    echo_info "Removing the curl and c-ares built in /usr/local: the system libcurl takes over (rTorrent at its next restart)"
-    rm -rf /usr/local/bin/{curl,curl-config,wcurl,adig,ahost} \
-        /usr/local/lib/libcurl.{so*,a,la} /usr/local/lib/libcares.{so*,a} /usr/local/lib/libcares_static.a \
+    local f found='' paths=() sig="^ *'--enable-versioned-symbols'( '--with-openssl')? *$"
+    if grep -qx /usr/local/bin /etc/ld.so.conf 2> /dev/null; then
+        sed -i '\#^/usr/local/bin$#d' /etc/ld.so.conf
+        ldconfig
+    fi
+    grep -qs cares /usr/local/lib/pkgconfig/libcurl.pc && found=1
+    [[ -x /usr/local/bin/curl-config && $(/usr/local/bin/curl-config --configure 2> /dev/null) =~ $sig ]] && found=1
+    for f in /usr/local/bin/curl /usr/local/lib/libcurl.so.4 /usr/local/lib/libcares.so.2; do
+        [[ -e $f ]] && ldd "$f" 2> /dev/null | grep -q 'not found' && found=1
+    done
+    [[ -n $found ]] || return 0
+
+    for f in /usr/local/bin/{curl,curl-config,wcurl,adig,ahost,acountry} \
+        /usr/local/lib/libcurl.{so*,a,la} /usr/local/lib/libcares.{so*,a,la} /usr/local/lib/libcares_static.a \
         /usr/local/lib/pkgconfig/{libcurl,libcares}.pc /usr/local/lib/cmake/{CURL,c-ares} /usr/local/include/{curl,ares*.h} \
-        /usr/local/share/man/man1/{curl,curl-config,wcurl,testcurl,runtests,adig,ahost}.1 \
-        /usr/local/share/man/man3/{CURL,curl_,libcurl,ares_}*.3
+        /usr/local/share/aclocal/libcurl.m4 \
+        /usr/local/share/man/man1/{curl,curl-config,wcurl,testcurl,runtests,adig,ahost,acountry}.1 \
+        /usr/local/share/man/man3/{CURL,curl_,libcurl,ares_}*.3; do
+        [[ -e $f || -L $f ]] && paths+=("$f")
+    done
+    echo_warn "Removing the curl and c-ares that swizzin built in /usr/local: programs now use the system libcurl. PHP is reloaded; Transmission and rTorrent switch at their next restart (a libtorrent built May-July 2023 has curl built in: rebuild it with box upgrade rtorrent)"
+    printf 'Removed %s\n' "${paths[@]}" >> "$log"
+    rm -rf "${paths[@]}"
     ldconfig
+    [[ -f /install/.nginx.lock ]] && reload_php_fpm
+    return 0
 }
