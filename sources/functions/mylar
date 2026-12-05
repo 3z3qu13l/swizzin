@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Mylar Functions
+# Mylar: release download into its venv, systemd unit, the port it listens on
 # Author: Brett
 # Copyright (C) 2022 Swizzin
 
@@ -56,4 +56,9 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 EOS
+}
+
+# mylar_port <owner>: prints the port Mylar listens on, from the owner's config.ini. Fails when it is not a number
+function mylar_port() {
+    grep -m1 -oP '^http_port\s*=\s*\K[0-9]+$' "/home/$1/.config/mylar/config.ini"
 }
