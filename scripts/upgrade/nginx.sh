@@ -29,6 +29,9 @@ rm -f /etc/nginx/snippets/{ssl-params,proxy,fancyindex}.conf
 . /etc/swizzin/sources/functions/letsencrypt
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
+# the default site copied from install/nginx.sh below writes its listen lines with it
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 phpversion=$(php_service_version)
 sock="php${phpversion}-fpm"

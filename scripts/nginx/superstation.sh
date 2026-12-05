@@ -3,6 +3,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/superstation
 . /etc/swizzin/sources/functions/superstation
 
@@ -25,8 +27,7 @@ fi
 # no basic auth: Superstation has its own site password, and TVs and players fetch its signed stream links
 cat > "$superstation_nginx_conf" << NGINX
 server {
-  listen ${listen_port} ssl http2;
-  listen [::]:${listen_port} ssl http2;
+$(nginx_ssl_listen "${listen_port}")
   server_name _;
   ssl_certificate ${cert};
   ssl_certificate_key ${key};
