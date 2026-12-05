@@ -291,20 +291,27 @@ function deluge_web_interface() {
     echo "${addr:-0.0.0.0}"
 }
 
-# Sets the address ($2) and https (true/false, $3) of a user's Deluge web interface. deluge-web must be stopped:
-# it saves its config over the file when it stops. Written as the user, whose file it is, to a new file then
-# renamed: a full disk leaves the old config whole
-function deluge_web_listen() {
-    local conf="/home/$1/.config/deluge/web.conf" new tmp
-    new=$(cd / && runuser -u "$1" -- sed -E "s/(\"interface\":\s*)\"[^\"]*\"/\1\"$2\"/; s/(\"https\":\s*)(true|false)/\1$3/" "$conf") || return 1
-    [[ $new =~ \"interface\":[[:space:]]*\""$2"\" ]] || return 1
-    tmp=$(cd / && runuser -u "$1" -- mktemp "${conf%/*}/.web.conf.XXXXXX") || return 1
-    if printf '%s\n' "$new" | (cd / && runuser -u "$1" -- tee "$tmp" > /dev/null) &&
-        (cd / && runuser -u "$1" -- mv -f "$tmp" "$conf"); then
+# deluge_user_write <user> <file>: writes stdin to <file> as <user>, whose file it is, to a new file then renamed
+# over it: a link planted in the user's directory cannot make root write elsewhere, and a full disk leaves the old
+# file whole
+function deluge_user_write() {
+    local tmp
+    tmp=$(cd / && runuser -u "$1" -- mktemp "${2%/*}/.${2##*/}.XXXXXX") || return 1
+    if (cd / && runuser -u "$1" -- tee "$tmp" > /dev/null) &&
+        (cd / && runuser -u "$1" -- mv -f "$tmp" "$2"); then
         return 0
     fi
     (cd / && runuser -u "$1" -- rm -f "$tmp")
     return 1
+}
+
+# Sets the address ($2) and https (true/false, $3) of a user's Deluge web interface. deluge-web must be stopped:
+# it saves its config over the file when it stops
+function deluge_web_listen() {
+    local conf="/home/$1/.config/deluge/web.conf" new
+    new=$(cd / && runuser -u "$1" -- sed -E "s/(\"interface\":\s*)\"[^\"]*\"/\1\"$2\"/; s/(\"https\":\s*)(true|false)/\1$3/" "$conf") || return 1
+    [[ $new =~ \"interface\":[[:space:]]*\""$2"\" ]] || return 1
+    printf '%s\n' "$new" | deluge_user_write "$1" "$conf"
 }
 
 function dweb_check() {
@@ -312,18 +319,18 @@ function dweb_check() {
     sed -i "s|ExecStart=.*|ExecStart=$(command -v deluged || echo /usr/bin/deluged) -d|g" /etc/systemd/system/deluged@.service
     sed -i "s|ExecStart=.*|ExecStart=${deluge_web_bin} -d|g" /etc/systemd/system/deluge-web@.service
     systemctl daemon-reload
+    local dconf new
     for u in ${users[@]}; do
         # deluge-web saves web.conf over the file when it stops, which would undo the default_daemon edit below
         web_active=$(systemctl is-active "deluge-web@${u}")
         systemctl stop "deluge-web@${u}"
-        localpass=$(grep localclient /home/$u/.config/deluge/auth | cut -d: -f2)
+        # read and written as the user: root must not follow links planted in the user's config
+        dconf="/home/$u/.config/deluge"
+        localpass=$(cd / && runuser -u "$u" -- grep localclient "$dconf/auth" | cut -d: -f2)
         DUDID=$(python3 /usr/local/bin/swizzin/deluge.addHost.py)
-        DPORT=$(grep daemon_port /home/$u/.config/deluge/core.conf | grep -oP '\d+')
+        DPORT=$(cd / && runuser -u "$u" -- grep daemon_port "$dconf/core.conf" | grep -oP '\d+')
 
-        if [[ -f /home/${u}/.config/deluge/hostlist.conf ]]; then
-            rm /home/${u}/.config/deluge/hostlist.conf
-        fi
-        cat > /home/${u}/.config/deluge/hostlist.conf << DHL
+        deluge_user_write "$u" "$dconf/hostlist.conf" << DHL || echo_warn "Could not write Deluge's host list for $u"
 {
   "file": 3,
   "format": 1
@@ -339,8 +346,10 @@ function dweb_check() {
   ]
 }
 DHL
-        sed -i "s/\"default_daemon\":.*/\"default_daemon\": \"${DUDID}\",/g" /home/${u}/.config/deluge/web.conf
-        chown -R $u: /home/${u}/.config/deluge
+        if ! new=$(cd / && runuser -u "$u" -- sed "s/\"default_daemon\":.*/\"default_daemon\": \"${DUDID}\",/g" "$dconf/web.conf") ||
+            ! printf '%s\n' "$new" | deluge_user_write "$u" "$dconf/web.conf"; then
+            echo_warn "Could not set Deluge's default daemon for $u"
+        fi
         if [[ $web_active == active ]]; then
             systemctl start "deluge-web@${u}"
         fi
@@ -355,14 +364,15 @@ function ltconfig() {
         cd /etc/skel/.config/deluge/plugins/
         wget -q https://github.com/ratanakvlun/deluge-ltconfig/releases/download/v${ltcver}/ltConfig-${ltcver}.egg
     fi
-    mkdir -p /home/${u}/.config/deluge/plugins
-    if [[ ! -f /home/${u}/.config/deluge/plugins/ltConfig-${ltcver}.egg ]]; then
-        cd /home/${u}/.config/deluge/plugins/
-        wget -q https://github.com/ratanakvlun/deluge-ltconfig/releases/download/v${ltcver}/ltConfig-${ltcver}.egg
-        chown $u: /home/${u}/.config/deluge/plugins/ltConfig-${ltcver}.egg
+    # as the user: root must not follow links planted in the user's config
+    local plugins="/home/${u}/.config/deluge/plugins" ltconf="/home/${u}/.config/deluge/ltconfig.conf" new
+    (cd / && runuser -u "$u" -- mkdir -p "$plugins")
+    if [[ ! -f $plugins/ltConfig-${ltcver}.egg ]]; then
+        (cd / && runuser -u "$u" -- wget -q -P "$plugins" "https://github.com/ratanakvlun/deluge-ltconfig/releases/download/v${ltcver}/ltConfig-${ltcver}.egg")
     fi
-    if grep -q user_agent /home/${u}/.config/deluge/ltconfig.conf > /dev/null 2>&1; then
-        sed -i "s/Deluge[^\"]*/Deluge ${dver}/g" /home/${u}/.config/deluge/ltconfig.conf
+    if (cd / && runuser -u "$u" -- grep -q user_agent "$ltconf") > /dev/null 2>&1; then
+        new=$(cd / && runuser -u "$u" -- sed "s/Deluge[^\"]*/Deluge ${dver}/g" "$ltconf") &&
+            printf '%s\n' "$new" | deluge_user_write "$u" "$ltconf"
     fi
 }
 
