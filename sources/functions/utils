@@ -221,13 +221,16 @@ function app_docs() {
     esac
 }
 
-# tmp_exec: remounts /tmp with exec when its live mount is noexec, to compile there. Sets an EXIT trap that calls
+# tmp_exec: remounts /tmp with exec when its live mount is noexec, to compile there; does nothing when /tmp is
+# already exec, so a second call keeps the options the first one saved. Sets an EXIT trap that calls
 # tmp_exec_restore: a script that sets its own EXIT trap afterwards must call tmp_exec_restore in it
 function tmp_exec() {
     local options
-    options=$(findmnt -no OPTIONS /tmp) || return 0
+    # -f: only the top mount when several are stacked on /tmp
+    options=$(findmnt -fno OPTIONS /tmp) || return 0
     [[ ,$options, == *,noexec,* ]] || return 0
-    mount -o "remount,${options},exec" /tmp || {
+    # some file systems refuse part of their own options on remount
+    mount -o "remount,${options},exec" /tmp 2> /dev/null || mount -o remount,exec /tmp || {
         echo_warn "Could not remount /tmp with exec, the build may fail"
         return 0
     }

@@ -152,6 +152,7 @@ function skip_libtorrent_deluge() {
 }
 
 function build_libtorrent_deluge() {
+    tmp_exec
     booststrap
     apt_install ${pythonver}-dev libssl-dev libzstd-dev
     # Some OpenSSL builds (Ubuntu 26.04) make the static libcrypto depend on jitterentropy, which a static link must name,

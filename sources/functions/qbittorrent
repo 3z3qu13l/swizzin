@@ -336,6 +336,7 @@ function install_zlib_ng() {
 }
 
 function build_libtorrent_qbittorrent() {
+    tmp_exec
     rm_if_exists /tmp/libtorrent
     booststrap
     apt_install libssl-dev
