@@ -18,4 +18,6 @@
 #################################################################################
 
 apt_remove quassel-core
+# older installs moved the init script aside
+rm -f /etc/init.d/quasselcore.BAK
 rm /install/.quassel.lock

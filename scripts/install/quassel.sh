@@ -20,7 +20,6 @@ IP=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 apt_install quassel-core
 
 echo_progress_start "Starting quassel"
-mv /etc/init.d/quasselcore /etc/init.d/quasselcore.BAK
 systemctl enable -q --now quasselcore >> ${log} 2>&1
 echo_progress_done
 

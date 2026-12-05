@@ -28,24 +28,6 @@ else
     swizdb set "calibre/library_path" "$CALIBRE_LIBRARY_PATH"
 fi
 
-clbServerPath="/home/$CALIBRE_LIBRARY_USER/.config/calibrecs"
-
-_adduser() {
-    echo_progress_start "Adding users to calibre content server"
-    for user in "${users[@]}"; do
-        echo_log_only "Adding user $user"
-        pass=$(_get_user_password "$user")
-        # the add subcommand takes the password verbatim on stdin; the interactive menu reads it from the tty
-        printf '%s' "$pass" | calibre-server --userdb "$clbServerPath"/server-users.sqlite --manage-users -- add "$user" || {
-            echo_error "Adding $user to calibre server failed."
-            exit 1
-        }
-    done
-    echo_progress_done "Users added to calibre content server"
-
-    chown -R "$CALIBRE_LIBRARY_USER": "$clbServerPath"
-}
-
 _systemd() {
     cat > /etc/systemd/system/calibrecs.service << CALICS
 [Unit]
@@ -83,8 +65,6 @@ _nginx() {
 
 }
 
-# adduser function is disabled as currently not all arches support this.
-# When arm64 is built from source or it is handled in the installer, this should be revisited
 if [[ -n $1 ]]; then
     exit 0
 fi
