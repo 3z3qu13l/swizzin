@@ -4,6 +4,7 @@
 
 ### Removed
 - The `/<user>` rTorrent XMLRPC location (`/etc/nginx/apps/<user>.scgi.conf`), deleted by `box update`: nginx and every PHP app share the www-data account, so any of them could run commands as each rTorrent user. Point external clients (Sonarr, Radarr, autobrr, Transdroid, nzb360) to `https://<host>/rutorrent/plugins/httprpc/action.php` instead, which needs ruTorrent. www-data keeps the rTorrent socket only while ruTorrent still runs in its PHP pool.
+- The curl and c-ares built from source into `/usr/local` for rTorrent, and `box upgrade curl`. That build replaced libcurl for every program (PHP, Transmission, `/usr/bin/curl`) and got no security fixes; rTorrent 0.15.3 and later resolve UDP trackers and DHT themselves (UDNS) and the distribution's libcurl resolves HTTP trackers without blocking. `box update` deletes the `/usr/local` build; a running rTorrent switches to the system libcurl at its next restart, without a rebuild.
 
 ## [3.15.0] (Feb 12 2026)
 

@@ -1,7 +1,6 @@
 #!/bin/bash
-# Runs before any app update: on a server upgraded to a new Debian release, the curl that rTorrent's
-# installer built in /usr/local can link libraries that are gone, which breaks curl and cmake.
-# No lock check: box upgrade curl builds it without rTorrent.
+# Removes the curl and c-ares that older installs built into /usr/local (rTorrent, box upgrade curl).
+# No lock check: box upgrade curl built them without rTorrent, and curl_local_remove only acts on that build.
 #shellcheck source=sources/functions/curl
 . /etc/swizzin/sources/functions/curl
-curl_local_remove_broken
+curl_local_remove

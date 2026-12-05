@@ -244,7 +244,6 @@ function _upgrade() {
 
 function _upgrade_all() {
     # These ask which version to build, or reset the nginx config; syncthing migrates its data to v2.
-    # curl has no lock file, so it is never picked up here.
     local skipped=(deluge nginx qbittorrent rtorrent syncthing)
     local apps=() failed=() app script
     for script in /usr/local/bin/swizzin/upgrade/*.sh; do
@@ -296,7 +295,7 @@ function _help() {
     echo
     printf "${sgformat}" "upgrade"
     echo -e "Runs the associated upgrade script." | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
-    echo -e "               Example: box upgrade plex curl" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "               Example: box upgrade plex ombi" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               box upgrade --all upgrades every installed package except rtorrent, qbittorrent, deluge, nginx and syncthing" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "adduser"
