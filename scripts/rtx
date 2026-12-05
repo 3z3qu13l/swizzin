@@ -136,7 +136,7 @@ function _itplugs() {
     # the plugins shipped with the installed ruTorrent but the ones its install drops on purpose,
     # then the third party ones it does not ship
     readarray -t plugs < <(rutorrent_git ls-tree --name-only HEAD plugins/ | sed 's|^plugins/||' | grep -vx -e _cloudflare -e dump)
-    for i in filemanager filemanager-media filemanager-share pausewebui ratiocolor; do
+    for i in filemanager filemanager-media filemanager-share geoip2 pausewebui ratiocolor; do
         [[ " ${plugs[*]} " == *" $i "* ]] || plugs+=("$i")
     done
 
@@ -182,6 +182,13 @@ function _itplugs() {
                     systemctl reload nginx
                 fi
                 ;;
+            geoip2)
+                if [[ -e /srv/rutorrent/plugins/geoip2 ]]; then
+                    echo_warn "geoip2 is already installed"
+                else
+                    rutorrent_geoip2_clone || echo_error "Could not download geoip2"
+                fi
+                ;;
             pausewebui)
                 git clone https://github.com/Gyran/rutorrent-pausewebui.git pausewebui > /dev/null 2>&1
                 ;;
@@ -223,14 +230,16 @@ function _rmplugs() {
     arg=("$@")
     result=("${arg[@]:1}")
     removea=()
-    plugs=(autotools checkport chunks cookies cpuload create data datadir diskspace edit erasedata extratio extsearch feeds filedrop filemanager filemanager-media filemanager-share fileupload geoip getdir history httprpc ipad loginmgr logoff lookat mediainfo mobile noty pausewebui ratio ratiocolor retrackers rpc rss rssurlrewrite rutracker_check scheduler screenshots seedingtime show_peers_like_wtorrent source spectrogram task theme throttle tracklabels trafic unpack uploadeta xmpp)
-
-    # Dynamically create whiptail options:
-    # Don't offer to remove plugins which aren't installed
-    for i in "${plugs[@]}"; do
-        if [[ -d /srv/rutorrent/plugins/$i ]]; then
-            removea+=("$i" '""')
-        fi
+    plugs=()
+    # the installed plugins, but ruTorrent's libraries (_task, _getdir...) and httprpc, through which the web UI
+    # and external clients (Sonarr, Radarr, autobrr) reach rTorrent
+    for i in /srv/rutorrent/plugins/*/; do
+        [[ -d $i ]] || continue
+        i=${i%/}
+        i=${i##*/}
+        [[ $i == _* || $i == httprpc ]] && continue
+        plugs+=("$i")
+        removea+=("$i" '""')
     done
     if [[ -z $result ]]; then
         results=$(mktemp)
@@ -243,9 +252,20 @@ function _rmplugs() {
 
         readarray -t result < "$results"
     fi
+    rc=0
     for result in "${result[@]}"; do
+        # an empty name would remove the whole plugins folder
+        found=""
+        for i in "${plugs[@]}"; do
+            [[ $i == "$result" ]] && found=1
+        done
+        if [[ -z $result || -z $found ]]; then
+            echo_error "'${result}' is not an installed plugin rtx can remove"
+            rc=1
+            continue
+        fi
         echo_info "Removing ${result}"
-        rm -rf /srv/rutorrent/plugins/${result}
+        rm -rf "/srv/rutorrent/plugins/${result}"
         case $result in
             filemanager-share)
                 rm -f /srv/fancyindex/share.php
@@ -261,6 +281,7 @@ function _rmplugs() {
         rm -f "$results"
         _function
     fi
+    return $rc
 }
 
 function _itthemes() {
@@ -368,7 +389,7 @@ case "$1" in
             echo_error "You must choose some plugins"
             exit 1
         fi
-        _rmplugs "$@"
+        _rmplugs "$@" || exit 1
         ;;
     "install-theme" | "itt")
         if [[ -z $2 ]]; then

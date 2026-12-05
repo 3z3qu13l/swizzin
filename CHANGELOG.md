@@ -5,6 +5,10 @@
 ### Removed
 - The `/<user>` rTorrent XMLRPC location (`/etc/nginx/apps/<user>.scgi.conf`), deleted by `box update`: nginx and every PHP app share the www-data account, so any of them could run commands as each rTorrent user. Point external clients (Sonarr, Radarr, autobrr, Transdroid, nzb360) to `https://<host>/rutorrent/plugins/httprpc/action.php` instead, which needs ruTorrent. www-data keeps the rTorrent socket only while ruTorrent still runs in its PHP pool.
 
+### Fixes
+- `box rtx` offers to remove the plugins actually installed (ruTorrent 5's names, third party ones) instead of ruTorrent 4's list, and refuses other names with a non-zero exit. ruTorrent's libraries (`_task`, `_getdir`...) and `httprpc` are not offered. `geoip2` can be installed again.
+- New ruTorrent users no longer get `$XMLRPCMountPoint = "/<user>"`, which named the removed `/<user>` location: ruTorrent's main config sets its default `/RPC2` again (`box update` changes it on existing servers).
+
 ## [3.15.0] (Feb 12 2026)
 
 ### Removed
