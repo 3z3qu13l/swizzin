@@ -419,7 +419,6 @@ function _adduser() {
                     eval systemctl start ${app}@"${user}"
                     ;;
                 rutorrent)
-                    if [[ ! -f /install/.rutorrent.lock ]]; then touch /install/.rutorrent.lock; fi
                     /usr/local/bin/swizzin/install/${app}.sh
                     ;;
                 *)
@@ -487,7 +486,6 @@ function _deluser() {
                     echo_info "Remember to manually remove the organizr account!"
                     ;;
                 rutorrent)
-                    if [[ ! -f /install/.rutorrent.lock ]]; then touch /install/.rutorrent.lock; fi
                     rm -rf /srv/rutorrent/conf/users/${user}
                     rm -rf /srv/rutorrent/share/users/${user}
                     # a later account given this uid would cross share/users
