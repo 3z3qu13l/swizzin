@@ -1,0 +1,150 @@
+#!/bin/bash
+# Superstation IPTV helpers: install a release in /opt/superstation, set the site password
+# https://github.com/austin-72/superstation-iptv
+
+#shellcheck source=sources/functions/npm
+. /etc/swizzin/sources/functions/npm
+
+superstation_dir=/opt/superstation
+superstation_unit=/etc/systemd/system/superstation.service
+# The Node.js npm_install puts in /usr/bin, never an nvm one in root's PATH (see swizdash)
+superstation_node=/usr/bin/node
+superstation_nginx_conf=/etc/nginx/sites-enabled/superstation
+
+function _superstation_datadir() {
+    echo "/home/$(_get_master_username)/.config/superstation"
+}
+
+# Prints the port Superstation listens on, from its unit
+function superstation_port() {
+    grep -oP '^Environment=PORT=\K[0-9]+' "$superstation_unit"
+}
+
+# Prints the HTTPS port nginx serves Superstation on, nothing without its server block
+function superstation_nginx_port() {
+    grep -oP 'listen \K[0-9]+' "$superstation_nginx_conf" 2> /dev/null | head -1
+}
+
+# Superstation needs Node.js 20 or newer, and nothing else from npm
+function _superstation_node_ok() {
+    "$superstation_node" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)' 2> /dev/null
+}
+
+# Waits up to a minute for Superstation to answer on its port
+function _superstation_answers() {
+    for _ in {1..12}; do
+        sleep 5
+        curl -fsS -o /dev/null "http://127.0.0.1:$(superstation_port)/" >> "$log" 2>&1 && return 0
+    done
+    return 1
+}
+
+# Downloads the latest release and swaps it in place of $superstation_dir: the service, if it runs, stops for
+# the swap only. Exits on failure, the current version left in place, or put back with its data when the new
+# one does not answer after starting
+function superstation_download_latest() {
+    local user datadir version old_version backup='' tmp new="${superstation_dir}.new" active=''
+    user=$(_get_master_username)
+    datadir=$(_superstation_datadir)
+    _superstation_node_ok || npm_install
+    if ! _superstation_node_ok; then
+        echo_error "Superstation needs Node.js 20 or newer in ${superstation_node}, found: $("$superstation_node" -v 2> /dev/null || echo none)"
+        exit 1
+    fi
+    version=$(github_latest_version austin-72/superstation-iptv)
+    if [[ -z $version ]]; then
+        echo_error "Could not find the latest Superstation release"
+        exit 1
+    fi
+
+    echo_progress_start "Downloading Superstation ${version}"
+    tmp=$(mktemp)
+    if ! curl -fsSL --retry 2 -o "$tmp" "https://github.com/austin-72/superstation-iptv/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
+        rm -f "$tmp"
+        echo_error "Could not download Superstation"
+        exit 1
+    fi
+    rm -rf "$new"
+    mkdir -p "$new"
+    if ! tar -xzf "$tmp" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1 || [[ ! -f $new/server.js ]]; then
+        rm -rf "$tmp" "$new"
+        echo_error "The Superstation archive is damaged"
+        exit 1
+    fi
+    rm -f "$tmp"
+    # root owns the code: the service must not be able to change what it runs (its own updater stays off)
+    chown -R root:root "$new"
+    chmod -R u=rwX,go=rX "$new"
+    echo_progress_done
+
+    systemctl -q is-active superstation && active=1 && systemctl stop superstation
+    # the new version may change the data on its first start: the last version's copy stays next to it,
+    # without the guide and image caches, which are downloaded again
+    if [[ -f $datadir/accounts.json ]]; then
+        old_version=$("$superstation_node" -p "require('${superstation_dir}/package.json').version" 2> /dev/null)
+        backup="${datadir}.${old_version:-old}.bak.tar"
+        rm -f "$datadir".*.bak.tar
+        if ! runuser -u "$user" -- tar -C "$datadir" --exclude=./epg --exclude=./cache -cf "$backup" . >> "$log" 2>&1; then
+            rm -rf "$new"
+            rm -f "$backup"
+            [[ -n $active ]] && systemctl start superstation
+            echo_error "Could not back up the Superstation data, nothing changed"
+            exit 1
+        fi
+    fi
+    rm -rf "${superstation_dir}.old"
+    if [[ -d $superstation_dir ]] && ! mv "$superstation_dir" "${superstation_dir}.old"; then
+        rm -rf "$new"
+        [[ -n $active ]] && systemctl start superstation
+        echo_error "Could not move the current Superstation aside"
+        exit 1
+    fi
+    if ! mv "$new" "$superstation_dir"; then
+        [[ -d ${superstation_dir}.old ]] && mv "${superstation_dir}.old" "$superstation_dir"
+        [[ -n $active ]] && systemctl start superstation
+        echo_error "Could not install Superstation in ${superstation_dir}"
+        exit 1
+    fi
+    if [[ -n $active ]]; then
+        systemctl start superstation
+        if ! _superstation_answers && [[ -d ${superstation_dir}.old && -n $backup ]]; then
+            systemctl stop superstation
+            rm -rf "$superstation_dir"
+            mv "${superstation_dir}.old" "$superstation_dir"
+            runuser -u "$user" -- tar -C "$datadir" -xf "$backup" >> "$log" 2>&1
+            systemctl start superstation
+            echo_error "Superstation ${version} did not start (journalctl -u superstation): ${old_version} and its data ${backup} are back"
+            exit 1
+        fi
+    fi
+    rm -rf "${superstation_dir}.old"
+    return 0
+}
+
+# superstation_set_password <user> <password>: sets the site password, and signs every device out. Creates the
+# data on a new install, so the setup page never opens. Stops the server while it writes, starts it again if it ran
+function superstation_set_password() {
+    local user=$1 pass=$2 active ret=0
+    # _get_user_password prints nothing without /root/<user>.info: the site would open with no password
+    if [[ -z $pass ]]; then
+        echo "Superstation: no password for ${user}, site password left as it is" >> "$log"
+        return 1
+    fi
+    active=$(systemctl is-active superstation 2> /dev/null)
+    systemctl stop superstation >> "$log" 2>&1
+    # the password comes on stdin, out of the process list; Superstation's own code writes it, with the
+    # starting values the server itself uses when no SITE_PASSWORD is set
+    printf '%s' "$pass" | (cd "$superstation_dir" && runuser -u "$user" -- "$superstation_node" -e '
+        const fs = require("fs");
+        const { Accounts } = require("./lib/accounts");
+        try {
+            const accounts = new Accounts(process.argv[1], { defaultPassword: "changeme", setupIfNew: true });
+            accounts.setSitePassword(fs.readFileSync(0, "utf8"));
+            accounts.store.flush(true);
+        } catch (e) {
+            console.error(e.message);
+            process.exit(1);
+        }' "$(_superstation_datadir)") >> "$log" 2>&1 || ret=1
+    [[ $active == active ]] && systemctl start superstation >> "$log" 2>&1
+    return $ret
+}

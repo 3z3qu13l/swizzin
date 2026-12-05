@@ -106,6 +106,18 @@ if [[ -f /install/.komga.lock ]]; then
     systemctl start komga
 fi
 
+# Superstation back on its own port, open to the network: it has its own site password
+if [[ -f /install/.superstation.lock ]]; then
+    #shellcheck source=sources/functions/superstation
+    . /etc/swizzin/sources/functions/superstation
+    active=$(systemctl is-active superstation)
+    sed -i -e 's/^Environment=HOST=.*/Environment=HOST=0.0.0.0/' \
+        -e 's/^Environment=TRUST_PROXY=.*/Environment=TRUST_PROXY=0/' "$superstation_unit"
+    systemctl daemon-reload
+    if [[ $active == "active" ]]; then systemctl restart superstation; fi
+    echo_warn "Superstation is now on http://<your server>:$(superstation_port), plain HTTP: passwords cross the network unencrypted"
+fi
+
 # Uptime Kuma back on its own port, open to the network: it has its own login
 if [[ -f /install/.uptimekuma.lock ]]; then
     #shellcheck source=sources/functions/uptimekuma

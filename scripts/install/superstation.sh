@@ -1,0 +1,88 @@
+#!/bin/bash
+# Superstation IPTV installer: an IPTV player, TV guide and recorder in the browser, on its own port (it cannot
+# run under a sub-path)
+
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/superstation
+. /etc/swizzin/sources/functions/superstation
+
+user=$(_get_master_username)
+datadir=$(_superstation_datadir)
+port=$(port 10001 32001)
+# nginx serves it on its own HTTPS port, nginx/superstation.sh
+host=0.0.0.0
+trust_proxy=0
+if [[ -f /install/.nginx.lock ]]; then
+    host=127.0.0.1
+    # the client address and https come from nginx's headers, for the sign-in limits and the cookie
+    trust_proxy=1
+fi
+
+# ffmpeg records, and converts the streams a browser cannot play
+apt_install ffmpeg
+superstation_download_latest
+
+echo_progress_start "Configuring Superstation"
+# a ~/.config made here by root would lock the master out of it
+[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
+runuser -u "$user" -- mkdir -p -m 700 "$datadir"
+
+# the setup page would let whoever opens it first choose the site password
+if ! superstation_set_password "$user" "$(_get_user_password "$user")"; then
+    echo_error "Could not set the Superstation password (see $log)"
+    exit 1
+fi
+
+cat > "$superstation_unit" <<- SERV
+	[Unit]
+	Description=Superstation IPTV, player, TV guide and recorder
+	After=network-online.target
+	Wants=network-online.target
+
+	[Service]
+	User=${user}
+	Group=${user}
+	WorkingDirectory=${superstation_dir}
+	Environment=NODE_ENV=production
+	Environment=DATA_DIR=${datadir}
+	Environment=HOST=${host}
+	Environment=PORT=${port}
+	Environment=TRUST_PROXY=${trust_proxy}
+	ExecStart=${superstation_node} server.js
+	Restart=on-failure
+	RestartSec=5
+	TimeoutStopSec=20
+	NoNewPrivileges=yes
+	PrivateTmp=yes
+	ProtectSystem=strict
+	ProtectHome=read-only
+	ReadWritePaths=${datadir}
+	ProtectKernelTunables=yes
+	ProtectKernelModules=yes
+	ProtectControlGroups=yes
+	RestrictSUIDSGID=yes
+	LockPersonality=yes
+
+	[Install]
+	WantedBy=multi-user.target
+SERV
+systemctl daemon-reload
+echo_progress_done
+
+if [[ -f /install/.nginx.lock ]]; then
+    echo_progress_start "Configuring nginx for Superstation"
+    bash /etc/swizzin/scripts/nginx/superstation.sh || exit 1
+    systemctl reload nginx
+    echo_progress_done
+fi
+
+systemctl enable -q --now superstation >> "$log" 2>&1
+touch /install/.superstation.lock
+
+if [[ -f /install/.nginx.lock ]]; then
+    echo_success "Superstation installed, on https://<your server>:$(superstation_nginx_port)"
+else
+    echo_success "Superstation installed, on http://<your server>:${port}"
+fi
+echo_info "The site password is your swizzin master password; the first profile you create is the admin"
