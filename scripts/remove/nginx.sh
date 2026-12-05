@@ -2,7 +2,7 @@
 
 systemctl stop -q nginx
 
-APT="nginx-extras nginx libnginx-mod-http-fancyindex ssl-cert php php-cli php-fpm php-dev php-xml php-curl php-xmlrpc php-json php-opcache"
+APT="nginx libnginx-mod-http-fancyindex ssl-cert php php-cli php-fpm php-dev php-xml php-curl php-xmlrpc php-json php-opcache"
 apt_remove $APT
 
 LIST='nginx-* php-*'
