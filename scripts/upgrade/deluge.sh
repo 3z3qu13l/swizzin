@@ -27,8 +27,6 @@ case ${DELUGE_VERSION} in
         whiptail_deluge_downupgrade
         deluge_version_info
         users=($(_get_user_list))
-        echo_progress_start "Checking for outdated deluge install method."
-        remove_ltcheckinstall
 
         install_fpm
         if ! skip_libtorrent_deluge; then
