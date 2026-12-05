@@ -2,8 +2,6 @@
 # ruTorrent removal
 # Author: liara
 
-users=($(cut -d: -f1 < /etc/htpasswd))
-
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/php
@@ -22,11 +20,7 @@ nginx_reload
 rutorrent_remove_account
 rm -rf /srv/rutorrent
 
-if [[ ! -f /install/.flood.lock ]]; then
-    rm -rf /etc/nginx/apps/rindex.conf
-    for u in "${users[@]}"; do
-        rm -f /etc/nginx/apps/${u}.scgi.conf
-    done
-fi
+# the download listing and each user's XMLRPC location: only ruTorrent's nginx script writes them
+rm -f /etc/nginx/apps/rindex.conf /etc/nginx/apps/*.scgi.conf
 rm -rf /install/.rutorrent.lock
 nginx_reload
