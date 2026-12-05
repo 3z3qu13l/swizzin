@@ -6,15 +6,6 @@ if [[ ! -f /install/.nginx.lock ]]; then
     exit 1
 fi
 
-#shellcheck source=sources/functions/php
-. /etc/swizzin/sources/functions/php
-phpversion=$(php_service_version)
-
-if [[ $phpversion == '7.0' ]]; then
-    echo_error "Your version of PHP is too old for Organizr"
-    exit 1
-fi
-
 #This won't recurse into the nginx setup, please change that there manually if you wish to move it. I just found this convenient.
 organizr_dir="/srv/organizr"
 

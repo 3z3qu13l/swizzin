@@ -35,8 +35,6 @@ function _selectiface() {
                 ;;
         esac
     done
-    # echo "Your interface has been set as $wgiface"
-    # echo "Groovy. Please wait a few moments while wireguard is installed ..."
 }
 
 function _install_wg() {
@@ -161,7 +159,6 @@ fi
 if [[ -z $wgiface ]]; then
     defiface=$(route | grep '^default' | grep -o '[^ ]*$')
     IFACES=($(ip link show | grep -i broadcast | grep UP | grep qlen | cut -d: -f 2 | cut -d@ -f 1 | sed -e 's/ //g'))
-    #MASTER=$(ip link show | grep -i broadcast | grep -e MASTER | cut -d: -f 2| cut -d@ -f 1 | sed -e 's/ //g')
     _defiface_confirm
     if [[ -f /install/.wireguard.lock ]]; then echo $wgiface > /install/.wireguard.lock; fi
 fi

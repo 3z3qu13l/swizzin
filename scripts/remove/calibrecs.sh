@@ -9,13 +9,6 @@ if [ -z "$CALIBRE_LIBRARY_USER" ]; then
     fi
 fi
 
-# if [ -z "$CALIBRE_LIBRARY_PATH" ]; then
-#     if ! CALIBRE_LIBRARY_USER="$(swizdb get calibre/library_path)"; then
-#         CALIBRE_LIBRARY_PATH="/home/$CALIBRE_LIBRARY_USER/Calibre Library"
-#         swizdb set "calibre/library_path" "$CALIBRE_LIBRARY_USER"
-#     fi
-# fi
-
 remove_unit calibrecs
 
 rm -rf /home/"$CALIBRE_LIBRARY_USER"/.config/calibrecs

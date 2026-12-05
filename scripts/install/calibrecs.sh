@@ -86,13 +86,9 @@ _nginx() {
 # adduser function is disabled as currently not all arches support this.
 # When arm64 is built from source or it is handled in the installer, this should be revisited
 if [[ -n $1 ]]; then
-    # users=("$1")
-    # _adduser
     exit 0
 fi
 
-# readarray -t users < <(_get_user_list)
-# _adduser
 _systemd
 _nginx
 
