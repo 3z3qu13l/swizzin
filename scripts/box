@@ -100,6 +100,8 @@ function _cli() {
     arg=("$@")
     packages=("${arg[@]:1}")
     local failed=()
+    #shellcheck source=sources/functions/utils
+    . /etc/swizzin/sources/functions/utils
     for app in "${packages[@]}"; do
         if [[ ! $app =~ ^[A-Za-z0-9_-]+$ ]]; then
             echo_warn "Invalid package name: $app"
@@ -109,7 +111,7 @@ function _cli() {
         else
             if [[ -f /usr/local/bin/swizzin/install/$app.sh ]]; then
                 echo_info "Installing $app"
-                echo_docs "applications/$app"
+                echo_docs "$(app_docs "$app")"
                 bash /usr/local/bin/swizzin/install/$app.sh || failed+=("$app")
             else
                 echo_warn "Package $app not found"
