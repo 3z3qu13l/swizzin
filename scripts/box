@@ -118,6 +118,7 @@ function _cli() {
                 [[ $app == airsonic ]] && echo_info "Airsonic is archived upstream since 2021: navidrome serves the same Subsonic apps"
                 [[ $app == homepage ]] && echo_info "Homepage is replaced by swizdash: box install swizdash"
                 [[ $app == rapidleech ]] && echo_info "Rapidleech is archived upstream since 2021 and no longer offered by swizzin"
+                [[ $app == xmrig ]] && echo_info "swizzin no longer installs a cryptocurrency miner"
                 failed+=("$app")
             fi
         fi
