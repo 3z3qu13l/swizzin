@@ -39,20 +39,20 @@ Defaults:
 
 The nginx lifecycle, which the reviews keep finding missing:
 
-- An nginx script that moves the app to `127.0.0.1` (or makes its cookie HTTPS only) needs the reverse in `scripts/remove/nginx.sh`, next to the Transmission, Deluge, Kavita and Komga blocks: back on its own port, restarted only if it was running. Otherwise `box remove nginx` leaves it unreachable.
+- An nginx script that moves the app to `127.0.0.1` (or makes its cookie HTTPS only) needs the reverse in `scripts/remove/nginx.sh`, like its Transmission, Deluge and Uptime Kuma blocks (Gotify's for an HTTPS-only cookie): back on its own port, restarted only if it was running. Otherwise `box remove nginx` leaves it unreachable.
 - An app on its own HTTPS port copies the main site's certificate when its server block is written. Add it to the loop in `scripts/install/letsencrypt.sh` that re-runs those nginx scripts, or it keeps the self-signed certificate after `box install letsencrypt`.
 - Check the port read back from the app's config before writing the nginx conf: an empty one breaks nginx for every app.
 
 Security rules for every app:
 
 - Refuse an empty password before creating the admin: `_get_user_password` prints nothing when the master's info file is missing.
-- Root never writes in the master's home with `cat >` or `chown`: a planted link would point it at a system file. Write as the master (`runuser -u "$user" -- tee`).
+- Root never writes in the master's home with `cat >` or `chown`: a planted link would point it at a system file. Write as the master: `runuser -u "$user" -- tee "$file" > /dev/null` (without the redirect, tee prints what it writes, passwords included). FileBrowser Quantum's install still writes its config as root: follow `scripts/install/uptimekuma.sh` for that part.
 - Never put a password on a command line, which every local user can read. Pass it on stdin; if the app's CLI only takes arguments, write a hash to its database instead.
 - An upgrade that swaps code or migrates a database backs up the database first, keeps the old version until the new one answers, and puts both back if it does not.
 
 Branch `feat/<app>` from master. Commits are conventional (`feat(<app>): …`), signed with `git commit -S`, and never carry a `Co-Authored-By` line. Run `shellcheck` (installed on the test VM) and `shfmt -d -i 4 -ci -sr` (on Windows, `pip install shfmt-py`; the binary lands in the Python user `Scripts` folder).
 
-On Windows, git does not keep the executable bit: rewriting commits (`reset --soft`, then `add`) records the scripts as 644, and the `check-permissions` CI fails. Before pushing, check `git ls-files -s scripts/*/<app>.sh` shows `100755`, else `git update-index --chmod=+x <files>`.
+On Windows, git does not keep the executable bit: every new file committed from Windows is recorded as 644 (also after `git reset` and a new `add`), and the `check-permissions` CI wants 755 under `scripts/` and 644 under `sources/`. Before pushing, check `git ls-files -s scripts/*/<app>.sh` shows `100755`, else `git update-index --chmod=+x <files>`.
 
 ## 3. Test on a server, never on production
 
@@ -104,7 +104,7 @@ Do this in `../swizzin-dashboard`, branch `feat/<app>`:
 
 ## 6. Release, then pin it in swizzin (only on the user's go-ahead)
 
-1. Merge the open dependency PRs of the dashboard first (`gh pr list --repo 3z3qu13l/swizzin-dashboard`), then pull and run `npm ci --prefix web && npm run check && npm test && npm run build`.
+1. List the dashboard's open dependency PRs (`gh pr list --repo 3z3qu13l/swizzin-dashboard`), show them to the user, and merge first the ones they approve. Then pull and run `npm ci --prefix web && npm run check && npm test && npm run build`.
 2. In the dashboard, write the release commit `chore: release X.Y.Z`. It bumps `version` in `package.json`, `web/package.json` and `web/package-lock.json`, and the `CHANGELOG.md` heading.
 3. Push the commit and the signed tag `vX.Y.Z` (`git tag -s`). GitHub reports that the push to `main` bypasses its rules: that is expected for a release commit. The `release.yml` workflow publishes `swizdash.tar.gz` and its `.sha256`.
 4. In swizzin, write the commit `chore(swizdash): X.Y.Z`. It sets `swizdash_version` and `swizdash_sha256` in `sources/functions/swizdash`, using the published `.sha256` file, checked against the downloaded archive.
