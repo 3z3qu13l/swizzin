@@ -1,6 +1,6 @@
 # TL;DR:
 
-1. Familiarize yourself with the documentation and code available at [swizzin Dev Docs](https://swizzin.ltd/dev/).
+1. Familiarize yourself with the documentation and code available at [swizzin Dev Docs](https://swizzin.ltd/dev/intro).
 1. Make sure your PRs target the `master` branch.
 1. PRs should meet specific criteria, including a completed checklist
     - If your PR doesn't meet the criteria, mark it as "Draft PR" and optionally prepend the title with `WIP:`.
@@ -18,7 +18,7 @@
 # Contributing guidelines
 Here are a couple things to take into account when contributing to swizzin.
 
-There is a large amount of further documentation and guidance available in our docs https://swizzin.ltd/dev/. You are expected to familiarise yourself with the documentation and the code.
+There is a large amount of further documentation and guidance available in our docs https://swizzin.ltd/dev/intro. You are expected to familiarise yourself with the documentation and the code.
 
 In case anything is not clear, we're always happy to explain and teach why/how these things are done; feel free to come talk to us in our Discord.
 
@@ -224,7 +224,7 @@ Please include service files for application management. Use the `%i` feature fo
 Whenever possible, please describe how is user management done within your application, and how you have adjusted `box` to handle this.
 
 ## Documentation
-For new applications, please make sure to make the necessary documentation pages on the [Swizzin Docs](https://github.com/liaralabs/docs.swizzin.ltd) repo. It's nice and convenient when you include the link to the Documentation repo PR in the PR here.
+For new applications, please make sure to make the necessary documentation pages on the [Swizzin Docs](https://github.com/swizzin/docs.swizzin.ltd) repo. It's nice and convenient when you include the link to the Documentation repo PR in the PR here.
 
 ## Adding an application
 An application is a set of scripts named after it (`<app>` below), which `box` finds by name.

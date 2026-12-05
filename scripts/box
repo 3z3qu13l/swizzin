@@ -312,7 +312,7 @@ function _help() {
     echo -e "               Example: sudo box fix-downloads friend" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "media-access"
-    echo -e "Lets a media server (plex, emby, jellyfin, airsonic, calibreweb) read a library folder and what is added to it later, and nothing else in the home. calibreweb may also write there. Run it again after moving files in from elsewhere" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "Lets a media server (plex, emby, jellyfin, calibreweb) read a library folder and what is added to it later, and nothing else in the home. calibreweb may also write there. Run it again after moving files in from elsewhere" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               Example: box media-access plex /home/user/media" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "update"
@@ -712,7 +712,7 @@ function _media_access() {
         echo_error "There is no account named $a: is the app installed?"
         exit 1
     elif ((uid == 0 || uid >= ${uid_min:-1000})); then
-        echo_error "$a is not a system account, such as a media server's (plex, emby, jellyfin, airsonic, calibreweb)"
+        echo_error "$a is not a system account, such as a media server's (plex, emby, jellyfin, calibreweb)"
         exit 1
     fi
     # Calibre-web edits the library and adds books to it

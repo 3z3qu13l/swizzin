@@ -2,8 +2,6 @@
 #
 # [Quick Box :: Install Resilio Sync (BTSync) package]
 #
-# GITHUB REPOS
-# GitHub _ packages  :   https://github.com/QuickBox/quickbox_packages
 # LOCAL REPOS
 # Local _ packages   :   /etc/QuickBox/packages
 # Author             :   QuickBox.IO | JMSolo

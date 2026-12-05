@@ -71,8 +71,7 @@ _install
 _library
 
 echo_info "You can install calibreweb or calibrecs separately"
-echo_docs "application/calibreweb"
-echo_docs "application/calibrecs"
+echo_docs "applications/calibreweb"
 
 touch /install/.calibre.lock
 echo_success "Calibre installed"
