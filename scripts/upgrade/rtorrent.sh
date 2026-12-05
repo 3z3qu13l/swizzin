@@ -117,6 +117,11 @@ if rtorrent_installed_atleast 0.16; then
     if rutorrent_perms_needed; then rutorrent_perms; fi
     rutorrent_tag=$(rutorrent_git describe --tags 2> /dev/null)
     if [[ -n $rutorrent_tag ]] && dpkg --compare-versions "${rutorrent_tag#v}" lt 5.3.9; then
-        echo_warn "ruTorrent ${rutorrent_tag} does not support rTorrent 0.16 (settings and some plugins will fail). Run box upgrade rutorrent to get the latest version."
+        # box upgrade rutorrent stays within a major version
+        if [[ $rutorrent_tag =~ ^v?5\. ]]; then
+            echo_warn "ruTorrent ${rutorrent_tag} does not support rTorrent 0.16 (settings and some plugins will fail). Run box upgrade rutorrent to get the latest version."
+        else
+            echo_warn "ruTorrent ${rutorrent_tag} does not support rTorrent 0.16 (settings and some plugins will fail). Reinstall ruTorrent to get the latest version."
+        fi
     fi
 fi
