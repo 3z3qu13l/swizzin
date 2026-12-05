@@ -12,7 +12,7 @@ function le_cf_api() {
     [[ -n $5 ]] && data=(--data "$5")
     # headers on stdin: on the command line the key would show in the process list
     printf 'X-Auth-Email: %s\nX-Auth-Key: %s\nContent-Type: application/json\n' "$1" "$2" |
-        curl -s -X "$3" "https://api.cloudflare.com/client/v4/$4" -H @- "${data[@]}"
+        curl -sS --max-time 30 -X "$3" "https://api.cloudflare.com/client/v4/$4" -H @- "${data[@]}"
 }
 
 function le_vsftpd_hook() {
