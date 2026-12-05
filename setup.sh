@@ -114,6 +114,7 @@ function _option_parse() {
                 # anything which begins with a cap is exported; sourced, so quotes and trailing comments are bash's
                 if grep -v '^#' "$envfile" | grep '^[A-Z]' -q; then
                     set -a
+                    # shellcheck source=/dev/null # the admin's own env file
                     source <(grep -v '^#' "$envfile" | grep '^[A-Z]')
                     set +a
                 fi
