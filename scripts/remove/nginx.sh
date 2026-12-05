@@ -106,4 +106,14 @@ if [[ -f /install/.komga.lock ]]; then
     systemctl start komga
 fi
 
+# Uptime Kuma back on its own port, open to the network: it has its own login
+if [[ -f /install/.uptimekuma.lock ]]; then
+    #shellcheck source=sources/functions/uptimekuma
+    . /etc/swizzin/sources/functions/uptimekuma
+    sed -i 's/^Environment=UPTIME_KUMA_HOST=.*/Environment=UPTIME_KUMA_HOST=0.0.0.0/' "$uptimekuma_unit"
+    systemctl daemon-reload
+    systemctl restart uptimekuma
+    echo_info "Uptime Kuma is now on http://<your server>:$(uptimekuma_port)"
+fi
+
 rm /install/.nginx.lock

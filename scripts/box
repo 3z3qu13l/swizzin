@@ -574,7 +574,7 @@ function _chpasswd() {
     mkdir -p /etc/htpasswd.d/
     (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr shinkro deluge filebrowser filebrowserquantum gotify kavita komga lounge netronome organizr qbittorrent qui transmission; do
+    for app in autobrr shinkro deluge filebrowser filebrowserquantum gotify kavita komga lounge netronome organizr qbittorrent qui transmission uptimekuma; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 kavita | komga)
@@ -595,6 +595,13 @@ function _chpasswd() {
                         systemctl stop filebrowserquantum >> $log 2>&1
                         fbq_set_password "$user" "$pass" || echo_warn "FileBrowser Quantum refused the password (see $log)"
                         [[ $fbqactive == active ]] && systemctl start filebrowserquantum >> $log 2>&1
+                    fi
+                    ;;
+                uptimekuma)
+                    # only the master has an account
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/uptimekuma
+                        uptimekuma_set_password "$user" "$pass" || echo_warn "Could not change the Uptime Kuma password (see $log)"
                     fi
                     ;;
                 filebrowser)

@@ -64,6 +64,7 @@ $L['SYNCTHING'] = 'Open Source Continuous File Synchronization between your devi
 $L['TAUTULLI'] = 'A python based web application for monitoring, analytics and notifications for Plex Media Server.';
 $L['TRANSFERSH'] = 'transfer.sh shares files from the command line, through a download link.';
 $L['TRANSMISSION'] = 'A simple, lightweight and stable torrent client with a built-in web UI and an RPC interface.';
+$L['UPTIMEKUMA'] = 'Uptime Kuma monitors your websites and services, alerts you when they go down, and publishes status pages.';
 $L['VSFTPD'] = 'An FTP server to access your machine\'s files remotely ';
 $L['WEBMIN'] = 'An one-stop-shop for managing your server through a web interface.';
 $L['WIREGUARD'] = 'A VPN-style solution to allow you to route all your personal traffic from your personal device through your machine.';
