@@ -110,10 +110,11 @@ fi
 if [[ -f /install/.uptimekuma.lock ]]; then
     #shellcheck source=sources/functions/uptimekuma
     . /etc/swizzin/sources/functions/uptimekuma
+    active=$(systemctl is-active uptimekuma)
     sed -i 's/^Environment=UPTIME_KUMA_HOST=.*/Environment=UPTIME_KUMA_HOST=0.0.0.0/' "$uptimekuma_unit"
     systemctl daemon-reload
-    systemctl restart uptimekuma
-    echo_info "Uptime Kuma is now on http://<your server>:$(uptimekuma_port)"
+    if [[ $active == "active" ]]; then systemctl restart uptimekuma; fi
+    echo_warn "Uptime Kuma is now on http://<your server>:$(uptimekuma_port), plain HTTP: passwords cross the network unencrypted"
 fi
 
 rm /install/.nginx.lock

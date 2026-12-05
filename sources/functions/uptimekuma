@@ -25,16 +25,18 @@ function uptimekuma_nginx_port() {
     grep -oP 'listen \K[0-9]+' "$uptimekuma_nginx_conf" 2> /dev/null | head -1
 }
 
-# Uptime Kuma 2 needs Node.js 20.4 or newer
+# Uptime Kuma 2 needs Node.js 20.4 or newer, and npm, which Debian's nodejs package lacks
 function _uptimekuma_node_ok() {
-    "$uptimekuma_node" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 20 || (a === 20 && b >= 4) ? 0 : 1)' 2> /dev/null
+    [[ -x /usr/bin/npm ]] && "$uptimekuma_node" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 20 || (a === 20 && b >= 4) ? 0 : 1)' 2> /dev/null
 }
 
 # Builds the latest stable release, as the master, then swaps it in place of $uptimekuma_dir:
-# the service, if it runs, stops for the swap only. Exits on failure, the current version left in place
+# the service, if it runs, stops for the swap only. Exits on failure, the current version left in place,
+# or put back with its database when the new one does not answer after starting
 function uptimekuma_download_latest() {
-    local user version tmp new="${uptimekuma_dir}.new" active=
+    local user datadir version old_version backup='' f tmp new="${uptimekuma_dir}.new" active=''
     user=$(_get_master_username)
+    datadir=$(_uptimekuma_datadir)
     _uptimekuma_node_ok || npm_install
     if ! _uptimekuma_node_ok; then
         echo_error "Uptime Kuma needs Node.js 20.4 or newer in ${uptimekuma_node}, found: $("$uptimekuma_node" -v 2> /dev/null || echo none)"
@@ -83,6 +85,21 @@ function uptimekuma_download_latest() {
     echo_progress_done
 
     systemctl -q is-active uptimekuma && active=1 && systemctl stop uptimekuma
+    # the new version migrates the database on its first start: the last version's copy stays next to it
+    if [[ -f $datadir/kuma.db ]]; then
+        old_version=$("$uptimekuma_node" -p "require('${uptimekuma_dir}/package.json').version" 2> /dev/null)
+        backup="$datadir/kuma.db.${old_version:-old}.bak"
+        rm -f "$datadir"/kuma.db.*.bak*
+        for f in kuma.db kuma.db-wal kuma.db-shm; do
+            [[ -f $datadir/$f ]] || continue
+            if ! runuser -u "$user" -- cp -p "$datadir/$f" "${backup}${f#kuma.db}"; then
+                rm -rf "$new"
+                [[ -n $active ]] && systemctl start uptimekuma
+                echo_error "Could not back up the Uptime Kuma database, nothing changed"
+                exit 1
+            fi
+        done
+    fi
     rm -rf "${uptimekuma_dir}.old"
     if [[ -d $uptimekuma_dir ]] && ! mv "$uptimekuma_dir" "${uptimekuma_dir}.old"; then
         rm -rf "$new"
@@ -94,9 +111,32 @@ function uptimekuma_download_latest() {
         echo_error "Could not install Uptime Kuma in ${uptimekuma_dir}"
         exit 1
     fi
+    if [[ -n $active ]]; then
+        systemctl start uptimekuma
+        if ! _uptimekuma_answers && [[ -d ${uptimekuma_dir}.old && -n $backup ]]; then
+            systemctl stop uptimekuma
+            rm -rf "$uptimekuma_dir"
+            mv "${uptimekuma_dir}.old" "$uptimekuma_dir"
+            rm -f "$datadir"/kuma.db-wal "$datadir"/kuma.db-shm
+            for f in kuma.db kuma.db-wal kuma.db-shm; do
+                [[ -f ${backup}${f#kuma.db} ]] && runuser -u "$user" -- cp -p "${backup}${f#kuma.db}" "$datadir/$f"
+            done
+            systemctl start uptimekuma
+            echo_error "Uptime Kuma ${version} did not start (journalctl -u uptimekuma): ${old_version} and its database ${backup} are back"
+            exit 1
+        fi
+    fi
     rm -rf "${uptimekuma_dir}.old"
-    [[ -n $active ]] && systemctl start uptimekuma
     return 0
+}
+
+# Waits up to 3 minutes, a long database migration included, for Uptime Kuma to answer on its port
+function _uptimekuma_answers() {
+    for _ in {1..36}; do
+        sleep 5
+        curl -fsS -o /dev/null "http://127.0.0.1:$(uptimekuma_port)/" >> "$log" 2>&1 && return 0
+    done
+    return 1
 }
 
 # uptimekuma_set_password <user> <password>: creates the Uptime Kuma admin account with this password, or
@@ -104,6 +144,11 @@ function uptimekuma_download_latest() {
 # setup page never opens. Stops the server while it writes, starts it again if it ran
 function uptimekuma_set_password() {
     local user=$1 pass=$2 active ret=0
+    # _get_user_password prints nothing without /root/<user>.info: that admin would open with no password
+    if [[ -z $pass ]]; then
+        echo "Uptime Kuma: no password for ${user}, account left as it is" >> "$log"
+        return 1
+    fi
     active=$(systemctl is-active uptimekuma 2> /dev/null)
     systemctl stop uptimekuma >> "$log" 2>&1
     # the password comes on stdin, out of the process list; the script uses Uptime Kuma's own modules
