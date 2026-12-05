@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (3z3qu13l fork)
+
+### Removed
+- The `/<user>` rTorrent XMLRPC location (`/etc/nginx/apps/<user>.scgi.conf`), deleted by `box update`: nginx and every PHP app share the www-data account, so any of them could run commands as each rTorrent user. Point external clients (Sonarr, Radarr, autobrr, Transdroid, nzb360) to `https://<host>/rutorrent/plugins/httprpc/action.php` instead, which needs ruTorrent. www-data keeps the rTorrent socket only while ruTorrent still runs in its PHP pool.
+
 ## [3.15.0] (Feb 12 2026)
 
 ### Removed

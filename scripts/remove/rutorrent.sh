@@ -18,9 +18,10 @@ rm -f /install/.rutorrent.nosymfollow.failed /install/.rutorrent.nginx-deny.fail
 rm -rf /etc/nginx/apps/rutorrent.conf
 nginx_reload
 rutorrent_remove_account
+rtorrent_socket_acl_sync
 rm -rf /srv/rutorrent
 
-# the download listing and each user's XMLRPC location: only ruTorrent's nginx script writes them
-rm -f /etc/nginx/apps/rindex.conf /etc/nginx/apps/*.scgi.conf
+# the download listing: only ruTorrent's nginx script writes it
+rm -f /etc/nginx/apps/rindex.conf
 rm -rf /install/.rutorrent.lock
 nginx_reload

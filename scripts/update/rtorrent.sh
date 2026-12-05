@@ -38,6 +38,7 @@ for u in "${users[@]}"; do
             rtorrent_session_acl "$u" >> "$log" 2>&1 || echo_warn "Could not let ruTorrent read /home/${u}/.sessions, Get .torrent will fail"
         fi
     fi
+    if rtorrent_socket_acl_needed "$u"; then rtorrent_socket_acl "$u"; fi
     if [[ $restart = 1 ]]; then
         echo_progress_start "Restarting rtorrent for ${u} after config update"
         systemctl try-restart rtorrent@${u}

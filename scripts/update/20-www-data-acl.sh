@@ -1,7 +1,7 @@
 #!/bin/bash
 # www-data (nginx, PHP) used to be in every user's group and every user in the www-data group: any SSH user
 # could read what www-data reads (Nextcloud's config.php and data, Organizr), and www-data every home.
-# Named ACLs now give www-data only the folders it serves and the rTorrent socket, then the groups are left.
+# Named ACLs now give www-data only the folders it serves (and the rTorrent socket while ruTorrent runs as it), then the groups are left.
 # Nothing is removed until every ACL is in place and www-data, without groups, really reads each folder.
 # A failure is kept in $failed, so the long walk of the download folders is not redone at every update.
 # shellcheck disable=SC2154 # log is exported by globals.sh
@@ -115,6 +115,7 @@ _migrate() {
         . /etc/swizzin/sources/functions/rtorrent
         for u in "${users[@]}"; do
             rtorrent_socket_acl "$u"
+            _rtorrent_socket_readers | grep -qx www-data || continue
             if ! getfacl -cp /run/"$u" 2> /dev/null | grep -q '^default:user:www-data:rw-' ||
                 { [[ -S /run/$u/.rtorrent.sock ]] && ! _test_as www-data -w /run/"$u"/.rtorrent.sock; }; then
                 problems+=("www-data cannot reach the rTorrent socket in /run/$u")

@@ -24,6 +24,10 @@ for a in rutorrent flood; do
         /usr/local/bin/swizzin/remove/$a.sh
     fi
 done
+# the socket folder's entries (rtorrent_socket_acl), once ruTorrent no longer changes them
+for u in "${users[@]}"; do
+    sed -i "\|^a+ /run/${u} |d" "/etc/tmpfiles.d/${u}.conf" 2> /dev/null
+done
 rm /etc/systemd/system/rtorrent@.service
 systemctl daemon-reload
 rm /install/.rtorrent.lock
