@@ -20,11 +20,6 @@ echo_info "Please visit https://www.plex.tv/claim, login, copy your plex claim t
 echo_query "Insert your Plex claim token" "e.g. 'claim-...' or blank"
 read 'claim'
 
-#versions=https://plex.tv/api/downloads/1.json
-#wgetresults="$(wget "${versions}" -O -)"
-#releases=$(grep -ioe '"label"[^}]*' <<<"${wgetresults}" | grep -i "\"distro\":\"ubuntu\"" | grep -m1 -i "\"build\":\"linux-ubuntu-x86_64\"")
-#latest=$(echo ${releases} | grep -m1 -ioe 'https://[^\"]*')
-
 echo_progress_start "Installing plex keys and sources ... "
 apt_install apt-transport-https
 apt_key_install https://downloads.plex.tv/plex-keys/PlexSign.v2.key /usr/share/keyrings/plexmediaserver.v2.gpg || {

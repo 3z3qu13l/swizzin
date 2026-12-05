@@ -56,15 +56,6 @@ function whiptail_deluge_downupgrade() {
     echo_log_only "deluge = $DELUGE_VERSION"
 }
 
-function remove_ltcheckinstall() {
-    oldv=$(apt-cache show libtorrent 2> /dev/null | grep checkinstall)
-    if [[ -n $oldv ]]; then
-        echo_progress_start "Removing checkinstall libtorrent"
-        dpkg -r libtorrent
-        echo_progress_done
-    fi
-}
-
 function deluge_version_info() {
     case $DELUGE_VERSION in
         2.0.x)
@@ -141,7 +132,6 @@ function deluge_version_info() {
             pythonmajor=$(get_candidate_version python3 | cut -d. -f1-2)
             python=python3
             deluge_git_branch="$(git ls-remote -q -t --refs https://github.com/deluge-torrent/deluge.git | awk '{sub("refs/tags/", ""); print $2 }' | awk '!/^$/' | sort -rV | grep "deluge-2.2." | grep -v "dev" | grep -v "post" | head -n 1)"
-            # deluge_git_branch=master
             ;;
         *)
             echo_error "Deluge version should be 2.0.x, 2.1.x, or 2.2.x. Setup will not proceed."
@@ -202,7 +192,6 @@ function build_libtorrent_deluge() {
     case $libtorrent_branch in
         RC_1_2)
             sed -i 's|, (arg("seconds") = 0, arg("tracker_idx") = -1, arg("flags") = reannounce_flags_t{}))|, (arg("seconds") = 0, arg("tracker_idx") = -1, arg("flags") = 1))|g' bindings/python/src/torrent_handle.cpp
-            #sed -i 's|static constexpr reannounce_flags_t ignore_min_interval = 0_bit|static constexpr reannounce_flags_t ignore_min_interval = 1_bit|g' include/libtorrent/torrent_handle.hpp
             ;;
         *) ;;
     esac
@@ -393,8 +382,6 @@ function _dconf() {
         localpass=$(tr -dc 'a-f0-9' < /dev/urandom | fold -w 40 | head -n 1)
         DWP=$(printf %s "$pass" | python3 ${local_packages}/deluge.Userpass.py "${DWSALT}")
         DUDID=$(python3 ${local_packages}/deluge.addHost.py)
-        # -- Secondary awk command -- #
-        #DPORT=$(awk -v min=59000 -v max=69024 'BEGIN{srand(); print int(min+rand()*(max-min+1))}')
         DWPORT=$(shuf -i 10001-11000 -n 1)
         # Behind nginx the web interface is only reached through it, without nginx its port is the only way in
         dweb_interface=0.0.0.0

@@ -7,10 +7,6 @@
 #shellcheck source=sources/functions/rutorrent
 . /etc/swizzin/sources/functions/rutorrent
 
-if [[ -d /srv/rutorrent ]] && [[ ! -f /install/.rutorrent.lock ]]; then
-    touch /install/.rutorrent.lock
-fi
-
 if [[ ! -f /install/.rutorrent.lock ]]; then
     echo_error "ruTorrent doesn't appear to be installed. Script exiting."
     exit 1

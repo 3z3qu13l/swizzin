@@ -106,10 +106,6 @@ function _option_parse() {
                 export test=true
                 echo_info "test = $test"
                 ;;
-            --rmgrsec)
-                rmgrsec=yes
-                echo_info "OVH Kernel nuke = $rmgrsec"
-                ;;
             --env)
                 shift
                 if [[ ! -f $1 ]]; then
@@ -225,11 +221,6 @@ function _preparation() {
     echo
 }
 
-#FYI code duplication from `box rmgrsec`
-function _nukeovh() {
-    bash /etc/swizzin/scripts/nukeovh
-}
-
 function _intro() {
     whiptail --title "Swizzin seedbox installer" --msgbox "Yo, what's up? Let's install this swiz." 7 43
 }
@@ -321,7 +312,6 @@ function _check_results() {
     if grep -qs rutorrent "$results" && ! grep -qs nginx "$results" && [[ ! -f /install/.nginx.lock ]]; then # Check nginx requirement for more than rutorrent
         if (whiptail --title "nginx conflict" --yesno --yes-button "Install nginx" --no-button "Remove ruTorrent" "WARNING: The installer has detected that ruTorrent is to be installed without nginx. To continue, the installer must either install nginx or remove ruTorrent from the packages to be installed." 8 78); then
             sed -i '1s/^/nginx\n/' /root/results
-            touch /tmp/.nginx.lock
         else
             sed -i '/rutorrent/d' /root/results
         fi
@@ -361,8 +351,6 @@ function _post() {
     if ! grep -q -ow '^export PATH=$PATH:/usr/local/bin/swizzin$' ~/.bashrc; then
         echo "export PATH=\$PATH:/usr/local/bin/swizzin" >> /root/.bashrc
     fi
-    #echo "export PATH=\$PATH:/usr/local/bin/swizzin" >> /home/$user/.bashrc
-    #chown ${user}: /home/$user/.profile
     echo "Defaults    secure_path = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin/swizzin" > /etc/sudoers.d/secure_path
     if [[ $distribution = "Ubuntu" ]]; then
         echo 'Defaults  env_keep -="HOME"' > /etc/sudoers.d/env_keep
@@ -426,8 +414,6 @@ if [[ $unattend != "true" ]]; then
     fi
 fi
 
-## If the user asked for rmgrsec or the install is not being attended, get into the kernel business
-if [[ -n $rmgrsec ]] || [[ $unattend != "true" ]]; then _nukeovh; fi
 _adduser
 #If setup is attended and there are no choices, go get some apps
 if [[ $unattend != "true" ]] && [[ ${#installArray[@]} -eq 0 ]]; then _choices; fi

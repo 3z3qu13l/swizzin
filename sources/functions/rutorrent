@@ -361,8 +361,8 @@ function _rutorrent_report_changes() {
     if [[ -n $changed ]]; then
         echo_warn "These ruTorrent files differ from its release $1, check them or reinstall ruTorrent: ${changed//$'\n'/, }"
     fi
-    changed=$(rutorrent_git ls-files --others -- '*.php' '*.user.ini' ':!share' ':!conf/users' ':!plugins/filemanager*' ':!plugins/fileshare' \
-        ':!plugins/ratiocolor' ':!plugins/geoip2' ':!plugins/mobile' ':!plugins/pausewebui' ':!plugins/theme/themes' 2>> "$log")
+    changed=$(rutorrent_git ls-files --others -- '*.php' '*.user.ini' ':!share' ':!conf/users' ':!plugins/filemanager*' \
+        ':!plugins/ratiocolor' ':!plugins/geoip2' ':!plugins/pausewebui' ':!plugins/theme/themes' 2>> "$log")
     if [[ -n $changed ]]; then
         echo_warn "These PHP files are not part of ruTorrent $1, check them or reinstall ruTorrent: ${changed//$'\n'/, }"
     fi
@@ -658,7 +658,7 @@ function rutorrent_php_needed() {
         [[ ! -S /run/php-fpm-rutorrent.sock ]]
 }
 
-# ruTorrent's public share links (rtx: filemanager-share, fileshare) run its code for the user who shared: in
+# ruTorrent's public share links (rtx: filemanager-share) run its code for the user who shared: in
 # its pool too, which alone reads the profiles
 function _rutorrent_nginx_public() {
     echo "# written by swizzin: ruTorrent's public links run in ruTorrent's PHP pool"
@@ -981,7 +981,7 @@ function rutorrent_fm_clone() {
 }
 
 # ruTorrent 5 or later, from its git clone or the tag kept while that is fetched again. Unknown is not 5: the
-# file manager plugins below are for 5, earlier releases keep the ones rtx gave them
+# file manager plugins below are for 5, and box upgrade rutorrent never moves a v3 or v4 install to it
 function _rutorrent_v5() {
     local t
     t=$(rutorrent_git describe --tags --abbrev=0 2> /dev/null) || t=$(cat /install/.rutorrent.tag 2> /dev/null)
