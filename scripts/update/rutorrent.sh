@@ -3,10 +3,14 @@
 if [ -f /install/.rutorrent.lock ]; then
     #Update club-QuickBox with latest changes
     # club-QuickBox was briefly set as the server-wide default theme, each user now picks theirs
-    sed -i 's/^\$defaultTheme = "club-QuickBox";/$defaultTheme = "";/' /srv/rutorrent/plugins/theme/conf.php 2> /dev/null
+    # files only: until ruTorrent's code is root's, www-data could have swapped one for a link that sed, run
+    # as root, would follow
+    f=/srv/rutorrent/plugins/theme/conf.php
+    [[ -f $f && ! -L $f ]] && sed -i 's/^\$defaultTheme = "club-QuickBox";/$defaultTheme = "";/' "$f"
     # ruTorrent reads it on every page load, and users added from now on no longer set it in their own config
+    f=/srv/rutorrent/conf/config.php
     # shellcheck disable=SC2016 # PHP's variable, written as it is
-    sed -i 's|^\t//\$XMLRPCMountPoint = "/RPC2";|\t$XMLRPCMountPoint = "/RPC2";|' /srv/rutorrent/conf/config.php 2> /dev/null
+    [[ -f $f && ! -L $f ]] && sed -i -E 's|^(\s*)//\s*(\$XMLRPCMountPoint\s*=\s*"/RPC2";)|\1\2|' "$f"
 
     cqbdir="/srv/rutorrent/plugins/theme/themes/club-QuickBox"
     #shellcheck source=sources/functions/rutorrent

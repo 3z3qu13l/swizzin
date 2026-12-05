@@ -136,7 +136,7 @@ function _itplugs() {
     # the plugins shipped with the installed ruTorrent but the ones its install drops on purpose,
     # then the third party ones it does not ship
     readarray -t plugs < <(rutorrent_git ls-tree --name-only HEAD plugins/ | sed 's|^plugins/||' | grep -vx -e _cloudflare -e dump)
-    for i in filemanager filemanager-media filemanager-share pausewebui ratiocolor; do
+    for i in filemanager filemanager-media filemanager-share geoip2 pausewebui ratiocolor; do
         [[ " ${plugs[*]} " == *" $i "* ]] || plugs+=("$i")
     done
 
@@ -180,6 +180,13 @@ function _itplugs() {
                     echo_warn "filemanager-media is already installed"
                 elif rutorrent_fm_media_install && rutorrent_nginx_media_needed && rutorrent_nginx_media; then
                     systemctl reload nginx
+                fi
+                ;;
+            geoip2)
+                if [[ -e /srv/rutorrent/plugins/geoip2 ]]; then
+                    echo_warn "geoip2 is already installed"
+                else
+                    rutorrent_geoip2_clone || echo_error "Could not download geoip2"
                 fi
                 ;;
             pausewebui)
@@ -227,6 +234,7 @@ function _rmplugs() {
     # the installed plugins, but ruTorrent's libraries (_task, _getdir...) and httprpc, through which the web UI
     # and external clients (Sonarr, Radarr, autobrr) reach rTorrent
     for i in /srv/rutorrent/plugins/*/; do
+        [[ -d $i ]] || continue
         i=${i%/}
         i=${i##*/}
         [[ $i == _* || $i == httprpc ]] && continue
@@ -244,9 +252,16 @@ function _rmplugs() {
 
         readarray -t result < "$results"
     fi
+    rc=0
     for result in "${result[@]}"; do
-        if [[ " ${plugs[*]} " != *" $result "* ]]; then
-            echo_error "${result} is not an installed plugin rtx can remove"
+        # an empty name would remove the whole plugins folder
+        found=""
+        for i in "${plugs[@]}"; do
+            [[ $i == "$result" ]] && found=1
+        done
+        if [[ -z $result || -z $found ]]; then
+            echo_error "'${result}' is not an installed plugin rtx can remove"
+            rc=1
             continue
         fi
         echo_info "Removing ${result}"
@@ -266,6 +281,7 @@ function _rmplugs() {
         rm -f "$results"
         _function
     fi
+    return $rc
 }
 
 function _itthemes() {
@@ -373,7 +389,7 @@ case "$1" in
             echo_error "You must choose some plugins"
             exit 1
         fi
-        _rmplugs "$@"
+        _rmplugs "$@" || exit 1
         ;;
     "install-theme" | "itt")
         if [[ -z $2 ]]; then

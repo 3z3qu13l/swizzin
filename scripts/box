@@ -875,7 +875,7 @@ case "$1" in
         ;;
     "rtx")
         /usr/local/bin/swizzin/rtx "${@:2}"
-        exit 0
+        exit $?
         ;;
     "update")
         _update "$2"

@@ -46,7 +46,7 @@ function rutorrent_install() {
     fi
 
     if [[ ! -d /srv/rutorrent/plugins/geoip2 ]]; then
-        git clone https://github.com/Micdu70/geoip2-rutorrent /srv/rutorrent/plugins/geoip2 >> ${log} 2>&1 || {
+        rutorrent_geoip2_clone || {
             echo_error "git of geoip2 plugin to main plugins seems to have failed"
         }
     fi
@@ -975,6 +975,11 @@ RUFMC
 function rutorrent_fm_clone() {
     GIT_TERMINAL_PROMPT=0 timeout 120 git clone -q https://github.com/nelu/rutorrent-filemanager /srv/rutorrent/plugins/filemanager >> "$log" 2>&1 &&
         git -C /srv/rutorrent/plugins/filemanager checkout -q b88cf1faad2a10203ca916cab2004e50beabdbc8 >> "$log" 2>&1
+}
+
+# Clones the third party geoip2 plugin (the install and box rtx) into ruTorrent's plugins
+function rutorrent_geoip2_clone() {
+    git clone https://github.com/Micdu70/geoip2-rutorrent /srv/rutorrent/plugins/geoip2 >> "$log" 2>&1
 }
 
 # ruTorrent 5 or later, from its git clone or the tag kept while that is fetched again. Unknown is not 5: the
