@@ -43,10 +43,15 @@ function _source_setup() {
             echo "/etc/swizzin/.dev.lock created"
         fi
         echo "Best of luck and please follow the contribution guidelines cheerio"
-    else
+    elif [[ ! -e /etc/swizzin ]]; then
         echo -e "...\tCloning swizzin repo to localhost"
-        git clone https://github.com/swizzin/swizzin.git /etc/swizzin >> ${log} 2>&1
+        git clone https://github.com/3z3qu13l/swizzin.git /etc/swizzin >> ${log} 2>&1 || {
+            echo "Could not clone swizzin: see $log and run setup again"
+            exit 1
+        }
         echo -e "\tSwizzin cloned!"
+    else
+        echo -e "\tUsing the existing /etc/swizzin"
     fi
 
     ln -s /etc/swizzin/scripts/ /usr/local/bin/swizzin
@@ -170,7 +175,6 @@ function _option_parse() {
             if [[ " ${priority[@]} " =~ " ${i} " ]]; then
                 echo "$i" >> /root/results
                 echo_log_only "$i added to install queue 1"
-                touch /tmp/."$i".lock
             else
                 echo "$i" >> /root/results2
                 echo_log_only "$i added to install queue 2"
@@ -265,14 +269,10 @@ function _choices() {
         done
         rm -f /root/guis
     fi
-    while IFS= read -r result; do
-        touch /tmp/.$result.lock
-    done < "$results"
-
     locksextra=($(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d "." -f 1 | sort -d))
     for i in "${locksextra[@]}"; do
         app=${i}
-        if [[ ! -f /tmp/.$app.lock ]]; then
+        if ! grep -qx "$app" "$results"; then
             extras+=("$i" '""')
         fi
     done
