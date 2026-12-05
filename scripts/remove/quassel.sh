@@ -19,5 +19,5 @@
 #
 #################################################################################
 
-apt_remove --purge quassel-core
+apt_remove quassel-core
 rm /install/.quassel.lock
