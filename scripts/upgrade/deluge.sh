@@ -16,6 +16,7 @@ fi
 . /etc/swizzin/sources/functions/fpm
 
 whiptail_deluge
+users=($(_get_user_list))
 
 case ${DELUGE_VERSION} in
     [Rr][Ee][Pp][Oo])
@@ -26,7 +27,6 @@ case ${DELUGE_VERSION} in
         detect_libtorrent_rasterbar_conflict deluge
         whiptail_deluge_downupgrade
         deluge_version_info
-        users=($(_get_user_list))
 
         install_fpm
         if ! skip_libtorrent_deluge; then
