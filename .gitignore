@@ -8,3 +8,6 @@ dev.env
 
 # Ignore JetBrains IDE's project settings folder
 .idea/**
+
+# Local notes for Claude skills: hosts and accounts, never published
+.claude/skills/*/*.local.md
