@@ -2,6 +2,11 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+
+if [[ ! -f /install/.nzbhydra.lock ]]; then
+    echo_error "NZBHydra doesn't appear to be installed!"
+    exit 1
+fi
 active=$(systemctl is-active nzbhydra)
 username=$(_get_master_username)
 
