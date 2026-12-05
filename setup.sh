@@ -43,13 +43,16 @@ function _source_setup() {
             echo "/etc/swizzin/.dev.lock created"
         fi
         echo "Best of luck and please follow the contribution guidelines cheerio"
-    elif [[ ! -e /etc/swizzin ]]; then
+    elif [[ ! -e /etc/swizzin || -z $(ls -A /etc/swizzin) ]]; then
         echo -e "...\tCloning swizzin repo to localhost"
         git clone https://github.com/3z3qu13l/swizzin.git /etc/swizzin >> ${log} 2>&1 || {
             echo "Could not clone swizzin: see $log and run setup again"
             exit 1
         }
         echo -e "\tSwizzin cloned!"
+    elif [[ ! -f /etc/swizzin/sources/globals.sh ]]; then
+        echo "/etc/swizzin exists but is not a swizzin copy: move it away (or delete it) and run setup again"
+        exit 1
     else
         echo -e "\tUsing the existing /etc/swizzin"
     fi
@@ -269,10 +272,9 @@ function _choices() {
         done
         rm -f /root/guis
     fi
-    locksextra=($(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d "." -f 1 | sort -d))
-    for i in "${locksextra[@]}"; do
-        app=${i}
-        if ! grep -qx "$app" "$results"; then
+    allapps=($(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d "." -f 1 | sort -d))
+    for i in "${allapps[@]}"; do
+        if ! grep -qx "$i" "$results"; then
             extras+=("$i" '""')
         fi
     done
