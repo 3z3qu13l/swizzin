@@ -310,19 +310,14 @@ function deluge_web_listen() {
 function dweb_check() {
     deluge_web_bin=$(command -v deluge-web || echo "/usr/bin/deluge-web")
     sed -i "s|ExecStart=.*|ExecStart=$(command -v deluged || echo /usr/bin/deluged) -d|g" /etc/systemd/system/deluged@.service
-    case $DELUGE_VERSION in
-        2.2.x | 2.1.x | 2.0.x)
-            sed -i "s|ExecStart=.*|ExecStart=${deluge_web_bin} -d|g" /etc/systemd/system/deluge-web@.service
-            ;;
-        *)
-            echo_error "$DELUGE_VERSION branch not recognized. Setup will now exit"
-            exit 1
-            ;;
-    esac
+    sed -i "s|ExecStart=.*|ExecStart=${deluge_web_bin} -d|g" /etc/systemd/system/deluge-web@.service
     systemctl daemon-reload
     for u in ${users[@]}; do
+        # deluge-web saves web.conf over the file when it stops, which would undo the default_daemon edit below
+        web_active=$(systemctl is-active "deluge-web@${u}")
+        systemctl stop "deluge-web@${u}"
         localpass=$(grep localclient /home/$u/.config/deluge/auth | cut -d: -f2)
-        DUDID=$(${pythonver} /usr/local/bin/swizzin/deluge.addHost.py)
+        DUDID=$(python3 /usr/local/bin/swizzin/deluge.addHost.py)
         DPORT=$(grep daemon_port /home/$u/.config/deluge/core.conf | grep -oP '\d+')
 
         if [[ -f /home/${u}/.config/deluge/hostlist.conf ]]; then
@@ -346,6 +341,9 @@ function dweb_check() {
 DHL
         sed -i "s/\"default_daemon\":.*/\"default_daemon\": \"${DUDID}\",/g" /home/${u}/.config/deluge/web.conf
         chown -R $u: /home/${u}/.config/deluge
+        if [[ $web_active == active ]]; then
+            systemctl start "deluge-web@${u}"
+        fi
     done
 }
 
