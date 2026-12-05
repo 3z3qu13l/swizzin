@@ -2,8 +2,6 @@
 #
 # [Quick Box :: Remove x2go package]
 #
-# GITHUB REPOS
-# GitHub _ packages  :   https://github.com/QuickBox/quickbox_packages
 # LOCAL REPOS
 # Local _ packages   :   /etc/QuickBox/packages
 # Author             :   QuickBox.IO | liara
@@ -20,4 +18,4 @@
 #################################################################################
 apt_remove --purge x2goserver* xfce4*
 rm /install/.x2go.lock
-rm /etc/apt/sources.list.d/x2go*
+rm -f /etc/apt/sources.list.d/x2go*

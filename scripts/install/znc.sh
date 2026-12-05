@@ -12,7 +12,6 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
-DISTRO=$(lsb_release -is)
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
 
@@ -21,13 +20,6 @@ useradd znc -m -s /bin/bash
 passwd znc -l >> ${log} 2>&1
 echo_progress_done
 
-if [[ $DISTRO == Debian ]]; then
-    #shellcheck source=sources/functions/backports
-    . /etc/swizzin/sources/functions/backports
-    check_debian_backports
-    set_packages_to_backports znc
-    apt_update
-fi
 apt_install znc
 #sudo -u znc crontab -l | echo -e "*/10 * * * * /usr/bin/znc >/dev/null 2>&1\n@reboot /usr/bin/znc >/dev/null 2>&1" | crontab -u znc - > /dev/null 2>&1
 echo_progress_start "Installing systemd service"

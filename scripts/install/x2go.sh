@@ -22,14 +22,9 @@ apt_install xfce4
 #disable lightdm because it causes suspend issues on Ubuntu
 systemctl disable --now lightdm >> ${log} 2>&1
 
-echo_progress_start "Installing x2go repositories ... "
-
-if [[ $distribution == Ubuntu ]]; then
-    apt_install software-properties-common
-    apt-add-repository ppa:x2go/stable -y >> ${log} 2>&1
-    echo_progress_done "Repos installed via PPA"
-    apt_update
-else
+# Ubuntu ships x2goserver in universe
+if [[ $distribution != Ubuntu ]]; then
+    echo_progress_start "Installing x2go repositories ... "
     x2go_key=$(mktemp)
     apt_key_install "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x972FD88FA0BAFB578D0476DFE1F958385BFE2B6E" "$x2go_key" || {
         rm -f "$x2go_key"
