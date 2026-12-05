@@ -15,6 +15,12 @@ fi
 cert=$(grep -m1 -oP '^\s*ssl_certificate\s+\K[^;]+' /etc/nginx/sites-enabled/default)
 key=$(grep -m1 -oP '^\s*ssl_certificate_key\s+\K[^;]+' /etc/nginx/sites-enabled/default)
 master=$(_get_master_username)
+# box remove nginx deletes it with /etc/nginx: written again from swizdash's own token
+if [[ ! -f /etc/nginx/swizdash-token.conf ]]; then
+    #shellcheck source=sources/functions/swizdash
+    . /etc/swizzin/sources/functions/swizdash
+    swizdash_token
+fi
 # a broken server block would take the whole nginx down; without the master's password file, nobody logs in
 if [[ -z $cert || -z $key || ! -f /etc/nginx/swizdash-token.conf || -z $master || ! -f /etc/htpasswd.d/htpasswd.${master} ]]; then
     echo_error "Could not find the nginx certificate, the swizdash token or the master's password file, swizdash nginx config not written"
