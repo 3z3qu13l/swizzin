@@ -1,5 +1,6 @@
 #!/bin/bash
 # shellcheck disable=SC2154 # log is exported by globals.sh
+[[ -f /install/.rtorrent.lock ]] || exit 0
 users=($(cut -d: -f1 < /etc/htpasswd))
 
 #shellcheck source=sources/functions/rtorrent

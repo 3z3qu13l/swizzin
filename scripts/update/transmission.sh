@@ -66,7 +66,7 @@ if [ -f /install/.transmission.lock ]; then
         for u in "${users[@]}"; do
             conf="/home/${u}/.config/transmission-daemon/settings.json"
             [[ -f $conf ]] || continue
-            readarray -t user_dirs < <(jq -r '(.["download-dir"] // .download_dir), (.["incomplete-dir"] // .incomplete_dir), (.["watch-dir"] // .watch_dir) | values' "$conf" 2> /dev/null)
+            readarray -t user_dirs < <(runuser -u "$u" -- jq -r '(.["download-dir"] // .download_dir), (.["incomplete-dir"] // .incomplete_dir), (.["watch-dir"] // .watch_dir) | values' "$conf" 2> /dev/null)
             dirs+=("${user_dirs[@]}")
         done
         _apparmor_transmission "${dirs[@]}"
