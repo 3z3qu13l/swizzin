@@ -1,0 +1,187 @@
+#!/bin/bash
+# Uptime Kuma helpers: install a release in /opt/uptimekuma, set the master's account
+# https://github.com/louislam/uptime-kuma
+
+#shellcheck source=sources/functions/npm
+. /etc/swizzin/sources/functions/npm
+
+uptimekuma_dir=/opt/uptimekuma
+uptimekuma_unit=/etc/systemd/system/uptimekuma.service
+# The Node.js npm_install puts in /usr/bin, never an nvm one in root's PATH (see swizdash)
+uptimekuma_node=/usr/bin/node
+uptimekuma_nginx_conf=/etc/nginx/sites-enabled/uptimekuma
+
+function _uptimekuma_datadir() {
+    echo "/home/$(_get_master_username)/.config/uptimekuma"
+}
+
+# Prints the port Uptime Kuma listens on, from its unit
+function uptimekuma_port() {
+    grep -oP '^Environment=UPTIME_KUMA_PORT=\K[0-9]+' "$uptimekuma_unit"
+}
+
+# Prints the HTTPS port nginx serves Uptime Kuma on, nothing without its server block
+function uptimekuma_nginx_port() {
+    grep -oP 'listen \K[0-9]+' "$uptimekuma_nginx_conf" 2> /dev/null | head -1
+}
+
+# Uptime Kuma 2 needs Node.js 20.4 or newer, and npm, which Debian's nodejs package lacks
+function _uptimekuma_node_ok() {
+    [[ -x /usr/bin/npm ]] && "$uptimekuma_node" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 20 || (a === 20 && b >= 4) ? 0 : 1)' 2> /dev/null
+}
+
+# Builds the latest stable release, as the master, then swaps it in place of $uptimekuma_dir:
+# the service, if it runs, stops for the swap only. Exits on failure, the current version left in place,
+# or put back with its database when the new one does not answer after starting
+function uptimekuma_download_latest() {
+    local user datadir version old_version backup='' f tmp new="${uptimekuma_dir}.new" active=''
+    user=$(_get_master_username)
+    datadir=$(_uptimekuma_datadir)
+    _uptimekuma_node_ok || npm_install
+    if ! _uptimekuma_node_ok; then
+        echo_error "Uptime Kuma needs Node.js 20.4 or newer in ${uptimekuma_node}, found: $("$uptimekuma_node" -v 2> /dev/null || echo none)"
+        exit 1
+    fi
+    # releases/latest is the newest stable release, the betas are prereleases
+    version=$(github_latest_version louislam/uptime-kuma)
+    if [[ -z $version ]]; then
+        echo_error "Could not find the latest Uptime Kuma release"
+        exit 1
+    fi
+
+    echo_progress_start "Downloading Uptime Kuma ${version}"
+    tmp=$(mktemp)
+    if ! curl -fsSL --retry 2 -o "$tmp" "https://github.com/louislam/uptime-kuma/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
+        rm -f "$tmp"
+        echo_error "Could not download Uptime Kuma"
+        exit 1
+    fi
+    rm -rf "$new"
+    mkdir -p "$new"
+    if ! tar -xzf "$tmp" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1; then
+        rm -rf "$tmp" "$new"
+        echo_error "The Uptime Kuma archive is damaged"
+        exit 1
+    fi
+    rm -f "$tmp"
+    echo_progress_done
+
+    echo_progress_start "Installing the Uptime Kuma dependencies, this takes a few minutes"
+    # the packages' install scripts run as the master, not root; the npm cache goes away with the build
+    chown -R "$user:" "$new"
+    # npm 12 runs only the install scripts package.json allows: SQLite's fetches its native module, checked below
+    if ! (cd "$new" && runuser -u "$user" -- env HOME="$new" npm_config_cache="$new/.npm-cache" sh -c \
+        '/usr/bin/npm ci --omit=dev --no-audit --no-fund && /usr/bin/npm run download-dist') >> "$log" 2>&1 ||
+        [[ ! -f $new/dist/index.html ]] ||
+        ! (cd "$new" && runuser -u "$user" -- "$uptimekuma_node" -e 'require("@louislam/sqlite3")') >> "$log" 2>&1; then
+        rm -rf "$new"
+        echo_error "Could not install the Uptime Kuma dependencies (see $log)"
+        exit 1
+    fi
+    rm -rf "$new/.npm-cache"
+    # root owns the code: the service must not be able to change what it runs
+    chown -R root:root "$new"
+    chmod -R u=rwX,go=rX "$new"
+    echo_progress_done
+
+    systemctl -q is-active uptimekuma && active=1 && systemctl stop uptimekuma
+    # the new version migrates the database on its first start: the last version's copy stays next to it
+    if [[ -f $datadir/kuma.db ]]; then
+        old_version=$("$uptimekuma_node" -p "require('${uptimekuma_dir}/package.json').version" 2> /dev/null)
+        backup="$datadir/kuma.db.${old_version:-old}.bak"
+        rm -f "$datadir"/kuma.db.*.bak*
+        for f in kuma.db kuma.db-wal kuma.db-shm; do
+            [[ -f $datadir/$f ]] || continue
+            if ! runuser -u "$user" -- cp -p "$datadir/$f" "${backup}${f#kuma.db}"; then
+                rm -rf "$new"
+                [[ -n $active ]] && systemctl start uptimekuma
+                echo_error "Could not back up the Uptime Kuma database, nothing changed"
+                exit 1
+            fi
+        done
+    fi
+    rm -rf "${uptimekuma_dir}.old"
+    if [[ -d $uptimekuma_dir ]] && ! mv "$uptimekuma_dir" "${uptimekuma_dir}.old"; then
+        rm -rf "$new"
+        echo_error "Could not move the current Uptime Kuma aside"
+        exit 1
+    fi
+    if ! mv "$new" "$uptimekuma_dir"; then
+        [[ -d ${uptimekuma_dir}.old ]] && mv "${uptimekuma_dir}.old" "$uptimekuma_dir"
+        echo_error "Could not install Uptime Kuma in ${uptimekuma_dir}"
+        exit 1
+    fi
+    if [[ -n $active ]]; then
+        systemctl start uptimekuma
+        if ! _uptimekuma_answers && [[ -d ${uptimekuma_dir}.old && -n $backup ]]; then
+            systemctl stop uptimekuma
+            rm -rf "$uptimekuma_dir"
+            mv "${uptimekuma_dir}.old" "$uptimekuma_dir"
+            rm -f "$datadir"/kuma.db-wal "$datadir"/kuma.db-shm
+            for f in kuma.db kuma.db-wal kuma.db-shm; do
+                [[ -f ${backup}${f#kuma.db} ]] && runuser -u "$user" -- cp -p "${backup}${f#kuma.db}" "$datadir/$f"
+            done
+            systemctl start uptimekuma
+            echo_error "Uptime Kuma ${version} did not start (journalctl -u uptimekuma): ${old_version} and its database ${backup} are back"
+            exit 1
+        fi
+    fi
+    rm -rf "${uptimekuma_dir}.old"
+    return 0
+}
+
+# Waits up to 3 minutes, a long database migration included, for Uptime Kuma to answer on its port
+function _uptimekuma_answers() {
+    for _ in {1..36}; do
+        sleep 5
+        curl -fsS -o /dev/null "http://127.0.0.1:$(uptimekuma_port)/" >> "$log" 2>&1 && return 0
+    done
+    return 1
+}
+
+# uptimekuma_set_password <user> <password>: creates the Uptime Kuma admin account with this password, or
+# changes its password and logs out its sessions. Creates and migrates the database when missing, so the
+# setup page never opens. Stops the server while it writes, starts it again if it ran
+function uptimekuma_set_password() {
+    local user=$1 pass=$2 active ret=0
+    # _get_user_password prints nothing without /root/<user>.info: that admin would open with no password
+    if [[ -z $pass ]]; then
+        echo "Uptime Kuma: no password for ${user}, account left as it is" >> "$log"
+        return 1
+    fi
+    active=$(systemctl is-active uptimekuma 2> /dev/null)
+    systemctl stop uptimekuma >> "$log" 2>&1
+    # the password comes on stdin, out of the process list; the script uses Uptime Kuma's own modules
+    printf '%s' "$pass" | (cd "$uptimekuma_dir" && runuser -u "$user" -- env DATA_DIR="$(_uptimekuma_datadir)/" "$uptimekuma_node" -e '
+        const fs = require("fs");
+        const Database = require("./server/database");
+        const { R } = require("redbean-node");
+        const passwordHash = require("./server/password-hash");
+        const { initJWTSecret } = require("./server/util-server");
+        (async () => {
+            const username = process.argv[1];
+            const password = fs.readFileSync(0, "utf8");
+            Database.initDataDir({});
+            await Database.connect(false, false, true);
+            await Database.patch();
+            let user = await R.findOne("user", " username = ? ", [username]);
+            if (!user) {
+                if ((await R.knex("user").count("id as count").first()).count !== 0) {
+                    throw new Error("Uptime Kuma already has an account, not named " + username);
+                }
+                user = R.dispense("user");
+                user.username = username;
+            }
+            user.password = await passwordHash.generate(password);
+            await R.store(user);
+            // a new secret logs every session out
+            await initJWTSecret();
+            await Database.close();
+            process.exit(0);
+        })().catch((e) => {
+            console.error(e);
+            process.exit(1);
+        });' "$user") >> "$log" 2>&1 || ret=1
+    [[ $active == active ]] && systemctl start uptimekuma >> "$log" 2>&1
+    return $ret
+}
