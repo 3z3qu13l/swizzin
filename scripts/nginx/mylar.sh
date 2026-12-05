@@ -2,9 +2,15 @@
 # Mylar installer for Swizzin
 # Author: Brett
 # Copyright (C) 2021 Swizzin
+#shellcheck source=sources/functions/mylar
+. /etc/swizzin/sources/functions/mylar
 
 mylar_owner="$(swizdb get mylar/owner)"
-port="$(sed -rn 's|http_port = (.*)|\1|p' "/home/${mylar_owner}/.config/mylar/config.ini")"
+# config.ini belongs to the user: only a number may go into the conf root writes for nginx
+if ! port=$(mylar_port "$mylar_owner"); then
+    echo_error "Mylar's http_port in /home/${mylar_owner}/.config/mylar/config.ini is not a number: nginx config not written"
+    exit 1
+fi
 
 [[ -f /install/.mylar.lock ]] && systemctl stop -q mylar
 sed -r 's|http_host = (.*)|http_host = 127.0.0.1|g' -i "/home/${mylar_owner}/.config/mylar/config.ini"
