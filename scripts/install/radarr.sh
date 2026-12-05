@@ -88,8 +88,9 @@ _nginx_radarr() {
     fi
 }
 
-if [[ -z $radarrOwner ]]; then
-    radarrOwner=$(_get_master_username)
+if ! radarrOwner=$(servarr_owner radarr "$radarrOwner"); then
+    echo_info "Setting Radarr owner = $radarrOwner"
+    swizdb set "radarr/owner" "$radarrOwner"
 fi
 
 _install_radarr
