@@ -63,7 +63,7 @@ The hosts, their master users and their end dates are in `.claude/skills/add-app
 - PATH: `export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin/swizzin`.
 - Wrap every apt and box command in `flock /root/agent-vm.lock …`.
 - `/etc/swizzin` there is a git clone of master, and `box update` resets it with `git reset --hard`. So does `box upgrade <app>`: it self-updates first. Before testing, `touch /etc/swizzin/.dev.lock` to stop that, copy the branch's files in with a tar over ssh, and delete the lock at the end. Never run `box update` during a test.
-- Afterwards, restore with `git -C /etc/swizzin checkout -- <files>` and delete the new files.
+- Afterwards, restore with `git -C /etc/swizzin checkout -- <files>` and delete the new files, then delete your own leftovers in `/root`: the tar, scripts, outputs and extracted copies (never `agent-vm.lock` or `.master.info`).
 
 The VM comes first: every app gets its full test run there. A sandbox server, when the local file lists one and its end date has not passed, is secondary: a second test in parallel, or a performance check on real hardware, never instead of the VM.
 
