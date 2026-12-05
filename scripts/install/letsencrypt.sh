@@ -68,13 +68,13 @@ if [[ ${cf} == yes ]]; then
 
     if [[ -z $LE_CF_ZONEEXISTS ]]; then
         if ask "Does the record for this subdomain already exist?"; then
-            main=yes
+            record=yes
         else
-            main=no
+            record=no
         fi
     else
-        [[ $LE_CF_ZONEEXISTS = "yes" ]] && zone=yes
-        [[ $LE_CF_ZONEEXISTS = "no" ]] && zone=no
+        [[ $LE_CF_ZONEEXISTS = "yes" ]] && record=yes
+        [[ $LE_CF_ZONEEXISTS = "no" ]] && record=no
     fi
 
     if [[ -z $LE_CF_API ]]; then
@@ -94,8 +94,8 @@ if [[ ${cf} == yes ]]; then
     export CF_Key="${api}"
     export CF_Email="${email}"
 
-    valid=$(curl -X GET "https://api.cloudflare.com/client/v4/user" -H "X-Auth-Email: $email" -H "X-Auth-Key: $api" -H "Content-Type: application/json")
-    if [[ $valid == *"\"success\":false"* ]]; then
+    valid=$(le_cf_api "$email" "$api" GET user)
+    if [[ $valid != *"\"success\":true"* ]]; then
         message="API CALL FAILED. DUMPING RESULTS:\n$valid"
         echo_error "$message"
         exit 1
@@ -109,16 +109,33 @@ if [[ ${cf} == yes ]]; then
         else
             zone=$LE_CF_ZONE
         fi
-
-        zoneid=$(curl -s -X GET "https://api.cloudflare.com/client/v4/zones?name=$zone" -H "X-Auth-Email: $email" -H "X-Auth-Key: $api" -H "Content-Type: application/json" | grep -Po '(?<="id":")[^"]*' | head -1)
-        addrecord=$(curl -s -X POST "https://api.cloudflare.com/client/v4/zones/$zoneid/dns_records" -H "X-Auth-Email: $email" -H "X-Auth-Key: $api" -H "Content-Type: application/json" --data "{\"id\":\"$zoneid\",\"type\":\"A\",\"name\":\"$hostname\",\"content\":\"$ip\",\"proxied\":true}")
-        if [[ $addrecord == *"\"success\":false"* ]]; then
-            message="API UPDATE FAILED. DUMPING RESULTS:\n$addrecord"
-            echo_error "$message"
+        if [[ -z $zone || ($hostname != "$zone" && $hostname != *".$zone") ]]; then
+            echo_error "$hostname is not in the zone $zone"
             exit 1
+        fi
+
+        zoneid=$(le_cf_api "$email" "$api" GET "zones?name=$zone" | grep -Po '(?<="id":")[^"]*' | head -1)
+        if [[ -z $zoneid ]]; then
+            echo_error "Cloudflare has no zone named $zone on this account"
+            exit 1
+        fi
+        records=$(le_cf_api "$email" "$api" GET "zones/$zoneid/dns_records?type=A&name=$hostname")
+        if [[ $records != *"\"success\":true"* ]]; then
+            echo_error "API CALL FAILED. DUMPING RESULTS:\n$records"
+            exit 1
+        elif [[ $records == *"\"name\":\"$hostname\""* ]]; then
+            echo_info "DNS record for $hostname already exists, left unchanged"
         else
-            message="DNS record added for $hostname at $ip"
-            echo_info "$message"
+            # not proxied: Cloudflare's proxy only passes a few HTTP ports, and would cut SSH, FTP and the apps on their own port
+            addrecord=$(le_cf_api "$email" "$api" POST "zones/$zoneid/dns_records" "{\"type\":\"A\",\"name\":\"$hostname\",\"content\":\"$ip\",\"proxied\":false}")
+            if [[ $addrecord != *"\"success\":true"* ]]; then
+                message="API UPDATE FAILED. DUMPING RESULTS:\n$addrecord"
+                echo_error "$message"
+                exit 1
+            else
+                message="DNS record added for $hostname at $ip"
+                echo_info "$message"
+            fi
         fi
     fi
 fi
