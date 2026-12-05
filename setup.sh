@@ -111,9 +111,11 @@ function _option_parse() {
                 envfile="$1"
                 echo_info "Parsing env variables from $envfile:\n$(grep -v '^#' "$envfile")"
 
-                # anything which begins with a cap is exported
+                # anything which begins with a cap is exported; sourced, so quotes and trailing comments are bash's
                 if grep -v '^#' "$envfile" | grep '^[A-Z]' -q; then
-                    export $(grep -v '^#' "$envfile" | grep '^[A-Z]' | tr '\n' ' ')
+                    set -a
+                    source <(grep -v '^#' "$envfile" | grep '^[A-Z]')
+                    set +a
                 fi
 
                 # anything with a lowercase will get sourced
