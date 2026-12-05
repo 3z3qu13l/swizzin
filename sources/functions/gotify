@@ -1,0 +1,69 @@
+#!/bin/bash
+# Gotify helpers: binary download, settings file, the master's password
+
+gotify_bin=/opt/gotify/gotify
+
+# Prints the directory of the master's Gotify settings, database and images
+function _gotify_dir() {
+    echo "/home/$(_get_master_username)/.config/gotify"
+}
+
+# Downloads the latest Gotify release to $gotify_bin, restarts Gotify when it runs
+function gotify_download_latest() {
+    local arch version tmp
+    case "$(_os_arch)" in
+        amd64 | arm64) arch=$(_os_arch) ;;
+        armhf) arch=arm-7 ;;
+        *)
+            echo_error "$(_os_arch) is not supported by Gotify"
+            exit 1
+            ;;
+    esac
+    version=$(github_latest_version gotify/server)
+    if [[ -z $version ]]; then
+        echo_error "Could not find the latest Gotify release"
+        exit 1
+    fi
+
+    echo_progress_start "Downloading Gotify ${version}"
+    mkdir -p "${gotify_bin%/*}"
+    tmp=$(mktemp -d)
+    if ! curl -fsSL "https://github.com/gotify/server/releases/download/${version}/gotify-linux-${arch}.zip" -o "$tmp/gotify.zip" >> "$log" 2>&1 ||
+        ! unzip -q "$tmp/gotify.zip" "gotify-linux-${arch}" -d "$tmp" >> "$log" 2>&1; then
+        rm -rf "$tmp"
+        echo_error "Could not download Gotify"
+        exit 1
+    fi
+    # a copy next to the binary, so that the swap is a rename
+    if ! install -m 755 "$tmp/gotify-linux-${arch}" "${gotify_bin}.new" || ! mv "${gotify_bin}.new" "$gotify_bin"; then
+        rm -rf "$tmp" "${gotify_bin}.new"
+        echo_error "Could not install the Gotify binary"
+        exit 1
+    fi
+    rm -rf "$tmp"
+    systemctl try-restart gotify >> "$log" 2>&1
+    echo_progress_done
+}
+
+# gotify_set_password <user> <password>: sets the password of the master's Gotify account, creating it as an admin
+# when missing. Stops Gotify meanwhile, which holds its database
+function gotify_set_password() {
+    local user=$1 pass=$2 dir hash active created='' ret=0
+    dir=$(_gotify_dir)
+    # bcrypt, as Gotify hashes them; the password goes through stdin
+    hash=$(htpasswd -niBC 10 x <<< "$pass" 2>> "$log") || return 1
+    hash=${hash#x:}
+    active=$(systemctl is-active gotify)
+    systemctl stop gotify >> "$log" 2>&1
+    # Gotify's CLI takes the password on its command line, readable by any local user: it gets a throwaway one,
+    # and fails when the account exists. It creates the database on the first run
+    (umask 077 && runuser -u "$user" -- env GOTIFY_CONFIG_FILE="${dir}/gotify-server.env" "$gotify_bin" user create --admin "$user" "$(openssl rand -hex 16)" >> "$log" 2>&1) && created=1
+    if ! printf "UPDATE users SET pass = CAST('%s' AS BLOB) WHERE name = '%s'; SELECT changes();\n" "$hash" "$user" |
+        runuser -u "$user" -- sqlite3 "${dir}/gotify.db" 2>> "$log" | grep -qx 1; then
+        ret=1
+        # its throwaway password was readable: no account rather than that one
+        [[ -n $created ]] && printf "DELETE FROM users WHERE name = '%s';\n" "$user" | runuser -u "$user" -- sqlite3 "${dir}/gotify.db" 2>> "$log"
+    fi
+    [[ $active == active ]] && systemctl start gotify >> "$log" 2>&1
+    return $ret
+}

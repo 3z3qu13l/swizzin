@@ -77,6 +77,14 @@ if [[ -f /install/.transfersh.lock ]]; then
     echo_warn "transfer.sh cannot be reached without nginx: install nginx again, or remove transfer.sh"
 fi
 
+# Gotify back on its own port, open to the network, its cookie no longer HTTPS only
+if [[ -f /install/.gotify.lock ]]; then
+    #shellcheck source=sources/functions/gotify
+    . /etc/swizzin/sources/functions/gotify
+    runuser -u "$(_get_master_username)" -- sed -i '/^GOTIFY_SERVER_\(LISTENADDR\|TRUSTEDPROXIES\|SECURECOOKIE\)=/d' "$(_gotify_dir)/gotify-server.env"
+    systemctl try-restart gotify
+fi
+
 # Kavita and Komga back on their own port at the root, open to the network once they have an admin
 if [[ -f /install/.kavita.lock ]]; then
     #shellcheck source=sources/functions/kavita

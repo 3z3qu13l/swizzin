@@ -20,6 +20,7 @@ $L['FFMPEG'] = 'A complete, cross-platform solution to record, convert and strea
 $L['FILEBROWSER'] = 'A file manager that allows access, editing, and basic file and folder functions from a web browser.';
 $L['FILEBROWSERQUANTUM'] = 'FileBrowser Quantum is a modern fork of FileBrowser: browse, edit, search and share your files from a web browser.';
 $L['FLOOD'] = 'A web frontend for rtorrent with a focus on simplicity and a pleasant GUI.';
+$L['GOTIFY'] = 'Gotify is a push notification server: send messages from scripts and apps, receive them in a web UI and the Android app.';
 $L['JACKETT'] = 'API Support for your favorite private trackers.';
 $L['JELLYFIN'] = 'A TV, Film and Music media streaming player, forked from Emby to keep it free and open-source.';
 $L['JFAGO'] = 'jfa-go is a user management app for Jellyfin (and now Emby) that provides invite-based account creation as well as other features that make one's instance much easier to manage.';
