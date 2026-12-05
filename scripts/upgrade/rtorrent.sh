@@ -16,15 +16,13 @@ export DEBIAN_FRONTEND=noninteractive
 . /etc/swizzin/sources/functions/curl
 whiptail_rtorrent
 
-user=$(cut -d: -f1 < /root/.master.info)
-rutorrent="/srv/rutorrent/"
+noexec=$(grep "/tmp" /etc/fstab | grep noexec)
 users=($(cut -d: -f1 < /etc/htpasswd))
 
 if [[ -n $noexec ]]; then
     mount -o remount,exec /tmp
     noexec=1
 fi
-isdeb=$(dpkg -l | grep rtorrent)
 
 echo_progress_start "Checking rTorrent Dependencies ... "
 depends_rtorrent
@@ -38,9 +36,6 @@ if [[ ! $rtorrentver == repo ]]; then
     build_curl
     echo_progress_done
     configure_rtorrent
-    echo_progress_start "Building xmlrpc-c from source ... "
-    build_xmlrpc-c
-    echo_progress_done
 fi
 
 # From here until the new rTorrent is installed there is none to start: put the previous one back if the upgrade stops.
@@ -69,11 +64,7 @@ restore_old_rtorrent() {
 trap restore_old_rtorrent EXIT
 
 echo_progress_start "Removing old rTorrent binaries and libraries ... "
-if [[ -z $isdeb ]]; then
-    remove_rtorrent_legacy
-else
-    remove_rtorrent
-fi
+remove_rtorrent
 echo_progress_done
 
 if [[ ! $rtorrentver == repo ]]; then
@@ -102,7 +93,6 @@ if [[ -n $noexec ]]; then
 fi
 
 for u in "${users[@]}"; do
-    if grep -q localhost /home/$u/.rtorrent.rc; then sed -i 's/localhost/127.0.0.1/g' /home/$u/.rtorrent.rc; fi
     rtorrent_rc_convert /home/$u/.rtorrent.rc
     rtorrent_session_acl "$u" >> "$log" 2>&1
     systemctl try-restart rtorrent@${u}
@@ -117,11 +107,6 @@ if rtorrent_installed_atleast 0.16; then
     if rutorrent_perms_needed; then rutorrent_perms; fi
     rutorrent_tag=$(rutorrent_git describe --tags 2> /dev/null)
     if [[ -n $rutorrent_tag ]] && dpkg --compare-versions "${rutorrent_tag#v}" lt 5.3.9; then
-        # box upgrade rutorrent stays within a major version
-        if [[ $rutorrent_tag =~ ^v?5\. ]]; then
-            echo_warn "ruTorrent ${rutorrent_tag} does not support rTorrent 0.16 (settings and some plugins will fail). Run box upgrade rutorrent to get the latest version."
-        else
-            echo_warn "ruTorrent ${rutorrent_tag} does not support rTorrent 0.16 (settings and some plugins will fail). Reinstall ruTorrent to get the latest version."
-        fi
+        echo_warn "ruTorrent ${rutorrent_tag} does not support rTorrent 0.16 (settings and some plugins will fail). Run box upgrade rutorrent to get the latest version."
     fi
 fi

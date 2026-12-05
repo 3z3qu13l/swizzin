@@ -9,7 +9,6 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 #
-function _string() { perl -le 'print map {(a..z,A..Z,0..9)[rand 62] } 0..pop' 15; }
 
 function _rconf() {
     local piece_mem
@@ -89,7 +88,6 @@ export DEBIAN_FRONTEND=noninteractive
 . /etc/swizzin/sources/functions/curl
 noexec=$(grep "/tmp" /etc/fstab | grep noexec)
 user=$(cut -d: -f1 < /root/.master.info)
-rutorrent="/srv/rutorrent/"
 port=$((RANDOM % 64025 + 1024))
 portend=$((${port} + 1500))
 
@@ -117,9 +115,6 @@ if [[ ! $rtorrentver == repo ]]; then
     build_curl
     echo_progress_done
     configure_rtorrent
-    echo_progress_start "Building xmlrpc-c from source"
-    build_xmlrpc-c
-    echo_progress_done
     echo_progress_start "Building libtorrent from source"
     build_libtorrent_rakshasa
     echo_progress_done
