@@ -304,6 +304,14 @@ function remove_rtorrent() {
     apt-get autoremove -y >> $log 2>&1
 }
 
+# The xmlrpc-c swizzin built for rTorrent 0.9.6 to 0.10.0, which 0.15 and later do not use
+function remove_xmlrpc_c() {
+    if dpkg-query -W -f='${Description}' xmlrpc-c 2> /dev/null | grep -q 'compiled by swizzin'; then
+        apt-get remove -y -q xmlrpc-c >> "$log" 2>&1
+    fi
+    rm -f /root/dist/xmlrpc-c_*.deb
+}
+
 # nginx (the /<user> XMLRPC location) talks to the socket as www-data and ruTorrent's PHP as rutorrent, both
 # in no user's group: named entries on /run/<user>, kept by tmpfiles at boot, whose default entries the
 # socket recreated at each start inherits. The socket already there is changed as the user: they could

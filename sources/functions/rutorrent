@@ -980,7 +980,8 @@ function rutorrent_fm_clone() {
         git -C /srv/rutorrent/plugins/filemanager checkout -q b88cf1faad2a10203ca916cab2004e50beabdbc8 >> "$log" 2>&1
 }
 
-# ruTorrent 5 or later, from its git clone or the tag kept while that is fetched again. Unknown is not 5
+# ruTorrent 5 or later, from its git clone or the tag kept while that is fetched again. Unknown is not 5: the
+# file manager plugins below are for 5, and box upgrade rutorrent never moves a v3 or v4 install to it
 function _rutorrent_v5() {
     local t
     t=$(rutorrent_git describe --tags --abbrev=0 2> /dev/null) || t=$(cat /install/.rutorrent.tag 2> /dev/null)
@@ -1038,7 +1039,7 @@ function rutorrent_fm_share_key() {
 # True when the installed share plugin is not swizzin's copy. Its conf.php, which an admin may tune, is left out
 function rutorrent_fm_share_needed() {
     local d=/srv/rutorrent/plugins/filemanager-share
-    [[ -d $d ]] || return 1
+    [[ -d $d ]] && _rutorrent_v5 || return 1
     ! diff -rq -x conf.php /etc/swizzin/sources/vendor/filemanager-share "$d" > /dev/null 2>&1
 }
 
@@ -1062,7 +1063,7 @@ function rutorrent_fm_media_install() {
 # True when the installed media plugin is the one rtx pinned until 2026 (1.1)
 function rutorrent_fm_media_needed() {
     local d=/srv/rutorrent/plugins/filemanager-media
-    [[ -d $d ]] || return 1
+    [[ -d $d ]] && _rutorrent_v5 || return 1
     grep -qx 'plugin.version: 1.1' "$d/plugin.info" 2> /dev/null
 }
 

@@ -128,6 +128,10 @@ function _itplugs() {
     result=("${arg[@]:1}")
     _rtx_check_git
     tag=$(rutorrent_git describe --tags --abbrev=0)
+    if ! _rutorrent_v5; then
+        echo_error "rtx supports ruTorrent 5 and later, reinstall ruTorrent to get it: box remove rutorrent && box install rutorrent"
+        exit 1
+    fi
     installa=()
     # the plugins shipped with the installed ruTorrent but the ones its install drops on purpose,
     # then the third party ones it does not ship

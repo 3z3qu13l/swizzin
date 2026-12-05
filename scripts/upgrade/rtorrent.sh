@@ -22,6 +22,8 @@ users=($(cut -d: -f1 < /etc/htpasswd))
 if [[ -n $noexec ]]; then
     mount -o remount,exec /tmp
     noexec=1
+    # restore_old_rtorrent replaces it once the old rTorrent is removed
+    trap 'mount -o remount,noexec /tmp' EXIT
 fi
 
 echo_progress_start "Checking rTorrent Dependencies ... "
@@ -87,6 +89,7 @@ if [[ $installed != "installed "* ]] || [[ $rtorrentver != repo && $installed !=
 fi
 trap - EXIT
 rm -rf "$rollback"
+remove_xmlrpc_c
 
 if [[ -n $noexec ]]; then
     mount -o remount,noexec /tmp

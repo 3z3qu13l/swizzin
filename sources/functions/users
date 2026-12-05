@@ -288,7 +288,7 @@ function _home_private() {
     (cd / && runuser -u "$1" -- sh -c '
         cd "/home/$1" || exit 1
         mkdir -p -m 700 .config .local .cache
-        for f in .config .local .cache .irssi .autodl .xmrig .rtorrent.rc nzbget/nzbget.conf; do
+        for f in .config .local .cache .irssi .autodl .flood .xmrig .rtorrent.rc nzbget/nzbget.conf; do
             if [ -e "$f" ]; then
                 find -H "$f" -maxdepth 0 -perm /077 -user "$(id -u)" -exec chmod go-rwx {} \; -print
                 find -H "$f" -maxdepth 0 -perm /077 ! -user "$(id -u)" -printf "%p belongs to %u, it stays readable\n" >&2

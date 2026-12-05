@@ -14,6 +14,7 @@ This is [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), a fork of [swiz
 
 -   **swizdash** (`box install swizdash`): a web dashboard from [3z3qu13l/swizzin-dashboard](https://github.com/3z3qu13l/swizzin-dashboard) on its own HTTPS port (8444 by default, master login). It starts, stops and opens the apps, installs and removes them with `box`, lists every torrent of rTorrent, qBittorrent, Transmission and Deluge, and shows the system: live usage, 30 days of history, traffic, hardware, RAID and SMART, Fail2Ban, pending updates. It runs unprivileged, with a root helper that checks every request.
 -   **rTorrent / libtorrent 0.16.28** in the version menu. `.rtorrent.rc` is converted to the renamed commands, and back, on `box upgrade rtorrent` ([#3](https://github.com/3z3qu13l/swizzin/pull/3)).
+-   **rTorrent 0.15 and 0.16 only**: 0.9.6 to 0.10.0 are no longer offered (`RTORRENT_VERSION` must name one of the menu's versions), and `box rtx` supports ruTorrent 5 and later.
 -   **Pending upstream pull requests**: security fixes, a new fancyindex theme and File Browser fixes ([#1](https://github.com/3z3qu13l/swizzin/pull/1)).
 -   **File Browser passwords**: any swizzin password is accepted, and `box chpasswd` now updates it ([#5](https://github.com/3z3qu13l/swizzin/pull/5), swizzin/swizzin#1243).
 -   **Ubuntu 26.04** (resolute) support: nginx no longer asks for `php-opcache`, which PHP 8.5 builds in, and Deluge's libtorrent links the jitterentropy library that Ubuntu's OpenSSL needs.
