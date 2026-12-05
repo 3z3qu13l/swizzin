@@ -72,7 +72,7 @@ _This feature is fresh AF! If you'd like to help us improve this, please chat wi
 
 There's a whole bunch of options for the setup.sh to achieve custom/unattended setups, which you can read all about [in this article](https://swizzin.ltd/guides/advanced-setup). Here are a couple of examples what you can do with it.
 
-Want to use your local swizzin clone instead of cloning upstream? Use the `--local` flag!
+Want to use your local swizzin clone as it is? Use the `--local` flag! If `/etc/swizzin` does not exist, setup links the clone's folder there; if it exists, setup keeps that tree and only adds `/etc/swizzin/.dev.lock`. Either way, `box update` then leaves the code alone.
 ```bash
 git clone https://github.com/<your-fork>/swizzin.git
 sudo bash swizzin/setup.sh --local

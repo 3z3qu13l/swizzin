@@ -43,13 +43,21 @@ function _source_setup() {
             echo "/etc/swizzin/.dev.lock created"
         fi
         echo "Best of luck and please follow the contribution guidelines cheerio"
-    else
+    elif [[ ! -e /etc/swizzin && ! -L /etc/swizzin ]] || [[ -d /etc/swizzin && -z $(ls -A /etc/swizzin) ]]; then
         echo -e "...\tCloning swizzin repo to localhost"
-        git clone https://github.com/swizzin/swizzin.git /etc/swizzin >> ${log} 2>&1
+        git clone https://github.com/3z3qu13l/swizzin.git /etc/swizzin >> ${log} 2>&1 || {
+            echo "Could not clone swizzin: see $log and run setup again"
+            exit 1
+        }
         echo -e "\tSwizzin cloned!"
+    elif [[ ! -f /etc/swizzin/sources/globals.sh ]]; then
+        echo "/etc/swizzin exists but is not a swizzin copy: move it away (or delete it) and run setup again"
+        exit 1
+    else
+        echo -e "\tUsing the existing /etc/swizzin ($(git -C /etc/swizzin remote get-url origin 2> /dev/null))"
     fi
 
-    ln -s /etc/swizzin/scripts/ /usr/local/bin/swizzin
+    ln -sfn /etc/swizzin/scripts/ /usr/local/bin/swizzin
     #shellcheck source=sources/globals.sh
     . /etc/swizzin/sources/globals.sh
 
@@ -170,7 +178,6 @@ function _option_parse() {
             if [[ " ${priority[@]} " =~ " ${i} " ]]; then
                 echo "$i" >> /root/results
                 echo_log_only "$i added to install queue 1"
-                touch /tmp/."$i".lock
             else
                 echo "$i" >> /root/results2
                 echo_log_only "$i added to install queue 2"
@@ -265,14 +272,9 @@ function _choices() {
         done
         rm -f /root/guis
     fi
-    while IFS= read -r result; do
-        touch /tmp/.$result.lock
-    done < "$results"
-
-    locksextra=($(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d "." -f 1 | sort -d))
-    for i in "${locksextra[@]}"; do
-        app=${i}
-        if [[ ! -f /tmp/.$app.lock ]]; then
+    allapps=($(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d "." -f 1 | sort -d))
+    for i in "${allapps[@]}"; do
+        if ! grep -qx "$i" "$results"; then
             extras+=("$i" '""')
         fi
     done
