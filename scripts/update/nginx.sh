@@ -1,5 +1,71 @@
 #!/bin/bash
 
+# nginx 1.25.1+ deprecates "listen ... ssl http2" for "http2 on;": the sites get the new form, once per server block.
+# Changes nothing when nginx -t already fails, and puts every site back when nginx -t rejects the result
+function _nginx_http2_on() {
+    local h2confs f orig bak copied=1 restored=1
+    #shellcheck source=sources/functions/nginx
+    . /etc/swizzin/sources/functions/nginx
+    readarray -t h2confs < <(grep -lsE '^\s*listen\s.*\sssl\s+http2\b' /etc/nginx/sites-enabled/*)
+    ((${#h2confs[@]})) && nginx_http2_directive || return 0
+    if ! nginx -t >> "$log" 2>&1; then
+        echo_warn "nginx -t already fails (see $log): ${h2confs[*]} keep their deprecated listen ... http2"
+        return 0
+    fi
+    # on the same disk as the sites, not in a tmpfs
+    bak=$(mktemp -d /root/.swizzin-nginx-http2.XXXXXX) || {
+        echo_warn "Could not create a backup folder: ${h2confs[*]} keep their deprecated listen ... http2"
+        return 0
+    }
+    for f in "${h2confs[@]}"; do
+        orig="${bak}/$(basename "$f")"
+        # first pass: the server blocks that already have http2 on. Blocks are counted by their braces
+        if ! cp "$f" "$orig" || ! awk '
+            function scan(l) {
+                l = $0; sub(/#.*/, "", l)
+                if (!depth && l ~ /^[ \t]*server[ \t]*\{/) b++
+                depth += gsub(/\{/, "", l) - gsub(/\}/, "", l)
+            }
+            FNR == 1 { depth = 0; b = 0 }
+            NR == FNR { if (depth && /^[ \t]*http2[ \t]+on[ \t]*;/) has[b] = 1; scan(); next }
+            { scan() }
+            /^[ \t]*listen[ \t].*[ \t]ssl[ \t]+http2[ \t;]/ {
+                sub(/[ \t]+http2/, ""); print
+                if (!has[b]) { match($0, /^[ \t]*/); print substr($0, 1, RLENGTH) "http2 on;"; has[b] = 1 }
+                next
+            }
+            { print }
+        ' "$orig" "$orig" > "${orig}.new" || [[ ! -s ${orig}.new ]]; then
+            rm -rf "$bak"
+            echo_warn "Could not rewrite ${f}: the sites keep their deprecated listen ... http2"
+            return 0
+        fi
+    done
+    echo_progress_start "Moving HTTP/2 from the listen lines to http2 on"
+    for f in "${h2confs[@]}"; do
+        # copied through the path, not replaced: a site linked from sites-available stays linked
+        cp "${bak}/$(basename "$f").new" "$f" || {
+            copied=0
+            break
+        }
+    done
+    if ((copied)) && nginx -t >> "$log" 2>&1; then
+        rm -rf "$bak"
+        echo_progress_done
+        return 0
+    fi
+    for f in "${h2confs[@]}"; do
+        cp "${bak}/$(basename "$f")" "$f" || restored=0
+    done
+    if ((restored)); then
+        rm -rf "$bak"
+        echo_warn "nginx rejected http2 on: ${h2confs[*]} kept as they were"
+    else
+        echo_warn "nginx rejected http2 on and some sites could not be put back: their originals are in ${bak}"
+    fi
+    echo_progress_done
+}
+
 function update_nginx() {
     # Install missing nginx packages
     LIST="php-fpm php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring php-xml php-zip"
@@ -232,33 +298,7 @@ DIN
     [[ -f /install/.qbittorrent.lock ]] || rm -f /etc/nginx/apps/qbtindex.conf
     [[ -f /install/.transmission.lock ]] || rm -f /etc/nginx/apps/tmsindex.conf
 
-    # nginx 1.25.1+ deprecates "listen ... ssl http2" for "http2 on;": the HTTPS server blocks get the new form
-    #shellcheck source=sources/functions/nginx
-    . /etc/swizzin/sources/functions/nginx
-    readarray -t h2confs < <(grep -lsE '^\s*listen\s.*\sssl\s+http2\b' /etc/nginx/sites-enabled/*)
-    if ((${#h2confs[@]})) && nginx_http2_directive; then
-        echo_progress_start "Moving HTTP/2 from the listen lines to http2 on"
-        bak=$(mktemp -d)
-        for f in "${h2confs[@]}"; do
-            orig="${bak}/$(basename "$f")"
-            cp "$f" "$orig"
-            # written through the path, not replaced: a site linked from sites-available stays linked
-            awk -v has="$(grep -cE '^\s*http2\s+on\s*;' "$orig")" '
-                /^[ \t]*listen[ \t].*[ \t]ssl[ \t]+http2[ \t;]/ {
-                    sub(/[ \t]+http2/, ""); print; pending = 1
-                    match($0, /^[ \t]*/); indent = substr($0, 1, RLENGTH); next
-                }
-                pending && !/^[ \t]*listen[ \t]/ { if (!has) print indent "http2 on;"; pending = 0 }
-                { print }
-            ' "$orig" > "$f"
-        done
-        if ! nginx -t >> "$log" 2>&1; then
-            for f in "${h2confs[@]}"; do cp "${bak}/$(basename "$f")" "$f"; done
-            echo_warn "nginx rejected http2 on, ${h2confs[*]} kept as they were"
-        fi
-        rm -rf "$bak"
-        echo_progress_done
-    fi
+    _nginx_http2_on
 
     #TODO: This needs an if statement
     echo_progress_start "Restarting php-fpm and nginx"
