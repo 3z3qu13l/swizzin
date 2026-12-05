@@ -10,4 +10,5 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx
 fi
 
+swizdb clear radarr/owner
 rm /install/.radarr.lock

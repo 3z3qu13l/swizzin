@@ -10,9 +10,9 @@
 _install_radarr() {
     apt_install curl mediainfo sqlite3
 
-    radarrConfDir="/home/$radarrOwner/.config/Radarr"
+    radarrConfDir="/home/$RADARR_OWNER/.config/Radarr"
     mkdir -p "$radarrConfDir"
-    chown -R "$radarrOwner":"$radarrOwner" /home/$radarrOwner/.config
+    chown -R "$RADARR_OWNER":"$RADARR_OWNER" /home/"$RADARR_OWNER"/.config
 
     echo_progress_start "Downloading release archive"
     dlurl=$(servarr_url "https://radarr.servarr.com/v1/update/master/updatefile?os=linux&runtime=netcore") || exit 1
@@ -37,13 +37,13 @@ After=syslog.target network.target
 
 [Service]
 # Change the user and group variables here.
-User=${radarrOwner}
-Group=${radarrOwner}
+User=${RADARR_OWNER}
+Group=${RADARR_OWNER}
 
 Type=simple
 
 # Change the path to Radarr here if it is in a different location for you.
-ExecStart=/opt/Radarr/Radarr -nobrowser -data=/home/$radarrOwner/.config/Radarr/
+ExecStart=/opt/Radarr/Radarr -nobrowser -data=/home/$RADARR_OWNER/.config/Radarr/
 TimeoutStopSec=20
 KillMode=process
 Restart=on-failure
@@ -58,7 +58,7 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 EOF
-    chown -R "$radarrOwner":"$radarrOwner" /opt/Radarr
+    chown -R "$RADARR_OWNER":"$RADARR_OWNER" /opt/Radarr
     systemctl -q daemon-reload
     systemctl enable --now -q radarr
     sleep 1
@@ -88,8 +88,11 @@ _nginx_radarr() {
     fi
 }
 
-if [[ -z $radarrOwner ]]; then
-    radarrOwner=$(_get_master_username)
+# radarrOwner: the name this variable had before
+RADARR_OWNER=${RADARR_OWNER:-$radarrOwner}
+if ! RADARR_OWNER=$(servarr_owner radarr "$RADARR_OWNER"); then
+    echo_info "Setting Radarr owner = $RADARR_OWNER"
+    swizdb set "radarr/owner" "$RADARR_OWNER"
 fi
 
 _install_radarr
