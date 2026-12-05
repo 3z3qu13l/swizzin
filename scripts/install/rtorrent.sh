@@ -100,16 +100,9 @@ fi
 whiptail_rtorrent
 
 tmp_exec
-curl_local_remove_broken
+curl_local_remove
 depends_rtorrent
 if [[ ! $rtorrentver == repo ]]; then
-    configure_curl
-    echo_progress_start "Building c-ares from source"
-    build_cares
-    echo_progress_done
-    echo_progress_start "Building curl from source"
-    build_curl
-    echo_progress_done
     configure_rtorrent
     echo_progress_start "Building libtorrent from source"
     build_libtorrent_rakshasa

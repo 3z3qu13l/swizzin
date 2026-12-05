@@ -12,9 +12,9 @@ function whiptail_rtorrent() {
 
         function=$(whiptail --title "Choose an rTorrent version" --menu "All versions other than repo will be locally compiled from source" --ok-button "Continue" 14 50 5 \
             0.16.28 "" \
-            0.15.7 "(UDNS)" \
-            0.15.5 "(UDNS)" \
-            0.15.3 "(UDNS)" \
+            0.15.7 "" \
+            0.15.5 "" \
+            0.15.3 "" \
             0.15.1 "" \
             Repo "(${repov})" 3>&1 1>&2 2>&3) || {
             echo_error "rTorrent version choice aborted"

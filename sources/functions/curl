@@ -1,105 +1,40 @@
 #!/bin/bash
-# curl and c-ares built from source into /usr/local (rTorrent, box upgrade curl), and their removal once broken
+# Removal of the curl and c-ares that swizzin used to build into /usr/local: every program now uses the system libcurl
 
-# Removes the curl and c-ares built in /usr/local once one of their libraries is gone (a Debian upgrade
-# replaces libldap-2.5 with 2.6): ld.so loads them before the system ones, so curl and cmake would fail
-curl_local_remove_broken() {
-    local f
-    for f in /usr/local/bin/curl /usr/local/lib/libcurl.so.4 /usr/local/lib/libcares.so.2; do
-        if [[ -e $f ]] && ldd "$f" 2> /dev/null | grep -q 'not found'; then
-            echo_warn "The curl built in /usr/local no longer finds its libraries, removing it: the system curl takes over until the next box upgrade rtorrent or box upgrade curl"
-            rm -rf /usr/local/bin/{curl,curl-config,wcurl,adig,ahost} /usr/local/lib/{libcurl,libcares}.* \
-                /usr/local/lib/pkgconfig/{libcurl,libcares}.pc /usr/local/lib/cmake/{CURL,c-ares} /usr/local/include/{curl,ares*.h}
-            ldconfig
-            return
-        fi
-    done
-}
+#shellcheck source=sources/functions/php
+. /etc/swizzin/sources/functions/php
 
-configure_curl() {
-    apt_install cmake libssl-dev libnghttp2-dev libzstd-dev libldap2-dev libssh2-1-dev libpsl-dev libbrotli-dev
-    rm_if_exists /usr/local/lib/libcurl.la
-}
-
-build_cares() {
-    cd /tmp
-
-    . /etc/swizzin/sources/functions/utils
-    cares_latest=$(git -c 'versionsort.suffix=-' ls-remote --tags --sort='v:refname' https://github.com/c-ares/c-ares.git | grep cares | grep -o '[^/^{}]*$' | tail --lines=1)
-    cares_tar=${cares_latest/cares/c-ares}
-
-    wget -q -O /tmp/cares.tar.gz https://github.com/c-ares/c-ares/releases/download/${cares_latest}/${cares_tar//_/.}.tar.gz >> ${log} 2>&1 || {
-        echo_error "There was an error downloading c-ares! Please check the log for more info"
-        rm /tmp/cares.tar.gz >> $log 2>&1
-        exit 1
-    }
-
-    mkdir -p /tmp/cares
-    tar -xzf /tmp/cares.tar.gz -C /tmp/cares --strip-components=1 >> $log 2>&1
-    rm /tmp/cares.tar.gz
-
-    cd /tmp/cares
-    rm_if_exists CMakeCache.txt
-
-    cmake . -D CARES_STATIC=ON -D CARES_SHARED=ON -D CARES_STATIC_PIC=ON -D CMAKE_BUILD_TYPE:STRING="Release" -D CMAKE_C_FLAGS_RELEASE:STRING="-w -O3 -flto=\"$(nproc)\" -march=native" >> ${log} 2>&1 || {
-        echo_error "There was an error configuring c-ares! Please check the log for more info"
-        cd /tmp
-        rm -rf /tmp/cares >> $log 2>&1
-        exit 1
-    }
-    cmake --build . --clean-first --parallel $(nproc) >> ${log} 2>&1 || {
-        echo_error "There was an error compiling c-ares! Please check the log for more info"
-        cd /tmp
-        rm -rf /tmp/cares >> $log 2>&1
-        exit 1
-    }
-    make install >> ${log} 2>&1 >> $log 2>&1
-
-    cd /tmp
-    rm -rf /tmp/cares >> $log 2>&1
-}
-
-build_curl() {
-    cd /tmp
-    . /etc/swizzin/sources/functions/utils
-
-    wget -q -O /tmp/curl.zip https://salsa.debian.org/debian/curl/-/archive/debian/bookworm-backports/curl-debian-bookworm-backports.zip >> ${log} 2>&1 || {
-        echo_error "There was an error downloading curl! Please check the log for more info"
-        rm /tmp/curl.zip >> $log 2>&1
-        exit 1
-    }
-
-    unzip -q -o /tmp/curl.zip -d /tmp >> $log 2>&1
-    rm /tmp/curl.zip
-
-    cd /tmp/curl-debian-bookworm-backports
-    rm_if_exists CMakeCache.txt
-
-    cmake . -D ENABLE_ARES=ON -D ENABLE_WEBSOCKETS=ON -D CURL_LTO=ON -D CURL_USE_OPENSSL=ON -D CURL_USE_OPENLDAP=ON -D CURL_BROTLI=ON -D CURL_ZSTD=ON -D CURL_USE_LIBPSL=ON -D USE_NGHTTP2=ON -D BUILD_SHARED_LIBS=ON -D CMAKE_BUILD_TYPE:STRING="Release" -D CMAKE_C_FLAGS_RELEASE:STRING="-w -O3 -flto=\"$(nproc)\" -march=native" >> ${log} 2>&1 || {
-        echo_error "There was an error configuring curl! Please check the log for more info"
-        cd /tmp
-        rm -rf /tmp/curl-* >> $log 2>&1
-        exit 1
-    }
-    cmake --build . --clean-first --parallel $(nproc) >> ${log} 2>&1 || {
-        echo_error "There was an error compiling curl! Please check the log for more info"
-        cd /tmp
-        rm -rf /tmp/curl-* >> $log 2>&1
-        exit 1
-    }
-    make install >> ${log} 2>&1 >> $log 2>&1
-
-    cd /tmp
-    rm -rf /tmp/curl-* >> $log 2>&1
-
-    ldconfig /usr/local/lib
-    ldconfig /usr/local/bin
-
-    rm_if_exists /usr/local/lib/libcurl.so.4
-    ln -s /usr/local/lib/libcurl.so.4.8.0 /usr/local/lib/libcurl.so.4 >> $log 2>&1
-
-    # force lookup of curl path next time it's used
-    if hash -t curl > /dev/null 2>&1; then
-        hash -d curl
+# Removes the curl and c-ares that rTorrent's installer and box upgrade curl built into /usr/local, if present, and
+# the /usr/local/bin line box upgrade curl added to /etc/ld.so.conf. ld.so loaded them before the system ones for
+# every program (php, transmission, cmake, /usr/bin/curl), and they got no security fixes.
+# Recognised by a libcurl.pc naming c-ares (rTorrent's builds since 2023), the configure flags of box upgrade curl
+# (2020-2023), or else by a /usr/local curl that lost one of its libraries (Debian release upgrade).
+# Reloads PHP-FPM; Transmission and rTorrent keep the removed library until their next restart.
+curl_local_remove() {
+    local f found='' paths=() sig="^ *'--enable-versioned-symbols'( '--with-openssl')? *$"
+    if grep -qx /usr/local/bin /etc/ld.so.conf 2> /dev/null; then
+        sed -i '\#^/usr/local/bin$#d' /etc/ld.so.conf
+        ldconfig
     fi
+    grep -qs cares /usr/local/lib/pkgconfig/libcurl.pc && found=1
+    [[ -x /usr/local/bin/curl-config && $(/usr/local/bin/curl-config --configure 2> /dev/null) =~ $sig ]] && found=1
+    for f in /usr/local/bin/curl /usr/local/lib/libcurl.so.4 /usr/local/lib/libcares.so.2; do
+        [[ -e $f ]] && ldd "$f" 2> /dev/null | grep -q 'not found' && found=1
+    done
+    [[ -n $found ]] || return 0
+
+    for f in /usr/local/bin/{curl,curl-config,wcurl,adig,ahost,acountry} \
+        /usr/local/lib/libcurl.{so*,a,la} /usr/local/lib/libcares.{so*,a,la} /usr/local/lib/libcares_static.a \
+        /usr/local/lib/pkgconfig/{libcurl,libcares}.pc /usr/local/lib/cmake/{CURL,c-ares} /usr/local/include/{curl,ares*.h} \
+        /usr/local/share/aclocal/libcurl.m4 \
+        /usr/local/share/man/man1/{curl,curl-config,wcurl,testcurl,runtests,adig,ahost,acountry}.1 \
+        /usr/local/share/man/man3/{CURL,curl_,libcurl,ares_}*.3; do
+        [[ -e $f || -L $f ]] && paths+=("$f")
+    done
+    echo_warn "Removing the curl and c-ares that swizzin built in /usr/local: programs now use the system libcurl. PHP is reloaded; Transmission and rTorrent switch at their next restart (a libtorrent built May-July 2023 has curl built in: rebuild it with box upgrade rtorrent)"
+    printf 'Removed %s\n' "${paths[@]}" >> "$log"
+    rm -rf "${paths[@]}"
+    ldconfig
+    [[ -f /install/.nginx.lock ]] && reload_php_fpm
+    return 0
 }
