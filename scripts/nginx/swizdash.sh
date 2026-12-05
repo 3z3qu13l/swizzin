@@ -14,12 +14,12 @@ fi
 # same certificate as the main site, so Let's Encrypt is reused when present
 cert=$(grep -m1 -oP '^\s*ssl_certificate\s+\K[^;]+' /etc/nginx/sites-enabled/default)
 key=$(grep -m1 -oP '^\s*ssl_certificate_key\s+\K[^;]+' /etc/nginx/sites-enabled/default)
-# a broken server block would take the whole nginx down
-if [[ -z $cert || -z $key || ! -f /etc/nginx/swizdash-token.conf ]]; then
-    echo_error "Could not find the nginx certificate or the swizdash token, swizdash nginx config not written"
+master=$(_get_master_username)
+# a broken server block would take the whole nginx down; without the master's password file, nobody logs in
+if [[ -z $cert || -z $key || ! -f /etc/nginx/swizdash-token.conf || -z $master || ! -f /etc/htpasswd.d/htpasswd.${master} ]]; then
+    echo_error "Could not find the nginx certificate, the swizdash token or the master's password file, swizdash nginx config not written"
     exit 1
 fi
-master=$(_get_master_username)
 
 cat > /etc/nginx/sites-enabled/swizdash << NGINX
 server {
