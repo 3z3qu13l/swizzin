@@ -3,7 +3,7 @@
 # nginx 1.25.1+ deprecates "listen ... ssl http2" for "http2 on;": the sites get the new form, once per server block.
 # Changes nothing when nginx -t already fails, and puts every site back when nginx -t rejects the result
 function _nginx_http2_on() {
-    local h2confs f orig bak copied=1 restored=1
+    local h2confs f i orig bak copied=1 restored=1
     #shellcheck source=sources/functions/nginx
     . /etc/swizzin/sources/functions/nginx
     readarray -t h2confs < <(grep -lsE '^\s*listen\s.*\sssl\s+http2\b' /etc/nginx/sites-enabled/*)
@@ -17,14 +17,17 @@ function _nginx_http2_on() {
         echo_warn "Could not create a backup folder: ${h2confs[*]} keep their deprecated listen ... http2"
         return 0
     }
-    for f in "${h2confs[@]}"; do
-        orig="${bak}/$(basename "$f")"
-        # first pass: the server blocks that already have http2 on. Blocks are counted by their braces
+    for i in "${!h2confs[@]}"; do
+        f=${h2confs[i]}
+        orig="${bak}/${i}"
+        # first pass: the server blocks that already have http2 on. Blocks are counted by their braces,
+        # a count that goes wrong (a # or a brace inside quotes) leaves the sites as they are
         if ! cp "$f" "$orig" || ! awk '
             function scan(l) {
                 l = $0; sub(/#.*/, "", l)
-                if (!depth && l ~ /^[ \t]*server[ \t]*\{/) b++
+                if (!depth && l ~ /^[ \t]*server[ \t]*(\{|$)/) b++
                 depth += gsub(/\{/, "", l) - gsub(/\}/, "", l)
+                if (depth < 0) exit 1
             }
             FNR == 1 { depth = 0; b = 0 }
             NR == FNR { if (depth && /^[ \t]*http2[ \t]+on[ \t]*;/) has[b] = 1; scan(); next }
@@ -35,6 +38,7 @@ function _nginx_http2_on() {
                 next
             }
             { print }
+            END { if (depth) exit 1 }
         ' "$orig" "$orig" > "${orig}.new" || [[ ! -s ${orig}.new ]]; then
             rm -rf "$bak"
             echo_warn "Could not rewrite ${f}: the sites keep their deprecated listen ... http2"
@@ -42,9 +46,9 @@ function _nginx_http2_on() {
         fi
     done
     echo_progress_start "Moving HTTP/2 from the listen lines to http2 on"
-    for f in "${h2confs[@]}"; do
+    for i in "${!h2confs[@]}"; do
         # copied through the path, not replaced: a site linked from sites-available stays linked
-        cp "${bak}/$(basename "$f").new" "$f" || {
+        cp "${bak}/${i}.new" "${h2confs[i]}" || {
             copied=0
             break
         }
@@ -54,8 +58,8 @@ function _nginx_http2_on() {
         echo_progress_done
         return 0
     fi
-    for f in "${h2confs[@]}"; do
-        cp "${bak}/$(basename "$f")" "$f" || restored=0
+    for i in "${!h2confs[@]}"; do
+        cp "${bak}/${i}" "${h2confs[i]}" || restored=0
     done
     if ((restored)); then
         rm -rf "$bak"
