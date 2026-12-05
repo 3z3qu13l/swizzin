@@ -1,6 +1,9 @@
 #!/bin/bash
 # rTorrent: version menu, libtorrent and rTorrent builds (or apt packages), its config, socket and session ACLs
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 function whiptail_rtorrent() {
     if [[ -z $rtorrentver ]] && [[ -z $1 ]] && [[ -z $RTORRENT_VERSION ]]; then
         repov=$(get_candidate_version rtorrent)
@@ -133,8 +136,8 @@ function configure_rtorrent() {
 
 function depends_rtorrent() {
     if [[ ! $rtorrentver == repo ]]; then
-        APT='dos2unix bc screen zip unzip sysstat build-essential comerr-dev
-    automake libtool libcppunit-dev libssl-dev pkg-config libcurl4-openssl-dev
+        APT='bc screen zip unzip sysstat build-essential comerr-dev
+    automake libtool libssl-dev pkg-config libcurl4-openssl-dev
     libsigc++-2.0-dev unzip curl libncurses5-dev yasm fontconfig libfontconfig1
     libfontconfig1-dev mediainfo autoconf-archive mktorrent'
         apt_install $APT
@@ -148,7 +151,6 @@ function depends_rtorrent() {
 }
 
 function build_libtorrent_rakshasa() {
-    . /etc/swizzin/sources/functions/utils
     download_libtorrent_rakshasa
     auto_patch_libtorrent_rakshasa
 
@@ -172,7 +174,6 @@ function build_libtorrent_rakshasa() {
 function download_libtorrent_rakshasa() {
     libtorrentloc="https://github.com/rakshasa/libtorrent/archive/refs/tags/v${libtorrentver}.tar.gz"
     cd "/tmp"
-    . /etc/swizzin/sources/functions/utils
     rm_if_exists "/tmp/libtorrent"
     mkdir /tmp/libtorrent
     curl -sL ${libtorrentloc} -o /tmp/libtorrent-${libtorrentver}.tar.gz
@@ -181,7 +182,6 @@ function download_libtorrent_rakshasa() {
 }
 
 function auto_patch_libtorrent_rakshasa() {
-    . /etc/swizzin/sources/functions/utils
     if [[ -f /root/libtorrent-rakshasa-${libtorrentver}.patch ]]; then
         patch -p1 < /root/libtorrent-rakshasa-${libtorrentver}.patch >> ${log} 2>&1 || {
             echo_error "Something went wrong when patching libtorrent-rakshasa"
@@ -195,7 +195,6 @@ function auto_patch_libtorrent_rakshasa() {
 
 function install_libtorrent_rakshasa() {
     VERSION=$libtorrentver
-    . /etc/swizzin/sources/functions/utils
     rm_if_exists "/tmp/dist/libtorrent-rakshasa"
     make DESTDIR=/tmp/dist/libtorrent-rakshasa install >> $log 2>&1
     mkdir -p /root/dist
@@ -213,7 +212,6 @@ function install_libtorrent_rakshasa() {
 }
 
 function build_rtorrent() {
-    . /etc/swizzin/sources/functions/utils
     download_rtorrent
     auto_patch_rtorrent
 
@@ -233,7 +231,6 @@ function build_rtorrent() {
 function download_rtorrent() {
     rtorrentloc="https://github.com/rakshasa/rtorrent/archive/refs/tags/v${rtorrentver}.tar.gz"
     cd "/tmp"
-    . /etc/swizzin/sources/functions/utils
     rm -rf /tmp/rtorrent /tmp/rtorrent-*.tar.gz
     mkdir /tmp/rtorrent
     curl -sL ${rtorrentloc} -o /tmp/rtorrent-${rtorrentver}.tar.gz
@@ -242,7 +239,6 @@ function download_rtorrent() {
 }
 
 function auto_patch_rtorrent() {
-    . /etc/swizzin/sources/functions/utils
     if [[ -f /root/rtorrent-${rtorrentver}.patch ]]; then
         patch -p1 < /root/rtorrent-${rtorrentver}.patch >> ${log} 2>&1 || {
             echo_error "Something went wrong when patching rTorrent"
@@ -256,7 +252,6 @@ function auto_patch_rtorrent() {
 
 function install_rtorrent() {
     VERSION=$rtorrentver
-    . /etc/swizzin/sources/functions/utils
     rm_if_exists "/tmp/dist/rtorrent"
     make DESTDIR=/tmp/dist/rtorrent install >> $log 2>&1
     mkdir -p /root/dist
