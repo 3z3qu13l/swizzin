@@ -336,6 +336,7 @@ function install_zlib_ng() {
 }
 
 function build_libtorrent_qbittorrent() {
+    tmp_exec
     rm_if_exists /tmp/libtorrent
     booststrap
     apt_install libssl-dev
@@ -406,11 +407,7 @@ function build_libtorrent_qbittorrent() {
 }
 
 function build_qbittorrent() {
-    noexec=$(grep "/tmp" /etc/fstab | grep noexec)
-    if [[ -n $noexec ]]; then
-        mount -o remount,exec /tmp
-        noexec=1
-    fi
+    tmp_exec
     VERSION=${QBITTORRENT_VERSION}
     OS_DEPS='libdouble-conversion3 libdouble-conversion-dev libmd4c0 libmd4c-dev libmd4c-html0 libmd4c-html0-dev'
     LIST='build-essential automake pkg-config libtool git zlib1g-dev libssl-dev libgeoip-dev python3 libstdc++-*-dev libicu6* libicu-dev libiconv-hook-dev'
@@ -495,9 +492,7 @@ function build_qbittorrent() {
     cd /tmp
     rm_if_exists /tmp/qbittorrent
     rm_if_exists /tmp/dist
-    if [[ -n $noexec ]]; then
-        mount -o remount,noexec /tmp
-    fi
+    tmp_exec_restore
 }
 
 function qbittorrent_service() {

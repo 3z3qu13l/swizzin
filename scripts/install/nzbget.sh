@@ -13,6 +13,8 @@
 
 # shellcheck source=sources/functions/nzbget
 . /etc/swizzin/sources/functions/nzbget
+# shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 
 function _install() {
     cd /tmp
@@ -63,12 +65,7 @@ function _cleanup() {
 
 mapfile -t users < <(_get_user_list)
 master=$(_get_master_username)
-noexec=$(grep "/tmp" /etc/fstab | grep noexec)
-
-if [[ -n $noexec ]]; then
-    mount -o remount,exec /tmp
-    noexec=1
-fi
+tmp_exec
 
 if [[ -n $1 ]]; then
     users=($1)
@@ -84,7 +81,3 @@ _install
 _cleanup
 echo_success "Nzbget installed"
 touch /install/.nzbget.lock
-
-if [[ -n $noexec ]]; then
-    mount -o remount,noexec /tmp
-fi

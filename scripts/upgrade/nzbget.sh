@@ -3,17 +3,15 @@
 . /etc/swizzin/sources/functions/users
 # shellcheck source=sources/functions/nzbget
 . /etc/swizzin/sources/functions/nzbget
+# shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 
 if [[ -f /install/.nzbget.lock ]]; then
     if dpkg --compare-versions "$(/home/$(_get_master_username)/nzbget/nzbget --version | cut -d: -f2 | tr -d ' ')" le 21.1; then
         echo_progress_start "Upgrading nzbget to latest."
 
         users=$(_get_user_list)
-        noexec=$(grep "/tmp" /etc/fstab | grep noexec)
-        if [[ -n $noexec ]]; then
-            mount -o remount,exec /tmp
-            noexec=1
-        fi
+        tmp_exec
 
         cd /tmp || {
             echo_error "Failed to change directory to /tmp"
@@ -32,10 +30,6 @@ if [[ -f /install/.nzbget.lock ]]; then
 
         echo_progress_start "Cleaning up"
         rm_if_exists /tmp/nzbget-latest-bin-linux.run
-
-        if [[ -n $noexec ]]; then
-            mount -o remount,noexec /tmp
-        fi
 
         echo_progress_done
     fi
