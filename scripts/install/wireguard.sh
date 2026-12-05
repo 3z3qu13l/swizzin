@@ -154,8 +154,6 @@ EOWGC
 # shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-distribution=$(_os_distro)
-codename=$(_os_codename)
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ -f /install/.wireguard.lock ]]; then
     wgiface=$(cat /install/.wireguard.lock)

@@ -202,7 +202,7 @@ _os() {
         echo_error "Your distribution ($distribution) is not supported. Swizzin requires Ubuntu or Debian."
         exit 1
     fi
-    if [[ ! $codename =~ ^(focal|bullseye|jammy|bookworm|noble|trixie|resolute)$ ]]; then
+    if [[ ! $codename =~ ^(bookworm|trixie|noble|resolute)$ ]]; then
         echo_error "Your release ($codename) of $distribution is not supported."
         exit 1
     fi

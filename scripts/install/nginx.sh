@@ -10,7 +10,6 @@
 #   under the GPL along with build & install instructions.
 #
 
-distribution=$(_os_distro)
 codename=$(_os_codename)
 
 if [[ -n $(pidof apache2) ]]; then
@@ -36,20 +35,11 @@ if [[ -n $(pidof apache2) ]]; then
 fi
 
 case $codename in
-    focal | bullseye)
-        mcrypt=
-        geoip="php-geoip"
-        opcache="php-opcache"
-        ;;
     resolute)
-        mcrypt=
-        geoip=
         # PHP 8.5 builds opcache in, there is no php-opcache package any more
         opcache=
         ;;
     *)
-        mcrypt=
-        geoip=
         opcache="php-opcache"
         ;;
 esac
@@ -70,7 +60,7 @@ touch $templog
 openssl dhparam -out dhparam.pem 2048 >> $templog 2>&1 &
 
 # Install packages for nginx in the foreground
-APT="nginx libnginx-mod-http-fancyindex subversion ssl-cert php-fpm libfcgi0ldbl php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring ${opcache} php-zip ${geoip} ${mcrypt}"
+APT="nginx libnginx-mod-http-fancyindex subversion ssl-cert php-fpm libfcgi0ldbl php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring ${opcache} php-zip"
 apt_install $APT
 
 # Wait for the background task of openssl dhparm generation to finish

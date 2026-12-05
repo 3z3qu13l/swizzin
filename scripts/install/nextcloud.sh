@@ -54,22 +54,13 @@ else
     cd /tmp
 
     echo_progress_start "Downloading and extracting Nextcloud"
-    codename=$(lsb_release -cs)
-    case $codename in
-        focal | bullseye)
-            version=latest-25
-            ;;
-        *)
-            version=latest
-            ;;
-    esac
-    wget https://download.nextcloud.com/server/releases/${version}.zip >> ${log} 2>&1 || {
+    wget https://download.nextcloud.com/server/releases/latest.zip >> ${log} 2>&1 || {
         echo_error "Could not download nextcloud"
         exit 1
     }
-    unzip ${version}.zip >> ${log} 2>&1
+    unzip latest.zip >> ${log} 2>&1
     mv nextcloud /srv
-    rm -rf /tmp/${version}.zip
+    rm -rf /tmp/latest.zip
     echo_progress_done "Nextcloud extracted"
 
     #Set permissions as per nextcloud

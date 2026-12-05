@@ -13,7 +13,6 @@
 #   under the GPL along with build & install instructions.
 
 DISTRO=$(lsb_release -is)
-CODENAME=$(lsb_release -cs)
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
 
