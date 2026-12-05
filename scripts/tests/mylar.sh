@@ -6,7 +6,11 @@
 . /etc/swizzin/sources/functions/tests
 
 check_service "mylar" || BAD=true
-check_port_curl "mylar" || BAD=true
+mylar_owner="$(swizdb get mylar/owner)"
+# nginx/mylar.sh writes the port from a variable, so get_port cannot read it there. Not curled: behind nginx
+# Mylar answers under /mylar only, and check_nginx queries that
+port="$(sed -rn 's|http_port = (.*)|\1|p' "/home/${mylar_owner}/.config/mylar/config.ini")"
+check_port "$port" || BAD=true
 check_nginx "mylar" || BAD=true
 
 evaluate_bad "mylar"
