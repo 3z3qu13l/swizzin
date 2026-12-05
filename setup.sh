@@ -106,10 +106,6 @@ function _option_parse() {
                 export test=true
                 echo_info "test = $test"
                 ;;
-            --rmgrsec)
-                rmgrsec=yes
-                echo_info "OVH Kernel nuke = $rmgrsec"
-                ;;
             --env)
                 shift
                 if [[ ! -f $1 ]]; then
@@ -223,11 +219,6 @@ function _preparation() {
     if [[ ! "$nofile" ]]; then echo "DefaultLimitNOFILE=500000" >> /etc/systemd/system.conf; fi
     echo_progress_done "Setup succesful"
     echo
-}
-
-#FYI code duplication from `box rmgrsec`
-function _nukeovh() {
-    bash /etc/swizzin/scripts/nukeovh
 }
 
 function _intro() {
@@ -423,8 +414,6 @@ if [[ $unattend != "true" ]]; then
     fi
 fi
 
-## If the user asked for rmgrsec or the install is not being attended, get into the kernel business
-if [[ -n $rmgrsec ]] || [[ $unattend != "true" ]]; then _nukeovh; fi
 _adduser
 #If setup is attended and there are no choices, go get some apps
 if [[ $unattend != "true" ]] && [[ ${#installArray[@]} -eq 0 ]]; then _choices; fi

@@ -146,8 +146,6 @@ Box functions:
     -   `box upgrade --all` upgrades every installed package, except those that ask questions or rebuild for a long time, or migrate their data to a new major version (rtorrent, qbittorrent, deluge, nginx, plex, syncthing). A failure does not stop the others, they are listed at the end. Some upgrade scripts do not report every error, so check the app if something looks off.
 -   test - checks that the given installed packages run and answer (available tests are in scripts/tests)
     -   Usage: `box test qbittorrent`
--   rmgrsec - removes grsec kernels installed by ovh
-    -   Usage: `box rmgrsec`
 -   rtx - starts the r(u)Torrent extras management interface (`rtx` alone will also do)
     -   Usage: `box rtx` or `rtx`
 

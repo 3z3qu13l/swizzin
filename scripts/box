@@ -278,7 +278,7 @@ function _help() {
     echo -e "\t$(basename "$0") [ fix-downloads ] ${bold}username${normal}"
     echo -e "\t$(basename "$0") [ media-access ] ${bold}app${normal} ${bold}folder${normal}"
     echo -e "\t$(basename $0) [ test ] [ ${bold}pkg1${normal} ... ]"
-    echo -e "\t$(basename $0) [ list | update | rtx | rmgrsec ]"
+    echo -e "\t$(basename $0) [ list | update | rtx ]"
     echo
     echo -e "Note: install, remove, upgrade and test take package names. List and update take none\n" | fmt --goal=66 --tagged-paragraph
     echo
@@ -327,9 +327,6 @@ function _help() {
     echo
     printf "${sgformat}" "rtx"
     echo -e "Installs or removes ruTorrent plugins and themes" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
-    echo
-    printf "${sgformat}" "rmgrsec"
-    echo -e "Replaces an OVH grsec kernel with the distribution's kernel" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
 }
 
 function _list() {
@@ -726,10 +723,6 @@ function _media_access() {
     fi
 }
 
-function _nukeovh() {
-    bash /etc/swizzin/scripts/nukeovh
-}
-
 function _gobrr() {
     app=$2
     if [[ $app != brr ]]; then
@@ -870,10 +863,6 @@ case "$1" in
             exit 1
         fi
         _media_access "$@"
-        ;;
-    "rmgrsec")
-        _nukeovh
-        exit 0
         ;;
     "rtx")
         /usr/local/bin/swizzin/rtx "${@:2}"
