@@ -22,16 +22,7 @@ esac
 
 username=$(_get_master_username)
 
-case $(_os_codename) in
-    bullseye)
-        java=openjdk-17-jdk-headless
-        ;;
-    *)
-        java=default-jre-headless
-        ;;
-esac
-LIST="unzip $java"
-apt_install $LIST
+apt_install unzip default-jre-headless
 
 latest=$(github_release_asset theotherp/nzbhydra2 "linux.*$(_os_arch)|$(_os_arch).*linux")
 if [[ -z $latest ]]; then

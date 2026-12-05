@@ -16,11 +16,10 @@ export -f _os_distro
 # Returns the codename of the device as seen in `/etc/os-release`.
 # \
 # Output examples:
-# - `focal`
 # - `bookworm`
-# - `bullseye`
-# - `jammy`
-# - etc.
+# - `trixie`
+# - `noble`
+# - `resolute`
 _os_codename() {
     source /etc/os-release
     printf '%s' "$VERSION_CODENAME"

@@ -10,10 +10,9 @@ function update_nginx() {
         systemctl reload nginx
     fi
     # Install missing nginx packages
-    [[ $(lsb_release -cs) =~ ^(focal|bullseye)$ ]] && geoip="php-geoip" || geoip=""
     # PHP 8.5 (resolute) builds opcache in, there is no php-opcache package any more
     [[ $(lsb_release -cs) == resolute ]] && opcache="" || opcache="php-opcache"
-    LIST="php-fpm php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring ${opcache} php-xml php-zip ${geoip}"
+    LIST="php-fpm php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring ${opcache} php-xml php-zip"
     apt_install $LIST
     cd /etc/php
     phpv=$(ls -d */ | cut -d/ -f1)

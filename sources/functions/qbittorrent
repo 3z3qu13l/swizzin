@@ -4,11 +4,8 @@
 function whiptail_qbittorrent() {
     if [[ -z $QBITTORRENT_VERSION ]]; then
         . /etc/swizzin/sources/functions/apt
-        codename=$(_os_codename)
         releases=$(git ls-remote -t --refs https://github.com/qbittorrent/qBittorrent.git | awk '{sub("refs/tags/release-", ""); print $2 }' | grep -v -e "beta" -e "rc" | sort -Vr)
 
-        latestv41=$(echo "$releases" | grep -m1 -oP '^4\.1\.\d?.?\d')
-        latestv42=$(echo "$releases" | grep -m1 -oP '^4\.2\.\d?.?\d')
         latestv43=$(echo "$releases" | grep -m1 -oP '^4\.3\.\d?.?\d')
         latestv44=$(echo "$releases" | grep -m1 -oP '^4\.4\.\d?.?\d')
         latestv45=$(echo "$releases" | grep -m1 -oP '^4\.5\.\d?.?\d')
@@ -19,48 +16,24 @@ function whiptail_qbittorrent() {
         latestv53=$(echo "$releases" | grep -m1 -oP '^5\.3\.\d?.?\d')
         #latestv=$(echo "$releases" | grep -m1 -oP '\d.\d?.?\d?.?\d')
         repov=$(get_candidate_version qbittorrent-nox)
-        case ${codename} in
-            "bullseye" | "focal" | "jammy")
-                function=$(whiptail --title "Pick qbittorrent version" --menu "Choose a qBittorrent version:" --ok-button "Continue" --nocancel 12 50 6 \
-                    "Repo" "${repov}" \
-                    "4.6" "(${latestv46})" \
-                    "4.5" "(${latestv45})" \
-                    "4.4" "(${latestv44})" \
-                    "4.3" "(${latestv43})" \
-                    "4.2" "(${latestv42})" \
-                    "4.1" "(${latestv41})" 3>&1 1>&2 2>&3)
-                #"Latest" "(${latestv})" 3>&1 1>&2 2>&3)
-                ;;
-            *)
-                function=$(
-                    whiptail --title "Pick qbittorrent version" --menu "Choose a qBittorrent version:" --ok-button "Continue" --nocancel 12 50 6 \
-                        "Repo" "${repov}" \
-                        "5.3" "(${latestv53})" \
-                        "5.2" "(${latestv52})" \
-                        "5.1" "(${latestv51})" \
-                        "5.0" "(${latestv50})" \
-                        "4.6" "(${latestv46})" \
-                        "4.5" "(${latestv45})" \
-                        "4.4" "(${latestv44})" \
-                        "4.3" "(${latestv43})" 3>&1 1>&2 2>&3
-                )
-                ;;
-        esac
+        function=$(
+            whiptail --title "Pick qbittorrent version" --menu "Choose a qBittorrent version:" --ok-button "Continue" --nocancel 12 50 6 \
+                "Repo" "${repov}" \
+                "5.3" "(${latestv53})" \
+                "5.2" "(${latestv52})" \
+                "5.1" "(${latestv51})" \
+                "5.0" "(${latestv50})" \
+                "4.6" "(${latestv46})" \
+                "4.5" "(${latestv45})" \
+                "4.4" "(${latestv44})" \
+                "4.3" "(${latestv43})" 3>&1 1>&2 2>&3
+        )
         case $function in
             #Latest)
             #export QBITTORRENT_VERSION=${latestv}
             #;;
-            4.1)
-                export QBITTORRENT_VERSION=${latestv41}
-                ;;
-            4.2)
-                export QBITTORRENT_VERSION=${latestv42}
-                ;;
             4.3)
                 export QBITTORRENT_VERSION=${latestv43}
-                ;;
-            4.3.1)
-                export QBITTORRENT_VERSION=4.3.1
                 ;;
             4.4)
                 export QBITTORRENT_VERSION=${latestv44}
@@ -96,36 +69,11 @@ function whiptail_qbittorrent() {
 
 function qbittorrent_version_info() {
     if [[ ${QBITTORRENT_VERSION} == "latest" ]]; then
-        case $(_os_codename) in
-            bullseye | focal | jammy)
-                QBITTORRENT_VERSION=$(git ls-remote -t --refs https://github.com/qbittorrent/qBittorrent.git | awk '{sub("refs/tags/release-", ""); print $2 }' | grep -v -e "beta" -e "rc" | grep -E '^4\.' | sort -Vr | head -n1)
-                ;;
-            *)
-                QBITTORRENT_VERSION=$(git ls-remote -t --refs https://github.com/qbittorrent/qBittorrent.git | awk '{sub("refs/tags/release-", ""); print $2 }' | grep -v -e "beta" -e "rc" | grep -E '^(4|5\.[0-3])\.' | sort -Vr | head -n1)
-                #latestv44=$(echo "$releases" | grep -m1 -oP '4\.4\.\d?.?\d')
-                ;;
-        esac
+        QBITTORRENT_VERSION=$(git ls-remote -t --refs https://github.com/qbittorrent/qBittorrent.git | awk '{sub("refs/tags/release-", ""); print $2 }' | grep -v -e "beta" -e "rc" | grep -E '^(4|5\.[0-3])\.' | sort -Vr | head -n1)
     fi
     CFLAGS="-O3 -march=native"
     CXXFLAGS="-O3 -march=native"
     case $QBITTORRENT_VERSION in
-        4.1.*)
-            libtorrent_branch=RC_1_1
-            libtorrent_minimum_version=1.1.0
-            libtorrent_maximum_version=1.1.14
-            stdcver="c++14"
-            qt_minimum_version=5.5
-            cryptography_type=built-in
-            build_type=autotools
-            ;;
-        4.2.*)
-            libtorrent_branch=RC_1_2
-            libtorrent_minimum_version=1.2.0
-            stdcver="c++14"
-            qt_minimum_version=5.9
-            cryptography_type=openssl
-            build_type=autotools
-            ;;
         4.3.[012]*)
             libtorrent_branch=RC_1_2
             libtorrent_minimum_version=1.2.11
@@ -303,31 +251,18 @@ function qbittorrent_version_info() {
             build_type=cmake
             ;;
         *)
-            echo_error "qBittorrent version should be between 4.1.*(.*) and 5.3.*(.*) -- Setup will not proceed."
+            echo_error "qBittorrent version should be between 4.3.*(.*) and 5.3.*(.*) -- Setup will not proceed."
             exit 1
             ;;
     esac
-    # 5.x needs Boost >= 1.76 and OpenSSL >= 3.0.2: fail here rather than after the libtorrent build
-    if [[ $QBITTORRENT_VERSION == 5.* ]] && [[ $(_os_codename) =~ ^(bullseye|focal|jammy)$ ]]; then
-        echo_error "qBittorrent ${QBITTORRENT_VERSION} cannot be built on $(_os_codename): pick a version offered by the menu. Setup will not proceed."
-        exit 1
-    fi
 }
 
 function skip_libtorrent_qbittorrent() {
     if [[ -f /usr/local/lib/libtorrent-rasterbar.a ]]; then
         libtorrent_current_version=$(strings /usr/local/lib/libtorrent-rasterbar.a | grep -m1 -P 'libtorrent/\d+\.\d+\.\d+\.\d+' | cut -d/ -f2)
-        if [[ -n $libtorrent_maximum_version ]]; then
-            if dpkg --compare-versions ${libtorrent_current_version} ge ${libtorrent_minimum_version} && dpkg --compare-versions ${libtorrent_current_version} le ${libtorrent_maximum_version}; then
-                if dpkg -s libtorrent-rasterbar | grep -q ${stdcver} && whiptail_skip_libtorrent_rasterbar; then
-                    return
-                fi
-            fi
-        else
-            if dpkg --compare-versions ${libtorrent_current_version} ge ${libtorrent_minimum_version}; then
-                if dpkg -s libtorrent-rasterbar | grep -q ${stdcver} && whiptail_skip_libtorrent_rasterbar; then
-                    return
-                fi
+        if dpkg --compare-versions ${libtorrent_current_version} ge ${libtorrent_minimum_version}; then
+            if dpkg -s libtorrent-rasterbar | grep -q ${stdcver} && whiptail_skip_libtorrent_rasterbar; then
+                return
             fi
         fi
     fi
@@ -336,35 +271,27 @@ function skip_libtorrent_qbittorrent() {
 }
 
 function install_qt() {
-    #qt6-base-dev qt6-tools-dev
+    # Every supported release ships qtbase5-dev >= 5.12 (qBittorrent 4.3): only Qt6 can fall back to qt6-swizzin
     if [[ -z ${qbt_use_qt6} ]]; then
-        LIST='qtbase5-dev qttools5-dev'
+        qt_packages=(qtbase5-dev qttools5-dev)
     else
-        LIST='qt6-base-dev qt6-tools-dev qt6-l10n-tools qt6-tools-dev-tools qt6-base-private-dev'
+        qt_packages=(qt6-base-dev qt6-tools-dev qt6-l10n-tools qt6-tools-dev-tools qt6-base-private-dev)
     fi
-    qt_repo_version=$(get_candidate_version ${LIST[0]})
+    qt_repo_version=$(get_candidate_version "${qt_packages[0]}")
     if [[ -z $qt_repo_version ]]; then
         qt_repo_version=0
-        echo_log_only "${LIST[0]} was not found in the repo. setup will use qt6-swizzin instead"
+        echo_log_only "${qt_packages[0]} was not found in the repo. setup will use qt6-swizzin instead"
     fi
     if ! dpkg --compare-versions ${qt_repo_version} ge ${qt_minimum_version} 2>&1; then
-        if dpkg --compare-versions ${qt_minimum_version} ge 6.0; then
-            install_zlib_ng
-            install_qt_swizzin
-            QT_PREFIX=/opt/local
-        else
-            build_qt_swizzin
-        fi
-        QT_METHOD=swizzin
-        QT_SWIZZIN=QT_QMAKE="${QT_PREFIX}/bin"
+        install_zlib_ng
+        install_qt_swizzin
     else
-        apt_install --no-recommends $LIST
+        apt_install --no-recommends "${qt_packages[@]}"
         #If we're installing from repo then we can remove these (i.e. dist-upgrade or qbit downgrade)
         dpkg -r qtbase5-swizzin > /dev/null 2>&1
         dpkg -r qttools5-swizzin > /dev/null 2>&1
         dpkg -r qt6-swizzin > /dev/null 2>&1
         dpkg -r cmake-swizzin > /dev/null 2>&1
-        QT_METHOD=repo
     fi
 }
 
@@ -390,28 +317,6 @@ function install_qt_swizzin() {
     fi
 }
 
-function install_cmake_swizzin() {
-    latest_cmake_swizzin=$(github_latest_version swizzin/cmake_crossbuild)
-    [[ -n $latest_cmake_swizzin ]] || {
-        echo_error "Could not find the latest cmake-swizzin release on GitHub. Setup will not proceed"
-        exit 1
-    }
-    installed_cmake_swizzin=$(dpkg-query --showformat='${Version}' --show cmake-swizzin 2> /dev/null)
-    if [[ -z ${installed_cmake_swizzin} ]] || dpkg --compare-versions ${installed_cmake_swizzin} lt ${latest_cmake_swizzin//_/+}; then
-        echo_progress_start "Installing latest cmake-swizzin"
-        wget -O /tmp/cmake-swizzin.deb https://github.com/swizzin/cmake_crossbuild/releases/download/${latest_cmake_swizzin}/$(_os_distro)-$(_os_codename)-cmake-swizzin-$(_os_arch).deb >> ${log} 2>&1 || {
-            echo_error "cmake-swizzin could not be downloaded from github. Setup will not proceed"
-            exit 1
-        }
-        dpkg -i /tmp/cmake-swizzin.deb >> ${log} 2>&1 || {
-            echo_error "Something went wrong when installing cmake-swizzin. Setup will not proceed"
-            exit 1
-        }
-        rm -rf /tmp/cmake-swizzin.deb
-        echo_progress_done "cmake-swizzin installed"
-    fi
-}
-
 function install_zlib_ng() {
     latest_zlib_ng=$(github_latest_version swizzin/zlib-ng-crossbuild)
     [[ -n $latest_zlib_ng ]] || {
@@ -434,81 +339,6 @@ function install_zlib_ng() {
     fi
 }
 
-function build_qt_swizzin() {
-    cd /tmp
-    QT_PREFIX=/usr/local/qt
-    case $(_os_codename) in
-        *)
-            #6.0 requires CMake 3.18
-            qt_branch=5.15
-            ;;
-    esac
-    QT_VERSION=$(git ls-remote -t --refs https://github.com/qt/qtbase | awk '{sub("refs/tags/v", ""); print $2}' | grep ${qt_branch} | sort -Vr | grep -m1 -v -e "alpha" -e "beta" -e "rc")
-    if ! skip_qt; then
-        echo_progress_start "Compiling qtbase5-swizzin v${QT_VERSION}"
-        git clone --depth 1 -b v${QT_VERSION} --recurse-submodules https://github.com/qt/qtbase /tmp/qtbase >> ${log} 2>&1 || {
-            echo_error "qtbase5 could not be cloned from github. Setup will not proceed"
-            exit 1
-        }
-        cd /tmp/qtbase
-        apt_install libssl-dev
-        ./configure --prefix=${QT_PREFIX} -opensource -confirm-license -openssl-linked -c++std ${stdcver} -release -qt-pcre -no-iconv -no-feature-glib -no-feature-opengl -no-feature-dbus -no-feature-gui -no-feature-widgets -no-feature-testlib -no-compile-examples >> ${log} 2>&1
-        make -j$(nproc) >> ${log} 2>&1
-        make INSTALL_ROOT=/tmp/dist/qtbase install >> ${log} 2>&1
-        tag=" ${stdcver}"
-        fpm -f -C /tmp/dist/qtbase -p /root/dist/qtbase5-swizzin_VERSION.deb -s dir -t deb -n qtbase5-swizzin --version ${QT_VERSION} --description "qtbase5 compiled by swizzin$tag" >> ${log} 2>&1
-        cd /tmp
-        rm -rf /tmp/qtbase
-        rm -rf /tmp/dist/qtbase
-        dpkg -i /root/dist/qtbase5-swizzin_${QT_VERSION}.deb >> ${log} 2>&1 || {
-            echo_error "qtbase5-swizzin could not be installed. Setup will not proceed"
-            exit 1
-        }
-        echo_progress_done "qtbase5-swizzin installed"
-        echo_progress_start "Compiling qttools5-swizzin v${QT_VERSION}"
-        git clone --depth 1 -b "v${QT_VERSION}" --recurse-submodules https://github.com/qt/qttools /tmp/qttools >> ${log} 2>&1 || {
-            echo_error "qttools5 could not be cloned from github. Setup will not proceed"
-            exit 1
-        }
-        cd /tmp/qttools
-        ${QT_PREFIX}/bin/qmake -set prefix ${QT_PREFIX} >> ${log} 2>&1
-        ${QT_PREFIX}/bin/qmake >> ${log} 2>&1
-        make -j$(nproc) >> ${log} 2>&1
-        make INSTALL_ROOT=/tmp/dist/qttools install >> ${log} 2>&1
-        fpm -f -C /tmp/dist/qttools -p /root/dist/qttools5-swizzin_VERSION.deb -s dir -t deb -n qttools5-swizzin --version ${QT_VERSION} --description "qttools5 compiled by swizzin$tag" >> ${log} 2>&1
-        cd /tmp
-        rm -rf /tmp/qttools
-        rm -rf /tmp/dist/qttools
-        dpkg -i /root/dist/qttools5-swizzin_${QT_VERSION}.deb >> ${log} 2>&1 || {
-            echo_error "qttools5-swizzin could not be installed. Setup will not proceed"
-            exit 1
-        }
-        echo_progress_done "qttools5-swizzin installed"
-    fi
-}
-
-function skip_qt() {
-    if dpkg -s qtbase5-swizzin 2> /dev/null | grep -q ${stdcver}; then
-        qt_local_version=$(dpkg -s qtbase5-swizzin | grep ^Version | grep ^Version | awk '{print $2}')
-        if dpkg --compare-versions ${qt_local_version} ge ${QT_VERSION}; then
-            return
-        elif dpkg --compare-versions ${qt_local_version} ge ${qt_minimum_version} && whiptail_skip_qt; then
-            return
-        fi
-    fi
-    false
-    return
-
-}
-
-function whiptail_skip_qt() {
-    if (whiptail --title "Skip QT Compile?" --yesno "Setup has determined that you can save some time by skipping the compilation of QT dependencies as they are already sufficient but out of date. Do you want to?" 12 50); then
-        true
-    else
-        false
-    fi
-}
-
 function build_libtorrent_qbittorrent() {
     rm_if_exists /tmp/libtorrent
     booststrap
@@ -527,18 +357,10 @@ function build_libtorrent_qbittorrent() {
     else
         echo_log_only "No libtorrent patch found at /root/libtorrent-${libtorrent_branch}.patch"
     fi
-    if [[ ${libtorrent_branch} == "RC_1_1" ]]; then
-        #Dirty hack to ensure finished library uses `libtorrent-rasterbar` for its name in the deprecated 1.1 branch
-        sed -i 's/virtual-target.add-prefix-and-suffix $(name)/virtual-target.add-prefix-and-suffix $(name)-rasterbar/g' Jamfile
-    fi
     VERSION=$(grep -oP "VERSION\ = \K\d\.\d\.\d+" Jamfile)
     case $build_type in
         cmake)
-            if dpkg --compare-versions "$(get_candidate_version cmake)" lt 3.16; then
-                install_cmake_swizzin
-            else
-                apt_install cmake ninja-build
-            fi
+            apt_install cmake ninja-build
 
             PATH=/opt/local/bin:${PATH} cmake -Wno-dev -Wno-deprecated -G Ninja -B build \
                 -D CMAKE_BUILD_TYPE="Release" \
@@ -594,14 +416,7 @@ function build_qbittorrent() {
         noexec=1
     fi
     VERSION=${QBITTORRENT_VERSION}
-    case $(_os_codename) in
-        focal)
-            OS_DEPS='libdouble-conversion3 libdouble-conversion-dev libmd4c0 libmd4c-dev'
-            ;;
-        *)
-            OS_DEPS='libdouble-conversion3 libdouble-conversion-dev libmd4c0 libmd4c-dev libmd4c-html0 libmd4c-html0-dev'
-            ;;
-    esac
+    OS_DEPS='libdouble-conversion3 libdouble-conversion-dev libmd4c0 libmd4c-dev libmd4c-html0 libmd4c-html0-dev'
     LIST='build-essential automake pkg-config libtool git zlib1g-dev libssl-dev libgeoip-dev python3 libstdc++-*-dev libicu6* libicu-dev libiconv-hook-dev'
     apt_install --no-recommends "$LIST ${OS_DEPS}"
     install_qt
@@ -646,7 +461,7 @@ function build_qbittorrent() {
             }
             ;;
         autotools)
-            ./configure --prefix=/usr --disable-gui --with-boost=${BOOST_ROOT} --with-boost-libdir="/usr/local/lib" libtorrent_CFLAGS="-I/usr/local/include -I${BOOST_ROOT}" libtorrent_LIBS="-L/usr/local/lib -l:libtorrent-rasterbar.a -lssl -lcrypto" CXXFLAGS="-O3 -march=native -std=${stdcver}" ${QT_SWIZZIN} >> ${log} 2>&1 || {
+            ./configure --prefix=/usr --disable-gui --with-boost=${BOOST_ROOT} --with-boost-libdir="/usr/local/lib" libtorrent_CFLAGS="-I/usr/local/include -I${BOOST_ROOT}" libtorrent_LIBS="-L/usr/local/lib -l:libtorrent-rasterbar.a -lssl -lcrypto" CXXFLAGS="-O3 -march=native -std=${stdcver}" >> ${log} 2>&1 || {
                 echo_error "The configure of qbittorrent did not complete successfully"
                 exit 1
             }

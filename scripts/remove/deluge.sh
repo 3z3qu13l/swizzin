@@ -39,7 +39,5 @@ rm -f /etc/nginx/apps/dindex.conf > /dev/null 2>&1
 rm -f /etc/nginx/conf.d/*.deluge.conf > /dev/null 2>&1
 nginx_reload
 
-rm -rf /usr/lib/python2.7/dist-packages/deluge*
-
 rm /install/.deluge.lock
 rm /install/.delugeweb.lock

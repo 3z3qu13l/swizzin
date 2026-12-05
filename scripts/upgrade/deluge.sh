@@ -26,16 +26,7 @@ case ${DELUGE_VERSION} in
         detect_libtorrent_rasterbar_conflict deluge
         whiptail_deluge_downupgrade
         deluge_version_info
-        dver=$(deluged -v | grep deluged | grep -oP '\d+\.\d+\.\d+')
         users=($(_get_user_list))
-        if [[ $dver == 1.3* ]] && [[ $DELUGE_VERSION == master ]]; then
-            echo_info "Major version upgrade detected. User-data will be backed-up."
-            for u in "${users[@]}"; do
-                echo_info "'/home/${u}/.config/deluge' -> '/home/$u/.config/deluge.$$'"
-                cp -a /home/${u}/.config/deluge /home/${u}/.config/deluge.$$
-
-            done
-        fi
         echo_progress_start "Checking for outdated deluge install method."
         remove_ltcheckinstall
 

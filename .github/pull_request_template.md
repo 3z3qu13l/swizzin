@@ -48,11 +48,8 @@ Please use these emojis here to fill the table below. It will nicely auto-format
 |--------		|-------- 	|-------- 	|-------- 	|----------		|
 | Resolute      |           |           |           |               |
 | Noble         |           |           |           |               |
-| Jammy 		|			|			|			|				|
-| Focal 		|			|			|			|				|
 | Trixie        |           |           |           |               |
 | Bookworm      |           |           |           |               |
-| Bullseye		|			|			|			|				|
 | Raspbian  	|	⚫️		|			|	⚫️		|	⚫️			|
 
 ### ✅❎ Passed

@@ -39,7 +39,7 @@ function detect_libtorrent_rasterbar_conflict() {
     fi
     if [[ $staticconflict == true ]]; then
         echo_warn "In order to continue, your server will compile static libtorrent libraries."
-        if ask "Do you agree? Vendor customizations or patches will be lost unless you provide a patch yourself (/root/libtorrent-{RC_1_1,RC_1_2}.patch).
+        if ask "Do you agree? Vendor customizations or patches will be lost unless you provide a patch yourself (/root/libtorrent-{RC_1_2,RC_2_0}.patch).
 No changes will be made if you say no."; then
             libtorrent_resolve_shared_conflict
         else
@@ -53,9 +53,6 @@ function libtorrent_resolve_shared_conflict() {
     if [[ -f /install/.deluge.lock ]] && [[ -z ${DELUGE_VERSION} ]]; then
         deluge_version=$(deluged -v | grep deluged | grep -oP '\d+\.\d+\.\d+')
         case $deluge_version in
-            1.3.*)
-                DELUGE_VERSION=1.3-stable
-                ;;
             2.0.*)
                 DELUGE_VERSION=2.0.x
                 ;;
@@ -148,14 +145,7 @@ function cleanup_repo_libtorrent() {
 }
 
 function booststrap() {
-    case $(_os_codename) in
-        focal | bullseye | jammy)
-            BOOST_VERSION=1_75_0
-            ;;
-        *)
-            BOOST_VERSION=1_85_0
-            ;;
-    esac
+    BOOST_VERSION=1_85_0
     export BOOST_ROOT=/opt/boost_${BOOST_VERSION}
     export BOOST_INCLUDEDIR=${BOOST_ROOT}
     export BOOST_BUILD_PATH=${BOOST_ROOT}
@@ -217,9 +207,6 @@ function libtorrent_clone() {
     libtorrent_github_tags_list=$(git ls-remote -q -t --refs https://github.com/arvidn/libtorrent.git | awk '/\/v/{sub("refs/tags/", "");sub("(.*)(-[^0-9].*)(.*)", ""); print $2 }' | awk '!/^$/' | sort -rV)
 
     case $libtorrent_branch in
-        RC_1_1)
-            libtorrent_github_tag=RC_1_1
-            ;;
         RC_1_2)
             tag_libtorrent_version=1.2
             ;;

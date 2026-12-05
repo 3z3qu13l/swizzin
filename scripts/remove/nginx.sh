@@ -2,11 +2,10 @@
 
 systemctl stop -q nginx
 
-[[ $(_os_codename) =~ ^(focal|bullseye)$ ]] && geoip="php-geoip" || geoip=""
-APT="nginx-extras nginx libnginx-mod-http-fancyindex ssl-cert php php-cli php-fpm php-dev php-xml php-curl php-xmlrpc php-json php-opcache ${geoip}"
+APT="nginx-extras nginx libnginx-mod-http-fancyindex ssl-cert php php-cli php-fpm php-dev php-xml php-curl php-xmlrpc php-json php-opcache"
 apt_remove $APT
 
-LIST='nginx-* php7.0-* php-*'
+LIST='nginx-* php-*'
 apt_remove --purge $LIST
 
 rm -rf /etc/nginx

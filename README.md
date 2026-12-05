@@ -13,7 +13,7 @@ Please use [Discord](https://discord.gg/bDFqAUF) for all community functions, an
 This is [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), a fork of [swizzin/swizzin](https://github.com/swizzin/swizzin). Changes are made and reviewed here, nothing is pushed upstream. Compared to upstream it adds:
 
 -   **swizdash** (`box install swizdash`): a web dashboard from [3z3qu13l/swizzin-dashboard](https://github.com/3z3qu13l/swizzin-dashboard) on its own HTTPS port (8444 by default, master login). It starts, stops and opens the apps, installs and removes them with `box`, lists every torrent of rTorrent, qBittorrent, Transmission and Deluge, and shows the system: live usage, 30 days of history, traffic, hardware, RAID and SMART, Fail2Ban, pending updates. It runs unprivileged, with a root helper that checks every request.
--   **rTorrent / libtorrent 0.16.28** in the version menu (not on Debian 11 nor Ubuntu 20.04 / 22.04, whose compilers lack C++20). `.rtorrent.rc` is converted to the renamed commands, and back, on `box upgrade rtorrent` ([#3](https://github.com/3z3qu13l/swizzin/pull/3)).
+-   **rTorrent / libtorrent 0.16.28** in the version menu. `.rtorrent.rc` is converted to the renamed commands, and back, on `box upgrade rtorrent` ([#3](https://github.com/3z3qu13l/swizzin/pull/3)).
 -   **Pending upstream pull requests**: security fixes, a new fancyindex theme and File Browser fixes ([#1](https://github.com/3z3qu13l/swizzin/pull/1)).
 -   **File Browser passwords**: any swizzin password is accepted, and `box chpasswd` now updates it ([#5](https://github.com/3z3qu13l/swizzin/pull/5), swizzin/swizzin#1243).
 -   **Ubuntu 26.04** (resolute) support: nginx no longer asks for `php-opcache`, which PHP 8.5 builds in, and Deluge's libtorrent links the jitterentropy library that Ubuntu's OpenSSL needs.
@@ -22,7 +22,7 @@ This is [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), a fork of [swiz
 -   **ruTorrent theme**: [club-QuickBox](https://github.com/QuickBox/club-QuickBox) is installed with ruTorrent, and each user can pick it in ruTorrent's settings (the default theme is unchanged). It comes from swizzin's fork, [3z3qu13l/club-QuickBox](https://github.com/3z3qu13l/club-QuickBox) (branch `main`), which keeps the torrent list from jumping back up when the system asks for reduced motion. Existing installs can add it with `box rtx`, and `box update` moves a theme cloned from QuickBox to the fork. If GitHub cannot provide it, the copy kept in `sources/vendor` is installed instead, and `box update` switches back to GitHub once it is reachable.
 
 ## What is swizzin?
-Swizzin is a light, modular seedbox solution that can be installed on Debian 11/12/13 or Ubuntu 20.04/22.04/24.04/26.04. The QuickBox package repo has been ported over for your installing pleasure, including the panel -- if you so choose!
+Swizzin is a light, modular seedbox solution that can be installed on Debian 12/13 or Ubuntu 24.04/26.04. The QuickBox package repo has been ported over for your installing pleasure, including the panel -- if you so choose!
 
 Box has been revamped to reduce and consolidate the amount of commands you need to remember to manage your seedbox. More on this below. In addition to that, additional add-on packages can be installed during installation. No need to wait until the installer finishes! Now with unattended installs!
 
@@ -88,10 +88,10 @@ bash /etc/swizzin/setup.sh --env /path/to/your/env/file/here.env
 
 ### Supported Operating Systems
 
-Long-term support branches only:
+The two latest long-term support releases of each:
 
--   Debian 11/12/13
--   Ubuntu 20.04/22.04/24.04/26.04
+-   Debian 12/13
+-   Ubuntu 24.04/26.04
 
 ### Security updates
 
@@ -110,7 +110,6 @@ What to expect:
 -   It never reboots the server. A kernel fix takes effect at the next reboot, and so may a library fix (OpenSSL) for services the update does not restart.
 -   The services it updates restart for a few seconds. On Ubuntu, `needrestart` can also restart services using an updated library, torrent clients included.
 -   The installer and `box` commands wait for it, up to 10 minutes.
--   Debian 11 and Ubuntu 20.04 no longer get free security fixes (Ubuntu 20.04 needs Ubuntu Pro): upgrade the OS.
 
 ## Support and Help
 

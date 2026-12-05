@@ -7,12 +7,6 @@ function install_fpm() {
     if [[ $(head -n1 /usr/local/bin/fpm 2> /dev/null) != "#!$(readlink -f /usr/bin/ruby)" ]] || ! fpm -h > /dev/null 2>&1; then
         apt_install ruby ruby-dev libffi-dev
         echo_progress_start "Installing fpm through ruby/gem"
-        case $(_os_codename) in
-            focal)
-                gem install dotenv -v 2.8.1 >> $log 2>&1
-                ;;
-            *) ;;
-        esac
         gem install fpm >> $log 2>&1 || {
             echo_error "Could not install fpm, check $log"
             exit 1

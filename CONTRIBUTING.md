@@ -89,21 +89,29 @@ These should cover most of the functions included in `globals.sh`, but feel free
 ### Return codes
 Please use `exit 1` or `return 1` when handling exiting due to some run-time errors
 
+### Supported releases
+swizzin supports the two latest LTS releases of Debian and of Ubuntu: today Debian 12 (bookworm) and 13 (trixie), Ubuntu 24.04 (noble) and 26.04 (resolute).
+
+When a new LTS release ships, the oldest one of that distribution is dropped in the same change that adds the new one:
+- its codename leaves the lists in `setup.sh` and `scripts/box`, after an `eol-<codename>` tag is pushed for the servers that still run it (`box update` sends them there);
+- every branch, package name and pinned version that only served it is deleted, with the helpers and files only it used;
+- README, this file and the issue and pull request templates list the releases kept.
+
 ### Codename-based logic
 When making logic based on distribution codenames, please structure it in such a way that introduces as little need for maintenance in the future as possible.
 
 A practical example for this is handling packages that are no longer packaged for newer LTS releases. In such scenarios, please make it so that the "default" behaviour is for newer LTS releases, and the older LTS releases are treated as the outliers. e.g.:
 ```bash
-if [[ $codename =~ ("focal"|"bullseye") ]]; then
-  mcrypt=php-mcrypt
+if [[ $codename == "bookworm" ]]; then
+  oldext=php-oldext
 else
-  mcrypt=
+  oldext=
 fi
 
-# Apt install line which has $mcrypt in the package list
+# Apt install line which has $oldext in the package list (php-oldext: a package only bookworm still ships)
 
 ```
-In this example, the default (`else`) behaviour triggers for current releases, and only the old ones have the modified behaviour
+In this example, the default (`else`) behaviour triggers for current releases, and only the old one has the modified behaviour. When that old release is dropped, the whole `if` goes.
 
 ## Handling interactivity
 Please make sure your scripts are compatible with the custom/unattended installation options through environment variables. This means that there should be a scenario in your script, where no interaction is necessary if necessary variables are available before the script started.

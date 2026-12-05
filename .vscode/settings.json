@@ -4,10 +4,8 @@
     "Sysinfo",
     "armhf",
     "dpkg",
-    "mcrypt",
     "shellcheck",
-    "swizzin",
-    "xenial"
+    "swizzin"
   ],
   "editor.detectIndentation": false,
   "editor.formatOnSave": true,

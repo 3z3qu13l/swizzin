@@ -18,12 +18,7 @@ latestversion=$(github_latest_version sabnzbd/sabnzbd) || {
 }
 latest="https://github.com/sabnzbd/sabnzbd/archive/refs/tags/${latestversion}.tar.gz"
 
-pyvenv_version=$(/opt/.venv/sabnzbd/bin/python --version | awk '{print $2}')
-
-if dpkg --compare-versions ${pyvenv_version} lt 3.8.0 && dpkg --compare-versions ${latestversion} ge 3.5.0; then
-    LIST='par2 p7zip-full libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev'
-    PYENV_REBUILD=True
-elif [[ -f /opt/.venv/sabnzbd/bin/python2 ]]; then
+if [[ -f /opt/.venv/sabnzbd/bin/python2 ]]; then
     LIST='par2 p7zip-full python3-dev python3-setuptools python3-pip python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev'
     PYENV_REBUILD=True
 else
@@ -35,15 +30,7 @@ if dpkg --compare-versions ${localversion:-0.0} lt ${latestversion}; then
     if [[ $PYENV_REBUILD == True ]]; then
         echo_progress_start "Upgrading SABnzbd python virtual environment"
         rm -rf /opt/.venv/sabnzbd
-        systempy3_ver=$(get_candidate_version python3)
-        if dpkg --compare-versions ${systempy3_ver} lt 3.7.0; then
-            pyenv_install
-            pyenv_install_version 3.11.3
-            pyenv_create_venv 3.11.3 /opt/.venv/sabnzbd
-            chown -R ${user}: /opt/.venv/sabnzbd
-        else
-            python3_venv ${user} sabnzbd
-        fi
+        python3_venv ${user} sabnzbd
         if grep -q python2 /etc/systemd/system/sabnzbd.service; then
             sed -i 's/python2/python/g' /etc/systemd/system/sabnzbd.service
             systemctl daemon-reload
@@ -61,15 +48,7 @@ if dpkg --compare-versions ${localversion:-0.0} lt ${latestversion}; then
     if [[ -f /opt/.venv/sabnzbd/bin/python2 ]]; then
         echo_progress_start "Upgrading SABnzbd python virtual environment to python3"
         rm -rf /opt/.venv/sabnzbd
-        systempy3_ver=$(get_candidate_version python3)
-        if dpkg --compare-versions ${systempy3_ver} lt 3.7.0; then
-            pyenv_install
-            pyenv_install_version 3.10.2
-            pyenv_create_venv 3.10.2 /opt/.venv/sabnzbd
-            chown -R ${user}: /opt/.venv/sabnzbd
-        else
-            python3_venv ${user} sabnzbd
-        fi
+        python3_venv ${user} sabnzbd
         if grep -q python2 /etc/systemd/system/sabnzbd.service; then
             sed -i 's/python2/python/g' /etc/systemd/system/sabnzbd.service
             systemctl daemon-reload

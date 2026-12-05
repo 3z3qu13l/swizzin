@@ -6,13 +6,6 @@ if ! which add-apt-repository > /dev/null && [ "$(_os_codename)" != "trixie" ]; 
 fi
 
 if [[ $(_os_distro) == "ubuntu" ]]; then
-    if [[ $(_os_codename) == "jammy" ]]; then
-        if ! grep -s 'ubuntu-toolchain-r' /etc/apt/sources.list.d/ubuntu-toolchain-r-ubuntu-ppa-jammy.list 2> /dev/null | grep -q -v '^#'; then
-            echo_info "Adding toolchain repo"
-            add-apt-repository -y ppa:ubuntu-toolchain-r/ppa >> ${log} 2>&1
-            trigger_apt_update=true
-        fi
-    fi
     listFile="/etc/apt/sources.list.d/ubuntu.sources"
     if [[ -f ${listFile} ]]; then
         components=(universe multiverse restricted)
@@ -94,7 +87,3 @@ fi
 dependencies="whiptail git sudo curl wget lsof rsyslog fail2ban apache2-utils acl vnstat tcl tcl-dev build-essential dirmngr apt-transport-https bc uuid-runtime jq net-tools gnupg2 cracklib-runtime unzip ccze cron"
 
 apt_install "${dependencies[@]}"
-
-#shellcheck source=sources/functions/gcc
-. /etc/swizzin/sources/functions/gcc
-GCC_Jammy_Upgrade
