@@ -574,11 +574,18 @@ function _chpasswd() {
     mkdir -p /etc/htpasswd.d/
     (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr shinkro deluge filebrowser filebrowserquantum kavita komga lounge netronome organizr qbittorrent qui transmission; do
+    for app in autobrr shinkro deluge filebrowser filebrowserquantum gotify kavita komga lounge netronome organizr qbittorrent qui transmission; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 kavita | komga)
                     [[ $user == "$master" ]] && echo_warn "Change the ${app^} password in ${app^}'s settings too"
+                    ;;
+                gotify)
+                    # only the master has an account
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/gotify
+                        gotify_set_password "$user" "$pass" || echo_warn "Could not set the Gotify password (see $log)"
+                    fi
                     ;;
                 filebrowserquantum)
                     # only the master has an account; the server holds its database
