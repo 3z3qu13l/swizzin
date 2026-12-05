@@ -209,7 +209,6 @@ _nginx_transmission() {
 
 export DEBIAN_FRONTEND=noninteractive
 
-noexec=$(grep "/tmp" /etc/fstab | grep noexec)
 user=$(cut -d: -f1 < /root/.master.info)
 users=($(cut -d: -f1 < /etc/htpasswd))
 
@@ -228,16 +227,6 @@ if [[ -n $1 ]]; then
     _unsetenv_transmission
     _start_transmission
     exit 0
-fi
-
-#Not sure what this does but I'll copy it for now
-if [[ -n $noexec ]]; then
-    mount -o remount,exec /tmp
-    noexec=1
-fi
-
-if [[ -n $noexec ]]; then
-    mount -o remount,noexec /tmp
 fi
 
 . /etc/swizzin/sources/functions/transmission

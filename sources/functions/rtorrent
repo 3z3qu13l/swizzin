@@ -1,6 +1,9 @@
 #!/bin/bash
 # rTorrent: version menu, libtorrent and rTorrent builds (or apt packages), its config, socket and session ACLs
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 function whiptail_rtorrent() {
     if [[ -z $rtorrentver ]] && [[ -z $1 ]] && [[ -z $RTORRENT_VERSION ]]; then
         repov=$(get_candidate_version rtorrent)

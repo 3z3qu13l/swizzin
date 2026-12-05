@@ -86,7 +86,6 @@ export DEBIAN_FRONTEND=noninteractive
 . /etc/swizzin/sources/functions/rtorrent
 #shellcheck source=sources/functions/curl
 . /etc/swizzin/sources/functions/curl
-noexec=$(grep "/tmp" /etc/fstab | grep noexec)
 user=$(cut -d: -f1 < /root/.master.info)
 port=$((RANDOM % 64025 + 1024))
 portend=$((${port} + 1500))
@@ -100,10 +99,7 @@ fi
 
 whiptail_rtorrent
 
-if [[ -n $noexec ]]; then
-    mount -o remount,exec /tmp
-    noexec=1
-fi
+tmp_exec
 curl_local_remove_broken
 depends_rtorrent
 if [[ ! $rtorrentver == repo ]]; then
@@ -133,8 +129,5 @@ _rconf
 _systemd
 echo_progress_done
 
-if [[ -n $noexec ]]; then
-    mount -o remount,noexec /tmp
-fi
 echo_success "rTorrent installed"
 touch /install/.rtorrent.lock

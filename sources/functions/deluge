@@ -217,11 +217,7 @@ function build_libtorrent_deluge() {
 
 function build_deluge() {
     echo_progress_start "Building Deluge"
-    noexec=$(grep "/tmp" /etc/fstab | grep noexec)
-    if [[ -n $noexec ]]; then
-        mount -o remount,exec /tmp
-        noexec=1
-    fi
+    tmp_exec
     case $DELUGE_VERSION in
         2.2.x | 2.1.x | 2.0.x)
             LIST='python3 python3-setuptools python3-pip intltool python3-zope.interface python3-twisted python3-openssl python3-xdg python3-chardet python3-mako python3-packaging python3-setproctitle python3-rencode python3-pil python3-six librsvg2-common xdg-utils'
@@ -249,6 +245,7 @@ function build_deluge() {
     cd /tmp
     rm -rf /tmp/deluge
     apt-mark hold deluge-common >> "${log}" 2>&1
+    tmp_exec_restore
     echo_progress_done "Deluge installed"
 }
 

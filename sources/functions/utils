@@ -1,6 +1,6 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
-# nginx reload and compression, unit removal, per-user binary apps, app docs links
+# nginx reload and compression, unit removal, per-user binary apps, app docs links, exec /tmp for builds
 
 # Handles rar installation for all distros and architectures
 function install_rar() {
@@ -219,4 +219,25 @@ function app_docs() {
         uptimekuma) echo https://github.com/louislam/uptime-kuma ;;
         *) echo "applications/$1" ;;
     esac
+}
+
+# tmp_exec: remounts /tmp with exec when its live mount is noexec, to compile there. Sets an EXIT trap that calls
+# tmp_exec_restore: a script that sets its own EXIT trap afterwards must call tmp_exec_restore in it
+function tmp_exec() {
+    local options
+    options=$(findmnt -no OPTIONS /tmp) || return 0
+    [[ ,$options, == *,noexec,* ]] || return 0
+    mount -o "remount,${options},exec" /tmp || {
+        echo_warn "Could not remount /tmp with exec, the build may fail"
+        return 0
+    }
+    tmp_exec_options=$options
+    trap tmp_exec_restore EXIT
+}
+
+# tmp_exec_restore: puts back the exact /tmp mount options tmp_exec found; does nothing if tmp_exec changed nothing
+function tmp_exec_restore() {
+    [[ -n $tmp_exec_options ]] || return 0
+    mount -o "remount,${tmp_exec_options}" /tmp || echo_warn "Could not restore the /tmp mount options: ${tmp_exec_options}"
+    tmp_exec_options=
 }

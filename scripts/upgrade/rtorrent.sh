@@ -16,15 +16,10 @@ export DEBIAN_FRONTEND=noninteractive
 . /etc/swizzin/sources/functions/curl
 whiptail_rtorrent
 
-noexec=$(grep "/tmp" /etc/fstab | grep noexec)
 users=($(cut -d: -f1 < /etc/htpasswd))
 
-if [[ -n $noexec ]]; then
-    mount -o remount,exec /tmp
-    noexec=1
-    # restore_old_rtorrent replaces it once the old rTorrent is removed
-    trap 'mount -o remount,noexec /tmp' EXIT
-fi
+# its EXIT trap is replaced by restore_old_rtorrent once the old rTorrent is removed
+tmp_exec
 
 echo_progress_start "Checking rTorrent Dependencies ... "
 depends_rtorrent
@@ -61,7 +56,7 @@ restore_old_rtorrent() {
         echo_error "rTorrent upgrade failed and no previous package was found to reinstall: run box upgrade rtorrent again"
     fi
     rm -rf "$rollback"
-    if [[ -n $noexec ]]; then mount -o remount,noexec /tmp; fi
+    tmp_exec_restore
 }
 trap restore_old_rtorrent EXIT
 
@@ -90,10 +85,7 @@ fi
 trap - EXIT
 rm -rf "$rollback"
 remove_xmlrpc_c
-
-if [[ -n $noexec ]]; then
-    mount -o remount,noexec /tmp
-fi
+tmp_exec_restore
 
 for u in "${users[@]}"; do
     rtorrent_rc_convert /home/$u/.rtorrent.rc
