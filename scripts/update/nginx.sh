@@ -209,6 +209,22 @@ DIN
     . /etc/swizzin/sources/functions/utils
     nginx_gzip_conf
 
+    # The /<user> XMLRPC location let nginx, hence every PHP app (both are www-data), drive each rTorrent,
+    # which runs any command it is sent. Clients outside swizzin go through ruTorrent, which refuses those
+    if compgen -G '/etc/nginx/apps/*.scgi.conf' > /dev/null; then
+        echo_progress_start "Removing the /<user> rTorrent XMLRPC locations"
+        used=()
+        for f in /etc/nginx/apps/*.scgi.conf; do
+            u=$(basename "$f" .scgi.conf)
+            if grep -qsE "\"POST /${u}[/? ]" /var/log/nginx/access.log /var/log/nginx/access.log.1; then used+=("$u"); fi
+            rm -f "$f"
+        done
+        echo_progress_done
+        if ((${#used[@]})); then
+            echo_warn "An rTorrent client used https://<this server>/<user> lately (${used[*]}), which is gone: point it to https://<this server>/rutorrent/plugins/httprpc/action.php with the same login"
+        fi
+    fi
+
     # box remove used to leave these download listings answering
     [[ -f /install/.qbittorrent.lock ]] || rm -f /etc/nginx/apps/qbtindex.conf
     [[ -f /install/.transmission.lock ]] || rm -f /etc/nginx/apps/tmsindex.conf

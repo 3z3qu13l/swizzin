@@ -20,7 +20,6 @@ done
 
 rm -f /etc/nginx/apps/dindex.conf
 rm -f /etc/nginx/apps/rindex.conf
-rm -f /etc/nginx/apps/*.scgi.conf
 
 rm -f /etc/nginx/sites-enabled/default
 rm -f /etc/nginx/conf.d/*

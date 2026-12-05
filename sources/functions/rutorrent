@@ -766,7 +766,7 @@ function rutorrent_user_access_needed() {
     local s=/home/$1/.sessions
     id -u "$1" > /dev/null 2>&1 && rutorrent_account_ok || return 1
     ! getfacl -cp "/home/$1" 2> /dev/null | grep -q '^user:rutorrent:r-x' ||
-        ! grep -q 'u:rutorrent:x' "/etc/tmpfiles.d/$1.conf" 2> /dev/null ||
+        rtorrent_socket_acl_needed "$1" ||
         { [[ -d $s ]] && ! getfacl -cp "$s" 2> /dev/null | grep -q '^default:user:rutorrent:r'; } ||
         { [[ -d $s && $(rutorrent_web_account) == rutorrent ]] && getfacl -cp "$s" 2> /dev/null | grep -q '^user:www-data:'; }
 }
@@ -856,9 +856,6 @@ function rutorrent_remove_account() {
         return 1
     fi
     rm -f /install/.rutorrent.account
-    for u in $(_get_user_list); do
-        if grep -qs "^a+ /run/$u " "/etc/tmpfiles.d/$u.conf"; then rtorrent_socket_acl "$u"; fi
-    done
     if [[ -f /install/.quota.lock ]]; then
         #shellcheck source=sources/functions/quota
         . /etc/swizzin/sources/functions/quota
@@ -1140,17 +1137,6 @@ function rutorrent_user_config() {
 \$quotaUser = "${user}";
 ?>
 RUU
-        fi
-
-        if [[ ! -f /etc/nginx/apps/${user}.scgi.conf ]]; then
-            cat > /etc/nginx/apps/${user}.scgi.conf << RUC
-location /${user} {
-include scgi_params;
-scgi_pass unix:/var/run/${user}/.rtorrent.sock;
-auth_basic "What's the password?";
-auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
-}
-RUC
         fi
     done
 }
