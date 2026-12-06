@@ -114,6 +114,15 @@ if [ -f /install/.rutorrent.lock ]; then
             fmplugs=1
         fi
     fi
+    # the geoip plugin keeps the comments users write on peers in an SQLite file. The package of the PHP swizzin
+    # runs: php-sqlite3 follows the distribution's default PHP, which a second PHP from another repository is not
+    phpv=$(php_service_version)
+    if [[ -d /srv/rutorrent/plugins/geoip ]] && ! check_installed "php${phpv}-sqlite3"; then
+        echo_progress_start "Installing PHP's SQLite module for ruTorrent's peer comments"
+        apt_install "php${phpv}-sqlite3"
+        reload_php_fpm
+        echo_progress_done
+    fi
     # the opcache would keep serving the old files for minutes
     if [[ $fmplugs == 1 ]]; then /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();' >> "$log" 2>&1; fi
 
