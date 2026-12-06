@@ -23,7 +23,7 @@ function _rutorrent_after_checkout() {
     for f in "${changed[@]}"; do
         if [[ -n $new && $f != conf/config.php ]] && ! rutorrent_git diff --quiet "$previous" "refs/tags/$new" -- "$f" 2>> "$log"; then
             case $f in
-                plugins/create/conf.php | plugins/spectrogram/conf.php | plugins/diskspace/action.php) ;;
+                plugins/create/conf.php | plugins/spectrogram/conf.php | plugins/geoip/conf.php | plugins/diskspace/action.php) ;;
                 *) replaced+=("$f") ;;
             esac
             continue

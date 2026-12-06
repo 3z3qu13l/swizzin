@@ -44,7 +44,7 @@ function rutorrent_install() {
         }
     fi
 
-    if [[ -d /srv/rutorrent/plugins/geoip ]]; then
+    if rutorrent_geoip_wanted; then
         rutorrent_geoip_setup
     fi
 
@@ -157,8 +157,9 @@ function rutorrent_plugin_confs() {
     [[ -f /srv/rutorrent/plugins/create/conf.php ]] && sed -i 's/useExternal = false;/useExternal = "mktorrent";/' /srv/rutorrent/plugins/create/conf.php
     [[ -f /srv/rutorrent/plugins/create/conf.php ]] && sed -i 's/pathToCreatetorrent = '\'\''/pathToCreatetorrent = '\''\/usr\/bin\/mktorrent'\''/' /srv/rutorrent/plugins/create/conf.php
     [[ -f /srv/rutorrent/plugins/spectrogram/conf.php ]] && sed -i "s/\$pathToExternals\['sox'\] = ''/\$pathToExternals\['sox'\] = '\/usr\/bin\/sox'/g" /srv/rutorrent/plugins/spectrogram/conf.php
-    # shellcheck disable=SC2016 # PHP's variable, written as it is
-    [[ -f /srv/rutorrent/plugins/geoip/conf.php ]] && sed -i "s|^\$geoip2CityDb = .*|\$geoip2CityDb = '$RUTORRENT_GEOIP_DB';|" /srv/rutorrent/plugins/geoip/conf.php
+    # a database the admin set up at ruTorrent's default path (MaxMind's geoipupdate writes it) is kept
+    [[ -f /srv/rutorrent/plugins/geoip/conf.php && ! -e /usr/share/GeoIP/GeoLite2-City.mmdb ]] &&
+        sed -i "s|^\$geoip2CityDb = '/usr/share/GeoIP/GeoLite2-City.mmdb';|\$geoip2CityDb = '$RUTORRENT_GEOIP_DB';|" /srv/rutorrent/plugins/geoip/conf.php
     return 0
 }
 
@@ -981,6 +982,7 @@ function rutorrent_fm_clone() {
 # scripts/rutorrent-geoip downloads now and swizzin-rutorrent-geoip.timer keeps up to date, and the
 # geoip-dbip plugin (sources/vendor) credits DB-IP as its licence asks
 function rutorrent_geoip_setup() {
+    systemctl stop swizzin-rutorrent-geoip.service 2> /dev/null
     cat > /etc/systemd/system/swizzin-rutorrent-geoip.service << 'GEO'
 [Unit]
 Description=Download DB-IP's IP to City Lite database for ruTorrent
@@ -995,6 +997,7 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 GEO
     cat > /etc/systemd/system/swizzin-rutorrent-geoip.timer << 'GEO'
 [Unit]
@@ -1015,6 +1018,11 @@ GEO
     rutorrent_geoip_dbip_install
 }
 
+# True when ruTorrent's geoip plugin is installed and reads swizzin's database, not one the admin set up
+function rutorrent_geoip_wanted() {
+    grep -qF "'$RUTORRENT_GEOIP_DB'" /srv/rutorrent/plugins/geoip/conf.php 2> /dev/null
+}
+
 # The geoip-dbip plugin, swizzin's own (sources/vendor/README.md)
 function rutorrent_geoip_dbip_install() {
     local tmp rc=0
@@ -1033,6 +1041,7 @@ function rutorrent_geoip_dbip_install() {
 # Undoes rutorrent_geoip_setup: box remove rutorrent, and box rtx when the geoip plugin is removed
 function rutorrent_geoip_remove() {
     systemctl disable -q --now swizzin-rutorrent-geoip.timer 2> /dev/null
+    systemctl stop swizzin-rutorrent-geoip.service 2> /dev/null
     rm -f /etc/systemd/system/swizzin-rutorrent-geoip.service /etc/systemd/system/swizzin-rutorrent-geoip.timer
     systemctl daemon-reload
     rm -rf /var/lib/swizzin-geoip /srv/rutorrent/plugins/geoip-dbip

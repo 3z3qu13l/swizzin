@@ -6,6 +6,9 @@ set -o pipefail
 dir=/var/lib/swizzin-geoip
 db=$dir/dbip-city-lite.mmdb
 month=$(date -u +%Y-%m)
+y=${month%-*} m=$((10#${month#*-} - 1))
+((m == 0)) && y=$((y - 1)) m=12
+previous=$(printf '%04d-%02d' "$y" "$m")
 
 mkdir -p "$dir" && chmod 0755 "$dir" || exit 1
 [[ -s $db && $(cat "$dir/month" 2> /dev/null) == "$month" ]] && exit 0
@@ -14,7 +17,7 @@ mkdir -p "$dir" && chmod 0755 "$dir" || exit 1
 tmp=$(mktemp -d -p "$dir") || exit 1
 trap 'rm -rf "$tmp"' EXIT
 # the month's file is published in its first days: until then, last month's
-for m in "$month" "$(date -u -d "$month-01 -1 month" +%Y-%m)"; do
+for m in "$month" "$previous"; do
     [[ -s $db && $(cat "$dir/month" 2> /dev/null) == "$m" ]] && exit 0
     if curl -fsSL --max-time 900 -o "$tmp/db.gz" "https://download.db-ip.com/free/dbip-city-lite-$m.mmdb.gz" &&
         gunzip -c "$tmp/db.gz" > "$tmp/db" &&

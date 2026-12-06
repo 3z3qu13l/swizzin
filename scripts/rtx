@@ -204,7 +204,7 @@ function _itplugs() {
                         ;;
                     geoip)
                         rutorrent_plugin_confs
-                        rutorrent_geoip_setup
+                        if rutorrent_geoip_wanted; then rutorrent_geoip_setup; fi
                         ;;
                     spectrogram)
                         apt-get -y -q install sox > /dev/null 2>&1

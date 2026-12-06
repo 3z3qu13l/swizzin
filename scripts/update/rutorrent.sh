@@ -100,17 +100,19 @@ if [ -f /install/.rutorrent.lock ]; then
         if [[ -d /srv/rutorrent/plugins/geoip ]] || rutorrent_git checkout HEAD -- plugins/geoip >> "$log" 2>&1; then
             rm -rf /srv/rutorrent/plugins/geoip2
             rutorrent_plugin_confs
-            rutorrent_geoip_setup
+            if rutorrent_geoip_wanted; then rutorrent_geoip_setup; fi
             fmplugs=1
         else
             echo_warn "ruTorrent's geoip plugin could not be restored from its git data, geoip2 is kept until the next box update"
         fi
         echo_progress_done
-    elif [[ -d /srv/rutorrent/plugins/geoip && ! -f /etc/systemd/system/swizzin-rutorrent-geoip.timer ]]; then
-        # added with box rtx before swizzin downloaded a database for it
+    elif [[ -d /srv/rutorrent/plugins/geoip ]] && [[ ! -f /etc/systemd/system/swizzin-rutorrent-geoip.timer || ! -d /srv/rutorrent/plugins/geoip-dbip ]]; then
+        # added with box rtx before swizzin downloaded a database for it, or geoip-dbip could not be installed
         rutorrent_plugin_confs
-        rutorrent_geoip_setup
-        fmplugs=1
+        if rutorrent_geoip_wanted; then
+            rutorrent_geoip_setup
+            fmplugs=1
+        fi
     fi
     # the opcache would keep serving the old files for minutes
     if [[ $fmplugs == 1 ]]; then /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();' >> "$log" 2>&1; fi
