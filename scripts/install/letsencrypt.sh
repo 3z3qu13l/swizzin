@@ -92,6 +92,10 @@ if [[ ${cf} == yes ]]; then
         else
             zoneid=$LE_CF_ZONE_ID
         fi
+        if [[ ! $zoneid =~ ^[0-9a-f]{32}$ ]]; then
+            echo_error "The zone ID is the 32 characters shown on the zone's Overview page in Cloudflare"
+            exit 1
+        fi
         cf_auth="Authorization: Bearer $token"
         # with a zone ID, a token limited to that zone's DNS is enough for acme.sh
         export CF_Token="$token"
@@ -103,7 +107,10 @@ if [[ ${cf} == yes ]]; then
             echo_error "$message"
             exit 1
         fi
-        zone=$(grep -Po '"name":"\K[^"]*' <<< "$valid" | head -1)
+        zone=$(grep -Po '"name": *"\K[^"]*' <<< "$valid" | head -1)
+        if grep -qs '^SAVED_CF_Key=' /root/.acme.sh/account.conf; then
+            echo_warn "acme.sh showed the Global API Key in the process list at each issuance and renewal: once every domain of this server uses a token, roll the key in Cloudflare (My Profile > API Tokens > Global API Key)"
+        fi
     else
         if [[ -z $LE_CF_API ]]; then
             echo_query "Enter CF Global API key"
@@ -130,6 +137,10 @@ if [[ ${cf} == yes ]]; then
             echo_error "$message"
             exit 1
         fi
+        # acme.sh renews with the token saved in the domain conf before the key: drop a previous token
+        for conf in /root/.acme.sh/"$hostname"{,_ecc}/"$hostname".conf; do
+            [[ -f $conf ]] && sed -i '/^CF_Token=/d; /^CF_Zone_ID=/d; /^CF_Account_ID=/d' "$conf"
+        done
 
         if [[ ${record} == no ]]; then
             if [[ -z $LE_CF_ZONE ]]; then
@@ -148,7 +159,7 @@ if [[ ${cf} == yes ]]; then
 
     if [[ ${record} == no ]]; then
         if [[ -z $token ]]; then
-            zoneid=$(le_cf_api "$cf_auth" GET "zones?name=$zone" | grep -Po '(?<="id":")[^"]*' | head -1)
+            zoneid=$(le_cf_api "$cf_auth" GET "zones?name=$zone" | grep -Po '"id": *"\K[^"]*' | head -1)
             if [[ -z $zoneid ]]; then
                 echo_error "Cloudflare has no zone named $zone on this account"
                 exit 1
