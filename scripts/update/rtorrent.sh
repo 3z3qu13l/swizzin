@@ -34,6 +34,12 @@ for u in "${users[@]}"; do
             rtorrent_rc_convert "/home/${u}/.rtorrent.rc"
             grep -qE '^\s*session\.umask\.set\b' "/home/${u}/.rtorrent.rc" && restart=1
         fi
+        # min_rate did nothing while preload stayed off (type 0): madvise reads ahead what peers are about to get.
+        # Read at rTorrent's next start, no restart for it
+        if ! runuser -u "${u}" -- grep -qE '^\s*pieces\.preload\.type(\.set)?\b' /home/${u}/.rtorrent.rc &&
+            runuser -u "${u}" -- grep -qE '^\s*pieces\.preload\.min_rate\.set\b' /home/${u}/.rtorrent.rc; then
+            runuser -u "${u}" -- sed -i -E '0,/^\s*pieces\.preload\.min_rate\.set\b/s//pieces.preload.type.set = 1\n&/' /home/${u}/.rtorrent.rc 2>> "$log"
+        fi
         if id -u "$u" > /dev/null 2>&1 && [[ -d /home/${u}/.sessions ]] &&
             ! getfacl -cp "/home/${u}/.sessions" 2> /dev/null | grep -q "^default:user:$(rutorrent_web_account):r"; then
             rtorrent_session_acl "$u" >> "$log" 2>&1 || echo_warn "Could not let ruTorrent read /home/${u}/.sessions, Get .torrent will fail"
