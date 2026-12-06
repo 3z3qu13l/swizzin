@@ -113,6 +113,10 @@ What to expect:
 -   The services it updates restart for a few seconds. On Ubuntu, `needrestart` can also restart services using an updated library, torrent clients included.
 -   The installer and `box` commands wait for it, up to 10 minutes.
 
+### Server tuning
+
+swizzin applies the tuning that is safe on every server. [Server tuning for seeding](docs/server-tuning.md) lists the settings it leaves to you, such as disks, upload slots and firewalls, and the common advice to skip on a seedbox.
+
 ## Support and Help
 
 If you have any questions, please read the [documentation](https://swizzin.ltd/getting-started) first. If you still have questions or would like to bounce some ideas off other humans, feel free to join us in [discord](https://discord.gg/bDFqAUF).
