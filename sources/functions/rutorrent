@@ -4,7 +4,8 @@
 . /etc/swizzin/sources/functions/rtorrent
 
 function rutorrent_install() {
-    apt_install sox p7zip-full zip unzip php-bcmath
+    # php-sqlite3: the geoip plugin keeps the comments users write on peers in an SQLite file
+    apt_install sox p7zip-full zip unzip php-bcmath php-sqlite3
 
     mkdir -p /srv
     if [[ ! -d /srv/rutorrent ]]; then
