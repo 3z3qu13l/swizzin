@@ -27,6 +27,7 @@ network.tos.set = throughput
 pieces.hash.on_completion.set = no
 pieces.preload.type.set = 1
 pieces.preload.min_rate.set = 50000
+$(rtorrent_low_diskspace)
 pieces.memory.max.set = ${piece_mem}M
 protocol.pex.set = no
 schedule = watch_directory,5,5,load.start=/home/${user}/rwatch/*.torrent
@@ -66,6 +67,7 @@ _systemd() {
 [Unit]
 Description=rTorrent
 After=network.target
+$(rtorrent_unit_startlimit)
 
 [Service]
 Type=forking
@@ -73,6 +75,7 @@ User=%i
 ExecStartPre=-/bin/rm -f /home/%i/.sessions/rtorrent.lock
 ExecStart=/usr/bin/screen -d -m -fa -S rtorrent /usr/bin/rtorrent
 ExecStop=$(rtorrent_execstop)
+$(rtorrent_unit_restart)
 WorkingDirectory=/home/%i/
 
 [Install]

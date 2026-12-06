@@ -110,6 +110,23 @@ function rtorrent_execstop() {
     echo "/bin/sh -c 'pkill -INT -u %i -f ^/usr/bin/rtorrent; while pgrep -u %i -f ^/usr/bin/rtorrent > /dev/null; do sleep 1; done'"
 }
 
+# Prints the .rtorrent.rc line that closes the downloading torrents when less than 5 GB is free: a full disk
+# makes writes to rTorrent's memory-mapped files fail (SIGBUS), and the other apps on the disk fail too.
+# Seeding torrents write nothing and keep running; a closed torrent is started again by hand
+function rtorrent_low_diskspace() {
+    echo "schedule = low_diskspace,5,60,((close_low_diskspace,5120M))"
+}
+
+# Print the rtorrent@.service lines that restart rTorrent after a crash. screen exits 0 when rTorrent dies,
+# so systemd sees a clean stop and on-failure never fires: always, with a start limit for a crash loop.
+# systemctl stop never triggers it; quitting rTorrent from its screen does
+function rtorrent_unit_restart() {
+    printf '%s\n' "Restart=always" "RestartSec=10"
+}
+function rtorrent_unit_startlimit() {
+    printf '%s\n' "StartLimitIntervalSec=300" "StartLimitBurst=5"
+}
+
 function configure_rtorrent() {
     # Link time optimizations for 4 plus threads
     if [ $(nproc) -ge 4 ]; then
