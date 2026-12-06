@@ -92,6 +92,28 @@ if [ -f /install/.rutorrent.lock ]; then
         echo_progress_done
     fi
     rm -f /srv/fancyindex/stream.php
+
+    # the third party geoip2 plugin, archived in 2023 with a database frozen then, gives way to ruTorrent's own,
+    # which reads DB-IP's monthly database. A server where geoip2 was removed with box rtx gets neither
+    if [[ -d /srv/rutorrent/plugins/geoip2 ]]; then
+        echo_progress_start "Replacing the geoip2 plugin with ruTorrent's geoip and DB-IP's database"
+        if [[ -d /srv/rutorrent/plugins/geoip ]] || rutorrent_git checkout HEAD -- plugins/geoip >> "$log" 2>&1; then
+            rm -rf /srv/rutorrent/plugins/geoip2
+            rutorrent_plugin_confs
+            if rutorrent_geoip_wanted; then rutorrent_geoip_setup; fi
+            fmplugs=1
+        else
+            echo_warn "ruTorrent's geoip plugin could not be restored from its git data, geoip2 is kept until the next box update"
+        fi
+        echo_progress_done
+    elif [[ -d /srv/rutorrent/plugins/geoip ]] && [[ ! -f /etc/systemd/system/swizzin-rutorrent-geoip.timer || ! -d /srv/rutorrent/plugins/geoip-dbip ]]; then
+        # added with box rtx before swizzin downloaded a database for it, or geoip-dbip could not be installed
+        rutorrent_plugin_confs
+        if rutorrent_geoip_wanted; then
+            rutorrent_geoip_setup
+            fmplugs=1
+        fi
+    fi
     # the opcache would keep serving the old files for minutes
     if [[ $fmplugs == 1 ]]; then /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();' >> "$log" 2>&1; fi
 

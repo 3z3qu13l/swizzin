@@ -19,6 +19,7 @@ rm -rf /etc/nginx/apps/rutorrent.conf
 nginx_reload
 rutorrent_remove_account
 rtorrent_socket_acl_sync
+rutorrent_geoip_remove
 rm -rf /srv/rutorrent
 
 # the download listing: only ruTorrent's nginx script writes it

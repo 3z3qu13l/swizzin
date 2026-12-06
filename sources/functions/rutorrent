@@ -4,7 +4,7 @@
 . /etc/swizzin/sources/functions/rtorrent
 
 function rutorrent_install() {
-    apt_install sox geoip-database p7zip-full zip unzip php-bcmath
+    apt_install sox p7zip-full zip unzip php-bcmath
 
     mkdir -p /srv
     if [[ ! -d /srv/rutorrent ]]; then
@@ -20,7 +20,6 @@ function rutorrent_install() {
         rm -rf /srv/rutorrent/plugins/dump
         rm -rf /srv/rutorrent/plugins/extratio
         rm -rf /srv/rutorrent/plugins/rpc
-        rm -rf /srv/rutorrent/plugins/geoip
         rm -rf /srv/rutorrent/conf/config.php
         echo_progress_done "ruTorrent cloned"
     fi
@@ -45,10 +44,8 @@ function rutorrent_install() {
         }
     fi
 
-    if [[ ! -d /srv/rutorrent/plugins/geoip2 ]]; then
-        rutorrent_geoip2_clone || {
-            echo_error "git of geoip2 plugin to main plugins seems to have failed"
-        }
+    if rutorrent_geoip_wanted; then
+        rutorrent_geoip_setup
     fi
 
     if [[ ! -d /srv/rutorrent/plugins/theme/themes/club-QuickBox ]]; then
@@ -160,6 +157,9 @@ function rutorrent_plugin_confs() {
     [[ -f /srv/rutorrent/plugins/create/conf.php ]] && sed -i 's/useExternal = false;/useExternal = "mktorrent";/' /srv/rutorrent/plugins/create/conf.php
     [[ -f /srv/rutorrent/plugins/create/conf.php ]] && sed -i 's/pathToCreatetorrent = '\'\''/pathToCreatetorrent = '\''\/usr\/bin\/mktorrent'\''/' /srv/rutorrent/plugins/create/conf.php
     [[ -f /srv/rutorrent/plugins/spectrogram/conf.php ]] && sed -i "s/\$pathToExternals\['sox'\] = ''/\$pathToExternals\['sox'\] = '\/usr\/bin\/sox'/g" /srv/rutorrent/plugins/spectrogram/conf.php
+    # a database the admin set up at ruTorrent's default path (MaxMind's geoipupdate writes it) is kept
+    [[ -f /srv/rutorrent/plugins/geoip/conf.php && ! -e /usr/share/GeoIP/GeoLite2-City.mmdb ]] &&
+        sed -i "s|^\$geoip2CityDb = '/usr/share/GeoIP/GeoLite2-City.mmdb';|\$geoip2CityDb = '$RUTORRENT_GEOIP_DB';|" /srv/rutorrent/plugins/geoip/conf.php
     return 0
 }
 
@@ -342,12 +342,12 @@ function _rutorrent_git_again() {
 # written again from the release; conf/config.php, which an admin may have edited, is compared with
 # swizzin's. Then the tracked files that differ from release $1 and the added PHP files (and .user.ini) are
 # reported. Not checked: the plugins and themes swizzin and rtx clone from elsewhere (file manager,
-# ratiocolor, geoip2, club-QuickBox...), and the writable profiles
+# ratiocolor, geoip-dbip, club-QuickBox...), and the writable profiles
 function _rutorrent_report_changes() {
     local changed f r=/srv/rutorrent
     # --no-checkout left the index empty: filled from the release, the files are left as they are
     rutorrent_git reset -q >> "$log" 2>&1 || return 0
-    for f in plugins/create/conf.php plugins/spectrogram/conf.php plugins/diskspace/action.php; do
+    for f in plugins/create/conf.php plugins/spectrogram/conf.php plugins/geoip/conf.php plugins/diskspace/action.php; do
         # a plugin removed with box rtx stays removed
         [[ -d $r/${f%/*} ]] && rutorrent_git checkout -q -- "$f" >> "$log" 2>&1
     done
@@ -357,12 +357,12 @@ function _rutorrent_report_changes() {
         echo_warn "$r/conf/config.php is not the one swizzin writes: check it, or write it again as root with: bash -c '. /etc/swizzin/sources/functions/rutorrent; rutorrent_config_php > $r/conf/config.php'"
     fi
     changed=$(rutorrent_git diff --name-only --diff-filter=MT -- . ':!share' ':!conf/users' ':!conf/config.php' \
-        ':!plugins/create/conf.php' ':!plugins/spectrogram/conf.php' ':!plugins/diskspace/action.php' 2>> "$log")
+        ':!plugins/create/conf.php' ':!plugins/spectrogram/conf.php' ':!plugins/geoip/conf.php' ':!plugins/diskspace/action.php' 2>> "$log")
     if [[ -n $changed ]]; then
         echo_warn "These ruTorrent files differ from its release $1, check them or reinstall ruTorrent: ${changed//$'\n'/, }"
     fi
     changed=$(rutorrent_git ls-files --others -- '*.php' '*.user.ini' ':!share' ':!conf/users' ':!plugins/filemanager*' \
-        ':!plugins/ratiocolor' ':!plugins/geoip2' ':!plugins/pausewebui' ':!plugins/theme/themes' 2>> "$log")
+        ':!plugins/ratiocolor' ':!plugins/geoip-dbip' ':!plugins/pausewebui' ':!plugins/theme/themes' 2>> "$log")
     if [[ -n $changed ]]; then
         echo_warn "These PHP files are not part of ruTorrent $1, check them or reinstall ruTorrent: ${changed//$'\n'/, }"
     fi
@@ -595,6 +595,7 @@ EOF
 }
 
 RUTORRENT_PHP_PREPEND=/etc/php/swizzin-rutorrent-prepend.php
+RUTORRENT_GEOIP_DB=/var/lib/swizzin-geoip/dbip-city-lite.mmdb
 
 # ruTorrent's account reads every user's downloads, and its PHP follows links: a link a user placed in their
 # own folders, to another user's file, let them download it (file manager, data, share link, media player...).
@@ -612,7 +613,7 @@ function swizzin_rutorrent_confine($user)
 {
     // no trailing slash: that file only. /proc/self would give the worker's memory, other users' requests
     $dirs = ['/srv/rutorrent/', '/tmp/', '/var/tmp/', '/usr/', '/bin/', '/proc/loadavg', '/var/log/rutorrent/',
-        '/install/.quota.lock', '/install/.rutorrent.share.key'];
+        '/install/.quota.lock', '/install/.rutorrent.share.key', '/var/lib/swizzin-geoip/'];
     $home = '/home/' . $user;
     $st = (is_string($user) && preg_match('/^[a-z0-9_-]+$/', $user)) ? @stat($home) : false;
     if ($st !== false && $st['uid'] > 0) {
@@ -977,9 +978,73 @@ function rutorrent_fm_clone() {
         git -C /srv/rutorrent/plugins/filemanager checkout -q b88cf1faad2a10203ca916cab2004e50beabdbc8 >> "$log" 2>&1
 }
 
-# Clones the third party geoip2 plugin (the install and box rtx) into ruTorrent's plugins
-function rutorrent_geoip2_clone() {
-    git clone https://github.com/Micdu70/geoip2-rutorrent /srv/rutorrent/plugins/geoip2 >> "$log" 2>&1
+# ruTorrent's geoip plugin reads DB-IP's free IP to City Lite database (CC BY 4.0), which
+# scripts/rutorrent-geoip downloads now and swizzin-rutorrent-geoip.timer keeps up to date, and the
+# geoip-dbip plugin (sources/vendor) credits DB-IP as its licence asks
+function rutorrent_geoip_setup() {
+    systemctl stop swizzin-rutorrent-geoip.service 2> /dev/null
+    cat > /etc/systemd/system/swizzin-rutorrent-geoip.service << 'GEO'
+[Unit]
+Description=Download DB-IP's IP to City Lite database for ruTorrent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/swizzin/rutorrent-geoip
+StateDirectory=swizzin-geoip
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+GEO
+    cat > /etc/systemd/system/swizzin-rutorrent-geoip.timer << 'GEO'
+[Unit]
+Description=Daily check for DB-IP's monthly database for ruTorrent
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=6h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+GEO
+    systemctl daemon-reload
+    systemctl enable -q --now swizzin-rutorrent-geoip.timer
+    systemctl start swizzin-rutorrent-geoip.service ||
+        echo_warn "Could not download DB-IP's database: ruTorrent shows no countries until the next try, within a day"
+    rutorrent_geoip_dbip_install
+}
+
+# True when ruTorrent's geoip plugin is installed and reads swizzin's database, not one the admin set up
+function rutorrent_geoip_wanted() {
+    grep -qF "'$RUTORRENT_GEOIP_DB'" /srv/rutorrent/plugins/geoip/conf.php 2> /dev/null
+}
+
+# The geoip-dbip plugin, swizzin's own (sources/vendor/README.md)
+function rutorrent_geoip_dbip_install() {
+    local tmp rc=0
+    tmp=$(mktemp -d -p /srv) || return 1
+    # box update makes sources/ readable by root only
+    if cp -r /etc/swizzin/sources/vendor/geoip-dbip "$tmp/p" && chmod -R u=rwX,go=rX "$tmp/p"; then
+        _rutorrent_plugin_swap geoip-dbip "$tmp/p" || rc=1
+    else
+        echo_error "Could not install geoip-dbip"
+        rc=1
+    fi
+    rm -rf "$tmp"
+    return $rc
+}
+
+# Undoes rutorrent_geoip_setup: box remove rutorrent, and box rtx when the geoip plugin is removed
+function rutorrent_geoip_remove() {
+    systemctl disable -q --now swizzin-rutorrent-geoip.timer 2> /dev/null
+    systemctl stop swizzin-rutorrent-geoip.service 2> /dev/null
+    rm -f /etc/systemd/system/swizzin-rutorrent-geoip.service /etc/systemd/system/swizzin-rutorrent-geoip.timer
+    systemctl daemon-reload
+    rm -rf /var/lib/swizzin-geoip /srv/rutorrent/plugins/geoip-dbip
 }
 
 # ruTorrent 5 or later, from its git clone or the tag kept while that is fetched again. Unknown is not 5: the

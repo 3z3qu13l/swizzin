@@ -1,0 +1,5 @@
+plugin.description: Credits DB-IP, whose IP to City Lite database the geoip plugin reads, in the bottom bar (CC BY 4.0).
+plugin.author: swizzin
+plugin.version: 1.0
+plugin.runlevel: 16
+rtorrent.need: 0
