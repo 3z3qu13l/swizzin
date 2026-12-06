@@ -304,6 +304,14 @@ DIN
 
     _nginx_http2_on
 
+    #shellcheck source=sources/functions/nginx
+    . /etc/swizzin/sources/functions/nginx
+    if [[ ! -f $nginx_restart_dropin ]]; then
+        echo_progress_start "Letting systemd restart nginx after a crash"
+        nginx_unit_restart
+        echo_progress_done
+    fi
+
     #TODO: This needs an if statement
     echo_progress_start "Restarting php-fpm and nginx"
     #shellcheck source=sources/functions/php
