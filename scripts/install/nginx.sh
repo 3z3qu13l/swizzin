@@ -235,6 +235,7 @@ for i in "${locks[@]}"; do
 done
 
 echo_progress_start "Restarting nginx"
+nginx_unit_restart
 systemctl restart nginx
 echo_progress_done "Nginx restarted"
 

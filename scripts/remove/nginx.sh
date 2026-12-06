@@ -13,6 +13,11 @@ rm -rf /etc/php
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+rm -f "$nginx_restart_dropin"
+rmdir --ignore-fail-on-non-empty "${nginx_restart_dropin%/*}" 2> /dev/null
+systemctl daemon-reload
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
 #shellcheck source=sources/functions/rtorrent
