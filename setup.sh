@@ -222,6 +222,8 @@ function _preparation() {
         exit 1
     fi
 
+    bash /etc/swizzin/scripts/update/08-bbr.sh
+
     nofile=$(grep "DefaultLimitNOFILE=500000" /etc/systemd/system.conf)
     if [[ ! "$nofile" ]]; then echo "DefaultLimitNOFILE=500000" >> /etc/systemd/system.conf; fi
     echo_progress_done "Setup succesful"
