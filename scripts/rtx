@@ -136,7 +136,7 @@ function _itplugs() {
     # the plugins shipped with the installed ruTorrent but the ones its install drops on purpose,
     # then the third party ones it does not ship
     readarray -t plugs < <(rutorrent_git ls-tree --name-only HEAD plugins/ | sed 's|^plugins/||' | grep -vx -e _cloudflare -e dump)
-    for i in filemanager filemanager-media filemanager-share geoip2 pausewebui ratiocolor; do
+    for i in filemanager filemanager-media filemanager-share pausewebui ratiocolor; do
         [[ " ${plugs[*]} " == *" $i "* ]] || plugs+=("$i")
     done
 
@@ -182,13 +182,6 @@ function _itplugs() {
                     systemctl reload nginx
                 fi
                 ;;
-            geoip2)
-                if [[ -e /srv/rutorrent/plugins/geoip2 ]]; then
-                    echo_warn "geoip2 is already installed"
-                else
-                    rutorrent_geoip2_clone || echo_error "Could not download geoip2"
-                fi
-                ;;
             pausewebui)
                 git clone https://github.com/Gyran/rutorrent-pausewebui.git pausewebui > /dev/null 2>&1
                 ;;
@@ -208,6 +201,10 @@ function _itplugs() {
                         ;;
                     diskspace)
                         rutorrent_fix_quota
+                        ;;
+                    geoip)
+                        rutorrent_plugin_confs
+                        rutorrent_geoip_setup
                         ;;
                     spectrogram)
                         apt-get -y -q install sox > /dev/null 2>&1
@@ -231,13 +228,13 @@ function _rmplugs() {
     result=("${arg[@]:1}")
     removea=()
     plugs=()
-    # the installed plugins, but ruTorrent's libraries (_task, _getdir...) and httprpc, through which the web UI
-    # and external clients (Sonarr, Radarr, autobrr) reach rTorrent
+    # the installed plugins, but ruTorrent's libraries (_task, _getdir...), httprpc, through which the web UI
+    # and external clients (Sonarr, Radarr, autobrr) reach rTorrent, and geoip-dbip, removed with geoip
     for i in /srv/rutorrent/plugins/*/; do
         [[ -d $i ]] || continue
         i=${i%/}
         i=${i##*/}
-        [[ $i == _* || $i == httprpc ]] && continue
+        [[ $i == _* || $i == httprpc || $i == geoip-dbip ]] && continue
         plugs+=("$i")
         removea+=("$i" '""')
     done
@@ -272,6 +269,9 @@ function _rmplugs() {
                 ;;
             filemanager-media)
                 rm -f /srv/fancyindex/stream.php
+                ;;
+            geoip)
+                rutorrent_geoip_remove
                 ;;
             *) ;;
         esac

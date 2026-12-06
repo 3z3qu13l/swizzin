@@ -1,0 +1,30 @@
+#!/bin/bash
+# Downloads DB-IP's free IP to City Lite database (CC BY 4.0, https://db-ip.com) for ruTorrent's geoip
+# plugin. Run every day by swizzin-rutorrent-geoip.timer: it downloads only when the month changed, and
+# keeps the previous database when the download fails.
+set -o pipefail
+dir=/var/lib/swizzin-geoip
+db=$dir/dbip-city-lite.mmdb
+month=$(date -u +%Y-%m)
+
+mkdir -p "$dir" && chmod 0755 "$dir" || exit 1
+[[ -s $db && $(cat "$dir/month" 2> /dev/null) == "$month" ]] && exit 0
+
+# in the same folder: mv then swaps the file at once for ruTorrent's PHP, which reads it at every lookup
+tmp=$(mktemp -d -p "$dir") || exit 1
+trap 'rm -rf "$tmp"' EXIT
+# the month's file is published in its first days: until then, last month's
+for m in "$month" "$(date -u -d "$month-01 -1 month" +%Y-%m)"; do
+    [[ -s $db && $(cat "$dir/month" 2> /dev/null) == "$m" ]] && exit 0
+    if curl -fsSL --max-time 900 -o "$tmp/db.gz" "https://download.db-ip.com/free/dbip-city-lite-$m.mmdb.gz" &&
+        gunzip -c "$tmp/db.gz" > "$tmp/db" &&
+        # an MMDB file ends with its metadata, which names the database
+        tail -c 16384 "$tmp/db" | grep -aq 'DBIP-City-Lite'; then
+        chmod 0644 "$tmp/db"
+        mv -f "$tmp/db" "$db"
+        echo "$m" > "$dir/month"
+        exit 0
+    fi
+done
+echo "Could not download DB-IP's IP to City Lite database, ruTorrent keeps the previous one" >&2
+exit 1
