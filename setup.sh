@@ -117,7 +117,8 @@ function _option_parse() {
                     exit 1
                 fi
                 envfile="$1"
-                echo_info "Parsing env variables from $envfile:\n$(grep -v '^#' "$envfile")"
+                # echo_info also writes to $log: mask the value of any line naming a secret (pass, token, key, _api, secret; any case)
+                echo_info "Parsing env variables from $envfile:\n$(grep -v '^#' "$envfile" | sed -E '/(pass|token|_api|key|secret)/I s/=.*/=********/')"
 
                 # anything which begins with a cap is exported; sourced, so quotes and trailing comments are bash's
                 if grep -v '^#' "$envfile" | grep '^[A-Z]' -q; then
