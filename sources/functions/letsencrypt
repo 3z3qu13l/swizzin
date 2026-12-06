@@ -6,13 +6,14 @@ function le_cert_ready() {
     [[ -s /etc/nginx/ssl/$1/fullchain.pem && -s /etc/nginx/ssl/$1/key.pem ]]
 }
 
-# le_cf_api <email> <API key> <method> <path> [<JSON body>]: calls the Cloudflare v4 API and prints its answer
+# le_cf_api <auth headers> <method> <path> [<JSON body>]: calls the Cloudflare v4 API and prints its answer
+# <auth headers>: "Authorization: Bearer <token>", or the X-Auth-Email and X-Auth-Key lines of the Global API Key
 function le_cf_api() {
     local data=()
-    [[ -n $5 ]] && data=(--data "$5")
+    [[ -n $4 ]] && data=(--data "$4")
     # headers on stdin: on the command line the key would show in the process list
-    printf 'X-Auth-Email: %s\nX-Auth-Key: %s\nContent-Type: application/json\n' "$1" "$2" |
-        curl -sS --max-time 30 -X "$3" "https://api.cloudflare.com/client/v4/$4" -H @- "${data[@]}"
+    printf '%s\nContent-Type: application/json\n' "$1" |
+        curl -sS --max-time 30 -X "$2" "https://api.cloudflare.com/client/v4/$3" -H @- "${data[@]}"
 }
 
 function le_vsftpd_hook() {
