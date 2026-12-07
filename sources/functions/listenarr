@@ -1,0 +1,155 @@
+#!/bin/bash
+# Listenarr helpers: install the pinned release in /opt/listenarr, set the master's account
+# https://github.com/Listenarrs/Listenarr
+
+listenarr_dir=/opt/listenarr
+# Listenarr publishes canary prereleases only, several a week, and no releases/latest: box installs this one,
+# and refuses a download that does not match its SHA-256. A new release is installed by updating the three
+# lines here (box update, then box upgrade listenarr)
+listenarr_version="1.11.2"
+listenarr_asset="listenarr-1.11.2-5a7cbab-linux-x64.zip"
+listenarr_sha256="9035b8707e1863e30daed95f42cb5bdd392465074630d7f0a5daef8ecadb175e"
+listenarr_release="https://github.com/Listenarrs/Listenarr/releases/download/v${listenarr_version}-canary/${listenarr_asset}"
+listenarr_unit=/etc/systemd/system/listenarr.service
+listenarr_nginx_conf=/etc/nginx/sites-enabled/listenarr
+
+# Prints the master's Listenarr directory, its content root: settings, database, cache and logs go in its config/
+function _listenarr_datadir() {
+    echo "/home/$(_get_master_username)/.config/listenarr"
+}
+
+# Prints the installed version, written by listenarr_download
+function listenarr_installed_version() {
+    cat "${listenarr_dir}/.swizzin_version" 2> /dev/null
+}
+
+# Prints the port Listenarr listens on, from its unit
+function listenarr_port() {
+    grep -oP '^Environment=ASPNETCORE_URLS=http://[^:]+:\K[0-9]+' "$listenarr_unit"
+}
+
+# Prints the HTTPS port nginx serves Listenarr on, nothing without its server block
+function listenarr_nginx_port() {
+    grep -oP 'listen \K[0-9]+' "$listenarr_nginx_conf" 2> /dev/null | head -1
+}
+
+# Installs the pinned release in $listenarr_dir: the service, if it runs, stops for the swap only. Exits on
+# failure, the current version left in place, or put back with its database when the new one does not answer
+function listenarr_download() {
+    local user datadir db tmp new="${listenarr_dir}.new" active='' backup='' f
+    user=$(_get_master_username)
+    datadir=$(_listenarr_datadir)
+    db="${datadir}/config/database/listenarr.db"
+
+    echo_progress_start "Downloading Listenarr ${listenarr_version}"
+    tmp=$(mktemp -d)
+    if ! curl -fsSL --retry 2 -o "${tmp}/listenarr.zip" "$listenarr_release" >> "$log" 2>&1; then
+        rm -rf "$tmp"
+        echo_error "Could not download Listenarr"
+        exit 1
+    fi
+    # a truncated or altered download must never reach root
+    if ! echo "${listenarr_sha256}  ${tmp}/listenarr.zip" | sha256sum --quiet -c - >> "$log" 2>&1; then
+        rm -rf "$tmp"
+        echo_error "The Listenarr download does not match the checksum swizzin expects"
+        exit 1
+    fi
+    rm -rf "$new"
+    mkdir -p "$new"
+    if ! unzip -q "${tmp}/listenarr.zip" -d "$new" >> "$log" 2>&1 || [[ ! -f $new/Listenarr.Api ]]; then
+        rm -rf "$tmp" "$new"
+        echo_error "The Listenarr archive is damaged"
+        exit 1
+    fi
+    rm -rf "$tmp"
+    # root owns the code: the service must not be able to change what it runs
+    chown -R root:root "$new"
+    chmod -R u=rwX,go=rX "$new"
+    chmod 755 "$new/Listenarr.Api" "$new/ffprobe"
+    echo "$listenarr_version" > "$new/.swizzin_version"
+    echo_progress_done
+
+    systemctl -q is-active listenarr && active=1 && systemctl stop listenarr
+    # the new version migrates the database on its first start: the last version's copy stays next to it
+    if [[ -f $db ]]; then
+        backup="${db}.bak"
+        rm -f "$db".bak*
+        for f in "$db" "${db}-wal" "${db}-shm"; do
+            [[ -f $f ]] || continue
+            if ! runuser -u "$user" -- cp -p "$f" "${backup}${f#"$db"}"; then
+                rm -rf "$new"
+                [[ -n $active ]] && systemctl start listenarr
+                echo_error "Could not back up the Listenarr database, nothing changed"
+                exit 1
+            fi
+        done
+    fi
+    rm -rf "${listenarr_dir}.old"
+    if [[ -d $listenarr_dir ]] && ! mv "$listenarr_dir" "${listenarr_dir}.old"; then
+        rm -rf "$new"
+        echo_error "Could not move the current Listenarr aside"
+        exit 1
+    fi
+    if ! mv "$new" "$listenarr_dir"; then
+        [[ -d ${listenarr_dir}.old ]] && mv "${listenarr_dir}.old" "$listenarr_dir"
+        echo_error "Could not install Listenarr in ${listenarr_dir}"
+        exit 1
+    fi
+    if [[ -n $active ]]; then
+        systemctl start listenarr
+        if ! _listenarr_answers && [[ -d ${listenarr_dir}.old && -n $backup ]]; then
+            systemctl stop listenarr
+            rm -rf "$listenarr_dir"
+            mv "${listenarr_dir}.old" "$listenarr_dir"
+            rm -f "${db}-wal" "${db}-shm"
+            for f in "$db" "${db}-wal" "${db}-shm"; do
+                [[ -f ${backup}${f#"$db"} ]] && runuser -u "$user" -- cp -p "${backup}${f#"$db"}" "$f"
+            done
+            systemctl start listenarr
+            echo_error "Listenarr ${listenarr_version} did not start (journalctl -u listenarr): the previous version and its database ${backup} are back"
+            exit 1
+        fi
+    fi
+    rm -rf "${listenarr_dir}.old"
+    return 0
+}
+
+# Waits up to 3 minutes, a long database migration included, for Listenarr to answer on its port
+function _listenarr_answers() {
+    for _ in {1..36}; do
+        sleep 5
+        curl -fsS -o /dev/null "http://127.0.0.1:$(listenarr_port)/api/v1/system/ready" >> "$log" 2>&1 && return 0
+    done
+    return 1
+}
+
+# listenarr_set_password <user> <password>: creates the user's Listenarr admin account with this password, or
+# changes its password, and logs out its sessions. Needs the database Listenarr creates on its first start
+function listenarr_set_password() {
+    local user=$1 pass=$2 db
+    db="$(_listenarr_datadir)/config/database/listenarr.db"
+    # _get_user_password prints nothing without /root/<user>.info: that account would open with no password
+    if [[ -z $pass ]]; then
+        echo "Listenarr: no password for ${user}, account left as it is" >> "$log"
+        return 1
+    fi
+    if [[ ! -f $db ]]; then
+        echo "Listenarr: no database in ${db}, start Listenarr once first" >> "$log"
+        return 1
+    fi
+    # the password comes on stdin, out of the process list; hashed as Listenarr's UserService does
+    # (PBKDF2-SHA256, 100000 rounds, base64 salt:hash). SQLite lets the running server see it at once
+    printf '%s' "$pass" | runuser -u "$user" -- python3 -I -c '
+import base64, datetime, hashlib, os, sqlite3, sys
+db, name = sys.argv[1], sys.argv[2]
+salt = os.urandom(16)
+key = hashlib.pbkdf2_hmac("sha256", sys.stdin.buffer.read(), salt, 100000, 32)
+pwhash = base64.b64encode(salt).decode() + ":" + base64.b64encode(key).decode()
+con = sqlite3.connect(db, timeout=30)
+with con:
+    if con.execute("UPDATE Users SET PasswordHash = ?, IsAdmin = 1 WHERE Username = ?", (pwhash, name)).rowcount == 0:
+        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        con.execute("INSERT INTO Users (Username, PasswordHash, IsAdmin, CreatedAt) VALUES (?, ?, 1, ?)", (name, pwhash, now))
+    con.execute("DELETE FROM UserSessions WHERE Username = ?", (name,))
+' "$db" "$user" >> "$log" 2>&1
+}

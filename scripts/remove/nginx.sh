@@ -127,6 +127,17 @@ if [[ -f /install/.requestrr.lock ]]; then
     echo_warn "Requestrr is now on http://<your server>:$(requestrr_port), plain HTTP: passwords cross the network unencrypted"
 fi
 
+# Listenarr back on its own port, open to the network: it has its own login
+if [[ -f /install/.listenarr.lock ]]; then
+    #shellcheck source=sources/functions/listenarr
+    . /etc/swizzin/sources/functions/listenarr
+    active=$(systemctl is-active listenarr)
+    sed -i 's|^Environment=ASPNETCORE_URLS=http://127.0.0.1:|Environment=ASPNETCORE_URLS=http://0.0.0.0:|' "$listenarr_unit"
+    systemctl daemon-reload
+    if [[ $active == "active" ]]; then systemctl restart listenarr; fi
+    echo_warn "Listenarr is now on http://<your server>:$(listenarr_port), plain HTTP: passwords cross the network unencrypted"
+fi
+
 # Superstation back on its own port, open to the network: it has its own site password
 if [[ -f /install/.superstation.lock ]]; then
     #shellcheck source=sources/functions/superstation
