@@ -15,6 +15,18 @@ Any application added, removed or renamed (`scripts/install/<app>.sh`) also has 
 - Propose it from the start, in the same plan as the swizzin PR, without waiting to be asked.
 - Then: dashboard PR, release (see its CHANGELOG), then `swizdash_version` and `swizdash_sha256` in `sources/functions/swizdash`.
 
+## Test matrix
+
+`docs/test-matrix.md` has one row per application. Update it in the same PR as a change that:
+
+- adds, removes or renames an app (a removed app moves to "Removed applications" while its remove script exists);
+- adds or removes one of its scripts (`scripts/{install,upgrade,remove,nginx,tests}/<app>.sh`);
+- changes the app lists of `box chpasswd`, `box adduser` or `box deluser` in `scripts/box`;
+- changes what `box remove nginx` does to an app (`scripts/remove/nginx.sh`), its web address, its architectures, its env vars or a fact in its Notes (unit name, "Needs nginx", dependencies);
+- changes the apps `box upgrade --all` skips (`_upgrade_all` in `scripts/box`).
+
+The matrix must match the scripts: a `—` or `gen.` cell that became wrong misleads the person testing.
+
 ## Clean code
 
 The goal is code that stays clean, maintainable and documented. On every change:

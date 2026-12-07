@@ -33,7 +33,8 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
   - a block that exists elsewhere is reused or extracted into `sources/functions/<file>`;
   - each helper file has a header line, each shared function one line on its arguments and effect;
   - `README`, `CONTRIBUTING` and `box help` stay in line with the code;
-  - an app added, removed or renamed also changes the dashboard catalog (`catalog/apps.json` in `3z3qu13l/swizzin-dashboard`).
+  - an app added, removed or renamed also changes the dashboard catalog (`catalog/apps.json` in `3z3qu13l/swizzin-dashboard`);
+  - `docs/test-matrix.md` matches the change, for every trigger listed under "Test matrix" in `CLAUDE.md`.
 - A user-visible change has an entry in `CHANGELOG.md` (Unreleased section). It says what an existing server gets from `box update`, and what the admin must do by hand.
 - PR titles and descriptions are in English, the title in commit format (`fix(app): …`).
 

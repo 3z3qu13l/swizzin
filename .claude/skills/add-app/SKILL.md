@@ -22,6 +22,16 @@ Follow `CONTRIBUTING.md`, section "Adding an application". It lists the scripts,
 
 An app without a page on swizzin.ltd gets its project URL in `app_docs` (`sources/functions/utils`), which `box install` prints.
 
+Give the app every `box` command it can support:
+
+- **install** and **remove** always;
+- **upgrade** (`scripts/upgrade/<app>.sh`), unless apt updates it, or the app has an updater the admin runs from its own UI: say which one in the PR;
+- **test** (`scripts/tests/<app>.sh`): do not rely on the generic `_basetest.sh`, which guesses the unit, port and nginx path from the app name. Check it passes with the app running and fails with it stopped; for a command-line tool without a service, check the binary runs;
+- **chpasswd** (its branch in the `chpasswd` loop of `scripts/box`) when the app has its own login;
+- **adduser** and **deluser** (their loops in `scripts/box`) when each user gets their own instance.
+
+Say in the PR why any of them is missing.
+
 The template for a single-binary app is FileBrowser Quantum:
 
 - `scripts/{install,nginx,remove,upgrade,tests}/filebrowserquantum.sh`;
@@ -77,13 +87,17 @@ Run, in order:
 2. check the service, the UI through nginx, the login and the app's main feature;
 3. `box upgrade <app>`;
 4. `box chpasswd <master> <temp>`, then restore the original;
-5. `box test <app>`;
-6. `box remove <app>`, and check that nothing is left: unit, `/opt`, config dir, nginx conf, lock, apt source.
+5. `box test <app>`, then again with its service stopped: it must fail (`echo $?` prints `1`);
+6. when its matrix row has them: `box adduser` and `box deluser` with a second user, and `box remove nginx` then `box install nginx`;
+7. `box remove <app>`, and check that nothing is left: unit, `/opt`, config dir, nginx conf, lock, apt source.
+
+The pass criteria of each command are in `docs/test-matrix.md`, "What it works means".
 
 **Never print or choose real passwords.** They are in `/root/.master.info` (`user:pass`): read them into shell variables only. A temporary chpasswd password is random, never printed, and the original is restored after the test.
 
 ## 4. Review and open the swizzin PR
 
+- Add the app's row to `docs/test-matrix.md`, in the same PR (see "Test matrix" in `CLAUDE.md`).
 - Run the `review` agent on the branch first, and fix what it finds.
 - Push to the fork and open the PR with `gh pr create --repo 3z3qu13l/swizzin`.
 - Title and body are in English, in commit format. No "Generated with Claude Code" line.
