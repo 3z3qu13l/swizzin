@@ -61,6 +61,8 @@ function requestrr_download_latest() {
     # root owns the code: the service must not be able to change what it runs
     chmod -R u=rwX,go=rX "$tmp"
     chmod 755 "$tmp/requestrr-linux-${arch}/Requestrr.WebApi"
+    # the dashboard reads the installed version here
+    echo "${version#[vV]}" > "$tmp/requestrr-linux-${arch}/VERSION"
     echo_progress_done
 
     user=$(_get_master_username)
