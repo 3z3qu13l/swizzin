@@ -50,7 +50,7 @@ Run the server with **two users**: the master and a second one added with `box a
 
 - [ ] With the app running: passes, `echo $?` prints `0`.
 - [ ] With the app stopped (`systemctl stop <service>`): fails, `echo $?` prints `1`. A test that passes with the app down checks nothing.
-- [ ] "gen." in the matrix: no dedicated test, `box test` runs the generic one (service named like the app, port read from its nginx conf, page through nginx). It gives false failures for medusa and shellinabox, see issue #150.
+- [ ] "gen." in the matrix: no dedicated test, `box test` runs the generic one (service named like the app, port read from its nginx conf, page through nginx). On the Ubuntu 26.04 test VM it passed for bazarr, calibrecs, calibreweb, netdata, ombi, sabnzbd, tautulli and webmin; letsencrypt fails it.
 
 ### `box chpasswd <user>`
 
@@ -105,12 +105,12 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | jfago | `/jfa-go/` | ☐ | — | ☐ | ☐ | | | | | | Needs Jellyfin or Emby |
 | kavita | `/kavita/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64, armhf | | |
 | komga | `/komga/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | Java |
-| letsencrypt | | ☐ | — | — | gen. | | | | | `LE_*` | Needs a real domain name; no remove script; renews the certificate of dispatcharr, listenarr, superstation, uptimekuma and swizdash |
+| letsencrypt | | ☐ | — | — | gen. | | | | | `LE_*` | Needs a real domain name; no remove script; renews the certificate of dispatcharr, listenarr, superstation, uptimekuma and swizdash; creates no lock, so `box test` runs only when named, and the generic test fails |
 | librespeed | `/librespeed/` | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; installs the latest release, `box upgrade` also converts an older git copy |
 | lidarr | `/lidarr/` | ☐ | — | ☐ | ☐ | | | | | `LIDARR_OWNER` | Upgrades itself from its UI |
 | listenarr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64 only | | Behind the site password; `/api/` with its API key |
 | lounge | `/irc/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | | The Lounge |
-| medusa | `/medusa/` | ☐ | — | ☐ | gen. | | | | | | Generic test fails, issue #150 |
+| medusa | `/medusa/` | ☐ | — | ☐ | ☐ | | | | | | |
 | mylar | `/mylar/` | ☐ | ☐ | ☐ | ☐ | | | | | | |
 | navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64, armhf | | Uses ffmpeg when installed |
 | netdata | `/netdata/` | ☐ | — | ☐ | gen. | | | | | | |
@@ -135,10 +135,10 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | rtorrent | | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Asks which version; unit `rtorrent@<user>` |
 | rutorrent | `/rutorrent/` | ☐ | ☐ | ☐ | ☐ | | ☐ | removed | | | Needs nginx and rtorrent; also `box rtx` |
 | sabnzbd | `/sabnzbd/` | ☐ | ☐ | ☐ | gen. | | | | | | |
-| shellinabox | `/shell/` | ☐ | — | ☐ | gen. | | | own port | | | Web terminal on port 4200; generic test fails, issue #150 |
+| shellinabox | `/shell/` | ☐ | — | ☐ | ☐ | | | own port | | | Web terminal on port 4200 |
 | shinkro | `/shinkro/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64, armhf | | |
-| sickchill | `/sickchill/` | ☐ | — | ☐ | gen. | | | | | | |
-| sickgear | `/sickgear/` | ☐ | — | ☐ | gen. | | | | | | |
+| sickchill | `/sickchill/` | ☐ | — | ☐ | ☐ | | | | | | |
+| sickgear | `/sickgear/` | ☐ | — | ☐ | ☐ | | | | | | |
 | sonarr | `/sonarr/` | ☐ | — | ☐ | ☐ | | | | | `SONARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
 | sportarr | `/sportarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | API with its key; IPTV paths keep the site password |
 | superstation | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
@@ -151,7 +151,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | vsftpd | FTP 21 | ☐ | — | ☐ | ☐ | | | | | | Test with an FTP client and the user's login |
 | webmin | `/webmin/` | ☐ | — | ☐ | gen. | | | | | | |
 | wireguard | | ☐ | — | ☐ | ☐ | | ☐ | | | | VPN; one config per user |
-| x2go | | ☐ | — | ☐ | gen. | | | | | | Remote desktop; test with an X2Go client |
+| x2go | | ☐ | — | ☐ | ☐ | | | | | | Remote desktop over SSH; test with an X2Go client; unit `x2goserver` |
 | znc | direct | ☐ | — | ☐ | ☐ | | | | | `ZNC_PORT` | IRC bouncer; test with an IRC client |
 
 ## Removed applications
