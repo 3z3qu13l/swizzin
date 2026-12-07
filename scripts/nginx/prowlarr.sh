@@ -18,7 +18,7 @@ app_servicefile="${app_name}.service"
 app_branch="develop"
 
 cat > /etc/nginx/apps/$app_name.conf << ARRNGINX
-location ^~ /$app_baseurl {
+location /$app_baseurl {
     proxy_pass http://127.0.0.1:$app_port;
     proxy_set_header Host \$host;
     proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
@@ -32,9 +32,11 @@ location ^~ /$app_baseurl {
     auth_basic "What's the password?";
     auth_basic_user_file /etc/htpasswd.d/htpasswd.${master};
 }
-# Allow the API/Indexer External Access via NGINX
-location ^~ /$app_baseurl(/[0-9]+)?/api {
-    auth_request off;
+
+# The API and the indexer feeds (/<id>/api), with the app's API key instead of the site password.
+# A regular expression: the block above has no ^~, which would skip it
+location ~ ^/$app_baseurl(/[0-9]+)?/api(/|\$) {
+    auth_basic off;
     proxy_pass http://127.0.0.1:$app_port;
 }
 ARRNGINX

@@ -31,10 +31,10 @@ location /bazarr/ {
     auth_basic              "What's the password?";
     auth_basic_user_file    /etc/htpasswd.d/htpasswd.${user};
     
-    # Allow the Bazarr API through if you enable Auth on the block above
-    location /bazarr/api {
-        auth_request off;
-        proxy_pass http://127.0.0.1:6767/bazarr/api;
+    # The API, with Bazarr's API key instead of the site password
+    location /bazarr/api/ {
+        auth_basic off;
+        proxy_pass http://127.0.0.1:6767/bazarr/api/;
     }
 }
 

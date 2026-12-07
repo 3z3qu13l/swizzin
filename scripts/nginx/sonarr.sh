@@ -19,7 +19,7 @@ app_servicefile="${app_name}.service"
 app_branch="main"
 
 cat > /etc/nginx/apps/$app_name.conf << ARRNGINX
-location /$app_baseurl {
+location ^~ /$app_baseurl {
     proxy_pass http://127.0.0.1:$app_port;
     proxy_set_header Host \$host;
     proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
@@ -29,24 +29,24 @@ location /$app_baseurl {
     proxy_http_version 1.1;
     proxy_set_header Upgrade \$http_upgrade;
     proxy_set_header Connection \$http_connection;
+
     auth_basic "What's the password?";
     auth_basic_user_file /etc/htpasswd.d/htpasswd.${master};
 }
-# Allow the API External Access via NGINX
-location /$app_baseurl/api {
+
+# The API, with the app's API key instead of the site password
+location ^~ /$app_baseurl/api/ {
     auth_basic off;
     proxy_pass http://127.0.0.1:$app_port;
     # Extend read timeout to allow long "Interactive Searches" to complete
     proxy_read_timeout 900;
 }
 
-# Allow Calendar Feed External Access via NGINX
-
-location ^~ /$app_baseurl/feed/calendar {
+# The calendar feed, with the app's API key instead of the site password
+location ^~ /$app_baseurl/feed/v3/calendar/ {
     auth_basic off;
     proxy_pass http://127.0.0.1:$app_port;
 }
-
 ARRNGINX
 
 wasActive=$(systemctl is-active $app_servicefile)
