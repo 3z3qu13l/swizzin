@@ -50,6 +50,7 @@ $L['QUASSEL'] = 'Quassel IRC is a modern, cross-platform, distributed IRC client
 $L['QUOTA'] = 'This feature of Linux allows the system administrator to allocate a maximum amount of disk space a user or group may use.';
 $L['RADARR'] = 'A Film management system which works with both torrents and usenet.';
 $L['RCLONE'] = 'Rclone is a feature-rich command-line program to manage files on cloud storage supporting over 70 cloud storage products.';
+$L['REQUESTRR'] = 'Requestrr is a Discord bot: your friends request movies, series and music, sent to Sonarr, Radarr, Lidarr, Overseerr or Ombi.';
 $L['RTORRENT'] = 'rTorrent is a quick and efficient BitTorrent client written in C++ that uses the libTorrent library that provides a terminal-based user interface.';
 $L['RUTORRENT'] = 'A web-based, multi-user capable interface for rtorrent overflowing with functionality and plugin extensibility ';
 $L['SABNZBD'] = 'SABnzbd is a multi-platform binary newsgroup downloader. The program works in the background and simplifies the downloading verifying and extracting of files from Usenet. SABnzbd uses NZB files (similar to .torrent files, but for Usenet), instead of browsing Usenet directly.';
