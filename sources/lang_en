@@ -37,6 +37,7 @@ $L['NETDATA'] = 'Monitoring and statistics tool for your server.';
 $L['NETRONOME'] = 'A network performance monitoring tool with speed testing, packet loss monitoring, and bandwidth tracking. Features scheduled tests, real-time metrics, and support for monitoring multiple servers from a single dashboard.';
 $L['NEXTCLOUD'] = 'Nextcloud is an open source, self-hosted file sync and share and communication app platform. Access & sync your files, contacts, calendars & communicate and collaborate across your devices. You decide what happens with your data, where it is and who can access it!';
 $L['NGINX'] = 'A web server which functions primarily as a reverse proxy in order to facilitate access to web-based applications without the need to remember port numbers.';
+$L['NOTIFIARR'] = 'Notifiarr is the client of notifiarr.com: it sends your *arr, Plex and download client notifications to Discord, and has its own web UI.';
 $L['NZBGET'] = 'NZBGet is an efficient, open-source Usenet software designed for downloading binary content from Usenet newsgroups.';
 $L['NZBHYDRA'] = 'NZBHydra is a meta search for NZB indexers. It provides easy access to a number of raw and newznab based indexers. You can search all your indexers from one place and use it as indexer source for tools like Sonarr or CouchPotato.';
 $L['OMBI'] = 'A TV, film and music request system with multi-user support which interfaces against other media managers in order to automate and facilitate unified access to other users.';

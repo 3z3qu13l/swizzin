@@ -211,6 +211,7 @@ function app_docs() {
         kavita) echo https://github.com/Kareadita/Kavita ;;
         komga) echo https://github.com/gotson/komga ;;
         netronome) echo https://github.com/autobrr/netronome ;;
+        notifiarr) echo https://github.com/Notifiarr/notifiarr ;;
         qui) echo https://github.com/autobrr/qui ;;
         requestrr) echo https://github.com/thomst08/requestrr ;;
         shinkro) echo https://github.com/shinkro/shinkro ;;
