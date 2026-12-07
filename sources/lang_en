@@ -14,6 +14,7 @@ $L['CALIBRE'] = 'Calibre is an e-book manager: it converts, edits and organises 
 $L['CALIBRECS'] = 'The Calibre content server, to read and download your Calibre library from a web browser.';
 $L['CALIBREWEB'] = 'A Web-based frontend for your Calibre database with a rich feature-set and e-reader synchronisation capabilites, as well as optionally multi-user setup. calibreweb also offers an OPDS server';
 $L['DELUGE'] = 'Deluge is a lightweight, Free Software, cross-platform BitTorrent client.';
+$L['DISPATCHARR'] = 'Dispatcharr manages your IPTV lists and TV guides, and serves them to your players as M3U, EPG, HDHomeRun or Xtream Codes.';
 $L['DUCKDNS'] = 'An installer for a cron-job for the free dynamic DNS solution ';
 $L['EMBY'] = 'Emby Server is a client-server software package that lets consumers host their legal personal copies of multimedia — music, video and picture files. ... The Emby client software is an app you need to install on mobile devices and certain settop boxes for televisions, like Android TV.';
 $L['FFMPEG'] = 'A complete, cross-platform solution to record, convert and stream audio and video.';

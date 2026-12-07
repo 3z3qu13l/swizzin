@@ -575,11 +575,19 @@ function _chpasswd() {
     mkdir -p /etc/htpasswd.d/
     (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr shinkro deluge filebrowser filebrowserquantum gotify kavita komga lounge netronome notifiarr organizr qbittorrent qui requestrr sportarr superstation transmission uptimekuma; do
+    for app in autobrr shinkro deluge dispatcharr filebrowser filebrowserquantum gotify kavita komga lounge netronome notifiarr organizr qbittorrent qui requestrr sportarr superstation transmission uptimekuma; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 kavita | komga)
                     [[ $user == "$master" ]] && echo_warn "Change the ${app^} password in ${app^}'s settings too"
+                    ;;
+                dispatcharr)
+                    # only the master's admin account is swizzin's
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/dispatcharr
+                        dispatcharr_set_password "$user" "$pass" || echo_warn "Could not change the Dispatcharr password (see $log)"
+                        echo_info "Dispatcharr keeps its open sessions and API keys: revoke them in Dispatcharr's settings if needed"
+                    fi
                     ;;
                 gotify)
                     # only the master has an account
