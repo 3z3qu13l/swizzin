@@ -199,7 +199,7 @@ if [[ $main == yes ]]; then
     sed -i "s/ssl_certificate .*/ssl_certificate \/etc\/nginx\/ssl\/${hostname}\/fullchain.pem;/g" /etc/nginx/sites-enabled/default
     sed -i "s/ssl_certificate_key .*/ssl_certificate_key \/etc\/nginx\/ssl\/${hostname}\/key.pem;/g" /etc/nginx/sites-enabled/default
     # the apps on their own HTTPS port copy the main site's certificate when their server block is written
-    for app in listenarr superstation uptimekuma swizdash; do
+    for app in dispatcharr listenarr superstation uptimekuma swizdash; do
         if [[ -f /install/.$app.lock ]]; then
             bash /etc/swizzin/scripts/nginx/$app.sh || echo_warn "$app keeps its previous certificate"
         fi

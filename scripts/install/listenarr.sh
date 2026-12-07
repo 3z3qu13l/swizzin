@@ -21,13 +21,7 @@ host=0.0.0.0
 
 apt_install unzip python3
 # .NET's text handling: the build does not run without it, and its language and accent matching need it
-icu_pkg=$(apt-cache pkgnames libicu 2> /dev/null | grep -E '^libicu[0-9]+$' | sort -V | tail -n1)
-if [[ -n "$icu_pkg" ]]; then
-    apt_install "$icu_pkg"
-else
-    echo_warn "Could not detect a versioned libicu package; installing libicu-dev"
-    apt_install libicu-dev
-fi
+apt_install_icu
 listenarr_download
 
 echo_progress_start "Configuring Listenarr"

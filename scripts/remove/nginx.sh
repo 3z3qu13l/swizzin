@@ -82,6 +82,11 @@ if [[ -f /install/.transfersh.lock ]]; then
     echo_warn "transfer.sh cannot be reached without nginx: install nginx again, or remove transfer.sh"
 fi
 
+# Dispatcharr stays on 127.0.0.1: its interface, WebSockets and static files share one address only through nginx
+if [[ -f /install/.dispatcharr.lock ]]; then
+    echo_warn "Dispatcharr cannot be reached without nginx: install nginx again, or remove Dispatcharr"
+fi
+
 # Gotify back on its own port, open to the network, its cookie no longer HTTPS only
 if [[ -f /install/.gotify.lock ]]; then
     #shellcheck source=sources/functions/gotify
@@ -109,6 +114,17 @@ if [[ -f /install/.komga.lock ]]; then
     systemctl stop komga
     sed -i -e "s|^  address: .*|  address: $ip|" -e 's|^    context-path: .*|    context-path: /|' "$config/application.yml"
     systemctl start komga
+fi
+
+# Requestrr back on its own port at the root, open to the network: it has its own login
+if [[ -f /install/.requestrr.lock ]]; then
+    #shellcheck source=sources/functions/requestrr
+    . /etc/swizzin/sources/functions/requestrr
+    sed -i -e 's|^Environment=Kestrel__Endpoints__Http__Url=http://127\.0\.0\.1:|Environment=Kestrel__Endpoints__Http__Url=http://0.0.0.0:|' \
+        -e 's|^Environment=REQUESTRR_BASE_URL=.*|Environment=REQUESTRR_BASE_URL=/|' "$requestrr_unit"
+    systemctl daemon-reload
+    systemctl try-restart requestrr
+    echo_warn "Requestrr is now on http://<your server>:$(requestrr_port), plain HTTP: passwords cross the network unencrypted"
 fi
 
 # Listenarr back on its own port, open to the network: it has its own login
@@ -143,6 +159,22 @@ if [[ -f /install/.uptimekuma.lock ]]; then
     systemctl daemon-reload
     if [[ $active == "active" ]]; then systemctl restart uptimekuma; fi
     echo_warn "Uptime Kuma is now on http://<your server>:$(uptimekuma_port), plain HTTP: passwords cross the network unencrypted"
+fi
+
+# Notifiarr back on its own port, open to the network: it has its own login
+if [[ -f /install/.notifiarr.lock ]]; then
+    #shellcheck source=sources/functions/notifiarr
+    . /etc/swizzin/sources/functions/notifiarr
+    notifiarr_listen 0.0.0.0
+    echo_warn "Notifiarr is now on http://<your server>:$(notifiarr_port)/notifiarr/, plain HTTP: passwords cross the network unencrypted"
+fi
+
+# Sportarr back on its own port at the root, open to the network: it asks for the master's login itself, not on every path
+if [[ -f /install/.sportarr.lock ]]; then
+    #shellcheck source=sources/functions/sportarr
+    . /etc/swizzin/sources/functions/sportarr
+    sportarr_listen '*' ''
+    sportarr_warn_no_nginx
 fi
 
 rm /install/.nginx.lock

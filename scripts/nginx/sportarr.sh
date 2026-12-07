@@ -1,0 +1,47 @@
+#!/bin/bash
+# Sportarr behind nginx: on 127.0.0.1 only, under /sportarr/, its API open to its API key
+
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/sportarr
+. /etc/swizzin/sources/functions/sportarr
+
+master=$(_get_master_username)
+port=$(sportarr_port)
+# an empty port would break nginx for every app
+if [[ -z $port ]]; then
+    echo_error "No port in $(_sportarr_datadir)/config.xml"
+    exit 1
+fi
+
+sportarr_listen 127.0.0.1 /sportarr
+
+cat > /etc/nginx/apps/sportarr.conf <<- NGX
+	location ^~ /sportarr {
+	    proxy_pass http://127.0.0.1:${port};
+	    proxy_set_header Host \$host;
+	    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+	    proxy_set_header X-Forwarded-Host \$host;
+	    proxy_set_header X-Forwarded-Proto \$scheme;
+	    proxy_redirect off;
+	    proxy_http_version 1.1;
+	    proxy_set_header Upgrade \$http_upgrade;
+	    proxy_set_header Connection \$http_connection;
+
+	    auth_basic "What's the password?";
+	    auth_basic_user_file /etc/htpasswd.d/htpasswd.${master};
+	}
+
+	# The API and its calendar feed (api/calendar.ics), with the app's API key instead of the site password
+	location ^~ /sportarr/api/ {
+	    auth_basic off;
+	    proxy_pass http://127.0.0.1:${port};
+
+	    # Sportarr serves these without its API key (stream proxy, media server agents): the site password stays
+	    location ~* ^/sportarr/api/(iptv/stream|v1/stream|metadata|images)/ {
+	        auth_basic "What's the password?";
+	        auth_basic_user_file /etc/htpasswd.d/htpasswd.${master};
+	        proxy_pass http://127.0.0.1:${port};
+	    }
+	}
+NGX
