@@ -220,6 +220,7 @@ function app_docs() {
         sportarr) echo https://github.com/Sportarr/Sportarr ;;
         superstation) echo https://github.com/austin-72/superstation-iptv ;;
         swizdash) echo https://github.com/3z3qu13l/swizzin-dashboard ;;
+        tailscale) echo https://tailscale.com/kb/1031/install-linux ;;
         transfersh) echo https://github.com/dutchcoders/transfer.sh ;;
         uptimekuma) echo https://github.com/louislam/uptime-kuma ;;
         *) echo "applications/$1" ;;
