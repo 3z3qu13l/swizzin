@@ -84,7 +84,7 @@ Run, in order:
 
 ## 4. Review and open the swizzin PR
 
-- Run the `swizzin-critic` agent on the branch first, and fix what it finds.
+- Run the `review` agent on the branch first, and fix what it finds.
 - Push to the fork and open the PR with `gh pr create --repo 3z3qu13l/swizzin`.
 - Title and body are in English, in commit format. No "Generated with Claude Code" line.
 - Merge only when the user says so.
@@ -102,7 +102,7 @@ Do this in `../swizzin-dashboard`, branch `feat/<app>`:
   - Set `interactive` or `removeInteractive` when a script asks questions.
 - Add a line to `CHANGELOG.md` under a new version.
 - Run `npm ci --prefix web && npm run check && npm test`.
-- Then the PR, with `gh pr create --repo 3z3qu13l/swizzin-dashboard`. Review it with `code-critic`, since `swizzin-critic` covers this repo only.
+- Then the PR, with `gh pr create --repo 3z3qu13l/swizzin-dashboard`. Review it with `code-critic`, since `review` covers this repo only.
 
 ## 6. Release, then pin it in swizzin (only on the user's go-ahead)
 

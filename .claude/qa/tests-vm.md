@@ -1,6 +1,6 @@
 # VM test grid — swizzin fork
 
-What "fresh install that succeeds" tests do not see. Drawn from the 32 checklists of the `swizzin-critic` agent (`.claude/agent-memory/swizzin-critic/`); the source of each line is in brackets.
+What "fresh install that succeeds" tests do not see. Drawn from the checklists of the `review` agent (`.claude/agent-memory/review/`); the source of each line is in brackets.
 
 **Do not run everything every time.** Pick the families according to what the change touches:
 
