@@ -134,4 +134,12 @@ if [[ -f /install/.uptimekuma.lock ]]; then
     echo_warn "Uptime Kuma is now on http://<your server>:$(uptimekuma_port), plain HTTP: passwords cross the network unencrypted"
 fi
 
+# Notifiarr back on its own port, open to the network: it has its own login
+if [[ -f /install/.notifiarr.lock ]]; then
+    #shellcheck source=sources/functions/notifiarr
+    . /etc/swizzin/sources/functions/notifiarr
+    notifiarr_listen 0.0.0.0
+    echo_warn "Notifiarr is now on http://<your server>:$(notifiarr_port)/notifiarr/, plain HTTP: passwords cross the network unencrypted"
+fi
+
 rm /install/.nginx.lock

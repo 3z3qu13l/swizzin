@@ -1,0 +1,156 @@
+#!/bin/bash
+# Notifiarr helpers: release download to /opt/notifiarr, the master's notifiarr.conf, listen address, UI login
+# https://github.com/Notifiarr/notifiarr
+
+notifiarr_bin=/opt/notifiarr/notifiarr
+notifiarr_unit=/etc/systemd/system/notifiarr.service
+
+function _notifiarr_conf() {
+    echo "/home/$(_get_master_username)/.config/notifiarr/notifiarr.conf"
+}
+
+# Prints the port Notifiarr listens on, from its unit
+function notifiarr_port() {
+    grep -oP '^Environment=DN_BIND_ADDR=[^:]+:\K[0-9]+' "$notifiarr_unit"
+}
+
+# notifiarr_listen <host>: makes Notifiarr listen on <host>, restarting it if it runs and the address changed
+function notifiarr_listen() {
+    local host=$1
+    grep -q "^Environment=DN_BIND_ADDR=${host}:" "$notifiarr_unit" && return 0
+    sed -i "s/^Environment=DN_BIND_ADDR=[^:]*:/Environment=DN_BIND_ADDR=${host}:/" "$notifiarr_unit"
+    systemctl daemon-reload
+    systemctl try-restart notifiarr >> "$log" 2>&1
+}
+
+# Waits up to a minute for Notifiarr to answer on its port
+function _notifiarr_answers() {
+    for _ in {1..12}; do
+        sleep 5
+        curl -fsS -o /dev/null "http://127.0.0.1:$(notifiarr_port)/notifiarr/" >> "$log" 2>&1 && return 0
+    done
+    return 1
+}
+
+# Downloads the latest Notifiarr release, checked against the release's checksums, to $notifiarr_bin. A running
+# Notifiarr restarts on it, and gets the previous binary back if it does not answer. Exits on failure
+function notifiarr_download_latest() {
+    local arch version asset url tmp sum active
+    case "$(_os_arch)" in
+        amd64 | arm64) arch=$(_os_arch) ;;
+        armhf) arch=arm ;;
+        *)
+            echo_error "$(_os_arch) is not supported by Notifiarr"
+            exit 1
+            ;;
+    esac
+    # releases/latest is the newest stable release
+    version=$(github_latest_version Notifiarr/notifiarr)
+    if [[ -z $version ]]; then
+        echo_error "Could not find the latest Notifiarr release"
+        exit 1
+    fi
+    asset="notifiarr.${arch}.linux.gz"
+    url="https://github.com/Notifiarr/notifiarr/releases/download/${version}"
+
+    echo_progress_start "Downloading Notifiarr ${version}"
+    tmp=$(mktemp -d)
+    if ! curl -fsSL --retry 2 -o "$tmp/$asset" "$url/$asset" >> "$log" 2>&1 ||
+        ! curl -fsSL --retry 2 -o "$tmp/sums" "$url/checksums.sha256.txt" >> "$log" 2>&1; then
+        rm -rf "$tmp"
+        echo_error "Could not download Notifiarr"
+        exit 1
+    fi
+    sum=$(awk -v f="$asset" '$2 == f' "$tmp/sums")
+    if [[ -z $sum ]] || ! (cd "$tmp" && sha256sum -c --status <<< "$sum") || ! gunzip "$tmp/$asset" >> "$log" 2>&1; then
+        rm -rf "$tmp"
+        echo_error "The Notifiarr download does not match its checksum"
+        exit 1
+    fi
+    mkdir -p "${notifiarr_bin%/*}"
+    install -m 755 "$tmp/${asset%.gz}" "${notifiarr_bin}.new"
+    rm -rf "$tmp"
+    echo_progress_done
+
+    active=$(systemctl is-active notifiarr 2> /dev/null)
+    [[ -f $notifiarr_bin ]] && mv -f "$notifiarr_bin" "${notifiarr_bin}.old"
+    mv -f "${notifiarr_bin}.new" "$notifiarr_bin"
+    if [[ $active == active ]]; then
+        systemctl restart notifiarr >> "$log" 2>&1
+        if ! _notifiarr_answers && [[ -f ${notifiarr_bin}.old ]]; then
+            mv -f "${notifiarr_bin}.old" "$notifiarr_bin"
+            systemctl restart notifiarr >> "$log" 2>&1
+            echo_error "Notifiarr ${version} did not start (journalctl -u notifiarr): the previous version is back"
+            exit 1
+        fi
+    fi
+    rm -f "${notifiarr_bin}.old"
+    return 0
+}
+
+# _notifiarr_hash <user> <password>: prints what Notifiarr checks its login against: a bcrypt of user:password.
+# The password goes to htpasswd on stdin
+function _notifiarr_hash() {
+    local hash
+    hash=$(printf '%s:%s' "$1" "$2" | htpasswd -niBC 10 notifiarr 2>> "$log") || return 1
+    echo "!!cryptd!!${hash#notifiarr:}"
+}
+
+# _notifiarr_write_config <DN_VAR=value>...: rewrites the master's notifiarr.conf through Notifiarr's own template,
+# keeping its settings, with these values (Notifiarr's environment variables). Starts from an empty config when
+# there is none. Takes effect at Notifiarr's next start
+function _notifiarr_write_config() {
+    local user conf seed new ret=0
+    user=$(_get_master_username)
+    conf=$(_notifiarr_conf)
+    new="${conf}.new"
+    seed=$conf
+    if ! runuser -u "$user" -- test -f "$conf"; then
+        seed="${conf}.seed"
+        echo '# written by swizzin' | runuser -u "$user" -- tee "$seed" > /dev/null
+    fi
+    runuser -u "$user" -- rm -f "$new"
+    # the values (API keys, login hash) come on stdin, never in the arguments every local user can read in ps;
+    # umask: the config holds them
+    printf '%s\n' "$@" | runuser -u "$user" -- env -i HOME="/home/${user}" PATH=/usr/bin:/bin \
+        sh -c 'umask 077; while IFS= read -r kv; do export "$kv"; done; exec "$0" --config "$1" --write "$2"' \
+        "$notifiarr_bin" "$seed" "$new" >> "$log" 2>&1 &&
+        runuser -u "$user" -- mv -f "$new" "$conf" || ret=1
+    runuser -u "$user" -- rm -f "${conf}.seed" "$new"
+    return $ret
+}
+
+# notifiarr_set_password <user> <password>: sets the Notifiarr UI login to this user and password, then restarts
+# Notifiarr if it runs, which logs its sessions out
+function notifiarr_set_password() {
+    local hash
+    # _get_user_password prints nothing without /root/<user>.info: never write an empty login
+    if [[ -z $2 ]]; then
+        echo "Notifiarr: no password for $1, login left as it is" >> "$log"
+        return 1
+    fi
+    hash=$(_notifiarr_hash "$1" "$2") || return 1
+    _notifiarr_write_config DN_UI_PASSWORD="$hash" || return 1
+    systemctl try-restart notifiarr >> "$log" 2>&1
+}
+
+# Prints the DN_ settings that connect Notifiarr to the Lidarr, Prowlarr, Radarr and Sonarr swizzin installed, from
+# their config.xml, read as their owner so that root never follows a link planted there
+function notifiarr_starr_settings() {
+    local app owner xml key port base
+    #shellcheck source=sources/functions/servarr
+    . /etc/swizzin/sources/functions/servarr
+    for app in lidarr prowlarr radarr sonarr; do
+        [[ -f /install/.${app}.lock ]] || continue
+        owner=$(servarr_owner "$app")
+        xml=$(runuser -u "$owner" -- cat "/home/${owner}/.config/${app^}/config.xml" 2> /dev/null) || continue
+        key=$(grep -oPm1 '<ApiKey>\K[0-9a-f]{32}(?=</ApiKey>)' <<< "$xml")
+        port=$(grep -oPm1 '<Port>\K[0-9]+(?=</Port>)' <<< "$xml")
+        base=$(grep -oPm1 '<UrlBase>\K[A-Za-z0-9_/-]*(?=</UrlBase>)' <<< "$xml")
+        [[ -n $key && -n $port ]] || continue
+        base=${base#/}
+        echo "DN_${app^^}_0_NAME=${app^}"
+        echo "DN_${app^^}_0_URL=http://127.0.0.1:${port}${base:+/$base}"
+        echo "DN_${app^^}_0_API_KEY=${key}"
+    done
+}
