@@ -575,7 +575,7 @@ function _chpasswd() {
     mkdir -p /etc/htpasswd.d/
     (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr shinkro deluge filebrowser filebrowserquantum gotify kavita komga lounge netronome organizr qbittorrent qui superstation transmission uptimekuma; do
+    for app in autobrr shinkro deluge filebrowser filebrowserquantum gotify kavita komga listenarr lounge netronome organizr qbittorrent qui superstation transmission uptimekuma; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 kavita | komga)
@@ -603,6 +603,13 @@ function _chpasswd() {
                     if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/superstation
                         superstation_set_password "$user" "$pass" || echo_warn "Could not change the Superstation password (see $log)"
+                    fi
+                    ;;
+                listenarr)
+                    # only the master has an account
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/listenarr
+                        listenarr_set_password "$user" "$pass" || echo_warn "Could not change the Listenarr password (see $log)"
                     fi
                     ;;
                 uptimekuma)

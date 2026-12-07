@@ -210,6 +210,7 @@ function app_docs() {
         gotify) echo https://github.com/gotify/server ;;
         kavita) echo https://github.com/Kareadita/Kavita ;;
         komga) echo https://github.com/gotson/komga ;;
+        listenarr) echo https://github.com/Listenarrs/Listenarr ;;
         netronome) echo https://github.com/autobrr/netronome ;;
         qui) echo https://github.com/autobrr/qui ;;
         shinkro) echo https://github.com/shinkro/shinkro ;;
