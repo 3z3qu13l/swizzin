@@ -111,6 +111,17 @@ if [[ -f /install/.komga.lock ]]; then
     systemctl start komga
 fi
 
+# Requestrr back on its own port at the root, open to the network: it has its own login
+if [[ -f /install/.requestrr.lock ]]; then
+    #shellcheck source=sources/functions/requestrr
+    . /etc/swizzin/sources/functions/requestrr
+    sed -i -e 's|^Environment=Kestrel__Endpoints__Http__Url=http://127\.0\.0\.1:|Environment=Kestrel__Endpoints__Http__Url=http://0.0.0.0:|' \
+        -e 's|^Environment=REQUESTRR_BASE_URL=.*|Environment=REQUESTRR_BASE_URL=/|' "$requestrr_unit"
+    systemctl daemon-reload
+    systemctl try-restart requestrr
+    echo_warn "Requestrr is now on http://<your server>:$(requestrr_port), plain HTTP: passwords cross the network unencrypted"
+fi
+
 # Superstation back on its own port, open to the network: it has its own site password
 if [[ -f /install/.superstation.lock ]]; then
     #shellcheck source=sources/functions/superstation
@@ -132,6 +143,14 @@ if [[ -f /install/.uptimekuma.lock ]]; then
     systemctl daemon-reload
     if [[ $active == "active" ]]; then systemctl restart uptimekuma; fi
     echo_warn "Uptime Kuma is now on http://<your server>:$(uptimekuma_port), plain HTTP: passwords cross the network unencrypted"
+fi
+
+# Notifiarr back on its own port, open to the network: it has its own login
+if [[ -f /install/.notifiarr.lock ]]; then
+    #shellcheck source=sources/functions/notifiarr
+    . /etc/swizzin/sources/functions/notifiarr
+    notifiarr_listen 0.0.0.0
+    echo_warn "Notifiarr is now on http://<your server>:$(notifiarr_port)/notifiarr/, plain HTTP: passwords cross the network unencrypted"
 fi
 
 # Sportarr back on its own port at the root, open to the network: it asks for the master's login itself, not on every path
