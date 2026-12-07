@@ -1,0 +1,185 @@
+# Test matrix
+
+What to test for each application, and what "it works" means for each `box` command. Use it before a release, after a change to a shared script (`scripts/box`, `sources/functions/*`), or to check a new server.
+
+The matrix lists what the scripts provide. A `—` cell is not a test to skip: the command does not exist for that application. Check that it says so cleanly (for example `box upgrade bazarr` answers "Upgrade script for bazarr does not exist").
+
+## Where to test
+
+Never on a production server. Use a test VM with a snapshot, so you can go back to a clean state.
+
+| Target | When |
+|---|---|
+| Debian 13 (trixie), amd64 | Every row, first |
+| Ubuntu 26.04 (resolute), amd64 | Every row before a release; also for anything touching `sudo`, `test` or permissions (Rust rewrites of coreutils and sudo) |
+| Debian 12 (bookworm), Ubuntu 24.04 (noble) | Install and test of the apps a change touches: older git, PHP and Qt |
+| arm64 | Install and test of apps with a downloaded binary (Arch column) |
+
+Run the server with **two users**: the master and a second one added with `box adduser`. Many bugs only show for the user who is not the master.
+
+## What "it works" means
+
+### `box install <app>`
+
+- [ ] The command ends with SUCCESS and `echo $?` prints `0`.
+- [ ] `/install/.<app>.lock` exists.
+- [ ] The service is active: `systemctl status <service>` (the unit name is in the matrix notes when it differs from the app).
+- [ ] The web page opens (Web column) and asks for a login. The master's name and password work.
+- [ ] The app's main feature works once (add a torrent, scan a library, search an indexer…).
+- [ ] No password shows in `/root/logs/swizzin.log` or in `ps aux` while it runs.
+- [ ] Without nginx installed: the app is on its own port, or the install refuses with a clear message ("needs nginx" in the notes).
+- [ ] Unattended: the questions can be answered by the environment variables in the Env column (see `unattended.example.env`).
+
+### `box upgrade <app>`
+
+- [ ] Ends with SUCCESS, `echo $?` prints `0`, the version shown in the app is the new one.
+- [ ] Settings, users and data are still there.
+- [ ] Running it a second time changes nothing and shows no error.
+- [ ] If the download fails (cut the network), the old version stays in place and still works.
+- [ ] `box upgrade --all` upgrades every installed app except deluge, nginx, qbittorrent, rtorrent and syncthing, which it names as skipped.
+
+### `box remove <app>`
+
+- [ ] Ends with SUCCESS, `echo $?` prints `0`.
+- [ ] Nothing is left: the lock in `/install`, the systemd unit, `/opt/<app>`, the config folder, `/etc/nginx/apps/<app>.conf`, the apt source in `/etc/apt/sources.list.d/`.
+- [ ] `nginx -t` passes and the other apps still open.
+- [ ] `apt autoremove` did not take a library another app uses.
+- [ ] `box install <app>` again works.
+
+### `box test <app>`
+
+- [ ] With the app running: passes, `echo $?` prints `0`.
+- [ ] With the app stopped (`systemctl stop <service>`): fails, `echo $?` prints `1`. A test that passes with the app down checks nothing.
+- [ ] "gen." in the matrix: no dedicated test, `box test` runs the generic one (service named like the app, port read from its nginx conf, page through nginx). It gives false failures for medusa and shellinabox, see issue #150.
+
+### `box chpasswd <user>`
+
+Change the password of the master, then of the second user.
+
+- [ ] The new password works on the site password (nginx) and on each app marked in the chpasswd column.
+- [ ] The old password no longer works.
+- [ ] A password with a space, `'`, `"`, `\`, an accent, or starting with `-` works too.
+
+### `box adduser <user>` and `box deluser <user>`
+
+For the apps marked in the Users column, each user gets their own instance.
+
+- [ ] After `adduser`: the new user's instance runs (`systemctl status <app>@<user>`) and opens with the new user's login.
+- [ ] The other users' instances were not restarted.
+- [ ] After `deluser`: the instance, its config and its nginx conf are gone, and the other users still work.
+
+### `box remove nginx`
+
+- [ ] Each "own port" app opens on `http://<server>:<port>/` (the port is in the warning) and asks for its login.
+- [ ] Each "removed" app is gone: no lock in `/install`, `box install nginx` does not bring it back, `box install <app>` does.
+- [ ] Each "unreachable" app gets its warning.
+- [ ] `box install nginx` puts every "own port" app back behind the site.
+
+## Matrix
+
+Legend: ☐ to test, — not provided, gen. generic test.
+
+- **Web**: `/<app>/` is a page under the main site, behind nginx. "port" is its own HTTPS port, shown at the end of the install. "direct" is a port of its own without nginx. Blank means no web page.
+- **Users**: one instance per user, set up by `box adduser` and removed by `box deluser`.
+- **Off nginx**: what `box remove nginx` does to the app. "own port": back on its own port, open to the network, with a warning that passwords then cross it unencrypted. "removed": removed with nginx (Organizr keeps its files in `/srv/organizr`). "unreachable": keeps running on 127.0.0.1 and says it cannot be reached without nginx. Blank: nothing specific, the app is no longer reachable through the site.
+
+| App | Web | Install | Upgrade | Remove | Test | chpasswd | Users | Off nginx | Arch | Env | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| autobrr | `/autobrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64, armhf | | |
+| bazarr | `/bazarr/` | ☐ | — | ☐ | gen. | | | | | | Links to Sonarr and Radarr when installed |
+| btsync | direct 8888 | ☐ | — | ☐ | ☐ | | | | | | Unit `resilio-sync`; web UI on the server address |
+| calibre | | ☐ | ☐ | ☐ | ☐ | | | | | `CALIBRE_LIBRARY_*` | Command-line tools; needed by calibrecs and calibreweb |
+| calibrecs | `/calibrecs/` | ☐ | — | ☐ | gen. | | | | | `CALIBRE_LIBRARY_*` | Needs calibre |
+| calibreweb | `/calibreweb/` | ☐ | — | ☐ | gen. | | | | | `CALIBRE_LIBRARY_*` | Needs calibre |
+| deluge | `/deluge/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `DELUGE_VERSION` | Asks which version; also test `box test delugeweb` |
+| dispatcharr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | unreachable | amd64, arm64 | | Needs nginx; PostgreSQL and Redis; about 1.5 GB of free RAM to build |
+| duckdns | | ☐ | — | ☐ | ☐ | | | | | | Needs a DuckDNS token |
+| emby | `/emby/` | ☐ | ☐ | ☐ | ☐ | | | | | | Unit `emby-server`; stops Jellyfin |
+| ffmpeg | | ☐ | — | ☐ | ☐ | | | | | | Refuses to be removed while ruTorrent, Navidrome, Dispatcharr, Superstation or Bazarr is installed |
+| filebrowser | `/filebrowser/` | ☐ | ☐ | ☐ | ☐ | ☐ | | | amd64, arm64, armhf | | |
+| filebrowserquantum | `/filebrowserquantum/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64, armhf | | |
+| flood | `/flood/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Unit `flood@<user>`; needs a torrent client |
+| gotify | `/gotify/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64, armhf | | |
+| jackett | `/jackett/` | ☐ | — | ☐ | ☐ | | | | amd64, arm64, armhf | | Unit `jackett@<master>` |
+| jellyfin | `/jellyfin/` | ☐ | — | ☐ | ☐ | | | | | | Stops Emby |
+| jfago | `/jfa-go/` | ☐ | — | ☐ | ☐ | | | | | | Needs Jellyfin or Emby |
+| kavita | `/kavita/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64, armhf | | |
+| komga | `/komga/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | Java |
+| letsencrypt | | ☐ | — | — | gen. | | | | | `LE_*` | Needs a real domain name; no remove script; renews the certificate of dispatcharr, listenarr, superstation, uptimekuma and swizdash |
+| librespeed | `/librespeed/` | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; installs the latest release, `box upgrade` also converts an older git copy |
+| lidarr | `/lidarr/` | ☐ | — | ☐ | ☐ | | | | | `LIDARR_OWNER` | Upgrades itself from its UI |
+| listenarr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64 only | | Behind the site password; `/api/` with its API key |
+| lounge | `/irc/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | | The Lounge |
+| medusa | `/medusa/` | ☐ | — | ☐ | gen. | | | | | | Generic test fails, issue #150 |
+| mylar | `/mylar/` | ☐ | ☐ | ☐ | ☐ | | | | | | |
+| navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64, armhf | | Uses ffmpeg when installed |
+| netdata | `/netdata/` | ☐ | — | ☐ | gen. | | | | | | |
+| netronome | `/netronome/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64, armhf | | |
+| nextcloud | `/nextcloud/` | ☐ | — | ☐ | ☐ | | | | | | Needs nginx; database |
+| nginx | site | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade nginx` resets its config; see `box remove nginx` above |
+| notifiarr | `/notifiarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64, armhf | `NOTIFIARR_API_KEY` | Needs a notifiarr.com API key |
+| nzbget | `/nzbget/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | |
+| nzbhydra | `/nzbhydra/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64 | | Java |
+| ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | | | | amd64, arm64, armhf | | |
+| organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it |
+| panel | `/` | ☐ | ☐ | ☐ | ☐ | | | removed | | | The swizzin web panel. `box remove nginx` deletes its files but keeps `/install/.panel.lock`, so `box install panel` then answers "already installed" |
+| plex | direct 32400 | ☐ | ☐ | ☐ | ☐ | | | | | | Claim the server at the first login |
+| prowlarr | `/prowlarr/` | ☐ | — | ☐ | ☐ | | | | | `PROWLARR_OWNER` | Upgrades itself from its UI; API with its key, no site password |
+| qbittorrent | `/qbittorrent/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | `QBITTORRENT_VERSION` | Asks which version |
+| quassel | direct 4242 | ☐ | — | ☐ | ☐ | | | | | | Unit `quasselcore`; test with a Quassel client |
+| qui | `/qui/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64, armhf | | |
+| quota | | ☐ | — | ☐ | ☐ | | | | | | Disk quotas per user |
+| radarr | `/radarr/` | ☐ | — | ☐ | ☐ | | | | | `RADARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
+| rclone | | ☐ | ☐ | ☐ | ☐ | | | | | `RCLONE_ALLOW_OTHER` | `box upgrade rclone` restarts the running `rclone@<user>` mounts |
+| requestrr | `/requestrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64, armhf | | Its own login only, no site password |
+| rtorrent | | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Asks which version; unit `rtorrent@<user>` |
+| rutorrent | `/rutorrent/` | ☐ | ☐ | ☐ | ☐ | | ☐ | removed | | | Needs nginx and rtorrent; also `box rtx` |
+| sabnzbd | `/sabnzbd/` | ☐ | ☐ | ☐ | gen. | | | | | | |
+| shellinabox | `/shell/` | ☐ | — | ☐ | gen. | | | own port | | | Web terminal on port 4200; generic test fails, issue #150 |
+| shinkro | `/shinkro/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64, armhf | | |
+| sickchill | `/sickchill/` | ☐ | — | ☐ | gen. | | | | | | |
+| sickgear | `/sickgear/` | ☐ | — | ☐ | gen. | | | | | | |
+| sonarr | `/sonarr/` | ☐ | — | ☐ | ☐ | | | | | `SONARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
+| sportarr | `/sportarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | API with its key; IPTV paths keep the site password |
+| superstation | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
+| swizdash | port 8444 | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; Install buttons come from its catalog |
+| syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade syncthing` migrates to v2; not in `--all` |
+| tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | | | | | | Needs Plex to be useful |
+| transfersh | `/transfersh/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64, armhf | | Needs nginx |
+| transmission | `/transmission/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | own port | | | Unit `transmission@<user>` |
+| uptimekuma | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
+| vsftpd | FTP 21 | ☐ | — | ☐ | ☐ | | | | | | Test with an FTP client and the user's login |
+| webmin | `/webmin/` | ☐ | — | ☐ | gen. | | | | | | |
+| wireguard | | ☐ | — | ☐ | ☐ | | ☐ | | | | VPN; one config per user |
+| x2go | | ☐ | — | ☐ | gen. | | | | | | Remote desktop; test with an X2Go client |
+| znc | direct | ☐ | — | ☐ | ☐ | | | | | `ZNC_PORT` | IRC bouncer; test with an IRC client |
+
+## Removed applications
+
+These can no longer be installed. Only `box remove` remains, for servers that still have them: airsonic, autodl, mango, pyload, rapidleech, readarr, xmrig.
+
+- [ ] On a server that has one (`/install/.<app>.lock`), `box remove <app>` removes it and leaves nothing behind.
+- [ ] `box install <app>` answers "Package <app> not found" (with a hint for airsonic, rapidleech and xmrig) and exits with `1`.
+
+## Commands that are not about one app
+
+| Command | What to check |
+|---|---|
+| `box update` | Ends with `0`; a second run changes nothing and shows no warning. Run it on a server installed with an older version, not only a fresh one |
+| `box upgrade --all` | See `box upgrade` above |
+| `box list` | Lists every app of the matrix, each with its description (none shows "Description missing") |
+| `box test` (no app) | Tests every installed app; the log path is shown at the end |
+| `sudo box fix-downloads <user>` | Run by the user: a file moved into their download folders opens from the web again |
+| `box media-access <app> <folder>` | Plex, Emby, Jellyfin or Calibre-Web can read that folder and what is added later, and nothing else in the home |
+| `box rtx` | Offers only the ruTorrent plugins actually installed; refuses other names with a non-zero exit |
+
+## Checks at the end of each session
+
+- [ ] `nginx -t` passes.
+- [ ] `systemctl --failed` is empty.
+- [ ] `visudo -cq` passes.
+- [ ] No password in `/root/logs/*.log`.
+
+## Keeping this page current
+
+The matrix follows the scripts in `scripts/install`, `scripts/upgrade`, `scripts/remove`, `scripts/tests` and the app lists of `box chpasswd`, `box adduser` and `box deluser` in `scripts/box`. Adding or removing an application (see CONTRIBUTING, "Adding an application") also adds or removes its row here.
