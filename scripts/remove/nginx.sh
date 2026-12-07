@@ -95,6 +95,16 @@ if [[ -f /install/.gotify.lock ]]; then
     systemctl try-restart gotify
 fi
 
+# FileBrowser Quantum back on its own port at the root, open to the network: it has its own login
+if [[ -f /install/.filebrowserquantum.lock ]]; then
+    #shellcheck source=sources/functions/filebrowserquantum
+    . /etc/swizzin/sources/functions/filebrowserquantum
+    runuser -u "$(_get_master_username)" -- sed -i -e 's|^  listen: .*|  listen: 0.0.0.0|' -e 's|^  baseURL: .*|  baseURL: /|' \
+        -e '/^  trustProxyHeaders: /d' -e '/^  trustedProxies:$/,/^\S\|^  \S/{/^  trustedProxies:$/d;/^    - /d}' "$(_fbq_config)"
+    systemctl try-restart filebrowserquantum
+    echo_warn "FileBrowser Quantum is now on http://<your server>:$(sed -n 's/^  port: \([0-9]*\)$/\1/p' "$(_fbq_config)"), plain HTTP: passwords cross the network unencrypted"
+fi
+
 # Kavita and Komga back on their own port at the root, open to the network once they have an admin
 if [[ -f /install/.kavita.lock ]]; then
     #shellcheck source=sources/functions/kavita
