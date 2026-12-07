@@ -1,0 +1,279 @@
+#!/bin/bash
+# Dispatcharr helpers: build a release in /opt/dispatcharr/<version>, run its manage.py, set the master's account
+# https://github.com/Dispatcharr/Dispatcharr
+
+#shellcheck source=sources/functions/npm
+. /etc/swizzin/sources/functions/npm
+
+dispatcharr_dir=/opt/dispatcharr
+# a link to the running release: a Python venv cannot move, so each release is built where it runs
+dispatcharr_current=${dispatcharr_dir}/current
+# root:<master> 640: the Django key and the Redis password, read by systemd and by the app
+dispatcharr_env=${dispatcharr_dir}/dispatcharr.env
+dispatcharr_redis_conf=${dispatcharr_dir}/redis.conf
+dispatcharr_uwsgi_ini=${dispatcharr_dir}/uwsgi.ini
+dispatcharr_unit=/etc/systemd/system/dispatcharr.service
+dispatcharr_redis_unit=/etc/systemd/system/dispatcharr-redis.service
+dispatcharr_nginx_conf=/etc/nginx/sites-enabled/dispatcharr
+dispatcharr_db=dispatcharr
+
+function _dispatcharr_datadir() {
+    echo "/home/$(_get_master_username)/.config/dispatcharr"
+}
+
+# _dispatcharr_env <name>: prints a value of the env file
+function _dispatcharr_env() {
+    grep -oP "^$1=\K.*" "$dispatcharr_env" 2> /dev/null
+}
+
+# Prints the port uWSGI, Dispatcharr's web server, listens on
+function dispatcharr_port() {
+    _dispatcharr_env DISPATCHARR_HTTP_PORT
+}
+
+# Prints the HTTPS port nginx serves Dispatcharr on, nothing without its server block
+function dispatcharr_nginx_port() {
+    grep -oP 'listen \K[0-9]+' "$dispatcharr_nginx_conf" 2> /dev/null | head -1
+}
+
+# _dispatcharr_manage <release dir> <manage.py arguments>...: runs manage.py as the master, with the service's
+# environment and its data on /data, where Dispatcharr expects it. Passes stdin through
+function _dispatcharr_manage() {
+    local dir=$1 user
+    shift
+    user=$(_get_master_username)
+    systemd-run --wait --pipe --quiet --collect -p User="$user" -p Group="$user" \
+        -p EnvironmentFile="$dispatcharr_env" -p BindPaths="$(_dispatcharr_datadir):/data" \
+        -p WorkingDirectory="$dir" -p PrivateTmp=yes -E PATH="$dir/env/bin:/usr/bin:/bin" \
+        "$dir/env/bin/python" manage.py "$@"
+}
+
+# Writes the uWSGI config: the web workers, and the Celery and WebSocket processes it keeps running.
+# Its ports and secrets come from the env file
+function dispatcharr_write_uwsgi_ini() {
+    cat > "$dispatcharr_uwsgi_ini" << 'INI'
+[uwsgi]
+chdir = /opt/dispatcharr/current
+module = dispatcharr.wsgi:application
+virtualenv = /opt/dispatcharr/current/env
+env = DJANGO_SETTINGS_MODULE=dispatcharr.settings
+master = true
+die-on-term = true
+http-socket = 127.0.0.1:$(DISPATCHARR_HTTP_PORT)
+; one worker, gevent serves many streams in it: each of upstream's 4 costs about 115 MB
+workers = 1
+gevent = 100
+gevent-early-monkey-patch = true
+import = dispatcharr.gevent_patch
+lazy-apps = true
+thunder-lock = true
+buffer-size = 65536
+post-buffering = 4096
+socket-timeout = 600
+disable-logging = true
+log-4xx = true
+log-5xx = true
+; Upstream's image runs 3 Celery processes and more, about 95 MB each: here one worker takes every queue in
+; threads, and runs the scheduler (-B). Recordings and refreshes share its 8 threads
+attach-daemon = celery --quiet -A dispatcharr worker -B -Q celery,plugins,dvr -n default@%%h --pool=threads --concurrency=8
+attach-daemon = daphne -b 127.0.0.1 -p $(DISPATCHARR_WS_PORT) dispatcharr.asgi:application
+INI
+}
+
+# Node.js 22 or newer for its build, and npm, which Debian's nodejs package lacks
+function _dispatcharr_node_ok() {
+    [[ -x /usr/bin/npm ]] && /usr/bin/node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' 2> /dev/null
+}
+
+# Waits up to 3 minutes for Dispatcharr to answer on its port
+function _dispatcharr_answers() {
+    for _ in {1..36}; do
+        sleep 5
+        curl -fsS -o /dev/null "http://127.0.0.1:$(dispatcharr_port)/api/accounts/initialize-superuser/" >> "$log" 2>&1 && return 0
+    done
+    return 1
+}
+
+# _dispatcharr_build <release dir> <version>: downloads the release into the dir and builds it there as the
+# master: its venv, without the PyTorch EPG matching (about 1 GB; Dispatcharr then matches by name only), its web
+# interface, its static files. Then root owns it. Returns 1 on failure, the dir deleted
+function _dispatcharr_build() {
+    local dir=$1 version=$2 user arch build
+    user=$(_get_master_username)
+    build=$dir/.build
+    case "$(_os_arch)" in
+        amd64) arch=x86_64 ;;
+        arm64) arch=aarch64 ;;
+    esac
+    echo_progress_start "Downloading Dispatcharr ${version}"
+    rm -rf "$dir"
+    mkdir -p "$build"
+    # uv installs the Python packages, and Python 3.13 where the distribution's is older, as upstream does
+    if ! curl -fsSL --retry 2 "https://github.com/Dispatcharr/Dispatcharr/archive/refs/tags/${version}.tar.gz" | tar -xz -C "$dir" --strip-components=1 --no-same-owner >> "$log" 2>&1 ||
+        ! curl -fsSL --retry 2 "https://github.com/astral-sh/uv/releases/latest/download/uv-${arch}-unknown-linux-gnu.tar.gz" | tar -xz -C "$build" --strip-components=1 --no-same-owner >> "$log" 2>&1; then
+        echo "Could not download Dispatcharr ${version} or uv" >> "$log"
+        rm -rf "$dir"
+        echo_progress_done
+        return 1
+    fi
+    # its dependencies but PyTorch and sentence-transformers; every supported distribution has Python 3.11 or newer
+    python3 -I -c '
+import re, sys, tomllib
+for dep in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
+    if re.split(r"[\s<>=!~;\[]", dep)[0].lower() not in ("torch", "sentence-transformers"):
+        print(dep)' "$dir/pyproject.toml" > "$build/requirements.txt"
+    # cached M3U and EPG files: Django puts them next to its code
+    ln -s /data/media "$dir/media"
+    chown -R "$user:" "$dir"
+    echo_progress_done
+
+    echo_progress_start "Installing the Dispatcharr Python packages"
+    # upstream's Python 3.13: the distribution's when it has it, else uv's own copy, kept in the release dir
+    if ! (cd "$dir" && runuser -u "$user" -- env HOME="$build" UV_CACHE_DIR="$build/cache" UV_PYTHON_INSTALL_DIR="$dir/python" \
+        UV_PYTHON_PREFERENCE=system UV_COMPILE_BYTECODE=1 UV_NO_PROGRESS=1 sh -c '
+            .build/uv venv --python 3.13 env &&
+            .build/uv pip install --python env/bin/python -r .build/requirements.txt &&
+            env/bin/python -m compileall -q apps core dispatcharr') >> "$log" 2>&1; then
+        rm -rf "$dir"
+        echo_progress_done
+        return 1
+    fi
+    echo_progress_done
+
+    echo_progress_start "Building the Dispatcharr web interface, this takes a few minutes"
+    # npm 12 runs no install script without package.json's allow list: the build needs none
+    if ! (cd "$dir/frontend" && runuser -u "$user" -- env HOME="$build" npm_config_cache="$build/npm" sh -c \
+        '/usr/bin/npm ci --legacy-peer-deps --no-audit --no-fund && /usr/bin/npm run build') >> "$log" 2>&1 ||
+        [[ ! -f $dir/frontend/dist/index.html ]] ||
+        ! _dispatcharr_manage "$dir" collectstatic --noinput >> "$log" 2>&1; then
+        rm -rf "$dir"
+        echo_progress_done
+        return 1
+    fi
+    rm -rf "$dir/frontend/node_modules" "$build"
+    # root owns the code: the service must not be able to change what it runs
+    chown -R root:root "$dir"
+    chmod -R u=rwX,go=rX "$dir"
+    echo_progress_done
+}
+
+# Builds the latest release in /opt/dispatcharr/<version>, migrates the database and points current to it. On an
+# upgrade, the database is dumped first, and the previous release and the dump come back if the new one does not
+# answer. Exits on failure
+function dispatcharr_download_latest() {
+    local user datadir version dir old backup='' active=''
+    user=$(_get_master_username)
+    datadir=$(_dispatcharr_datadir)
+    _dispatcharr_node_ok || npm_install
+    if ! _dispatcharr_node_ok; then
+        echo_error "Dispatcharr needs Node.js 22 or newer in /usr/bin/node, found: $(/usr/bin/node -v 2> /dev/null || echo none)"
+        exit 1
+    fi
+    # releases/latest is the newest stable release
+    version=$(github_latest_version Dispatcharr/Dispatcharr)
+    if [[ -z $version ]]; then
+        echo_error "Could not find the latest Dispatcharr release"
+        exit 1
+    fi
+    dir=${dispatcharr_dir}/${version}
+    old=$(readlink "$dispatcharr_current")
+    if [[ $old == "$dir" ]]; then
+        echo_info "Dispatcharr ${version} is already installed"
+        return 0
+    fi
+
+    _dispatcharr_check_resources
+    if ! _dispatcharr_build "$dir" "$version"; then
+        echo_error "Could not build Dispatcharr ${version} (see $log)"
+        exit 1
+    fi
+
+    systemctl -q is-active dispatcharr && active=1 && systemctl stop dispatcharr
+    if [[ -n $old ]]; then
+        # the migrations change the database for good: a dump of it stays next to the data, the last one only,
+        # replaced once the new one is written
+        backup="$datadir/backups/dispatcharr.${old##*/}.dump"
+        if ! runuser -u "$user" -- pg_dump -h /var/run/postgresql -Fc -f "${backup}.new" "$dispatcharr_db" >> "$log" 2>&1; then
+            rm -f "${backup}.new"
+            rm -rf "$dir"
+            [[ -n $active ]] && systemctl start dispatcharr
+            echo_error "Could not back up the Dispatcharr database, nothing changed"
+            exit 1
+        fi
+        rm -f "$datadir"/backups/dispatcharr.*.dump
+        runuser -u "$user" -- mv "${backup}.new" "$backup"
+    fi
+    echo_progress_start "Updating the Dispatcharr database"
+    if _dispatcharr_manage "$dir" migrate --noinput >> "$log" 2>&1; then
+        ln -sfn "$dir" "$dispatcharr_current"
+        echo_progress_done
+        if [[ -z $active ]] || { systemctl start dispatcharr && _dispatcharr_answers; }; then
+            [[ -n $old ]] && rm -rf "$old"
+            return 0
+        fi
+        systemctl stop dispatcharr
+    fi
+    if [[ -z $old ]]; then
+        rm -rf "$dir"
+        echo_error "Could not create the Dispatcharr database (see $log)"
+        exit 1
+    fi
+    ln -sfn "$old" "$dispatcharr_current"
+    rm -rf "$dir"
+    if ! _dispatcharr_restore "$backup"; then
+        echo_error "Dispatcharr ${version} did not start, and its database could not be restored from ${backup} (see $log): ${old##*/} is back but stopped, restore the dump before starting it"
+        exit 1
+    fi
+    [[ -n $active ]] && systemctl start dispatcharr
+    echo_error "Dispatcharr ${version} did not start (see $log and journalctl -u dispatcharr): ${old##*/} and its database ${backup} are back"
+    exit 1
+}
+
+# _dispatcharr_restore <dump>: replaces the database with the dump, in a new empty database: pg_restore --clean
+# would keep the tables the newer release's migrations created. Dispatcharr must be stopped
+function _dispatcharr_restore() {
+    local user
+    user=$(_get_master_username)
+    runuser -u postgres -- dropdb --if-exists --force "$dispatcharr_db" >> "$log" 2>&1 &&
+        runuser -u postgres -- createdb -E UTF8 -T template0 --locale=C.UTF-8 -O "$user" "$dispatcharr_db" >> "$log" 2>&1 &&
+        runuser -u "$user" -- pg_restore -h /var/run/postgresql --exit-on-error -d "$dispatcharr_db" "$1" >> "$log" 2>&1
+}
+
+# Warns when the build is likely to run out of memory or disk: npm, vite and uv need about 1.5 GB of RAM, and a
+# release built next to the running one about 2 GB in /opt
+function _dispatcharr_check_resources() {
+    local ram disk
+    ram=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
+    disk=$(df -Pm /opt | awk 'NR == 2 { print $4 }')
+    if ((ram < 1536)); then
+        echo_warn "Only ${ram} MB of memory is available, the Dispatcharr build needs about 1.5 GB: it may fail or be killed"
+    fi
+    if ((disk < 2048)); then
+        echo_warn "Only ${disk} MB is free in /opt, the Dispatcharr build needs about 2 GB"
+    fi
+}
+
+# dispatcharr_set_password <user> <password>: creates the user as a Dispatcharr admin with this password, or changes
+# its password. Needs PostgreSQL and Redis running
+function dispatcharr_set_password() {
+    local user=$1 pass=$2
+    # _get_user_password prints nothing without /root/<user>.info: that admin would open with no password
+    if [[ -z $pass ]]; then
+        echo "Dispatcharr: no password for ${user}, account left as it is" >> "$log"
+        return 1
+    fi
+    # the password comes on stdin, out of the process list; swizzin user names are letters and digits
+    printf '%s' "$pass" | _dispatcharr_manage "$dispatcharr_current" shell -c "
+import sys
+from apps.accounts.models import User
+password = sys.stdin.read()
+user = User.objects.filter(username='${user}').first()
+if user is None:
+    User.objects.create_superuser(username='${user}', password=password)
+else:
+    user.set_password(password)
+    user.is_superuser = user.is_staff = True
+    user.user_level = User.UserLevel.ADMIN
+    user.save()
+" >> "$log" 2>&1
+}
