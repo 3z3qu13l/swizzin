@@ -1,0 +1,56 @@
+#!/bin/bash
+# LibreSpeed helpers: install a release in /srv/librespeed, served by nginx and PHP-FPM
+# https://github.com/librespeed/speedtest
+
+librespeed_dir=/srv/librespeed
+
+# Prints the release installed in $librespeed_dir (6.3.1), nothing for the git clone of master older installs made
+function librespeed_installed_version() {
+    [[ -d $librespeed_dir/.git ]] && return 0
+    jq -r '.version // empty' "$librespeed_dir/package.json" 2> /dev/null
+}
+
+# librespeed_install_release <tag>: downloads that release and swaps it in place of $librespeed_dir, index.html
+# being the gauges example titled with the server name. Exits on failure, the current install left in place
+function librespeed_install_release() {
+    local version=$1 tmp new="${librespeed_dir}.new" old="${librespeed_dir}.old" name
+    echo_progress_start "Downloading LibreSpeed ${version}"
+    tmp=$(mktemp)
+    if ! curl -fsSL --retry 2 -o "$tmp" "https://github.com/librespeed/speedtest/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
+        rm -f "$tmp"
+        echo_error "Could not download LibreSpeed ${version}"
+        exit 1
+    fi
+    rm -rf "$new"
+    mkdir -p "$new"
+    if ! tar -xzf "$tmp" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1 || [[ ! -f $new/examples/example-singleServer-gauges.html ]]; then
+        rm -rf "$tmp" "$new"
+        echo_error "The LibreSpeed archive is damaged"
+        exit 1
+    fi
+    rm -f "$tmp"
+    cp "$new/examples/example-singleServer-gauges.html" "$new/index.html"
+    name=$(sed -ne '/server_name/{s/.*server_name //; s/[; ].*//; p; q}' /etc/nginx/sites-enabled/default)
+    if [[ -n $name && $name != "_" ]]; then
+        sed -i "s/LibreSpeed Example/LibreSpeed - $name/g" "$new/index.html"
+    else
+        sed -i "s/LibreSpeed Example/LibreSpeed/g" "$new/index.html"
+    fi
+    find "$new" -type f -exec chmod 0640 {} +
+    find "$new" -type d -exec chmod 0750 {} +
+    chown -R www-data:www-data "$new"
+    echo_progress_done
+
+    rm -rf "$old"
+    if [[ -d $librespeed_dir ]] && ! mv "$librespeed_dir" "$old"; then
+        rm -rf "$new"
+        echo_error "Could not move the current LibreSpeed aside"
+        exit 1
+    fi
+    if ! mv "$new" "$librespeed_dir"; then
+        [[ -d $old ]] && mv "$old" "$librespeed_dir"
+        echo_error "Could not install LibreSpeed in ${librespeed_dir}"
+        exit 1
+    fi
+    rm -rf "$old"
+}

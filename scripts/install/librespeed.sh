@@ -7,31 +7,22 @@ if [[ ! -f /install/.nginx.lock ]]; then
     exit 1
 fi
 
-lspdpath='/srv/librespeed'
-htuser='www-data'
-htgroup='www-data'
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/librespeed
+. /etc/swizzin/sources/functions/librespeed
 
 function _installLibreSpeed1() {
-    mkdir $lspdpath
-    echo_progress_start "Cloning librespeed source code"
-    git clone https://github.com/librespeed/speedtest.git $lspdpath > /dev/null 2>&1
-    cp $lspdpath/examples/example-singleServer-gauges.html $lspdpath/index.html
-    swizname=$(sed -ne '/server_name/{s/.*server_name //; s/[; ].*//; p; q}' /etc/nginx/sites-enabled/default)
-    if [ ! -z "$swizname" ] && [ "$swizname" != "_" ]; then
-        sed -i "s/LibreSpeed Example/LibreSpeed - $swizname/g" $lspdpath/index.html
-    else
-        sed -i "s/LibreSpeed Example/LibreSpeed/g" $lspdpath/index.html
-    fi
-    echo_progress_done "Source cloned"
+    local version
+    version=$(github_latest_version librespeed/speedtest) || {
+        echo_error "Could not find the latest LibreSpeed release"
+        exit 1
+    }
+    librespeed_install_release "$version"
 }
 
 function _installLibreSpeed2() {
-    echo_progress_start "Setting permissions"
     touch /install/.librespeed.lock
-    find ${lspdpath}/ -type f -print0 | xargs -0 chmod 0640
-    find ${lspdpath}/ -type d -print0 | xargs -0 chmod 0750
-    chown -R ${htuser}:${htgroup} ${lspdpath}/
-    echo_progress_done "Permissions set"
 }
 
 function _installLibreSpeed3() {

@@ -6,7 +6,8 @@
 . /etc/swizzin/sources/functions/utils
 
 function _removeLibreSpeed() {
-    sudo rm -r /srv/librespeed
+    # .new and .old are left by an interrupted upgrade
+    sudo rm -rf /srv/librespeed /srv/librespeed.new /srv/librespeed.old
     sudo rm /etc/nginx/apps/librespeed.conf
     sudo rm /install/.librespeed.lock
     nginx_reload
