@@ -1,0 +1,142 @@
+#!/bin/bash
+# Requestrr helpers: install a release in /opt/requestrr, read its port and address, set the master's account
+# https://github.com/thomst08/requestrr
+
+requestrr_dir=/opt/requestrr
+requestrr_unit=/etc/systemd/system/requestrr.service
+
+function _requestrr_confdir() {
+    echo "/home/$(_get_master_username)/.config/requestrr"
+}
+
+# Prints the port Requestrr listens on, from its unit
+function requestrr_port() {
+    grep -oP '^Environment=Kestrel__Endpoints__Http__Url=http://[^:]+:\K[0-9]+' "$requestrr_unit"
+}
+
+# Prints the local address of Requestrr's web UI, its base URL included
+function _requestrr_url() {
+    local base
+    base=$(grep -oP '^Environment=REQUESTRR_BASE_URL=\K.*' "$requestrr_unit")
+    echo "http://127.0.0.1:$(requestrr_port)${base%/}"
+}
+
+# Waits up to 2 minutes for Requestrr to answer
+function _requestrr_answers() {
+    for _ in {1..24}; do
+        sleep 5
+        curl -fsS -o /dev/null "$(_requestrr_url)/api/auth/registration" >> "$log" 2>&1 && return 0
+    done
+    return 1
+}
+
+# Downloads the latest release and swaps it in place of $requestrr_dir: the service, if it runs, stops for the
+# swap only. Exits on failure, the current version left in place, or put back with its settings when the new
+# one does not answer after starting
+function requestrr_download_latest() {
+    local arch version tmp user confdir f active='' old="${requestrr_dir}.old"
+    case "$(_os_arch)" in
+        amd64) arch=x64 ;;
+        arm64) arch=arm64 ;;
+        armhf) arch=arm ;;
+        *)
+            echo_error "$(_os_arch) is not supported by Requestrr"
+            exit 1
+            ;;
+    esac
+    version=$(github_latest_version thomst08/requestrr)
+    if [[ -z $version ]]; then
+        echo_error "Could not find the latest Requestrr release"
+        exit 1
+    fi
+
+    echo_progress_start "Downloading Requestrr ${version}"
+    tmp=$(mktemp -d "${requestrr_dir}.XXXXXX")
+    if ! curl -fsSL --retry 2 "https://github.com/thomst08/requestrr/releases/download/${version}/requestrr-linux-${arch}.tar.gz" -o "$tmp/requestrr.tar.gz" >> "$log" 2>&1 ||
+        ! tar xzf "$tmp/requestrr.tar.gz" -C "$tmp" --no-same-owner >> "$log" 2>&1 || [[ ! -f $tmp/requestrr-linux-${arch}/Requestrr.WebApi ]]; then
+        rm -rf "$tmp"
+        echo_error "Could not download Requestrr"
+        exit 1
+    fi
+    # root owns the code: the service must not be able to change what it runs
+    chmod -R u=rwX,go=rX "$tmp"
+    chmod 755 "$tmp/requestrr-linux-${arch}/Requestrr.WebApi"
+    echo_progress_done
+
+    user=$(_get_master_username)
+    confdir=$(_requestrr_confdir)
+    systemctl -q is-active requestrr && active=1 && systemctl stop requestrr
+    # the new version upgrades settings.json on its first start
+    for f in settings.json notifications.json approval_requests.json; do
+        [[ -f $confdir/$f ]] && runuser -u "$user" -- cp -p "$confdir/$f" "$confdir/$f.bak"
+    done
+    rm -rf "$old"
+    if [[ -d $requestrr_dir ]] && ! mv "$requestrr_dir" "$old"; then
+        rm -rf "$tmp"
+        [[ -n $active ]] && systemctl start requestrr
+        echo_error "Could not move the current Requestrr aside"
+        exit 1
+    fi
+    if ! mv "$tmp/requestrr-linux-${arch}" "$requestrr_dir"; then
+        [[ -d $old ]] && mv "$old" "$requestrr_dir"
+        rm -rf "$tmp"
+        [[ -n $active ]] && systemctl start requestrr
+        echo_error "Could not install Requestrr in ${requestrr_dir}"
+        exit 1
+    fi
+    rm -rf "$tmp"
+    if [[ -n $active ]]; then
+        systemctl start requestrr
+        if ! _requestrr_answers && [[ -d $old ]]; then
+            systemctl stop requestrr
+            rm -rf "$requestrr_dir"
+            mv "$old" "$requestrr_dir"
+            for f in settings.json notifications.json approval_requests.json; do
+                [[ -f $confdir/$f.bak ]] && runuser -u "$user" -- cp -p "$confdir/$f.bak" "$confdir/$f"
+            done
+            systemctl start requestrr
+            echo_error "Requestrr ${version} did not start (journalctl -u requestrr): the previous version and its settings are back"
+            exit 1
+        fi
+    fi
+    rm -rf "$old"
+    return 0
+}
+
+# requestrr_set_password <user> <password>: makes <user> Requestrr's admin with this password, creating
+# settings.json from the release's template when missing, so the registration page never opens. A new private
+# key salts the hash and signs the logins: every session is logged out. Stops the server while it writes
+function requestrr_set_password() {
+    local user=$1 pass=$2 active ret=0
+    # _get_user_password prints nothing without /root/<user>.info: that admin would open with no password
+    if [[ -z $pass ]]; then
+        echo "Requestrr: no password for ${user}, account left as it is" >> "$log"
+        return 1
+    fi
+    active=$(systemctl is-active requestrr 2> /dev/null)
+    systemctl stop requestrr >> "$log" 2>&1
+    # the password comes on stdin, out of the process list; the hash is Requestrr's (PBKDF2-HMAC-SHA1, the key as salt)
+    printf '%s' "$pass" | runuser -u "$user" -- python3 -I -c '
+import base64, hashlib, json, os, sys, tempfile, uuid
+conf, template, username = sys.argv[1:4]
+password = sys.stdin.buffer.read()
+try:
+    with open(conf, encoding="utf-8-sig") as f:
+        settings = json.load(f)
+except FileNotFoundError:
+    with open(template, encoding="utf-8-sig") as f:
+        settings = json.load(f)
+key = str(uuid.uuid4())
+settings["Authentication"].update(
+    Username=username,
+    PrivateKey=key,
+    Password=base64.b64encode(hashlib.pbkdf2_hmac("sha1", password, key.encode(), 10000, 32)).decode(),
+)
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(conf))
+with os.fdopen(fd, "w", encoding="utf-8") as f:
+    json.dump(settings, f, ensure_ascii=False, indent=2)
+os.replace(tmp, conf)
+' "$(_requestrr_confdir)/settings.json" "$requestrr_dir/SettingsTemplate.json" "$user" >> "$log" 2>&1 || ret=1
+    [[ $active == active ]] && systemctl start requestrr >> "$log" 2>&1
+    return $ret
+}
