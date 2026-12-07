@@ -52,6 +52,8 @@ function sportarr_download_latest() {
     # root owns the code: the service must not be able to change what it runs
     chown -R root:root "$new"
     chmod -R u=rwX,go=rX "$new"
+    # the dashboard reads the installed version here: the API's own version leaves out the build number of the tag
+    echo "${version#v}" > "$new/VERSION"
     echo_progress_done
 
     user=$(_get_master_username)
