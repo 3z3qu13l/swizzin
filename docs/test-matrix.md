@@ -182,4 +182,4 @@ These can no longer be installed. Only `box remove` remains, for servers that st
 
 ## Keeping this page current
 
-The matrix follows the scripts in `scripts/install`, `scripts/upgrade`, `scripts/remove`, `scripts/tests` and the app lists of `box chpasswd`, `box adduser` and `box deluser` in `scripts/box`. Adding or removing an application (see CONTRIBUTING, "Adding an application") also adds or removes its row here.
+The matrix follows the scripts in `scripts/{install,upgrade,remove,nginx,tests}`, the app lists of `box chpasswd`, `box adduser` and `box deluser`, the skip list of `box upgrade --all` (`scripts/box`) and the blocks of `scripts/remove/nginx.sh`. A change to any of them updates this page in the same PR: the full list of triggers is under "Test matrix" in `CLAUDE.md`. A removed application moves to "Removed applications" while its remove script exists.
