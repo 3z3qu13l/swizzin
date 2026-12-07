@@ -14,13 +14,7 @@ function _sources() {
 
 function _dependencies() {
     echo_progress_start "Installing Ombi runtime dependencies"
-    icu_pkg="$(apt-cache search '^libicu[0-9]+$' | awk '{print $1}' | sort -Vr | sed -n '1p')"
-    if [[ -n "${icu_pkg}" ]]; then
-        apt_install "${icu_pkg}"
-    else
-        # Fallback for older or unusual apt metadata where versioned runtime package is not listed.
-        apt_install libicu-dev
-    fi
+    apt_install_icu
     echo_progress_done "Dependencies installed"
 }
 
