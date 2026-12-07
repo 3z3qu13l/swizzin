@@ -1,0 +1,191 @@
+#!/bin/bash
+# Sportarr helpers: install a release in /opt/sportarr, edit its config.xml (address, URL base, the master's login)
+# https://github.com/Sportarr/Sportarr
+
+sportarr_dir=/opt/sportarr
+
+# _sportarr_datadir: prints the master's Sportarr folder (config.xml, database, logs)
+function _sportarr_datadir() {
+    echo "/home/$(_get_master_username)/.config/sportarr"
+}
+
+# sportarr_port: prints the port in config.xml
+function sportarr_port() {
+    grep -oPm1 '<Port>\K[0-9]+' "$(_sportarr_datadir)/config.xml"
+}
+
+# Downloads the latest stable release for this architecture and swaps it in place of $sportarr_dir: the service,
+# if it runs, stops for the swap only. Exits on failure, the current version left in place, or put back with its
+# database when the new one does not answer after starting
+function sportarr_download_latest() {
+    local arch version tmp new="${sportarr_dir}.new" user datadir backup='' f active=''
+    case "$(_os_arch)" in
+        amd64) arch=x64 ;;
+        arm64) arch=arm64 ;;
+        *)
+            echo_error "Sportarr has no release for $(_os_arch)"
+            exit 1
+            ;;
+    esac
+    # releases/latest is the newest stable release, the dev builds are prereleases
+    version=$(github_latest_version Sportarr/Sportarr)
+    if [[ -z $version ]]; then
+        echo_error "Could not find the latest Sportarr release"
+        exit 1
+    fi
+
+    echo_progress_start "Downloading Sportarr ${version}"
+    tmp=$(mktemp)
+    if ! curl -fsSL --retry 2 -o "$tmp" "https://github.com/Sportarr/Sportarr/releases/download/${version}/Sportarr-linux-${arch}-${version#v}.tar.gz" >> "$log" 2>&1; then
+        rm -f "$tmp"
+        echo_error "Could not download Sportarr"
+        exit 1
+    fi
+    rm -rf "$new"
+    mkdir -p "$new"
+    if ! tar -xzf "$tmp" -C "$new" --no-same-owner >> "$log" 2>&1 || [[ ! -f $new/Sportarr ]]; then
+        rm -rf "$tmp" "$new"
+        echo_error "The Sportarr archive is damaged"
+        exit 1
+    fi
+    rm -f "$tmp"
+    # root owns the code: the service must not be able to change what it runs
+    chown -R root:root "$new"
+    chmod -R u=rwX,go=rX "$new"
+    # the dashboard reads the installed version here: the API's own version leaves out the build number of the tag
+    echo "${version#v}" > "$new/VERSION"
+    echo_progress_done
+
+    user=$(_get_master_username)
+    datadir=$(_sportarr_datadir)
+    systemctl -q is-active sportarr && active=1 && systemctl stop sportarr
+    # the new version migrates the database on its first start: the last version's copy stays next to it
+    if [[ -f $datadir/sportarr.db ]]; then
+        backup="$datadir/swizzin-upgrade-backup"
+        runuser -u "$user" -- rm -rf "$backup"
+        runuser -u "$user" -- mkdir -m 700 "$backup"
+        for f in sportarr.db sportarr.db-wal sportarr.db-shm config.xml; do
+            [[ -f $datadir/$f ]] || continue
+            if ! runuser -u "$user" -- cp -p "$datadir/$f" "$backup/"; then
+                rm -rf "$new"
+                [[ -n $active ]] && systemctl start sportarr
+                echo_error "Could not back up the Sportarr database, nothing changed"
+                exit 1
+            fi
+        done
+    fi
+    rm -rf "${sportarr_dir}.old"
+    if [[ -d $sportarr_dir ]] && ! mv "$sportarr_dir" "${sportarr_dir}.old"; then
+        rm -rf "$new"
+        [[ -n $active ]] && systemctl start sportarr
+        echo_error "Could not move the current Sportarr aside"
+        exit 1
+    fi
+    if ! mv "$new" "$sportarr_dir"; then
+        [[ -d ${sportarr_dir}.old ]] && mv "${sportarr_dir}.old" "$sportarr_dir"
+        [[ -n $active ]] && systemctl start sportarr
+        echo_error "Could not install Sportarr in ${sportarr_dir}"
+        exit 1
+    fi
+    if [[ -n $active ]]; then
+        systemctl start sportarr
+        if ! sportarr_answers; then
+            systemctl stop sportarr
+            if [[ ! -d ${sportarr_dir}.old ]]; then
+                echo_error "Sportarr ${version} did not start (journalctl -u sportarr), and no previous version is left to put back"
+                exit 1
+            fi
+            rm -rf "$sportarr_dir"
+            mv "${sportarr_dir}.old" "$sportarr_dir"
+            if [[ -n $backup ]]; then
+                runuser -u "$user" -- rm -f "$datadir"/sportarr.db-wal "$datadir"/sportarr.db-shm
+                for f in sportarr.db sportarr.db-wal sportarr.db-shm config.xml; do
+                    [[ -f $backup/$f ]] && runuser -u "$user" -- cp -p "$backup/$f" "$datadir/$f"
+                done
+            fi
+            systemctl start sportarr
+            if sportarr_answers; then
+                echo_error "Sportarr ${version} did not start (journalctl -u sportarr): the previous version${backup:+ and its database} are back"
+            else
+                echo_error "Sportarr ${version} did not start, nor did the previous version put back (journalctl -u sportarr)${backup:+. The database from before the upgrade is in ${backup}}"
+            fi
+            exit 1
+        fi
+    fi
+    rm -rf "${sportarr_dir}.old"
+    return 0
+}
+
+# sportarr_answers: waits up to 3 minutes, a long database migration included, for Sportarr to answer on its port
+function sportarr_answers() {
+    for _ in {1..36}; do
+        sleep 5
+        curl -fsS -o /dev/null "http://127.0.0.1:$(sportarr_port)/ping" >> "$log" 2>&1 && return 0
+    done
+    return 1
+}
+
+# sportarr_warn_no_nginx: tells the admin what Sportarr on its own port leaves open
+function sportarr_warn_no_nginx() {
+    echo_warn "Sportarr is on http://<your server>:$(sportarr_port), plain HTTP: the password crosses the network unencrypted. Sportarr also serves its IPTV streams and stream proxy (with your IPTV source addresses), its media server agent data and league images with no login. Install nginx (box install nginx) before adding IPTV sources"
+}
+
+# sportarr_listen <address> <URL base>: sets where Sportarr listens (127.0.0.1 behind nginx, * without) and the
+# path it is served under. Stops the server while it writes, starts it again if it ran
+function sportarr_listen() {
+    local active
+    active=$(systemctl is-active sportarr)
+    [[ $active == active ]] && systemctl stop sportarr
+    # an empty value is written <X /> by Sportarr
+    runuser -u "$(_get_master_username)" -- sed -i \
+        -e "s#<BindAddress>[^<]*</BindAddress>\|<BindAddress */>#<BindAddress>${1}</BindAddress>#" \
+        -e "s#<UrlBase>[^<]*</UrlBase>\|<UrlBase */>#<UrlBase>${2}</UrlBase>#" "$(_sportarr_datadir)/config.xml"
+    [[ $active == active ]] && systemctl start sportarr
+    return 0
+}
+
+# sportarr_set_password <user> <password>: makes <user> with this password the only Sportarr login, which also
+# matches nginx's: Sportarr checks the credentials nginx passes on. Stops the server while it writes, starts it
+# again if it ran
+function sportarr_set_password() {
+    local user=$1 pass=$2 config hash body active ret=0
+    config="$(_sportarr_datadir)/config.xml"
+    # _get_user_password prints nothing without /root/<user>.info: that login would accept no password
+    if [[ -z $pass ]]; then
+        echo "Sportarr: no password for ${user}, login left as it is" >> "$log"
+        return 1
+    fi
+    # Sportarr's own hash (SimpleAuthService): PBKDF2-HMAC-SHA512, 210000 rounds, 16 byte salt, 32 byte key.
+    # The password comes on stdin, out of the process list; a plain <Password> would stay in config.xml.backup
+    hash=$(printf '%s' "$pass" | python3 -c '
+import base64, hashlib, os, sys
+salt = os.urandom(16)
+key = hashlib.pbkdf2_hmac("sha512", sys.stdin.buffer.read(), salt, 210000, 32)
+print(base64.b64encode(key).decode(), base64.b64encode(salt).decode())') || return 1
+    active=$(systemctl is-active sportarr)
+    [[ $active == active ]] && systemctl stop sportarr
+    if body=$(runuser -u "$user" -- sed -e '/<\/Config>/d' \
+        -e '/<\(Username\|Password\|PasswordHash\|PasswordSalt\|PasswordIterations\)\( *\/\)\?>/d' "$config"); then
+        printf '%s\n  <Username>%s</Username>\n  <PasswordHash>%s</PasswordHash>\n  <PasswordSalt>%s</PasswordSalt>\n  <PasswordIterations>210000</PasswordIterations>\n</Config>\n' \
+            "$body" "$user" "${hash% *}" "${hash#* }" | sportarr_write_config "$user" "$config" || ret=1
+    else
+        ret=1
+    fi
+    # a failed write left the previous config.xml in place
+    [[ $active == active ]] && systemctl start sportarr
+    return $ret
+}
+
+# sportarr_write_config <user> <file>: replaces <file> with stdin, as <user>, in one rename. An empty or cut file
+# would make Sportarr start with its defaults: no login, on every address. On failure the old file stays, returns 1
+function sportarr_write_config() {
+    local user=$1 file=$2 tmp
+    tmp=$(runuser -u "$user" -- mktemp "${file}.XXXXXX") || return 1
+    if runuser -u "$user" -- tee "$tmp" > /dev/null && runuser -u "$user" -- grep -q '^<Config' "$tmp" &&
+        runuser -u "$user" -- grep -q '^</Config>$' "$tmp" && runuser -u "$user" -- mv -f "$tmp" "$file"; then
+        return 0
+    fi
+    runuser -u "$user" -- rm -f "$tmp"
+    echo "Sportarr: could not write ${file}, left as it was" >> "$log"
+    return 1
+}

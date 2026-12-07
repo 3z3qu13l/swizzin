@@ -332,6 +332,19 @@ apt_install() {
 }
 export -f apt_install
 
+# apt_install_icu: installs the newest versioned ICU runtime (libicuNN), which .NET apps need; libicu-dev when apt lists none
+apt_install_icu() {
+    local icu_pkg
+    icu_pkg=$(apt-cache pkgnames libicu 2> /dev/null | grep -E '^libicu[0-9]+$' | sort -V | tail -n1)
+    if [[ -n $icu_pkg ]]; then
+        apt_install "$icu_pkg"
+    else
+        echo_warn "Could not detect a versioned libicu package; installing libicu-dev"
+        apt_install libicu-dev
+    fi
+}
+export -f apt_install_icu
+
 # Takes a space separated list of packages to remove with all sorts of checking
 apt_remove() {
     _apt_logcheck_mark

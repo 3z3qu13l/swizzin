@@ -60,6 +60,7 @@ $L['SHINKRO'] = 'An application to sync Plex watch status and ratings for anime 
 $L['SICKCHILL'] = 'SickChill is an automatic Video Library Manager for TV Shows similarly to SickRage and SickBeard before it.';
 $L['SICKGEAR'] = 'SickGear, like others in the Sick* lineage, provides management of TV shows and/or Anime, it detects new episodes, links downloader apps, and more.';
 $L['SONARR'] = 'Sonarr is a tv series management tool which will work with both torrents and usenet.';
+$L['SPORTARR'] = 'Sportarr manages sports events the way Sonarr manages TV series, with torrents, usenet and IPTV recordings.';
 $L['SUPERSTATION'] = 'Superstation IPTV plays your IPTV lists in the browser, with a TV guide, recordings and a profile for each person.';
 $L['SWIZDASH'] = 'A modern web dashboard to start, stop, install and monitor your apps and your server.';
 $L['SYNCTHING'] = 'Open Source Continuous File Synchronization between your devices.';

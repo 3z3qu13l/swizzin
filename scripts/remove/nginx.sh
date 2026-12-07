@@ -153,4 +153,12 @@ if [[ -f /install/.notifiarr.lock ]]; then
     echo_warn "Notifiarr is now on http://<your server>:$(notifiarr_port)/notifiarr/, plain HTTP: passwords cross the network unencrypted"
 fi
 
+# Sportarr back on its own port at the root, open to the network: it asks for the master's login itself, not on every path
+if [[ -f /install/.sportarr.lock ]]; then
+    #shellcheck source=sources/functions/sportarr
+    . /etc/swizzin/sources/functions/sportarr
+    sportarr_listen '*' ''
+    sportarr_warn_no_nginx
+fi
+
 rm /install/.nginx.lock

@@ -575,7 +575,7 @@ function _chpasswd() {
     mkdir -p /etc/htpasswd.d/
     (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr shinkro deluge filebrowser filebrowserquantum gotify kavita komga lounge netronome notifiarr organizr qbittorrent qui requestrr superstation transmission uptimekuma; do
+    for app in autobrr shinkro deluge filebrowser filebrowserquantum gotify kavita komga lounge netronome notifiarr organizr qbittorrent qui requestrr sportarr superstation transmission uptimekuma; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 kavita | komga)
@@ -603,6 +603,13 @@ function _chpasswd() {
                     if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/requestrr
                         requestrr_set_password "$user" "$pass" || echo_warn "Could not change the Requestrr password (see $log)"
+                    fi
+                    ;;
+                sportarr)
+                    # only the master has a login, the one nginx passes on
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/sportarr
+                        sportarr_set_password "$user" "$pass" || echo_warn "Could not change the Sportarr password (see $log)"
                     fi
                     ;;
                 superstation)
