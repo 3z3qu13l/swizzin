@@ -85,6 +85,8 @@ function notifiarr_download_latest() {
         fi
     fi
     rm -f "${notifiarr_bin}.old"
+    # the dashboard reads the installed version here
+    echo "${version#[vV]}" > "${notifiarr_bin%/*}/VERSION"
     return 0
 }
 
