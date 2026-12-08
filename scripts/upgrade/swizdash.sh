@@ -9,6 +9,11 @@ fi
 #shellcheck source=sources/functions/swizdash
 . /etc/swizzin/sources/functions/swizdash
 
+if [[ -z $SWIZDASH_ARCHIVE && $(jq -r .version "${swizdash_dir}/package.json" 2> /dev/null) == "$swizdash_version" ]]; then
+    echo_info "swizdash is already at ${swizdash_version}, the version swizzin pins: box update brings newer pins"
+    exit 0
+fi
+
 swizdash_download
 swizdash_token
 swizdash_ptrace

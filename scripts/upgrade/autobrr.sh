@@ -4,4 +4,4 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
-upgrade_peruser_app autobrr
+upgrade_peruser_app autobrr autobrr/autobrr

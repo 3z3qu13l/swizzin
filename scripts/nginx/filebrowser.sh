@@ -9,7 +9,7 @@ fi
 #
 if [[ -z "$1" && -f /install/.filebrowser.lock ]]; then
     systemctl stop filebrowser
-    port="$("/home/${username}/bin/filebrowser" config cat -d "/home/${username}/.config/Filebrowser/filebrowser.db" | grep 'Port:' | awk '{ print $2 }')"
+    port="$("/home/${username}/bin/filebrowser" config cat -d "/home/${username}/.config/Filebrowser/filebrowser.db" 2>> "$log" | grep 'Port:' | awk '{ print $2 }')"
     "/home/${username}/bin/filebrowser" config set -a "127.0.0.1" -b "/filebrowser" -d "/home/${username}/.config/Filebrowser/filebrowser.db" > /dev/null 2>&1
     systemctl start filebrowser
 fi

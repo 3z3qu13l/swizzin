@@ -35,6 +35,8 @@ rm_if_exists "/install/.rutorrent.lock"
 
 # share.php is ruTorrent's
 rm_if_exists "/srv/fancyindex/flat-theme"
+rm -f /srv/fancyindex/share.php
+rmdir --ignore-fail-on-non-empty /srv/fancyindex 2> /dev/null
 rm_if_exists "/srv/panel"
 rm_if_exists "/etc/sudoers.d/panel"
 rm_if_exists "/etc/cron.d/set_interface"
@@ -51,7 +53,11 @@ if [[ -f /install/.transmission.lock ]]; then
         transmission_rpc_is_local "$u" || continue
         active=$(systemctl is-active transmission@"$u")
         systemctl stop transmission@"$u"
-        transmission_rpc_local "$u" 0.0.0.0 || echo_warn "Transmission of $u still only listens on 127.0.0.1"
+        if transmission_rpc_local "$u" 0.0.0.0; then
+            echo_warn "Transmission of $u is now on http://<your server>:$(cd / && runuser -u "$u" -- jq -r '(.["rpc-port"] // .rpc_port) | numbers' "/home/${u}/.config/transmission-daemon/settings.json"), plain HTTP: passwords cross the network unencrypted"
+        else
+            echo_warn "Transmission of $u still only listens on 127.0.0.1"
+        fi
         if [[ $active == "active" ]]; then systemctl start transmission@"$u"; fi
     done
 fi
@@ -65,7 +71,11 @@ if [[ -f /install/.deluge.lock ]]; then
         [[ $(deluge_web_interface "$u") == 127.0.0.1 ]] || continue
         active=$(systemctl is-active deluge-web@"$u")
         systemctl stop deluge-web@"$u"
-        deluge_web_listen "$u" 0.0.0.0 true || echo_warn "Deluge web interface of $u still only listens on 127.0.0.1"
+        if deluge_web_listen "$u" 0.0.0.0 true; then
+            echo_warn "Deluge web interface of $u is now on https://<your server>:$(cd / && runuser -u "$u" -- grep -m1 -oP '"port":\s*\K[0-9]+' "/home/${u}/.config/deluge/web.conf"), open to the network with a self-signed certificate and its own password"
+        else
+            echo_warn "Deluge web interface of $u still only listens on 127.0.0.1"
+        fi
         if [[ $active == "active" ]]; then systemctl start deluge-web@"$u"; fi
     done
 fi
@@ -90,6 +100,11 @@ fi
 # Seerr stays on 127.0.0.1: without nginx, nothing would guard its setup page, and Plex tokens and passwords would cross the network unencrypted
 if [[ -f /install/.seerr.lock ]]; then
     echo_warn "Seerr cannot be reached without nginx: install nginx again, or remove Seerr"
+fi
+
+# swizdash keeps running: it only listens on a local socket, and box install nginx brings it back
+if [[ -f /install/.swizdash.lock ]]; then
+    echo_warn "swizdash cannot be reached without nginx: install nginx again, or remove swizdash"
 fi
 
 # Gotify back on its own port, open to the network, its cookie no longer HTTPS only

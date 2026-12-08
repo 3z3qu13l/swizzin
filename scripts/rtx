@@ -159,6 +159,7 @@ function _itplugs() {
 
         readarray -t result < "$results"
     fi
+    rc=0
     for result in "${result[@]}"; do
         echo_info "Installing ${result}"
         cd /srv/rutorrent/plugins
@@ -183,15 +184,23 @@ function _itplugs() {
                 fi
                 ;;
             pausewebui)
-                git clone https://github.com/Gyran/rutorrent-pausewebui.git pausewebui > /dev/null 2>&1
+                git clone https://github.com/Gyran/rutorrent-pausewebui.git pausewebui > /dev/null 2>&1 || {
+                    echo_error "Could not download pausewebui"
+                    rc=1
+                }
                 ;;
             ratiocolor)
-                git clone --depth 1 https://github.com/Gyran/rutorrent-ratiocolor ratiocolor > /dev/null 2>&1
-                sed -i "s/changeWhat = \"cell-background\";/changeWhat = \"font\";/g" /srv/rutorrent/plugins/ratiocolor/init.js
+                if git clone --depth 1 https://github.com/Gyran/rutorrent-ratiocolor ratiocolor > /dev/null 2>&1; then
+                    sed -i "s/changeWhat = \"cell-background\";/changeWhat = \"font\";/g" /srv/rutorrent/plugins/ratiocolor/init.js
+                else
+                    echo_error "Could not download ratiocolor"
+                    rc=1
+                fi
                 ;;
             *)
                 if ! _rtx_restore "plugins/${result}"; then
                     echo_error "${result} is not a plugin of ruTorrent ${tag}"
+                    rc=1
                     continue
                 fi
                 case $result in
@@ -221,6 +230,7 @@ function _itplugs() {
         rm -f "$results"
         _function
     fi
+    return $rc
 }
 
 function _rmplugs() {
@@ -309,6 +319,7 @@ function _itthemes() {
 
         readarray -t result < "$results"
     fi
+    rc=0
     for result in "${result[@]}"; do
         echo_info "Installing ${result}"
         cd /srv/rutorrent/plugins/theme/themes
@@ -317,17 +328,20 @@ function _itthemes() {
                 if [[ -e ${result} ]]; then
                     echo_warn "${result} is already installed"
                 else
-                    rutorrent_club_quickbox
+                    rutorrent_club_quickbox || rc=1
                 fi
                 ;;
             Acid | Agent34 | Agent46 | Blue | Dark | DarkBetter | Excel | FlatUI_Dark | FlatUI_Light | FlatUI_Material | MaterialDesign | Oblivion | OblivionBlue)
                 # ruTorrent's own themes first, then the archived ArtyumX collection (exetico/FlatUI is gone)
-                _rtx_restore "plugins/theme/themes/${result}" ||
-                    _rtx_fetch_dir https://github.com/ArtyumX/ruTorrent-Themes "${result}" "${result}" ||
+                if ! _rtx_restore "plugins/theme/themes/${result}" &&
+                    ! _rtx_fetch_dir https://github.com/ArtyumX/ruTorrent-Themes "${result}" "${result}"; then
                     echo_error "Could not download ${result}"
+                    rc=1
+                fi
                 ;;
             *)
                 echo_error "$result is invalid"
+                rc=1
                 ;;
         esac
     done
@@ -337,6 +351,7 @@ function _itthemes() {
         rm -f "$results"
         _function
     fi
+    return $rc
 }
 
 function _rmthemes() {
@@ -360,15 +375,23 @@ function _rmthemes() {
 
         readarray -t result < "$results"
     fi
+    rc=0
     for result in "${result[@]}"; do
+        # a name outside the list could point rm at another folder
+        if [[ " ${themes[*]} " != *" ${result} "* || ! -d /srv/rutorrent/plugins/theme/themes/${result} ]]; then
+            echo_error "'${result}' is not an installed theme rtx can remove"
+            rc=1
+            continue
+        fi
         echo_info "Removing ${result}"
-        rm -rf /srv/rutorrent/plugins/theme/themes/${result}
+        rm -rf "/srv/rutorrent/plugins/theme/themes/${result}"
     done
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
     if [[ -z $arg ]]; then
         rm -f "$results"
         _function
     fi
+    return $rc
 }
 
 case "$1" in
@@ -382,7 +405,7 @@ case "$1" in
             echo_error "You must choose some plugins"
             exit 1
         fi
-        _itplugs "$@"
+        _itplugs "$@" || exit 1
         ;;
     "remove-plugin" | "rmp")
         if [[ -z $2 ]]; then
@@ -396,14 +419,14 @@ case "$1" in
             echo_error "You must choose some themes"
             exit 1
         fi
-        _itthemes "$@"
+        _itthemes "$@" || exit 1
         ;;
     "remove-theme" | "rmt")
         if [[ -z $2 ]]; then
             echo_error "You must choose some themes"
             exit 1
         fi
-        _rmthemes "$@"
+        _rmthemes "$@" || exit 1
         ;;
     *)
         echo_error "Invalid command: $1"
