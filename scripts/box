@@ -669,10 +669,10 @@ function _chpasswd() {
                     fi
                     ;;
                 autobrr)
-                    echo -n "$pass" | /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user"
+                    echo -n "$pass" | /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user" >> "$log" 2>&1 || echo_warn "Could not change the autobrr password (see $log)"
                     ;;
                 shinkro)
-                    /usr/bin/shinkro --config="/home/$user/.config/shinkro" change-password "$user" --password="$pass" >> "$log" 2>&1
+                    /usr/bin/shinkro --config="/home/$user/.config/shinkro" change-password "$user" --password="$pass" >> "$log" 2>&1 || echo_warn "Could not change the shinkro password (see $log)"
                     ;;
                 deluge)
                     systemctl stop deluged@${user} >> $log 2>&1
@@ -690,10 +690,10 @@ function _chpasswd() {
                     su -s /bin/sh lounge -c "thelounge reset $user " <<< "${pass}" >> $log 2>&1
                     ;;
                 netronome)
-                    echo -n "$pass" | /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user"
+                    echo -n "$pass" | /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user" >> "$log" 2>&1 || echo_warn "Could not change the netronome password (see $log)"
                     ;;
                 qui)
-                    /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" --new-password "$pass"
+                    /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" --new-password "$pass" >> "$log" 2>&1 || echo_warn "Could not change the qui password (see $log)"
                     ;;
                 organizr)
                     #TODO fix when API allows to

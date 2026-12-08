@@ -5,6 +5,10 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 users=($(_get_user_list))
+# box adduser configures only the new user, leaving the others running
+if [[ -n $1 ]]; then
+    users=("$1")
+fi
 
 cat > /etc/nginx/apps/qui.conf << 'qui'
 # Redirect /qui to /qui/ for proper SPA routing
@@ -37,7 +41,7 @@ quiUC
     # change listening addr to 127.0.0.1
     sed -i 's|host = "0.0.0.0"|host = "127.0.0.1"|g' "/home/${user}/.config/qui/config.toml"
 
-    # Restart qui for all user after changing port
+    # Restart qui to apply the new listening address
     echo_log_only "Restarting qui for ${user}"
     systemctl try-restart qui@${user}
 

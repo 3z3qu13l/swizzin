@@ -5,6 +5,10 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 readarray -t users < <(_get_user_list)
+# box adduser configures only the new user, leaving the others running
+if [[ -n $1 ]]; then
+    users=("$1")
+fi
 
 cat > /etc/nginx/apps/shinkro.conf << 'SHINKRO'
 location /shinkro/ {
@@ -32,7 +36,7 @@ SHINKROUC
     # change listening addr to 127.0.0.1
     sed -i 's|Host = "0.0.0.0"|Host = "127.0.0.1"|g' "/home/${user}/.config/shinkro/config.toml"
 
-    # Restart shinkro for all user after changing port
+    # Restart shinkro to apply the new listening address
     echo_log_only "Restarting shinkro for ${user}"
     systemctl try-restart "shinkro@${user}"
 
