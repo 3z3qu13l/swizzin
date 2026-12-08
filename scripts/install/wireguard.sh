@@ -141,11 +141,15 @@ EOWGC
 
     chown -R "$u": /home/"$u"/.wireguard
 
-    systemctl enable -q --now wg-quick@wg$(id -u $u) 2>&1 | tee -a $log
-    if [[ $? == 0 ]]; then
+    if systemctl enable -q --now wg-quick@wg$(id -u $u) >> "$log" 2>&1; then
         echo_progress_done "Enabled for $u (wg$(id -u $u)). Config stored in /home/$u/.wireguard/$u.conf"
     else
-        echo_error "Configuration for $u failed"
+        echo_error "Configuration for $u failed, see $log"
+        systemctl disable -q wg-quick@wg$(id -u $u) >> "$log" 2>&1
+        # wg-quick does not run PostDown when PostUp fails halfway, so its rules would stay
+        bash -c "$(sed -n 's/^PostDown = //p' /etc/wireguard/wg$(id -u $u).conf)" >> "$log" 2>&1
+        systemctl reset-failed wg-quick@wg$(id -u $u) >> "$log" 2>&1
+        return 1
     fi
 }
 
@@ -157,16 +161,24 @@ if [[ -f /install/.wireguard.lock ]]; then
     wgiface=$(cat /install/.wireguard.lock)
 fi
 if [[ -z $wgiface ]]; then
-    defiface=$(route | grep '^default' | grep -o '[^ ]*$')
-    IFACES=($(ip link show | grep -i broadcast | grep UP | grep qlen | cut -d: -f 2 | cut -d@ -f 1 | sed -e 's/ //g'))
-    _defiface_confirm
+    if [[ -n $WIREGUARD_INTERFACE ]]; then
+        wgiface=$WIREGUARD_INTERFACE
+    else
+        defiface=$(route | grep '^default' | grep -o '[^ ]*$')
+        IFACES=($(ip link show | grep -i broadcast | grep UP | grep qlen | cut -d: -f 2 | cut -d@ -f 1 | sed -e 's/ //g'))
+        _defiface_confirm
+    fi
+    if [[ ! $wgiface =~ ^[A-Za-z0-9_.-]{1,15}$ ]] || ! ip link show dev "$wgiface" > /dev/null 2>&1; then
+        echo_error "No valid network interface for wireguard: set WIREGUARD_INTERFACE to the server's main interface (e.g. eth0)"
+        exit 1
+    fi
     if [[ -f /install/.wireguard.lock ]]; then echo $wgiface > /install/.wireguard.lock; fi
 fi
 
 #When a new user is being installed
 if [[ -n $1 ]]; then
     u=$1
-    _mkconf_wg
+    _mkconf_wg || exit 1
     exit 0
 fi
 
@@ -174,7 +186,11 @@ _install_wg
 
 users=($(_get_user_list))
 for u in ${users[@]}; do
-    _mkconf_wg
+    _mkconf_wg || failed=true
 done
 masteruser=$(_get_master_username)
 echo_info "Configuration QR code can be generated with the following command:\n${bold}qrencode -t ansiutf8 < /home/$masteruser/.wireguard/$masteruser.conf"
+if [[ $failed == true ]]; then
+    echo_error "Wireguard did not start for every user: fix the cause shown in $log, then run box remove wireguard and install it again"
+    exit 1
+fi

@@ -426,6 +426,10 @@ function _adduser() {
                 rutorrent)
                     /usr/local/bin/swizzin/install/${app}.sh
                     ;;
+                # no <app>@ unit: wireguard starts wg-quick@wg<uid> itself, lounge and organizr have none per user
+                lounge | organizr | wireguard)
+                    /usr/local/bin/swizzin/install/${app}.sh "${user}"
+                    ;;
                 *)
                     /usr/local/bin/swizzin/install/${app}.sh "${user}"
                     systemctl enable -q ${app}@"${user}"

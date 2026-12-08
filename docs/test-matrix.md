@@ -153,7 +153,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | uptimekuma | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
 | vsftpd | FTP 21 | ☐ | — | ☐ | ☐ | | | | | | Test with an FTP client and the user's login |
 | webmin | `/webmin/` | ☐ | — | ☐ | gen. | | | | | | |
-| wireguard | | ☐ | — | ☐ | ☐ | | ☐ | | | | VPN; one config per user |
+| wireguard | | ☐ | — | ☐ | ☐ | | ☐ | | | `WIREGUARD_INTERFACE` | VPN; one config per user, unit `wg-quick@wg<uid>` |
 | x2go | | ☐ | — | ☐ | ☐ | | | | | | Remote desktop over SSH; test with an X2Go client; unit `x2goserver` |
 | znc | direct | ☐ | — | ☐ | ☐ | | | | | `ZNC_PORT` | IRC bouncer; test with an IRC client |
 
