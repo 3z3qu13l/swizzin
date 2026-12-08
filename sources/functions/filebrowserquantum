@@ -12,7 +12,6 @@ function fbq_download_latest() {
     local arch version tmp active=
     case "$(_os_arch)" in
         amd64 | arm64) arch=$(_os_arch) ;;
-        armhf) arch=armv7 ;;
         *)
             echo_error "$(_os_arch) is not supported by FileBrowser Quantum"
             exit 1

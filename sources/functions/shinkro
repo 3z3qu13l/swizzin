@@ -10,9 +10,8 @@ function shinkro_download_latest() {
     case "$(_os_arch)" in
         "amd64") arch='amd64' ;;
         "arm64") arch="arm64" ;;
-        "armhf") arch="armv6" ;;
         *)
-            echo_error "Arch not supported"
+            echo_error "$(_os_arch) is not supported by shinkro"
             exit 1
             ;;
     esac

@@ -38,7 +38,6 @@ function notifiarr_download_latest() {
     local arch version asset url tmp sum active
     case "$(_os_arch)" in
         amd64 | arm64) arch=$(_os_arch) ;;
-        armhf) arch=arm ;;
         *)
             echo_error "$(_os_arch) is not supported by Notifiarr"
             exit 1

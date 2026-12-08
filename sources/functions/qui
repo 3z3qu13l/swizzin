@@ -7,9 +7,8 @@ function qui_download_latest() {
     case "$(_os_arch)" in
         "amd64") arch='x86_64' ;;
         "arm64") arch="arm64" ;;
-        "armhf") arch="arm" ;;
         *)
-            echo_error "Arch not supported"
+            echo_error "$(_os_arch) is not supported by qui"
             exit 1
             ;;
     esac

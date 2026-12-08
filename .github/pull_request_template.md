@@ -44,13 +44,12 @@ Please use these emojis here to fill the table below. It will nicely auto-format
 🛠 = Still WIP
 ❌ = Broken / not working
 -->
-|   			| `amd64` 	| `armhf` 	| `arm64` 	| Unspecified 	|
-|--------		|-------- 	|-------- 	|-------- 	|----------		|
-| Resolute      |           |           |           |               |
-| Noble         |           |           |           |               |
-| Trixie        |           |           |           |               |
-| Bookworm      |           |           |           |               |
-| Raspbian  	|	⚫️		|			|	⚫️		|	⚫️			|
+|   			| `amd64` 	| `arm64` 	| Unspecified 	|
+|--------		|-------- 	|-------- 	|----------		|
+| Resolute      |           |           |               |
+| Noble         |           |           |               |
+| Trixie        |           |           |               |
+| Bookworm      |           |           |               |
 
 ### ✅❎ Passed
 
