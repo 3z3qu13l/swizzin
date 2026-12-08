@@ -5,11 +5,18 @@
 # known to the server itself, so its membership is kept and the admin is told once how to replace it.
 
 # Jellyfin reads its certificate in ~/.ssl: given by ACL, so dropping the group keeps its HTTPS working
-ssl=/home/$(_get_master_username)/.ssl
+master=$(_get_master_username)
+ssl=/home/$master/.ssl
 if [[ -f /install/.jellyfin.lock ]] && id -u jellyfin > /dev/null 2>&1; then
     if [[ -d $ssl ]] && ! getfacl -cp "$ssl" 2> /dev/null | grep -q '^user:jellyfin:'; then
         out=$(_media_acl jellyfin "$ssl" rX 2>&1) || echo_warn "Jellyfin could not be given its certificate in $ssl: $out"
     fi
+fi
+# Jellyfin's install opened the private key and the .pfx to the master's group: closed once Jellyfin is
+# gone or reads the .pfx by ACL. setfacl, not chmod, which would close Jellyfin's ACL instead of the group
+if [[ -d $ssl && ! -L $ssl ]] && { [[ ! -f /install/.jellyfin.lock ]] || getfacl -cp "$ssl/$master-self-signed.pfx" 2> /dev/null | grep -q '^user:jellyfin:'; }; then
+    out=$(cd / && runuser -u "$master" -- find "$ssl" -maxdepth 1 -type f \( -name '*-self-signed.key' -o -name '*-self-signed.pfx' \) -exec setfacl -P -m g::- {} + 2>&1) ||
+        echo_warn "The private key in $ssl stays readable by the group $master: $out"
 fi
 
 marker=/install/.media-groups.info
