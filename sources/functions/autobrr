@@ -27,7 +27,7 @@ function autobrr_download_latest() {
     echo_progress_start "Extracting archive"
 
     # the archive contains both autobrr and autobrrctl to easily setup the user
-    tar xfv "/tmp/autobrr.tar.gz" --directory /usr/bin/ >> "$log" 2>&1 || {
+    install_release_bins "/tmp/autobrr.tar.gz" autobrr autobrrctl || {
         echo_error "Failed to extract"
         exit 1
     }

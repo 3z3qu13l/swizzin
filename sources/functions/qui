@@ -26,7 +26,7 @@ function qui_download_latest() {
 
     echo_progress_start "Extracting archive"
 
-    tar xfv "/tmp/qui.tar.gz" --directory /usr/bin/ >> "$log" 2>&1 || {
+    install_release_bins "/tmp/qui.tar.gz" qui || {
         echo_error "Failed to extract"
         exit 1
     }

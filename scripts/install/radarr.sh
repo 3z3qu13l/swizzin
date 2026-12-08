@@ -24,7 +24,7 @@ _install_radarr() {
     echo_progress_done "Archive downloaded"
 
     echo_progress_start "Extracting archive"
-    tar -xvf /tmp/Radarr.tar.gz -C /opt >> "$log" 2>&1
+    tar -xvf /tmp/Radarr.tar.gz -C /opt --no-same-owner >> "$log" 2>&1
     echo_progress_done "Archive extracted"
 
     touch /install/.radarr.lock

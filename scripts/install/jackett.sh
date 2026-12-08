@@ -41,7 +41,7 @@ echo_progress_done
 echo_progress_start "Downloading and extracting jackett"
 cd /home/$username
 wget "https://github.com/Jackett/Jackett/releases/download/${version}/Jackett.Binaries.Linux${arch}.tar.gz" >> "$log" 2>&1
-tar -xvzf Jackett.Binaries.*.tar.gz > /dev/null 2>&1
+tar -xvzf Jackett.Binaries.*.tar.gz --no-same-owner > /dev/null 2>&1
 rm -f Jackett.Binaries.*.tar.gz
 chown ${username}:${username} -R Jackett
 echo_progress_done

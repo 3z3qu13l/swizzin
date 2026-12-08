@@ -29,7 +29,7 @@ function shinkro_download_latest() {
 
     echo_progress_start "Extracting archive"
 
-    tar xfv "/tmp/shinkro.tar.gz" --directory /usr/bin/ shinkro >> "$log" 2>&1 || {
+    install_release_bins "/tmp/shinkro.tar.gz" shinkro || {
         echo_error "Failed to extract"
         exit 1
     }

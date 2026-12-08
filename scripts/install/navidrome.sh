@@ -107,7 +107,6 @@ _navidromeconfig() {
 
 _navidromeowner() {
     echo_progress_start "Owning directories to $user"
-    chown -R "$user":"$user" /opt/navidrome
     chown -R "$user":"$user" "/home/${user}/.config/navidrome"
     chown -R "$user":"$user" "/home/$user/music"
     echo_progress_done "Directory Owned."

@@ -24,7 +24,7 @@ function _navidrome_download_latest() {
 
     echo_progress_start "Extracting archive"
 
-    tar xfv "/tmp/navidrome.tar.gz" --directory /opt/navidrome/ &>> "${log}" || {
+    tar xfv "/tmp/navidrome.tar.gz" --directory /opt/navidrome/ --no-same-owner &>> "${log}" || {
         echo_error "Failed to extract"
         exit 1
     }
