@@ -87,7 +87,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | autobrr | `/autobrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
 | bazarr | `/bazarr/` | ☐ | — | ☐ | gen. | | | | | | Links to Sonarr and Radarr when installed |
-| btsync | direct 8888 | ☐ | — | ☐ | ☐ | | | | | | Unit `resilio-sync`; web UI on the server address |
+| btsync | direct 8888 | ☐ | — | ☐ | ☐ | ☐ | | | | `BTSYNC_PURGE` | Unit `resilio-sync`; web UI on `https://<server address>:8888` (Resilio's self-signed certificate), the master's login set in `/etc/resilio-sync/config.json`; `box remove` asks before deleting `~/.config/resilio-sync` |
 | calibre | | ☐ | ☐ | ☐ | ☐ | | | | | `CALIBRE_LIBRARY_*` | Command-line tools; needed by calibrecs and calibreweb |
 | calibrecs | `/calibrecs/` | ☐ | — | ☐ | gen. | | | | | `CALIBRE_LIBRARY_*` | Needs calibre |
 | calibreweb | `/calibreweb/` | ☐ | — | ☐ | gen. | | | | | `CALIBRE_LIBRARY_*` | Needs calibre |
