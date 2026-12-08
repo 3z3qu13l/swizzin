@@ -108,7 +108,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | komga | `/komga/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | Java |
 | letsencrypt | | ☐ | — | — | gen. | | | | | `LE_*` | Needs a real domain name; no remove script; renews the certificate of dispatcharr, listenarr, seerr, superstation, uptimekuma and swizdash; creates no lock, so `box test` runs only when named, and the generic test fails |
 | librespeed | `/librespeed/` | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; installs the latest release, `box upgrade` also converts an older git copy |
-| lidarr | `/lidarr/` | ☐ | — | ☐ | ☐ | | | | | `LIDARR_OWNER` | Upgrades itself from its UI |
+| lidarr | `/lidarr/` | ☐ | — | ☐ | ☐ | ☐ | | | | `LIDARR_OWNER` | Upgrades itself from its UI; behind nginx, its own login (the master's) after the site password |
 | listenarr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64 only | | Behind the site password; `/api/` with its API key |
 | lounge | `/irc/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | | The Lounge |
 | medusa | `/medusa/` | ☐ | — | ☐ | ☐ | | | | | | |
@@ -119,18 +119,18 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | nextcloud | `/nextcloud/` | ☐ | — | ☐ | ☐ | | | | | | Needs nginx; database |
 | nginx | site | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade nginx` resets its config; see `box remove nginx` above |
 | notifiarr | `/notifiarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | `NOTIFIARR_API_KEY` | Needs a notifiarr.com API key |
-| nzbget | `/nzbget/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | |
+| nzbget | `/nzbget/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Each user's NZBGet has a random password (ControlPassword in `~/nzbget/nzbget.conf`), sent by nginx after the site password; test: 401 without it on its port |
 | nzbhydra | `/nzbhydra/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64 | | Java |
-| ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | | | | amd64, arm64 | | |
+| ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | | | | amd64, arm64 | `OMBI_PURGE` | |
 | organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it |
 | panel | `/` | ☐ | ☐ | ☐ | ☐ | | | removed | | | The swizzin web panel. `box remove nginx` deletes its files but keeps `/install/.panel.lock`, so `box install panel` then answers "already installed" |
-| plex | direct 32400 | ☐ | ☐ | ☐ | ☐ | | | | | | Claim the server at the first login |
-| prowlarr | `/prowlarr/` | ☐ | — | ☐ | ☐ | | | | | `PROWLARR_OWNER` | Upgrades itself from its UI; API with its key, no site password |
+| plex | direct 32400 | ☐ | ☐ | ☐ | ☐ | | | | | `PLEX_CLAIM` | Claim the server at the first login |
+| prowlarr | `/prowlarr/` | ☐ | — | ☐ | ☐ | ☐ | | | | `PROWLARR_OWNER`, `PROWLARR_PURGE` | Upgrades itself from its UI; API with its key, no site password; behind nginx, its own login (the master's) after the site password |
 | qbittorrent | `/qbittorrent/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | `QBITTORRENT_VERSION` | Asks which version |
 | quassel | direct 4242 | ☐ | — | ☐ | ☐ | | | | | | Unit `quasselcore`; test with a Quassel client |
 | qui | `/qui/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
 | quota | | ☐ | — | ☐ | ☐ | | | | | | Disk quotas per user |
-| radarr | `/radarr/` | ☐ | — | ☐ | ☐ | | | | | `RADARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
+| radarr | `/radarr/` | ☐ | — | ☐ | ☐ | ☐ | | | | `RADARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password; behind nginx, its own login (the master's) after the site password |
 | rclone | | ☐ | ☐ | ☐ | ☐ | | | | | `RCLONE_ALLOW_OTHER` | `box upgrade rclone` restarts the running `rclone@<user>` mounts |
 | requestrr | `/requestrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Its own login only, no site password |
 | rtorrent | | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Asks which version; unit `rtorrent@<user>` |
@@ -141,11 +141,11 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | shinkro | `/shinkro/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
 | sickchill | `/sickchill/` | ☐ | — | ☐ | ☐ | | | | | | |
 | sickgear | `/sickgear/` | ☐ | — | ☐ | ☐ | | | | | | |
-| sonarr | `/sonarr/` | ☐ | — | ☐ | ☐ | | | | | `SONARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
+| sonarr | `/sonarr/` | ☐ | — | ☐ | ☐ | ☐ | | | | `SONARR_OWNER`, `SONARR_PURGE` | Upgrades itself from its UI; API and calendar feed with its key, no site password; behind nginx, its own login (the master's) after the site password |
 | sportarr | `/sportarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | API with its key; IPTV paths keep the site password |
 | superstation | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
 | swizdash | port 8444 | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; Install buttons come from its catalog |
-| syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade syncthing` migrates to v2; not in `--all` |
+| syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | ☐ | | | | | `box upgrade syncthing` migrates to v2; not in `--all`; its web page asks for the master's login (nginx passes it on) |
 | tailscale | | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | `TAILSCALE_AUTHKEY` | VPN; unit `tailscaled`; apt updates it; without the key, the install starts no login: run `tailscale up --reset --accept-dns=false` over SSH (needed after a dashboard install too); the test fails until the server is logged in and up |
 | tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | | | | | | Needs Plex to be useful |
 | transfersh | `/transfersh/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | | Needs nginx |

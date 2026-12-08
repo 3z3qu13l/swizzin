@@ -8,7 +8,7 @@
 . /etc/swizzin/sources/functions/servarr
 
 _install_radarr() {
-    apt_install curl mediainfo sqlite3
+    apt_install curl mediainfo sqlite3 python3
 
     radarrConfDir="/home/$RADARR_OWNER/.config/Radarr"
     mkdir -p "$radarrConfDir"
@@ -78,8 +78,10 @@ EOF
 _nginx_radarr() {
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Installing nginx configuration"
-        #TODO what is this sleep here for? See if this can be fixed by doing a check for whatever it needs to
-        sleep 10
+        # its first start creates the database the nginx script writes the login to
+        if ! timeout 30 bash -c -- "while ! curl -sIL http://127.0.0.1:7878 >> \"$log\" 2>&1; do sleep 2; done"; then
+            echo_warn "Radarr did not answer within 30 seconds"
+        fi
         bash /usr/local/bin/swizzin/nginx/radarr.sh
         systemctl -q reload nginx
         echo_progress_done "Nginx configured"

@@ -543,17 +543,6 @@ function _deluser() {
     echo_success "User $user removed"
 }
 
-# Rewrites a file of a user through a filter. The file is read and written as that user, so a link they
-# planted to a system file is never followed as root. Passwords reach awk through the environment, which
-# it reads as-is: a / & \ or " in them is written as typed, and they stay out of the process list
-function _rewrite_file() {
-    local owner="$1" file="$2" new
-    shift 2
-    new=$(runuser -u "$owner" -- cat -- "$file" | "$@")
-    [[ -n $new ]] || return 1
-    printf '%s\n' "$new" | runuser -u "$owner" -- tee -- "$file" > /dev/null
-}
-
 function _chpasswd() {
     user="$2"
     if ! id "$user"; then
@@ -575,9 +564,23 @@ function _chpasswd() {
     mkdir -p /etc/htpasswd.d/
     (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr shinkro deluge dispatcharr filebrowser filebrowserquantum gotify kavita komga listenarr lounge netronome notifiarr organizr qbittorrent qui requestrr sportarr superstation transmission uptimekuma; do
+    for app in autobrr shinkro deluge dispatcharr filebrowser filebrowserquantum gotify kavita komga lidarr listenarr lounge netronome notifiarr organizr prowlarr qbittorrent qui radarr requestrr sonarr sportarr superstation syncthing transmission uptimekuma; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
+                lidarr | prowlarr | radarr | sonarr)
+                    # behind nginx, the app's login is the master's, the one nginx asks; a login of another name is the admin's
+                    if [[ $user == "$master" && -f /install/.nginx.lock ]]; then
+                        . /etc/swizzin/sources/functions/servarr
+                        servarr_set_login "$app" "$user" "$pass" own || echo_warn "${app^} keeps its password: its login may be another user's (see $log)"
+                    fi
+                    ;;
+                syncthing)
+                    # only the master has a Syncthing
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/syncthing
+                        syncthing_set_login "$user" "$pass" || echo_warn "Could not change the Syncthing password (see $log)"
+                    fi
+                    ;;
                 kavita | komga)
                     [[ $user == "$master" ]] && echo_warn "Change the ${app^} password in ${app^}'s settings too"
                     ;;

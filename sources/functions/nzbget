@@ -1,5 +1,5 @@
 #!/bin/bash
-# NZBGet: download its installer and write its per-user service
+# NZBGet: download its installer, write its per-user service, each user's random login and read it back
 
 function _download() {
     echo_progress_start "Downloading install script"
@@ -30,4 +30,31 @@ WantedBy=multi-user.target
 NZBGD
     systemctl daemon-reload
     echo_progress_done
+}
+
+# nzbget_new_login <user>: gives the user's NZBGet a random full-access login (ControlUsername=<user>, ControlPassword=
+# 48 hex digits), written as the user. It is not their swizzin password and box chpasswd leaves it: nginx sends it for
+# them (scripts/nginx/nzbget.sh), download clients read it in ~/nzbget/nzbget.conf. The caller restarts NZBGet.
+# Fails, the file left alone, when it has no login lines
+function nzbget_new_login() {
+    local user=$1 conf="/home/$1/nzbget/nzbget.conf" pass
+    if ! (cd / && runuser -u "$user" -- grep -qs '^ControlUsername=' "$conf" && runuser -u "$user" -- grep -qs '^ControlPassword=' "$conf"); then
+        echo_warn "NZBGet of ${user} keeps its login: no ControlUsername or ControlPassword in ${conf}"
+        return 1
+    fi
+    # letters and digits only: NZBGet rewrites ${...} and a leading ~/ in its values, and nginx gets it in its config
+    pass=$(openssl rand -hex 24) || return 1
+    SWIZ_USER=$user SWIZ_PASS=$pass _rewrite_file "$user" "$conf" awk '
+        /^ControlUsername=/ { $0 = "ControlUsername=" ENVIRON["SWIZ_USER"] }
+        /^ControlPassword=/ { $0 = "ControlPassword=" ENVIRON["SWIZ_PASS"] } 1'
+}
+
+# nzbget_password <user>: prints the ControlPassword of the user's NZBGet, read as the user. Fails when it is missing
+# or empty
+function nzbget_password() {
+    local p
+    p=$(cd / && runuser -u "$1" -- grep -m1 '^ControlPassword=' "/home/$1/nzbget/nzbget.conf" 2> /dev/null) || return 1
+    p=${p#ControlPassword=}
+    [[ -n $p ]] || return 1
+    printf '%s' "$p"
 }
