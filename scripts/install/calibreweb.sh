@@ -18,6 +18,13 @@ else
     swizdb set "calibre/library_user" "$CALIBRE_LIBRARY_USER"
 fi
 
+# _get_user_password prints nothing without /root/<user>.info: calibre-web's admin would keep admin123
+calibreweb_pass="$(_get_user_password "$CALIBRE_LIBRARY_USER")"
+if [[ -z $calibreweb_pass ]]; then
+    echo_error "No password found for $CALIBRE_LIBRARY_USER, needed for calibreweb's admin account"
+    exit 1
+fi
+
 if [ -z "$CALIBRE_LIBRARY_PATH" ]; then
     if ! CALIBRE_LIBRARY_PATH="$(swizdb get calibre/library_path)"; then
         CALIBRE_LIBRARY_PATH="/home/$CALIBRE_LIBRARY_USER/Calibre Library"
@@ -87,7 +94,8 @@ function _install_calibreweb() {
     sudo -u ${clbWebUser} bash -c "/opt/.venv/calibreweb/bin/pip3 install -r $calibrewebdir/requirements.txt" >> $log 2>&1
     #fuck ldap. all my homies hate ldap
     sed '/ldap/Id' -i $calibrewebdir/optional-requirements.txt
-    sudo -u ${clbWebUser} bash -c "/opt/.venv/calibreweb/bin/pip3 install -r $calibrewebdir/optional-requirements.txt" >> $log 2>&1
+    # held to requirements.txt: the optional ones moved certifi out of its range, which box update then reinstalled
+    sudo -u ${clbWebUser} bash -c "/opt/.venv/calibreweb/bin/pip3 install -r $calibrewebdir/optional-requirements.txt -c $calibrewebdir/requirements.txt" >> $log 2>&1
     echo_progress_done
 }
 
@@ -132,34 +140,42 @@ EOF
     echo_progress_done
 }
 
-_post_libdir() {
-    if [[ ! -e "$CALIBRE_LIBRARY_PATH" ]]; then
-        echo_warn "Calibre library path either not set, or path does not exist. Please configure your calibre library manually in the web interface"
-        return 1
+_setup_calibreweb() {
+    local library=""
+    echo_progress_start "Setting the admin password and the library"
+    # calibre-web creates app.db before it answers
+    timeout 60 bash -c 'while [[ "$(curl -q -L --insecure -s -o /dev/null -w ''%{http_code}'' http://127.0.0.1:8083)" != "200" ]]; do sleep 1; echo_log_only "waiting on calibreweb to come up..."; done' || {
+        systemctl disable -q --now calibreweb
+        echo_error "calibreweb did not start within 60 seconds, see journalctl -u calibreweb. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
+        exit 1
+    }
+    # calibre-web keeps its settings in memory and writes them all back: app.db is changed while it is stopped
+    systemctl stop calibreweb
+    if _test_as $clbWebUser -r "$CALIBRE_LIBRARY_PATH/metadata.db"; then
+        library=$CALIBRE_LIBRARY_PATH
     fi
-
-    echo_progress_start "Setting Library to $CALIBRE_LIBRARY_PATH"
-
-    timeout 25 bash -c 'while [[ "$(curl -q -L --insecure -s -o /dev/null -w ''%{http_code}'' http://127.0.0.1:8083)" != "200" ]]; do sleep 1; echo_log_only "waiting on calibreweb to come up..."; done' || {
-        echo_log_only "Timed out"
-        return 1
+    # The password comes on stdin, out of the process list, hashed as calibre-web does. Its password rules
+    # (8 characters with a digit, a lower and an upper case letter and a special character) only apply to
+    # its own forms and to cps.py -s, so a simpler master password is set too
+    printf '%s' "$calibreweb_pass" | runuser -u $clbWebUser -- /opt/.venv/calibreweb/bin/python3 -I -c '
+import sqlite3, sys
+from werkzeug.security import generate_password_hash
+con = sqlite3.connect(sys.argv[1], timeout=30)
+with con:
+    if con.execute("UPDATE user SET password = ? WHERE name = ?", (generate_password_hash(sys.stdin.read()), "admin")).rowcount != 1:
+        sys.exit("no admin user in " + sys.argv[1])
+    if sys.argv[2]:
+        con.execute("UPDATE settings SET config_calibre_dir = ?", (sys.argv[2],))
+' "$calibrewebdir/app.db" "$library" >> "$log" 2>&1 || {
+        systemctl disable -q calibreweb
+        echo_error "Could not set calibreweb's admin password, see $log. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
+        exit 1
     }
-    curl -s -k 'http://127.0.0.1:8083/basicconfig' -H 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8' --compressed -H 'Content-Type: application/x-www-form-urlencoded' -H 'Connection: keep-alive' \
-        --data-urlencode "config_calibre_dir=$CALIBRE_LIBRARY_PATH" \
-        --data-urlencode "submit=" >> "$log" || {
-        echo_log_only "curl fucked"
-        return 1
-    }
-    echo_progress_done "Library set"
-}
-
-_post_changepass() {
-    sleep 5
-    pass="$(_get_user_password "$CALIBRE_LIBRARY_USER")"
-    /opt/.venv/calibreweb/bin/python3 /opt/calibreweb/cps.py -s admin:"${pass}" >> "$log" 2>&1 || {
-        echo_info "Could not change password, please use admin:admin123 to log in and change credentials immediately."
-        return 1
-    }
+    systemctl start calibreweb
+    echo_progress_done
+    if [[ -z $library ]]; then
+        echo_warn "calibreweb cannot read a Calibre library in $CALIBRE_LIBRARY_PATH: set it in its Admin page, Edit Calibre Database Configuration"
+    fi
     echo_info "Please use the username \"admin\" (literally that, NOT your master username) and the password of $CALIBRE_LIBRARY_USER to log in to calibreweb"
 }
 
@@ -168,10 +184,7 @@ _install_calibreweb
 _install_kepubify
 _systemd_calibreweb
 _nginx_calibreweb
-_post_libdir || {
-    echo_warn "calibreweb did not start within time, please set Library path manually in web interface"
-}
-_post_changepass
+_setup_calibreweb
 
 touch /install/.calibreweb.lock
 echo_success "calibreweb installed"
