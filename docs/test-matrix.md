@@ -91,6 +91,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | calibre | | ☐ | ☐ | ☐ | ☐ | | | | | `CALIBRE_LIBRARY_*` | Command-line tools; needed by calibrecs and calibreweb |
 | calibrecs | `/calibrecs/` | ☐ | — | ☐ | gen. | | | | | `CALIBRE_LIBRARY_*` | Needs calibre |
 | calibreweb | `/calibreweb/` | ☐ | — | ☐ | gen. | | | | | `CALIBRE_LIBRARY_*` | Needs calibre |
+| decluttarr | | ☐ | ☐ | ☐ | ☐ | | | | | `DECLUTTARR_PURGE` | No web page; needs Sonarr, Radarr, Lidarr, Readarr or Sportarr; starts in test run (removes nothing); `box remove` asks before deleting `~/.config/decluttarr` |
 | deluge | `/deluge/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `DELUGE_VERSION` | Asks which version; also test `box test delugeweb` |
 | dispatcharr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | unreachable | amd64, arm64 | | Needs nginx; PostgreSQL and Redis; about 1.5 GB of free RAM to build |
 | duckdns | | ☐ | — | ☐ | ☐ | | | | | | Needs a DuckDNS token |

@@ -206,6 +206,7 @@ function remove_peruser_app() {
 function app_docs() {
     case $1 in
         calibre | calibrecs) echo https://github.com/kovidgoyal/calibre ;;
+        decluttarr) echo https://github.com/ManiMatter/decluttarr ;;
         dispatcharr) echo https://github.com/Dispatcharr/Dispatcharr ;;
         filebrowserquantum) echo https://github.com/gtsteffaniak/filebrowser ;;
         gotify) echo https://github.com/gotify/server ;;

@@ -1,0 +1,191 @@
+#!/bin/bash
+# Decluttarr helpers: build a tag in /opt/decluttarr/<tag>.<random> with its Python venv, the master's config.yaml
+# https://github.com/ManiMatter/decluttarr
+
+decluttarr_dir=/opt/decluttarr
+# a link to the running build: a Python venv cannot move, so each build is made where it runs
+decluttarr_current=${decluttarr_dir}/current
+decluttarr_unit=/etc/systemd/system/decluttarr.service
+decluttarr_repo=ManiMatter/decluttarr
+
+# _decluttarr_datadir: prints the master's Decluttarr folder, the service's working directory: Decluttarr reads
+# ./config/config.yaml and writes ./logs/logs.txt, relative to it
+function _decluttarr_datadir() {
+    echo "/home/$(_get_master_username)/.config/decluttarr"
+}
+
+# _decluttarr_latest_tag: prints the newest vX.Y.Z tag. Decluttarr publishes tags only, no release, and its default
+# branch is its development branch
+function _decluttarr_latest_tag() {
+    git ls-remote --tags --refs "https://github.com/${decluttarr_repo}.git" 2>> "$log" |
+        awk '{ sub("refs/tags/", "", $2); print $2 }' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1
+}
+
+# _decluttarr_build <dir> <tag>: downloads the tag into the empty <dir> and installs its Python packages in
+# <dir>/venv as the master, then root owns it. Returns 1 on failure, <dir> deleted
+function _decluttarr_build() {
+    local dir=$1 tag=$2 user
+    user=$(_get_master_username)
+    echo_progress_start "Downloading Decluttarr ${tag}"
+    if ! curl -fsSL --retry 2 "https://github.com/${decluttarr_repo}/archive/refs/tags/${tag}.tar.gz" | tar -xz -C "$dir" --strip-components=1 --no-same-owner >> "$log" 2>&1 ||
+        [[ ! -f $dir/main.py || ! -f $dir/docker/requirements.txt ]]; then
+        echo "Could not download Decluttarr ${tag}" >> "$log"
+        rm -rf "$dir"
+        echo_progress_done
+        return 1
+    fi
+    echo "${tag#v}" > "$dir/VERSION"
+    chown -R "$user:" "$dir"
+    echo_progress_done
+
+    echo_progress_start "Installing the Decluttarr Python packages"
+    # upstream's whole list, its test and lint tools included: the code imports packages only they bring (packaging).
+    # Compiled now: the service cannot write next to its code
+    if ! (cd "$dir" && runuser -u "$user" -- env HOME="$dir/.build" PIP_CACHE_DIR="$dir/.build/cache" sh -c '
+            python3 -m venv venv &&
+            venv/bin/pip install -q --disable-pip-version-check -r docker/requirements.txt &&
+            venv/bin/python -m compileall -q main.py src') >> "$log" 2>&1; then
+        rm -rf "$dir"
+        echo_progress_done
+        return 1
+    fi
+    rm -rf "$dir/.build"
+    # root owns the code: the service must not be able to change what it runs
+    chown -R root:root "$dir"
+    chmod -R u=rwX,go=rX "$dir"
+    echo_progress_done
+}
+
+# _decluttarr_runs: called right after a start, succeeds when the same run of Decluttarr is still active 40 seconds
+# later (each automatic restart gets a new invocation ID). When every *arr app refuses its settings, it waits 30
+# seconds after its checks, then exits
+function _decluttarr_runs() {
+    local id
+    id=$(systemctl show -p InvocationID --value decluttarr)
+    sleep 40
+    systemctl -q is-active decluttarr && [[ -n $id && $(systemctl show -p InvocationID --value decluttarr) == "$id" ]]
+}
+
+# _decluttarr_venv_ok <build>: succeeds when the build's venv imports Decluttarr's main packages. Run as the master,
+# who built it: root never runs code from it
+function _decluttarr_venv_ok() {
+    runuser -u "$(_get_master_username)" -- "$1/venv/bin/python" -I -c 'import requests, yaml' 2> /dev/null
+}
+
+# _decluttarr_warn_new_settings <old build> <new build>: names the settings the new example config has and the old
+# one did not, commented ones included: config.yaml is kept as it is
+function _decluttarr_warn_new_settings() {
+    local new_keys
+    new_keys=$(comm -13 <(grep -oP '^\s*#?\s*\K[a-z_]+(?=:)' "$1/config/config_example.yaml" 2> /dev/null | sort -u) \
+        <(grep -oP '^\s*#?\s*\K[a-z_]+(?=:)' "$2/config/config_example.yaml" | sort -u) | paste -sd ' ')
+    [[ -n $new_keys ]] || return 0
+    echo_warn "Decluttarr's example config has new settings: ${new_keys}. Your config.yaml is unchanged: see https://github.com/${decluttarr_repo}/blob/v$(cat "$2/VERSION")/config/config_example.yaml"
+}
+
+# decluttarr_download_latest: builds the latest tag and points current to it, unless it is installed and its venv
+# still runs (a distribution upgrade can change the Python version). A running Decluttarr restarts on it, and gets
+# the previous build back if it does not keep running. Exits on failure
+function decluttarr_download_latest() {
+    local tag dir old active=''
+    tag=$(_decluttarr_latest_tag)
+    if [[ -z $tag ]]; then
+        echo_error "Could not find the latest Decluttarr tag"
+        exit 1
+    fi
+    old=$(readlink "$decluttarr_current")
+    if [[ -n $old && $(cat "$old/VERSION" 2> /dev/null) == "${tag#v}" ]] && _decluttarr_venv_ok "$old"; then
+        echo_info "Decluttarr ${tag} is already installed"
+        return 0
+    fi
+    # a build an interrupted install or upgrade left behind
+    for dir in "$decluttarr_dir"/v*.*; do
+        [[ -d $dir && $dir != "$old" ]] && rm -rf "$dir"
+    done
+    mkdir -p "$decluttarr_dir"
+    dir=$(mktemp -d "${decluttarr_dir}/${tag}.XXXXXX")
+    if ! _decluttarr_build "$dir" "$tag"; then
+        echo_error "Could not build Decluttarr ${tag} (see $log)"
+        exit 1
+    fi
+    if ! _decluttarr_venv_ok "$dir"; then
+        rm -rf "$dir"
+        echo_error "Decluttarr ${tag} was built, but its Python packages do not load (see $log): nothing changed"
+        exit 1
+    fi
+    [[ -n $old ]] && _decluttarr_warn_new_settings "$old" "$dir"
+
+    systemctl -q is-active decluttarr && active=1
+    ln -sfn "$dir" "$decluttarr_current"
+    if [[ -n $active ]]; then
+        echo_progress_start "Restarting Decluttarr"
+        systemctl restart decluttarr
+        if ! _decluttarr_runs; then
+            echo_progress_done
+            if [[ -z $old ]]; then
+                echo_error "Decluttarr ${tag} did not keep running (journalctl -u decluttarr)"
+                exit 1
+            fi
+            ln -sfn "$old" "$decluttarr_current"
+            rm -rf "$dir"
+            systemctl restart decluttarr
+            echo_error "Decluttarr ${tag} did not keep running (journalctl -u decluttarr): the previous version is back"
+            exit 1
+        fi
+        echo_progress_done
+    fi
+    [[ -n $old ]] && rm -rf "$old"
+    return 0
+}
+
+# decluttarr_instances: prints the instances section of config.yaml: the URL and API key of each *arr app swizzin
+# installed. Fails when none is found
+function decluttarr_instances() {
+    local app api instances=''
+    #shellcheck source=sources/functions/servarr
+    . /etc/swizzin/sources/functions/servarr
+    for app in sonarr radarr lidarr readarr sportarr; do
+        api=$(servarr_api "$app") || continue
+        instances+=$(printf '\n  %s:\n    - base_url: "%s"\n      api_key: "%s"' "$app" "${api% *}" "${api#* }")
+    done
+    [[ -n $instances ]] || return 1
+    echo "instances:${instances}"
+}
+
+# decluttarr_write_config <file> <instances section>: writes a new config.yaml as the master, private to them: test
+# run on, the jobs that only remove downloads that cannot finish, and these *arr apps
+function decluttarr_write_config() {
+    local file=$1 instances=$2 user
+    user=$(_get_master_username)
+    # the API keys go through a pipe, never in the arguments every local user can read in ps
+    # shellcheck disable=SC2016 # $1 is the inner shell's argument
+    runuser -u "$user" -- sh -c 'umask 077 && exec tee "$1" > /dev/null' sh "$file" << YAML
+# Written by swizzin. Every setting: https://github.com/${decluttarr_repo}#explanation-of-the-settings
+# Restart after a change: systemctl restart decluttarr. Logs: journalctl -u decluttarr
+
+general:
+  log_level: INFO
+  # Test run: Decluttarr only logs what it would remove ("Job '...' triggered removal: <title>"), and removes nothing.
+  # Set it to false once the logs show it picks the right downloads.
+  test_run: true
+  timer: 10
+
+jobs:
+  # On: failed downloads, and downloads stalled or stuck fetching metadata 3 checks in a row (30 minutes)
+  remove_failed_downloads:
+  remove_metadata_missing:
+  remove_stalled:
+  # Off, uncomment to turn on. These also remove completed or seeding downloads (ratio and hit-and-run on private
+  # trackers), slow ones, or start searches on your indexers:
+  # remove_failed_imports:
+  # remove_missing_files:
+  # remove_orphans:
+  # remove_slow:
+  # remove_unmonitored:
+  # search_missing:
+  # search_unmet_cutoff:
+  # remove_bad_files, remove_done_seeding, protected_tag and private_tracker_handling need qBittorrent in a
+  # download_clients section
+
+${instances}
+YAML
+}
