@@ -94,7 +94,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | decluttarr | | ☐ | ☐ | ☐ | ☐ | | | | | `DECLUTTARR_PURGE` | No web page; needs Sonarr, Radarr, Lidarr, Readarr or Sportarr; starts in test run (removes nothing); `box remove` asks before deleting `~/.config/decluttarr` |
 | deluge | `/deluge/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `DELUGE_VERSION` | Asks which version; also test `box test delugeweb` |
 | dispatcharr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | unreachable | amd64, arm64 | | Needs nginx; PostgreSQL and Redis; about 1.5 GB of free RAM to build |
-| duckdns | | ☐ | — | ☐ | ☐ | | | | | | Needs a DuckDNS token |
+| duckdns | | ☐ | — | ☐ | ☐ | | | | | `DUCKDNS_*` | Needs a DuckDNS token; a refused token leaves no `/opt/duckdns` and no cron job; the test reads DuckDNS's last answer in `/opt/duckdns/duck.log` |
 | emby | `/emby/` | ☐ | ☐ | ☐ | ☐ | | | | | | Unit `emby-server`; stops Jellyfin |
 | ffmpeg | | ☐ | — | ☐ | ☐ | | | | | | Refuses to be removed while ruTorrent, Navidrome, Dispatcharr, Superstation or Bazarr is installed |
 | filebrowser | `/filebrowser/` | ☐ | ☐ | ☐ | ☐ | ☐ | | | amd64, arm64 | | |
