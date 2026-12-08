@@ -14,8 +14,8 @@ function install_rar() {
                 apt_install unrar
                 ;;
             *)
-                # Debian (non-free) and Ubuntu (multiverse) build unrar for their other architectures too, and
-                # keep it updated. unrar is optional: the install goes on without it
+                # armhf servers installed before its support ended: Debian (non-free) and Ubuntu (multiverse) build
+                # unrar for them too, and keep it updated. unrar is optional: the install goes on without it
                 apt_install --ignore-errors unrar
                 ;;
         esac
