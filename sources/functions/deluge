@@ -401,7 +401,9 @@ function _dconf() {
         # ~/.config stays 700: www-data and rutorrent can list the home, other apps keep API keys there
         _home_private "$u" >> "$log" 2>&1
         ltconfig
-        cat > /home/${u}/.config/deluge/core.conf << DC
+        # written as the user: root must not follow links planted in the user's home
+        dconf="/home/${u}/.config/deluge"
+        deluge_user_write "$u" "$dconf/core.conf" << DC || echo_warn "Could not write Deluge's core.conf for $u"
   {
     "file": 1,
     "format": 1
@@ -506,7 +508,7 @@ function _dconf() {
     "listen_interface": "${ip}"
   }
 DC
-        cat > /home/${u}/.config/deluge/web.conf << DWC
+        deluge_user_write "$u" "$dconf/web.conf" << DWC || echo_warn "Could not write Deluge's web.conf for $u"
 {
   "file": 1,
   "format": 1
@@ -531,7 +533,7 @@ DC
   "sidebar_multiple_filters": true
 }
 DWC
-        cat > /home/${u}/.config/deluge/hostlist.conf << DHL
+        deluge_user_write "$u" "$dconf/hostlist.conf" << DHL || echo_warn "Could not write Deluge's host list for $u"
 {
   "file": 1,
   "format": 1
@@ -548,15 +550,10 @@ DWC
 }
 DHL
 
-        echo "${u}:${pass}:10" > /home/${u}/.config/deluge/auth
-        echo "localclient:${localpass}:10" >> /home/${u}/.config/deluge/auth
-        chmod 600 /home/${u}/.config/deluge/auth
-        chown -R ${u}:${u} /home/${u}/.config/
-        mkdir /home/${u}/dwatch
-        chown ${u}: /home/${u}/dwatch
-        mkdir -p /home/${u}/torrents/deluge
-        chown ${u}: /home/${u}/torrents
-        chown ${u}: /home/${u}/torrents/deluge
+        # the helper's mktemp makes the file 600
+        printf '%s:%s:10\nlocalclient:%s:10\n' "$u" "$pass" "$localpass" | deluge_user_write "$u" "$dconf/auth" ||
+            echo_warn "Could not write Deluge's auth file for $u"
+        (cd / && runuser -u "$u" -- mkdir -p "/home/${u}/dwatch" "/home/${u}/torrents/deluge")
         _www_acl_served "${u}" torrents/deluge >> "$log" 2>&1 || echo_warn "Could not let nginx read /home/${u}/torrents/deluge"
         echo_progress_done "Configured for $u"
     done

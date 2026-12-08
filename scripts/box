@@ -405,8 +405,6 @@ function _adduser() {
         bash /etc/swizzin/scripts/setdisk "$user"
     fi
 
-    mkdir /home/"$user"/.config
-    chown "$user": /home/"$user"/.config
     chmod 750 /home/"${user}"
 
     _home_acl "$user" >> $log 2>&1 || echo_warn "Could not set an ACL on /home/${user}, its web download listings will be refused"
@@ -681,8 +679,9 @@ function _chpasswd() {
                     DWP=$(printf %s "$pass" | python3 /usr/local/bin/swizzin/deluge.Userpass.py "${DWSALT}")
                     SWIZ_PASS="$pass" _rewrite_file "$user" /home/$user/.config/deluge/auth \
                         awk -F: -v u="$user" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1'
-                    sed -i "s/.*pwd_salt.*/  \"pwd_salt\": \"${DWSALT}\",/" /home/$user/.config/deluge/web.conf
-                    sed -i "s/.*pwd_sha1.*/  \"pwd_sha1\": \"${DWP}\",/" /home/$user/.config/deluge/web.conf
+                    SWIZ_SALT="$DWSALT" SWIZ_SHA1="$DWP" _rewrite_file "$user" /home/$user/.config/deluge/web.conf \
+                        awk '/pwd_salt/ { $0 = "  \"pwd_salt\": \"" ENVIRON["SWIZ_SALT"] "\"," } /pwd_sha1/ { $0 = "  \"pwd_sha1\": \"" ENVIRON["SWIZ_SHA1"] "\"," } 1' ||
+                        echo_warn "Could not change the Deluge web password of $user (see $log)"
                     systemctl start deluged@${user} >> $log 2>&1
                     systemctl start deluge-web@${user} >> $log 2>&1
                     ;;
