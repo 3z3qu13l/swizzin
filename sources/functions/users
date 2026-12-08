@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# swizzin users: names and passwords, sudoers, home and web-server ACLs, running a command as another user
+# swizzin users: names and passwords, curl logins on stdin, sudoers, home and web-server ACLs, running a command as another user
 
 # Returns a password for a user in case one exists.
 # If password is not found, returns with error code 1
@@ -23,6 +23,22 @@ function _get_user_password() {
     echo "$password"
 }
 export -f _get_user_password
+
+# _curl_quote <text>: prints the text escaped for a double-quoted value in a curl config (curl -K -), the way to
+# hand curl a secret on stdin instead of on its command line, which every local user can read
+function _curl_quote() {
+    local text=${1//\\/\\\\}
+    printf '%s' "${text//\"/\\\"}"
+}
+export -f _curl_quote
+
+# _curl_user_config <user>: prints the curl config line that logs in as that user with their swizzin password
+function _curl_user_config() {
+    local pass
+    pass=$(_get_user_password "$1")
+    printf 'user = "%s"\n' "$(_curl_quote "$1:$pass")"
+}
+export -f _curl_user_config
 
 #Returns all users managed by swizzin as a newline separated list
 function _get_user_list() {

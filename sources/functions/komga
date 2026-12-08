@@ -140,12 +140,9 @@ function komga_claim() {
             echo "Komga cannot take a password with characters outside ASCII through its claim" >> "$log"
             pw=
         fi
-        # the password goes in a header: curl reads it from stdin, not from its command line,
-        # quoted for curl's config syntax
-        pw=${pw//\\/\\\\}
-        pw=${pw//\"/\\\"}
+        # the password goes in a header: curl reads it from stdin, not from its command line
         if [[ -n $pw ]] &&
-            printf 'header = "X-Komga-Email: %s"\nheader = "X-Komga-Password: %s"\n' "$(komga_login)" "$pw" |
+            printf 'header = "X-Komga-Email: %s"\nheader = "X-Komga-Password: %s"\n' "$(_curl_quote "$(komga_login)")" "$(_curl_quote "$pw")" |
             curl -sf --max-time 10 -o /dev/null -X POST -K - "$api/api/v1/claim"; then
             echo_info "Komga's admin is $(komga_login), with the master password"
             claimed=true

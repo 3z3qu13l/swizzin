@@ -43,7 +43,6 @@ function organizr_setup() {
     user=$(cut -d: -f1 < /root/.master.info)
     pass=$(cut -d: -f2- < /root/.master.info)
 
-    #TODO check that passwords with weird characters will send right
     if [[ $user == "$pass" ]]; then
         echo_warn "Your username and password seem to be identical, please finish the Organizr setup manually."
     else
@@ -51,7 +50,7 @@ function organizr_setup() {
         api_key="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
         hash_key="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
         reg_pass="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
-        form_key="$(php -r "echo password_hash(substr(\"$hash_key\", 2, 10), PASSWORD_BCRYPT);")"
+        form_key="$(printf %s "$hash_key" | php -r 'echo password_hash(substr(stream_get_contents(STDIN), 2, 10), PASSWORD_BCRYPT);')"
 
         (umask 077 && cat > /root/.organizr) << EOF
 api_key = $api_key
@@ -60,22 +59,16 @@ reg_pass = $reg_pass
 EOF
         echo_progress_start "Setting up the organizr database"
 
-        curl --location --request POST 'https://127.0.0.1/organizr/api/v2/wizard' \
+        # the fields go to curl on stdin: the password and keys stay out of the process list
+        for field in "license=personal" "username=${user}" "email=${user}@localhost" "password=${pass}" "hashKey=${hash_key}" \
+            "registrationPassword=${reg_pass}" "api=${api_key}" "dbName=orgdb" "dbPath=${organizr_dir}_db" "formKey=${form_key}_db"; do
+            printf 'data-urlencode = "%s"\n' "$(_curl_quote "$field")"
+        done | curl --location --request POST 'https://127.0.0.1/organizr/api/v2/wizard' \
             --header 'content-type: application/x-www-form-urlencoded' \
             --header 'charset: UTF-8' \
             --header 'Content-Encoding: gzip' \
             --header 'Content-Type: application/x-www-form-urlencoded' \
-            --data-urlencode "license=personal" \
-            --data-urlencode "username=${user}" \
-            --data-urlencode "email=${user}@localhost" \
-            --data-urlencode "password=${pass}" \
-            --data-urlencode "hashKey=${hash_key}" \
-            --data-urlencode "registrationPassword=${reg_pass}" \
-            --data-urlencode "api=${api_key}" \
-            --data-urlencode "dbName=orgdb" \
-            --data-urlencode "dbPath=${organizr_dir}_db" \
-            --data-urlencode "formKey=${form_key}_db" \
-            -sk >> "$log" 2>&1
+            -K - -sk >> "$log" 2>&1
 
         # sleep 10
         curl -k https://127.0.0.1/organizr/api/functions.php

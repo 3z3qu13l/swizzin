@@ -13,6 +13,12 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
+# _nextcloud_sql_quote <text>: prints the text escaped for a '...' string in MariaDB SQL
+_nextcloud_sql_quote() {
+    local text=${1//\\/\\\\}
+    printf '%s' "${text//\'/\\\'}"
+}
+
 inst=$(which mysql)
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ ! -f /install/.nginx.lock ]]; then
@@ -45,7 +51,8 @@ else
         if [[ $(systemctl is-active mysql) != "active" ]]; then
             systemctl start mysql
         fi
-        mysqladmin -u root password ${password}
+        # on stdin, out of the process list; SET PASSWORD keeps root's login through the socket
+        mysql --user=root <<< "SET PASSWORD FOR root@localhost = PASSWORD('$(_nextcloud_sql_quote "$password")');"
         echo_progress_done "Database installed"
     fi
     #Depends
@@ -210,10 +217,14 @@ EOF
     echo_progress_done
 
     echo_progress_start "Configuring database"
-    mysql --user="root" --password="$password" --execute="CREATE DATABASE nextcloud;"
-    mysql --user="root" --password="$password" --execute="CREATE USER nextcloud@localhost IDENTIFIED BY '$nextpass';"
-    mysql --user="root" --password="$password" --execute="GRANT ALL PRIVILEGES ON nextcloud.* TO nextcloud@localhost;"
-    mysql --user="root" --password="$password" --execute="FLUSH PRIVILEGES;"
+    # The root password goes in the environment, which only root can read, unlike the command line.
+    # --force goes on after a failed statement, as the separate commands used to
+    MYSQL_PWD=$password mysql --user=root --force << SQL
+CREATE DATABASE nextcloud;
+CREATE USER nextcloud@localhost IDENTIFIED BY '$(_nextcloud_sql_quote "$nextpass")';
+GRANT ALL PRIVILEGES ON nextcloud.* TO nextcloud@localhost;
+FLUSH PRIVILEGES;
+SQL
     echo_progress_done "Database configured"
 
     echo_progress_start "Restarting nginx"

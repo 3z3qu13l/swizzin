@@ -87,8 +87,8 @@ chown -R ${user}: /home/${user}/.config/sabnzbd
 chown ${user}: /home/${user}/Downloads
 chown ${user}: /home/${user}/Downloads/{complete,incomplete}
 # configobj picks the quoting that keeps any password intact; written as the user, whose file it is.
-# Without it SABnzbd would run with no password, so the install stops
-(cd / && runuser -u "${user}" -- env SAB_PASS="${password}" /opt/.venv/sabnzbd/bin/python -c 'import os, sys; from configobj import ConfigObj; c = ConfigObj(sys.argv[1], encoding="utf-8"); c["misc"]["password"] = os.environ["SAB_PASS"]; c.write()' /home/${user}/.config/sabnzbd/sabnzbd.ini) || {
+# Without it SABnzbd would run with no password, so the install stops. The password comes on stdin, out of the process list
+printf '%s' "${password}" | (cd / && runuser -u "${user}" -- /opt/.venv/sabnzbd/bin/python -c 'import sys; from configobj import ConfigObj; c = ConfigObj(sys.argv[1], encoding="utf-8"); c["misc"]["password"] = sys.stdin.buffer.read().decode("utf-8"); c.write()' /home/${user}/.config/sabnzbd/sabnzbd.ini) || {
     echo_error "Could not set the SABnzbd password"
     exit 1
 }

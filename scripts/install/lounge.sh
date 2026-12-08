@@ -547,7 +547,18 @@ function _adduser() {
         else
             password=$(cut -d: -f2- < /root/$u.info)
         fi
-        crypt=$(node /usr/local/share/.config/yarn/global/node_modules/bcryptjs/bin/bcrypt "${password}")
+        if [[ -z $password ]]; then
+            echo_progress_done "No password found for $u"
+            echo_warn "$u not added to The Lounge"
+            continue
+        fi
+        # bcrypt with The Lounge's 11 rounds; the password goes through stdin
+        crypt=$(htpasswd -niBC 11 x <<< "$password" 2>> "$log") || {
+            echo_progress_done "Could not hash the password of $u"
+            echo_warn "$u not added to The Lounge (see $log)"
+            continue
+        }
+        crypt=${crypt#x:}
         cat > /opt/lounge/.thelounge/users/$u.json << EOU
 {
 	"password": "${crypt}",
