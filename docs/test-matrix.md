@@ -103,7 +103,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | gotify | `/gotify/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | jackett | `/jackett/` | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | | Unit `jackett@<master>` |
 | jellyfin | `/jellyfin/` | ☐ | — | ☐ | ☐ | | | | | | Stops Emby |
-| jfago | `/jfa-go/` | ☐ | — | ☐ | ☐ | | | | | | Needs Jellyfin or Emby |
+| jfago | `/jfa-go/` | ☐ | — | ☐ | ☐ | | | own port | | | Needs Jellyfin or Emby. Its setup page asks no login and only answers at the root: with nginx, jfa-go is on 127.0.0.1 only, the setup through `ssh -L 8056:127.0.0.1:8056`, "Reverse Proxy subfolder" set to `/jfa-go`; without nginx, on port 8056. `box test` skips the nginx check until the setup is done; `box remove nginx` keeps it on 127.0.0.1 until then |
 | kavita | `/kavita/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | komga | `/komga/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | Java |
 | letsencrypt | | ☐ | — | — | gen. | | | | | `LE_*` | Needs a real domain name; no remove script; renews the certificate of dispatcharr, listenarr, seerr, superstation, uptimekuma and swizdash; creates no lock, so `box test` runs only when named, and the generic test fails |

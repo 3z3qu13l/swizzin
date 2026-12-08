@@ -4,6 +4,9 @@
 #
 # Licensed under GNU General Public License v3.0 GPL-3 (in short)
 
+#shellcheck source=sources/functions/jfago
+. /etc/swizzin/sources/functions/jfago
+
 # Add the jfa-go official repository and key to our installation so we can use apt-get to install it.
 echo_progress_start "Setting up jfa-go repository"
 apt_key_install https://apt.hrfee.dev/hrfee.pubkey.gpg /usr/share/keyrings/jfa-go-archive-keyring.gpg || {
@@ -14,33 +17,25 @@ echo "deb [signed-by=/usr/share/keyrings/jfa-go-archive-keyring.gpg arch=$(dpkg 
 echo_progress_done "Repository added"
 
 # Install jfa-go using apt functions.
-# Install crudini to edit the config file
+# Install crudini to edit the config file (nginx/jfago.sh)
 apt_update
 apt_install jfa-go crudini
-
-# Configure the nginx proxypass using positional parameters.
-if [[ -f /install/.nginx.lock ]]; then
-    bash /usr/local/bin/swizzin/nginx/jfago.sh
-    systemctl -q restart nginx.service
-else
-    echo_info "jfago will run on port 8056"
-fi
 
 # Create jfago user
 useradd -r jfago -s /usr/sbin/nologin > /dev/null 2>&1
 
 # Create systemd service
 echo_progress_start "Setting up systemd service"
-jfagobinary=$(which jfa-go)
-mkdir -p /opt/jfago/config/
+mkdir -p "$jfago_dir"
 chown jfago: /opt/jfago -R
 
+# No config written here: jfa-go only opens its setup page when it writes its default config itself, at its first start
 cat > /etc/systemd/system/jfago.service << EOF
 [Unit]
 Description=An account management system for Jellyfin.
 After=network.target
 [Service]
-ExecStart=${jfagobinary} -config /opt/jfago/config/config.ini -data /opt/jfago/config/
+ExecStart=$(jfago_exec)
 User=jfago
 
 [Install]
@@ -50,15 +45,26 @@ EOF
 systemctl daemon-reload -q
 echo_progress_done "Service installed"
 
+# Configure the nginx proxypass using positional parameters.
+if [[ -f /install/.nginx.lock ]]; then
+    bash /usr/local/bin/swizzin/nginx/jfago.sh
+    systemctl -q restart nginx.service
+fi
+
 # Start the service
-echo_progress_start "Enabling and starting jfago to create config file"
+echo_progress_start "Enabling and starting jfago"
 systemctl -q enable jfago --now
 echo_progress_done
-
-crudini --set /opt/jfago/config/config.ini ui url_base /jfa-go
 
 # This file is created after installation to prevent reinstalling. You will need to remove the app first which deletes this file.
 touch /install/.jfago.lock
 echo_success "jfago installed but not configured"
-echo_info "Edit /opt/jfago/config/config.ini to configure and then restart the service with systemctl restart jfago"
+# jfa-go's setup page asks no login: whoever reaches it first picks the Jellyfin server and the admin login
+if [[ -f /install/.nginx.lock ]]; then
+    echo_info "jfa-go only answers on 127.0.0.1: open its setup page through an SSH tunnel. On your computer, run ssh -L 8056:127.0.0.1:8056 <user>@<your server>, then open http://localhost:8056"
+    echo_info "In the setup, set \"Reverse Proxy subfolder\" to /jfa-go and \"External jfa-go URL\" to https://<your server>/jfa-go: jfa-go is then on https://<your server>/jfa-go/"
+    echo_warn "Finish the setup now: until then every account and service on this server can reach 127.0.0.1:8056 and configure jfa-go"
+else
+    echo_warn "Finish jfa-go's setup now on http://<your server>:8056: until then anyone who reaches that port can configure jfa-go"
+fi
 exit

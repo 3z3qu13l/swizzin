@@ -192,4 +192,19 @@ if [[ -f /install/.sportarr.lock ]]; then
     sportarr_warn_no_nginx
 fi
 
+# jfa-go back on its own port, open to the network, once its setup is done: its setup page asks no login
+if [[ -f /install/.jfago.lock ]]; then
+    #shellcheck source=sources/functions/jfago
+    . /etc/swizzin/sources/functions/jfago
+    if jfago_setup_done; then
+        rm -f "$jfago_nginx_dropin"
+        rmdir --ignore-fail-on-non-empty "${jfago_nginx_dropin%/*}" 2> /dev/null
+        systemctl daemon-reload
+        systemctl try-restart jfago
+        echo_warn "jfa-go is now on http://<your server>:8056/jfa-go/, plain HTTP: passwords cross the network unencrypted"
+    else
+        echo_warn "jfa-go stays on 127.0.0.1: finish its setup on http://localhost:8056 through an SSH tunnel (ssh -L 8056:127.0.0.1:8056 <user>@<your server>), then open it to the network with rm ${jfago_nginx_dropin} && systemctl daemon-reload && systemctl restart jfago"
+    fi
+fi
+
 rm /install/.nginx.lock
