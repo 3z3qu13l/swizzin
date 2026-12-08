@@ -266,7 +266,14 @@ function apt_install_deluge() {
     apt_install deluged deluge-web deluge-console
     deluge_disable_system_units
     update-rc.d deluged remove
-    rm /etc/init.d/deluged
+    rm -f /etc/init.d/deluged
+}
+
+# Removes the ltConfig plugin older installs left in /etc/skel, which useradd -m copied into every new home
+function deluge_skel_cleanup() {
+    rm -f /etc/skel/.config/deluge/plugins/ltConfig-2.0.0.egg
+    rmdir /etc/skel/.config/deluge/plugins /etc/skel/.config/deluge /etc/skel/.config > /dev/null 2>&1
+    return 0
 }
 
 # The distribution's packages start their own instance (user debian-deluged, web interface on 0.0.0.0:8112
@@ -356,12 +363,7 @@ DHL
 
 function ltconfig() {
     dver=$(deluged -v | grep deluged | grep -oP '\d+\.\d+\.\d+')
-    mkdir -p /etc/skel/.config/deluge/plugins
     ltcver=2.0.0
-    if [[ ! -f /etc/skel/.config/deluge/plugins/ltConfig-${ltcver}.egg ]]; then
-        cd /etc/skel/.config/deluge/plugins/
-        wget -q https://github.com/ratanakvlun/deluge-ltconfig/releases/download/v${ltcver}/ltConfig-${ltcver}.egg
-    fi
     # as the user: root must not follow links planted in the user's config
     local plugins="/home/${u}/.config/deluge/plugins" ltconf="/home/${u}/.config/deluge/ltconfig.conf" new
     (cd / && runuser -u "$u" -- mkdir -p "$plugins")
@@ -396,9 +398,9 @@ function _dconf() {
             dweb_interface=127.0.0.1
             dweb_https=false
         fi
+        # ~/.config stays 700: www-data and rutorrent can list the home, other apps keep API keys there
+        _home_private "$u" >> "$log" 2>&1
         ltconfig
-        chmod 755 /home/${u}/.config
-        chmod 755 /home/${u}/.config/deluge
         cat > /home/${u}/.config/deluge/core.conf << DC
   {
     "file": 1,
