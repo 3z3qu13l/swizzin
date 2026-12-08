@@ -123,7 +123,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | nzbhydra | `/nzbhydra/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64 | | Java |
 | ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | | | | amd64, arm64 | | |
 | organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it |
-| panel | `/` | ☐ | ☐ | ☐ | ☐ | | | removed | | | The swizzin web panel. `box remove nginx` deletes its files but keeps `/install/.panel.lock`, so `box install panel` then answers "already installed" |
+| panel | `/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | | | The swizzin web panel; needs nginx. Runs as the `swizzin` system account, which `box remove panel` deletes with its unit. After `box remove nginx` it keeps running on 127.0.0.1; `box install nginx` brings it back, its sudo rules included |
 | plex | direct 32400 | ☐ | ☐ | ☐ | ☐ | | | | | | Claim the server at the first login |
 | prowlarr | `/prowlarr/` | ☐ | — | ☐ | ☐ | | | | | `PROWLARR_OWNER` | Upgrades itself from its UI; API with its key, no site password |
 | qbittorrent | `/qbittorrent/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | `QBITTORRENT_VERSION` | Asks which version |
@@ -133,8 +133,8 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | radarr | `/radarr/` | ☐ | — | ☐ | ☐ | | | | | `RADARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
 | rclone | | ☐ | ☐ | ☐ | ☐ | | | | | `RCLONE_ALLOW_OTHER` | `box upgrade rclone` restarts the running `rclone@<user>` mounts |
 | requestrr | `/requestrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Its own login only, no site password |
-| rtorrent | | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Asks which version; unit `rtorrent@<user>` |
-| rutorrent | `/rutorrent/` | ☐ | ☐ | ☐ | ☐ | | ☐ | removed | | | Needs nginx and rtorrent; also `box rtx` |
+| rtorrent | | ☐ | ☐ | ☐ | ☐ | | ☐ | | | `RTORRENT_VERSION` | Asks which version; unit `rtorrent@<user>` |
+| rutorrent | `/rutorrent/` | ☐ | ☐ | ☐ | ☐ | | ☐ | removed | | | Needs nginx and rtorrent; also `box rtx`; `box test` fails when ruTorrent cannot reach the rTorrent of a user (rtorrent or php-fpm stopped) |
 | sabnzbd | `/sabnzbd/` | ☐ | ☐ | ☐ | gen. | | | | | | |
 | seerr | port | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | | Needs nginx; the site password until its setup is done (local accounts reach 127.0.0.1 directly), then its own login only (Plex, Jellyfin or Emby accounts); about 2.5 GB of free RAM to build |
 | shellinabox | `/shell/` | ☐ | — | ☐ | ☐ | | | own port | | | Web terminal on port 4200 |

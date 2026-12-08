@@ -18,9 +18,11 @@ get_port() {
 # Attempts to verify that the service for an application specified by $1 is running.
 check_service() {
     echo_log_only "Checking $1 service is active"
+    local unit=$1
+    [[ $unit =~ \.(service|socket|timer|path|mount|target)$ ]] || unit+=.service
     systemctl -q is-active "$1" || {
         systemctl status "$1" >> $log 2>&1
-        echo_warn "$1.service not active!"
+        echo_warn "$unit not active!"
         return 1
     }
 }

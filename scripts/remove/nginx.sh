@@ -36,7 +36,6 @@ rm_if_exists "/install/.rutorrent.lock"
 # share.php is ruTorrent's
 rm_if_exists "/srv/fancyindex/flat-theme"
 rm_if_exists "/srv/panel"
-rm_if_exists "/etc/sudoers.d/panel"
 rm_if_exists "/etc/cron.d/set_interface"
 
 # rm_if_exists "/srv/organizr"
@@ -85,6 +84,11 @@ fi
 # Dispatcharr stays on 127.0.0.1: its interface, WebSockets and static files share one address only through nginx
 if [[ -f /install/.dispatcharr.lock ]]; then
     echo_warn "Dispatcharr cannot be reached without nginx: install nginx again, or remove Dispatcharr"
+fi
+
+# The panel keeps running on 127.0.0.1 with its sudo rules: box install nginx puts it back behind the site
+if [[ -f /install/.panel.lock ]]; then
+    echo_warn "The panel cannot be reached without nginx: install nginx again, or remove the panel"
 fi
 
 # Seerr stays on 127.0.0.1: without nginx, nothing would guard its setup page, and Plex tokens and passwords would cross the network unencrypted

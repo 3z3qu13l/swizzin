@@ -84,7 +84,7 @@ ZNCCONF
 fi
 
 # Check for LE cert, and copy it if available.
-if [[ -f /install/nginx.lock ]]; then
+if [[ -f /install/.nginx.lock ]]; then
     le_znc_hook
 fi
 
