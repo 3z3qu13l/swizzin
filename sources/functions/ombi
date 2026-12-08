@@ -78,7 +78,6 @@ function _ombi_fetch() {
     case "$(_os_arch)" in
         amd64) arch=x64 ;;
         arm64) arch=arm64 ;;
-        armhf) arch=arm ;;
         *)
             echo_error "$(_os_arch) is not supported by Ombi"
             return 1

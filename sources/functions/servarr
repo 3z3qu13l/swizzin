@@ -1,14 +1,13 @@
 #!/bin/bash
 # *arr apps (Sonarr, Radarr, Lidarr, Prowlarr, Readarr): download URL for this architecture, owner of the install
 
-# servarr_url <urlbase>: prints the download URL with &arch= for this architecture. Fails with a message on an architecture they do not build for
+# servarr_url <urlbase>: prints the download URL with &arch= for this architecture. Fails with a message on another architecture
 function servarr_url() {
     case "$(_os_arch)" in
         "amd64") echo "${1}&arch=x64" ;;
-        "armhf") echo "${1}&arch=arm" ;;
         "arm64") echo "${1}&arch=arm64" ;;
         *)
-            echo_error "Arch not supported" >&2
+            echo_error "$(_os_arch) is not supported by the *arr apps" >&2
             return 1
             ;;
     esac

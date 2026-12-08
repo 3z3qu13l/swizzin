@@ -25,7 +25,7 @@ What "fresh install that succeeds" tests do not see. Drawn from the checklists o
 - [ ] **The oldest supported** (Ubuntu 24.04 noble, Debian 12 bookworm): older git, PHP and Qt6 (Qt 6.4 on bookworm and noble, so qBittorrent 5.x installs qt6-swizzin), apt sources in `/etc/apt/sources.list` on bookworm. [bash_installer, nginx_disable_symlinks, php_pool_split]
 - [ ] **Debian 13 trixie**: `/tmp` in RAM (large files), SHA1 apt keys refused, `/etc/sysctl.conf` ignored at boot → **reboot the VM** and check again. [app_swap_install, os_support, sysctl_revert]
 - [ ] **Ubuntu 26.04 resolute**: `test` and `sudo` rewritten in Rust (wrong permission checks, chatty `visudo -q`). [rust_coreutils, sudoers_acl]
-- [ ] **ARM (arm64/armhf)**: package missing for the architecture, slow app start. [new_jvm_app, app_swap_install]
+- [ ] **ARM (arm64)**: package missing for the architecture, slow app start. [new_jvm_app, app_swap_install]
 
 ## 3. Failures to provoke
 

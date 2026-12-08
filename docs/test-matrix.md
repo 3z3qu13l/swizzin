@@ -85,7 +85,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 
 | App | Web | Install | Upgrade | Remove | Test | chpasswd | Users | Off nginx | Arch | Env | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| autobrr | `/autobrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64, armhf | | |
+| autobrr | `/autobrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
 | bazarr | `/bazarr/` | ☐ | — | ☐ | gen. | | | | | | Links to Sonarr and Radarr when installed |
 | btsync | direct 8888 | ☐ | — | ☐ | ☐ | | | | | | Unit `resilio-sync`; web UI on the server address |
 | calibre | | ☐ | ☐ | ☐ | ☐ | | | | | `CALIBRE_LIBRARY_*` | Command-line tools; needed by calibrecs and calibreweb |
@@ -96,14 +96,14 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | duckdns | | ☐ | — | ☐ | ☐ | | | | | | Needs a DuckDNS token |
 | emby | `/emby/` | ☐ | ☐ | ☐ | ☐ | | | | | | Unit `emby-server`; stops Jellyfin |
 | ffmpeg | | ☐ | — | ☐ | ☐ | | | | | | Refuses to be removed while ruTorrent, Navidrome, Dispatcharr, Superstation or Bazarr is installed |
-| filebrowser | `/filebrowser/` | ☐ | ☐ | ☐ | ☐ | ☐ | | | amd64, arm64, armhf | | |
-| filebrowserquantum | `/filebrowserquantum/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64, armhf | | |
+| filebrowser | `/filebrowser/` | ☐ | ☐ | ☐ | ☐ | ☐ | | | amd64, arm64 | | |
+| filebrowserquantum | `/filebrowserquantum/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | flood | `/flood/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Unit `flood@<user>`; needs a torrent client |
-| gotify | `/gotify/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64, armhf | | |
-| jackett | `/jackett/` | ☐ | — | ☐ | ☐ | | | | amd64, arm64, armhf | | Unit `jackett@<master>` |
+| gotify | `/gotify/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
+| jackett | `/jackett/` | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | | Unit `jackett@<master>` |
 | jellyfin | `/jellyfin/` | ☐ | — | ☐ | ☐ | | | | | | Stops Emby |
 | jfago | `/jfa-go/` | ☐ | — | ☐ | ☐ | | | | | | Needs Jellyfin or Emby |
-| kavita | `/kavita/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64, armhf | | |
+| kavita | `/kavita/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | komga | `/komga/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | Java |
 | letsencrypt | | ☐ | — | — | gen. | | | | | `LE_*` | Needs a real domain name; no remove script; renews the certificate of dispatcharr, listenarr, seerr, superstation, uptimekuma and swizdash; creates no lock, so `box test` runs only when named, and the generic test fails |
 | librespeed | `/librespeed/` | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; installs the latest release, `box upgrade` also converts an older git copy |
@@ -112,32 +112,32 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | lounge | `/irc/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | | The Lounge |
 | medusa | `/medusa/` | ☐ | — | ☐ | ☐ | | | | | | |
 | mylar | `/mylar/` | ☐ | ☐ | ☐ | ☐ | | | | | | |
-| navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64, armhf | | Uses ffmpeg when installed |
+| navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64 | | Uses ffmpeg when installed |
 | netdata | `/netdata/` | ☐ | — | ☐ | gen. | | | | | | |
-| netronome | `/netronome/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64, armhf | | |
+| netronome | `/netronome/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
 | nextcloud | `/nextcloud/` | ☐ | — | ☐ | ☐ | | | | | | Needs nginx; database |
 | nginx | site | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade nginx` resets its config; see `box remove nginx` above |
-| notifiarr | `/notifiarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64, armhf | `NOTIFIARR_API_KEY` | Needs a notifiarr.com API key |
+| notifiarr | `/notifiarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | `NOTIFIARR_API_KEY` | Needs a notifiarr.com API key |
 | nzbget | `/nzbget/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | |
 | nzbhydra | `/nzbhydra/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64 | | Java |
-| ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | | | | amd64, arm64, armhf | | |
+| ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | | | | amd64, arm64 | | |
 | organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it |
 | panel | `/` | ☐ | ☐ | ☐ | ☐ | | | removed | | | The swizzin web panel. `box remove nginx` deletes its files but keeps `/install/.panel.lock`, so `box install panel` then answers "already installed" |
 | plex | direct 32400 | ☐ | ☐ | ☐ | ☐ | | | | | | Claim the server at the first login |
 | prowlarr | `/prowlarr/` | ☐ | — | ☐ | ☐ | | | | | `PROWLARR_OWNER` | Upgrades itself from its UI; API with its key, no site password |
 | qbittorrent | `/qbittorrent/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | `QBITTORRENT_VERSION` | Asks which version |
 | quassel | direct 4242 | ☐ | — | ☐ | ☐ | | | | | | Unit `quasselcore`; test with a Quassel client |
-| qui | `/qui/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64, armhf | | |
+| qui | `/qui/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
 | quota | | ☐ | — | ☐ | ☐ | | | | | | Disk quotas per user |
 | radarr | `/radarr/` | ☐ | — | ☐ | ☐ | | | | | `RADARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
 | rclone | | ☐ | ☐ | ☐ | ☐ | | | | | `RCLONE_ALLOW_OTHER` | `box upgrade rclone` restarts the running `rclone@<user>` mounts |
-| requestrr | `/requestrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64, armhf | | Its own login only, no site password |
+| requestrr | `/requestrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Its own login only, no site password |
 | rtorrent | | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Asks which version; unit `rtorrent@<user>` |
 | rutorrent | `/rutorrent/` | ☐ | ☐ | ☐ | ☐ | | ☐ | removed | | | Needs nginx and rtorrent; also `box rtx` |
 | sabnzbd | `/sabnzbd/` | ☐ | ☐ | ☐ | gen. | | | | | | |
 | seerr | port | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | | Needs nginx; the site password until its setup is done (local accounts reach 127.0.0.1 directly), then its own login only (Plex, Jellyfin or Emby accounts); about 2.5 GB of free RAM to build |
 | shellinabox | `/shell/` | ☐ | — | ☐ | ☐ | | | own port | | | Web terminal on port 4200 |
-| shinkro | `/shinkro/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64, armhf | | |
+| shinkro | `/shinkro/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
 | sickchill | `/sickchill/` | ☐ | — | ☐ | ☐ | | | | | | |
 | sickgear | `/sickgear/` | ☐ | — | ☐ | ☐ | | | | | | |
 | sonarr | `/sonarr/` | ☐ | — | ☐ | ☐ | | | | | `SONARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
@@ -145,9 +145,9 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | superstation | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
 | swizdash | port 8444 | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; Install buttons come from its catalog |
 | syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade syncthing` migrates to v2; not in `--all` |
-| tailscale | | ☐ | — | ☐ | ☐ | | | | amd64, arm64, armhf | `TAILSCALE_AUTHKEY` | VPN; unit `tailscaled`; apt updates it; without the key, the install starts no login: run `tailscale up --reset --accept-dns=false` over SSH (needed after a dashboard install too); the test fails until the server is logged in and up |
+| tailscale | | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | `TAILSCALE_AUTHKEY` | VPN; unit `tailscaled`; apt updates it; without the key, the install starts no login: run `tailscale up --reset --accept-dns=false` over SSH (needed after a dashboard install too); the test fails until the server is logged in and up |
 | tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | | | | | | Needs Plex to be useful |
-| transfersh | `/transfersh/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64, armhf | | Needs nginx |
+| transfersh | `/transfersh/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | | Needs nginx |
 | transmission | `/transmission/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | own port | | | Unit `transmission@<user>` |
 | uptimekuma | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
 | vsftpd | FTP 21 | ☐ | — | ☐ | ☐ | | | | | | Test with an FTP client and the user's login |

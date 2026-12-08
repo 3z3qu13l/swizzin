@@ -27,7 +27,6 @@ function transfersh_download_latest() {
     case "$(_os_arch)" in
         amd64) arch=amd64 ;;
         arm64) arch=arm64-v8a ;;
-        armhf) arch=armv7 ;;
         *)
             echo_error "$(_os_arch) is not supported by transfer.sh"
             exit 1

@@ -68,14 +68,12 @@ function _source_setup() {
 _source_setup "$@"
 
 function _arch_check() {
-    if [[ ! $(uname -m) =~ ("x86_64"|"aarch64") ]]; then
-        echo_warn "$(_os_arch) detected!"
-        echo_warn "This is an unsupported architecture and THINGS MIGHT BREAK.\nDO NOT CREATE ISSUES ON GITHUB."
-        ask "Agree with the above and continue?" N || exit 1
-        echo
-    else
-        echo_log_only "Arch detected as $(_os_arch)"
+    # the installed system, not the kernel: 32-bit Raspberry Pi OS boots a 64-bit kernel on a Pi 4 or 5
+    if [[ ! $(_os_arch) =~ ^(amd64|arm64)$ ]]; then
+        echo_error "$(_os_arch) is not supported: swizzin runs on amd64 (x86_64) and arm64 (aarch64) only"
+        exit 1
     fi
+    echo_log_only "Arch detected as $(_os_arch)"
 }
 _arch_check
 function _option_parse() {

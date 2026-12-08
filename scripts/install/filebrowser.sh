@@ -25,9 +25,6 @@ _install() {
         "amd64" | "arm64")
             fb_arch="$(_os_arch)"
             ;;
-        "armhf")
-            fb_arch="(uname -r)"
-            ;;
         *)
             echo_error "$(_os_arch) not supported by filebrowser"
             exit 1
