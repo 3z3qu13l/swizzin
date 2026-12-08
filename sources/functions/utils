@@ -216,6 +216,7 @@ function app_docs() {
         notifiarr) echo https://github.com/Notifiarr/notifiarr ;;
         qui) echo https://github.com/autobrr/qui ;;
         requestrr) echo https://github.com/thomst08/requestrr ;;
+        seerr) echo https://github.com/seerr-team/seerr ;;
         shinkro) echo https://github.com/shinkro/shinkro ;;
         sportarr) echo https://github.com/Sportarr/Sportarr ;;
         superstation) echo https://github.com/austin-72/superstation-iptv ;;

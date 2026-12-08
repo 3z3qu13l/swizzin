@@ -1,0 +1,208 @@
+#!/bin/bash
+# Seerr helpers: build a release in /opt/seerr, tell whether its setup is done
+# https://github.com/seerr-team/seerr
+
+#shellcheck source=sources/functions/npm
+. /etc/swizzin/sources/functions/npm
+
+seerr_dir=/opt/seerr
+seerr_unit=/etc/systemd/system/seerr.service
+# The Node.js npm_install puts in /usr/bin, never an nvm one in root's PATH (see swizdash)
+seerr_node=/usr/bin/node
+seerr_nginx_conf=/etc/nginx/sites-enabled/seerr
+
+function _seerr_datadir() {
+    echo "/home/$(_get_master_username)/.config/seerr"
+}
+
+# Prints the port Seerr listens on, from its unit
+function seerr_port() {
+    grep -oP '^Environment=PORT=\K[0-9]+' "$seerr_unit"
+}
+
+# Prints the HTTPS port nginx serves Seerr on, nothing without its server block
+function seerr_nginx_port() {
+    grep -oP 'listen \K[0-9]+' "$seerr_nginx_conf" 2> /dev/null | head -1
+}
+
+# _seerr_package_field <package.json> <key>: prints that key, nothing when it is missing. Parsed as data: a require()
+# would run a package.json.js, or a folder's index.js, as root
+function _seerr_package_field() {
+    "$seerr_node" -e 'const p = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(p[process.argv[2]] ?? "")' "$1" "$2" 2> /dev/null
+}
+
+# Prints the installed Seerr version, nothing when there is none
+function seerr_installed_version() {
+    _seerr_package_field "${seerr_dir}/package.json" version
+}
+
+# Seerr asks for Node.js 22.19 or newer, and npx, which Debian's nodejs package lacks
+function _seerr_node_ok() {
+    [[ -x /usr/bin/npx ]] && "$seerr_node" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 19) ? 0 : 1)' 2> /dev/null
+}
+
+# seerr_setup_done: succeeds once the admin has finished Seerr's setup: a media server chosen, so its
+# Plex, Jellyfin and Emby sign-ins no longer make the first visitor the admin. Read as the master, who owns the file,
+# through setpriv: runuser would log a PAM session each minute the timer calls it
+function seerr_setup_done() {
+    local settings master
+    master=$(_get_master_username)
+    settings="$(_seerr_datadir)/settings.json"
+    [[ -f $settings ]] || return 1
+    setpriv --reuid="$master" --regid="$(id -g "$master")" --clear-groups -- "$seerr_node" -e '
+        const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+        process.exit(s.public.initialized === true && [1, 2, 3].includes(s.main.mediaServerType) ? 0 : 1);' "$settings" 2> /dev/null
+}
+
+# seerr_open_when_setup: run by seerr-setup.timer. Once the setup is done, writes the nginx conf without the site
+# password (nginx/seerr.sh, which also stops the timer) and reloads nginx
+function seerr_open_when_setup() {
+    seerr_setup_done || return 0
+    bash /etc/swizzin/scripts/nginx/seerr.sh && systemctl reload nginx
+}
+
+# Waits up to 3 minutes, a long database migration included, for Seerr to answer on its port
+function _seerr_answers() {
+    for _ in {1..36}; do
+        sleep 5
+        curl -fsS -o /dev/null "http://127.0.0.1:$(seerr_port)/api/v1/status" >> "$log" 2>&1 && return 0
+    done
+    return 1
+}
+
+# Warns when the build is likely to run out of memory or disk: about 2.5 GB of RAM, and 3 GB in /opt
+# next to the running release
+function _seerr_check_resources() {
+    local ram disk
+    ram=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
+    disk=$(df -Pm /opt | awk 'NR == 2 { print $4 }')
+    if ((ram < 2560)); then
+        echo_warn "Only ${ram} MB of memory is available, the Seerr build needs about 2.5 GB: it may fail, or the kernel may kill another app (a download client, Plex) to free memory"
+    fi
+    if ((disk < 3072)); then
+        echo_warn "Only ${disk} MB is free in /opt, the Seerr build needs about 3 GB"
+    fi
+}
+
+# Builds the latest release, as the master, then swaps it in place of $seerr_dir: the service, if it runs,
+# stops for the swap only. Exits on failure, the current version left in place, or put back with its
+# database and settings when the new one does not answer after starting
+function seerr_download_latest() {
+    local user datadir version old_version pm backup='' f failed tmp new="${seerr_dir}.new" active=''
+    user=$(_get_master_username)
+    datadir=$(_seerr_datadir)
+    _seerr_node_ok || npm_install
+    if ! _seerr_node_ok; then
+        echo_error "Seerr needs Node.js 22.19 or newer in ${seerr_node}, found: $("$seerr_node" -v 2> /dev/null || echo none)"
+        exit 1
+    fi
+    version=$(github_latest_version seerr-team/seerr)
+    if [[ -z $version ]]; then
+        echo_error "Could not find the latest Seerr release"
+        exit 1
+    fi
+    _seerr_check_resources
+
+    echo_progress_start "Downloading Seerr ${version}"
+    tmp=$(mktemp)
+    if ! curl -fsSL --retry 2 -o "$tmp" "https://github.com/seerr-team/seerr/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
+        rm -f "$tmp"
+        echo_error "Could not download Seerr"
+        exit 1
+    fi
+    rm -rf "$new"
+    mkdir -p "$new"
+    if ! tar -xzf "$tmp" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1; then
+        rm -rf "$tmp" "$new"
+        echo_error "The Seerr archive is damaged"
+        exit 1
+    fi
+    rm -f "$tmp"
+    echo_progress_done
+
+    echo_progress_start "Building Seerr, this takes several minutes"
+    # the pnpm version the release pins
+    pm=$(_seerr_package_field "${new}/package.json" packageManager)
+    # Seerr's .npmrc refuses any Node.js but 22 (engine-strict): it runs on the newer one npm_install brings
+    sed -i '/^engine-strict/d' "$new/.npmrc" >> "$log" 2>&1
+    # the packages' install scripts run as the master, not root; pnpm, its store and the caches go away with the build.
+    # Its package.json lets only sqlite3, bcrypt and sharp run install scripts, which fetch their native modules,
+    # checked below. The second install, from scratch, leaves out the build tools (about 250 MB)
+    chown -R "$user:" "$new"
+    if [[ $pm != pnpm@* ]] ||
+        ! (cd "$new" && runuser -u "$user" -- env HOME="$new" npm_config_cache="$new/.npm-cache" CI=true CYPRESS_INSTALL_BINARY=0 \
+            NEXT_TELEMETRY_DISABLED=1 PM="$pm" sh -c 'npx --yes "$PM" install --frozen-lockfile &&
+                npx --yes "$PM" build && rm -rf node_modules &&
+                npx --yes "$PM" install --prod --frozen-lockfile') >> "$log" 2>&1 ||
+        [[ ! -f $new/dist/index.js ]] ||
+        ! (cd "$new" && runuser -u "$user" -- "$seerr_node" -e 'require("sqlite3"); require("bcrypt"); require("sharp")') >> "$log" 2>&1; then
+        rm -rf "$new"
+        echo_error "Could not build Seerr (see $log)"
+        exit 1
+    fi
+    # as the master, who owns them until the chown: a link planted there would point root elsewhere
+    runuser -u "$user" -- rm -rf "$new/.npm-cache" "$new/.local" "$new/.cache" "$new/.next/cache"
+    # root owns the code: the service must not be able to change what it runs
+    chown -R root:root "$new"
+    chmod -R u=rwX,go=rX "$new"
+    echo_progress_done
+
+    systemctl -q is-active seerr && active=1 && systemctl stop seerr
+    # the new version migrates the database and the settings on its first start: the last version's copy stays next to them
+    if [[ -f $datadir/db/db.sqlite3 ]]; then
+        old_version=$(seerr_installed_version)
+        backup="${old_version:-old}.bak"
+        rm -f "$datadir"/db/db.sqlite3*.bak "$datadir"/settings.json.*.bak
+        for f in db/db.sqlite3 db/db.sqlite3-wal db/db.sqlite3-shm settings.json; do
+            [[ -f $datadir/$f ]] || continue
+            if ! runuser -u "$user" -- cp -p "$datadir/$f" "$datadir/$f.$backup"; then
+                rm -rf "$new"
+                [[ -n $active ]] && systemctl start seerr
+                echo_error "Could not back up the Seerr database, nothing changed"
+                exit 1
+            fi
+        done
+    fi
+    rm -rf "${seerr_dir}.old"
+    if [[ -d $seerr_dir ]] && ! mv "$seerr_dir" "${seerr_dir}.old"; then
+        rm -rf "$new"
+        echo_error "Could not move the current Seerr aside"
+        exit 1
+    fi
+    if ! mv "$new" "$seerr_dir"; then
+        [[ -d ${seerr_dir}.old ]] && mv "${seerr_dir}.old" "$seerr_dir"
+        echo_error "Could not install Seerr in ${seerr_dir}"
+        exit 1
+    fi
+    if [[ -n $active ]]; then
+        systemctl start seerr
+        if ! _seerr_answers; then
+            # without a database copy the old version would open a database the new one may have migrated
+            if [[ ! -d ${seerr_dir}.old || -z $backup ]]; then
+                echo_error "Seerr ${version} did not start (journalctl -u seerr), and there is no database copy to go back with: the previous version stays in ${seerr_dir}.old"
+                exit 1
+            fi
+            systemctl stop seerr
+            rm -rf "$seerr_dir"
+            if ! mv "${seerr_dir}.old" "$seerr_dir"; then
+                echo_error "Seerr ${version} did not start, and the previous version could not be put back: it is in ${seerr_dir}.old"
+                exit 1
+            fi
+            rm -f "$datadir"/db/db.sqlite3-wal "$datadir"/db/db.sqlite3-shm
+            failed=''
+            for f in db/db.sqlite3 db/db.sqlite3-wal db/db.sqlite3-shm settings.json; do
+                [[ -f $datadir/$f.$backup ]] || continue
+                runuser -u "$user" -- cp -p "$datadir/$f.$backup" "$datadir/$f" || failed+=" $f"
+            done
+            if [[ -n $failed ]]; then
+                echo_error "Seerr ${version} did not start; ${old_version} is back, stopped, but these files could not be restored:${failed}. Copy each ${datadir}/<file>.${backup} over it as ${user}, then systemctl start seerr"
+                exit 1
+            fi
+            systemctl start seerr
+            echo_error "Seerr ${version} did not start (journalctl -u seerr): ${old_version} and its database are back"
+            exit 1
+        fi
+    fi
+    rm -rf "${seerr_dir}.old"
+    return 0
+}

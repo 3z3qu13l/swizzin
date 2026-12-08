@@ -87,6 +87,11 @@ if [[ -f /install/.dispatcharr.lock ]]; then
     echo_warn "Dispatcharr cannot be reached without nginx: install nginx again, or remove Dispatcharr"
 fi
 
+# Seerr stays on 127.0.0.1: without nginx, nothing would guard its setup page, and Plex tokens and passwords would cross the network unencrypted
+if [[ -f /install/.seerr.lock ]]; then
+    echo_warn "Seerr cannot be reached without nginx: install nginx again, or remove Seerr"
+fi
+
 # Gotify back on its own port, open to the network, its cookie no longer HTTPS only
 if [[ -f /install/.gotify.lock ]]; then
     #shellcheck source=sources/functions/gotify
