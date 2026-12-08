@@ -17,20 +17,30 @@
 # Get our some useful information from functions in the sourced utils script
 username="$(_get_master_username)"
 
-if [[ $(systemctl is-active emby) == "active" ]]; then
-    active=emby
-fi
-
-if [[ -n $active ]]; then
-    echo_info "Jellyfin and Emby cannot be active at the same time.\nDo you want to disable $active and continue with the installation?\nDon't worry, your install will remain"
-    if ask "Do you want to disable $active?" Y; then
-        disable=yes
+active=()
+for rival in emby-server; do
+    if [[ $(systemctl is-active "$rival") == "active" ]]; then
+        active+=("$rival")
     fi
-    if [[ $disable == "yes" ]]; then
+done
+
+if [[ ${#active[@]} -gt 0 ]]; then
+    case ${JELLYFIN_DISABLE_OTHER,,} in
+        yes | no) JELLYFIN_DISABLE_OTHER=${JELLYFIN_DISABLE_OTHER,,} ;;
+        "")
+            echo_info "Jellyfin and Emby cannot be active at the same time.\nDo you want to disable ${active[*]} and continue with the installation?\nDon't worry, your install will remain"
+            if ask "Do you want to disable ${active[*]}?" Y; then
+                JELLYFIN_DISABLE_OTHER=yes
+            fi
+            ;;
+        *) echo_warn "JELLYFIN_DISABLE_OTHER must be yes or no; \"$JELLYFIN_DISABLE_OTHER\" is read as no" ;;
+    esac
+    if [[ $JELLYFIN_DISABLE_OTHER == "yes" ]]; then
         echo_progress_start "Disabling service"
-        systemctl disable -q --now ${active} >> ${log} 2>&1
+        systemctl disable -q --now "${active[@]}" >> "${log}" 2>&1
         echo_progress_done
     else
+        echo_error "${active[*]} running; set JELLYFIN_DISABLE_OTHER=yes to disable it and install Jellyfin"
         exit 1
     fi
 fi

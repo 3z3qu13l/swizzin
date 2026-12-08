@@ -95,14 +95,14 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | deluge | `/deluge/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `DELUGE_VERSION` | Asks which version; also test `box test delugeweb` |
 | dispatcharr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | unreachable | amd64, arm64 | | Needs nginx; PostgreSQL and Redis; about 1.5 GB of free RAM to build |
 | duckdns | | ☐ | — | ☐ | ☐ | | | | | | Needs a DuckDNS token |
-| emby | `/emby/` | ☐ | ☐ | ☐ | ☐ | | | | | | Unit `emby-server`; stops Jellyfin |
+| emby | `/emby/` | ☐ | ☐ | ☐ | ☐ | | | | | `EMBY_DISABLE_OTHER` | Unit `emby-server`; stops Jellyfin |
 | ffmpeg | | ☐ | — | ☐ | ☐ | | | | | | Refuses to be removed while ruTorrent, Navidrome, Dispatcharr, Superstation or Bazarr is installed |
 | filebrowser | `/filebrowser/` | ☐ | ☐ | ☐ | ☐ | ☐ | | | amd64, arm64 | | |
 | filebrowserquantum | `/filebrowserquantum/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | flood | `/flood/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Unit `flood@<user>`; needs a torrent client |
 | gotify | `/gotify/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | jackett | `/jackett/` | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | | Unit `jackett@<master>` |
-| jellyfin | `/jellyfin/` | ☐ | — | ☐ | ☐ | | | | | | Stops Emby |
+| jellyfin | `/jellyfin/` | ☐ | — | ☐ | ☐ | | | | | `JELLYFIN_DISABLE_OTHER` | Stops Emby |
 | jfago | `/jfa-go/` | ☐ | — | ☐ | ☐ | | | | | | Needs Jellyfin or Emby |
 | kavita | `/kavita/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | komga | `/komga/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | Java |
@@ -111,7 +111,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | lidarr | `/lidarr/` | ☐ | — | ☐ | ☐ | | | | | `LIDARR_OWNER` | Upgrades itself from its UI |
 | listenarr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64 only | | Behind the site password; `/api/` with its API key |
 | lounge | `/irc/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | | The Lounge |
-| medusa | `/medusa/` | ☐ | — | ☐ | ☐ | | | | | | |
+| medusa | `/medusa/` | ☐ | — | ☐ | ☐ | | | | | `MEDUSA_DISABLE_OTHER` | |
 | mylar | `/mylar/` | ☐ | ☐ | ☐ | ☐ | | | | | | |
 | navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64 | | Uses ffmpeg when installed |
 | netdata | `/netdata/` | ☐ | — | ☐ | gen. | | | | | | |
@@ -139,8 +139,8 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | seerr | port | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | | Needs nginx; the site password until its setup is done (local accounts reach 127.0.0.1 directly), then its own login only (Plex, Jellyfin or Emby accounts); about 2.5 GB of free RAM to build |
 | shellinabox | `/shell/` | ☐ | — | ☐ | ☐ | | | own port | | | Web terminal on port 4200 |
 | shinkro | `/shinkro/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
-| sickchill | `/sickchill/` | ☐ | — | ☐ | ☐ | | | | | | |
-| sickgear | `/sickgear/` | ☐ | — | ☐ | ☐ | | | | | | |
+| sickchill | `/sickchill/` | ☐ | — | ☐ | ☐ | | | | | `SICKCHILL_DISABLE_OTHER` | |
+| sickgear | `/sickgear/` | ☐ | — | ☐ | ☐ | | | | | `SICKGEAR_DISABLE_OTHER` | |
 | sonarr | `/sonarr/` | ☐ | — | ☐ | ☐ | | | | | `SONARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
 | sportarr | `/sportarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | API with its key; IPTV paths keep the site password |
 | superstation | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |

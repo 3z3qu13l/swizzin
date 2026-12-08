@@ -541,6 +541,10 @@ EOSD
 function _adduser() {
     master=$(cut -d: -f1 < /root/.master.info)
     for u in "${users[@]}"; do
+        if [[ -f /opt/lounge/.thelounge/users/$u.json ]]; then
+            echo_info "$u already has a lounge account, kept as is"
+            continue
+        fi
         echo_progress_start "Adding $u to lounge"
         if [[ $u = "$master" ]]; then
             password=$(cut -d: -f2- < /root/.master.info)
@@ -565,7 +569,7 @@ EOU
 users=($(cut -d: -f1 < /etc/htpasswd))
 
 if [[ -n $1 ]]; then
-    users=$1
+    users=("$1")
     _adduser
     exit 0
 fi

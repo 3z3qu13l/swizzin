@@ -15,20 +15,30 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-if [[ $(systemctl is-active jellyfin) == "active" ]]; then
-    active=jellyfin
-fi
-
-if [[ -n $active ]]; then
-    echo_info "Jellyfin and Emby cannot be active at the same time.\nDo you want to disable $active and continue with the installation?\nDon't worry, your install will remain"
-    if ask "Do you want to disable $active?" Y; then
-        disable=yes
+active=()
+for rival in jellyfin; do
+    if [[ $(systemctl is-active "$rival") == "active" ]]; then
+        active+=("$rival")
     fi
-    if [[ $disable == "yes" ]]; then
+done
+
+if [[ ${#active[@]} -gt 0 ]]; then
+    case ${EMBY_DISABLE_OTHER,,} in
+        yes | no) EMBY_DISABLE_OTHER=${EMBY_DISABLE_OTHER,,} ;;
+        "")
+            echo_info "Jellyfin and Emby cannot be active at the same time.\nDo you want to disable ${active[*]} and continue with the installation?\nDon't worry, your install will remain"
+            if ask "Do you want to disable ${active[*]}?" Y; then
+                EMBY_DISABLE_OTHER=yes
+            fi
+            ;;
+        *) echo_warn "EMBY_DISABLE_OTHER must be yes or no; \"$EMBY_DISABLE_OTHER\" is read as no" ;;
+    esac
+    if [[ $EMBY_DISABLE_OTHER == "yes" ]]; then
         echo_progress_start "Disabling service"
-        systemctl disable -q --now ${active} >> ${log} 2>&1
+        systemctl disable -q --now "${active[@]}" >> "${log}" 2>&1
         echo_progress_done
     else
+        echo_error "${active[*]} running; set EMBY_DISABLE_OTHER=yes to disable it and install Emby"
         exit 1
     fi
 fi

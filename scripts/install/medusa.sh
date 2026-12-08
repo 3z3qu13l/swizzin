@@ -6,24 +6,30 @@ user=$(cut -d: -f1 < /root/.master.info)
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-if [[ $(systemctl is-active sickgear) == "active" ]]; then
-    active=sickgear
-fi
-
-if [[ $(systemctl is-active sickchill) == "active" ]]; then
-    active=sickchill
-fi
-
-if [[ -n $active ]]; then
-    echo_info "SickChill and Medusa and Sickgear cannot be active at the same time.\nDo you want to disable $active and continue with the installation?\nDon't worry, your install will remain at /opt/$active"
-    if ask "Do you want to disable $active?" Y; then
-        disable=yes
+active=()
+for rival in sickgear sickchill; do
+    if [[ $(systemctl is-active "$rival") == "active" ]]; then
+        active+=("$rival")
     fi
-    if [[ $disable == "yes" ]]; then
+done
+
+if [[ ${#active[@]} -gt 0 ]]; then
+    case ${MEDUSA_DISABLE_OTHER,,} in
+        yes | no) MEDUSA_DISABLE_OTHER=${MEDUSA_DISABLE_OTHER,,} ;;
+        "")
+            echo_info "SickChill and Medusa and Sickgear cannot be active at the same time.\nDo you want to disable ${active[*]} and continue with the installation?\nDon't worry, your install will remain in /opt"
+            if ask "Do you want to disable ${active[*]}?" Y; then
+                MEDUSA_DISABLE_OTHER=yes
+            fi
+            ;;
+        *) echo_warn "MEDUSA_DISABLE_OTHER must be yes or no; \"$MEDUSA_DISABLE_OTHER\" is read as no" ;;
+    esac
+    if [[ $MEDUSA_DISABLE_OTHER == "yes" ]]; then
         echo_progress_start "Disabling service"
-        systemctl disable -q --now ${active} >> ${log} 2>&1
+        systemctl disable -q --now "${active[@]}" >> "${log}" 2>&1
         echo_progress_done
     else
+        echo_error "${active[*]} running; set MEDUSA_DISABLE_OTHER=yes to disable it and install Medusa"
         exit 1
     fi
 fi
@@ -79,5 +85,5 @@ else
     echo_info "Medusa will run on port 8081"
 fi
 
-echo_success "Medua installed"
+echo_success "Medusa installed"
 touch /install/.medusa.lock

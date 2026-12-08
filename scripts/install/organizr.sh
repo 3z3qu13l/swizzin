@@ -115,7 +115,7 @@ organizr_addusers() {
 
 #Catch script being called with parameter
 if [[ -n $1 ]]; then
-    users=$1
+    users=("$1")
 
     organizr_addusers
     exit 0
