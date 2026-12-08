@@ -82,6 +82,11 @@ if [[ -f /install/.transfersh.lock ]]; then
     echo_warn "transfer.sh cannot be reached without nginx: install nginx again, or remove transfer.sh"
 fi
 
+# Netdata stays on 127.0.0.1: it has no login, so on its own port it would show the server's state to anyone
+if [[ -f /install/.netdata.lock ]]; then
+    echo_warn "Netdata cannot be reached without nginx: install nginx again, or remove Netdata"
+fi
+
 # Dispatcharr stays on 127.0.0.1: its interface, WebSockets and static files share one address only through nginx
 if [[ -f /install/.dispatcharr.lock ]]; then
     echo_warn "Dispatcharr cannot be reached without nginx: install nginx again, or remove Dispatcharr"

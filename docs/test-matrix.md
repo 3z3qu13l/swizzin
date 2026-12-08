@@ -114,7 +114,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | medusa | `/medusa/` | ☐ | — | ☐ | ☐ | | | | | | |
 | mylar | `/mylar/` | ☐ | ☐ | ☐ | ☐ | | | | | | |
 | navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64 | | Uses ffmpeg when installed |
-| netdata | `/netdata/` | ☐ | — | ☐ | gen. | | | | | | |
+| netdata | `/netdata/` | ☐ | — | ☐ | gen. | | | unreachable | | | No login of its own: behind nginx it listens on 127.0.0.1 only; without nginx, on every address without a password |
 | netronome | `/netronome/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
 | nextcloud | `/nextcloud/` | ☐ | — | ☐ | ☐ | | | | | | Needs nginx; database |
 | nginx | site | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade nginx` resets its config; see `box remove nginx` above |

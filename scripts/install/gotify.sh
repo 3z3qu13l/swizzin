@@ -77,7 +77,7 @@ echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx for Gotify"
-    bash /etc/swizzin/scripts/nginx/gotify.sh
+    bash /etc/swizzin/scripts/nginx/gotify.sh || exit 1
     systemctl reload nginx
     echo_progress_done
 fi
