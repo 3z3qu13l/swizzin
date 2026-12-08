@@ -7,7 +7,8 @@
 #shellcheck source=sources/functions/seerr
 . /etc/swizzin/sources/functions/seerr
 
-# its setup page makes the first visitor the admin: the site password stays in front of it until the setup is done
+# its setup page makes the first visitor the admin: the site password stays in front of it until the setup is done,
+# but local accounts can reach its port directly (the end message says so)
 if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "Seerr needs nginx: install nginx first"
     exit 1
@@ -28,7 +29,10 @@ seerr_download_latest
 echo_progress_start "Configuring Seerr"
 # a ~/.config made here by root would lock the master out of it
 [[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
-runuser -u "$user" -- mkdir -p -m 700 "$datadir"
+if ! runuser -u "$user" -- mkdir -p -m 700 "$datadir"; then
+    echo_error "Could not create ${datadir} as ${user}"
+    exit 1
+fi
 
 cat > "$seerr_unit" <<- SERV
 	[Unit]
@@ -123,4 +127,5 @@ if seerr_setup_done; then
     echo_info "Log in with your Plex, Jellyfin or Emby account"
 else
     echo_info "Log in with your swizzin master credentials, then finish Seerr's setup with your Plex, Jellyfin or Emby admin account: the swizzin password is asked until then, Seerr's own login only afterwards"
+    echo_warn "Finish Seerr's setup now: until then every account on this server can reach Seerr directly on 127.0.0.1:${port}, without the site password, and make itself its admin"
 fi

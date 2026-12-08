@@ -26,7 +26,7 @@ if [[ -z $port || -z $cert || -z $key || -z $master ]]; then
 fi
 
 # Until a media server is chosen, Seerr makes admin whoever signs in first, with any Jellyfin server they name: the
-# master's site password stays in front. Afterwards Seerr's own login only, which its users and the apps calling its
+# master's site password stays in front (local accounts still reach its port directly). Afterwards Seerr's own login only, which its users and the apps calling its
 # API with its key go through
 if seerr_setup_done; then
     auth="auth_basic off;"

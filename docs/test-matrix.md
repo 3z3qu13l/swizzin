@@ -135,7 +135,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | rtorrent | | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Asks which version; unit `rtorrent@<user>` |
 | rutorrent | `/rutorrent/` | ☐ | ☐ | ☐ | ☐ | | ☐ | removed | | | Needs nginx and rtorrent; also `box rtx` |
 | sabnzbd | `/sabnzbd/` | ☐ | ☐ | ☐ | gen. | | | | | | |
-| seerr | port | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | | Needs nginx; the site password until its setup is done, then its own login only (Plex, Jellyfin or Emby accounts); about 2.5 GB of free RAM to build |
+| seerr | port | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | | Needs nginx; the site password until its setup is done (local accounts reach 127.0.0.1 directly), then its own login only (Plex, Jellyfin or Emby accounts); about 2.5 GB of free RAM to build |
 | shellinabox | `/shell/` | ☐ | — | ☐ | ☐ | | | own port | | | Web terminal on port 4200 |
 | shinkro | `/shinkro/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64, armhf | | |
 | sickchill | `/sickchill/` | ☐ | — | ☐ | ☐ | | | | | | |
@@ -145,6 +145,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | superstation | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
 | swizdash | port 8444 | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; Install buttons come from its catalog |
 | syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade syncthing` migrates to v2; not in `--all` |
+| tailscale | | ☐ | — | ☐ | ☐ | | | | amd64, arm64, armhf | `TAILSCALE_AUTHKEY` | VPN; unit `tailscaled`; apt updates it; without the key, the install starts no login: run `tailscale up --reset --accept-dns=false` over SSH (needed after a dashboard install too); the test fails until the server is logged in and up |
 | tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | | | | | | Needs Plex to be useful |
 | transfersh | `/transfersh/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64, armhf | | Needs nginx |
 | transmission | `/transmission/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | own port | | | Unit `transmission@<user>` |

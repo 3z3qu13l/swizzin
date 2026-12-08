@@ -25,9 +25,15 @@ function seerr_nginx_port() {
     grep -oP 'listen \K[0-9]+' "$seerr_nginx_conf" 2> /dev/null | head -1
 }
 
+# _seerr_package_field <package.json> <key>: prints that key, nothing when it is missing. Parsed as data: a require()
+# would run a package.json.js, or a folder's index.js, as root
+function _seerr_package_field() {
+    "$seerr_node" -e 'const p = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(p[process.argv[2]] ?? "")' "$1" "$2" 2> /dev/null
+}
+
 # Prints the installed Seerr version, nothing when there is none
 function seerr_installed_version() {
-    "$seerr_node" -p "require('${seerr_dir}/package.json').version" 2> /dev/null
+    _seerr_package_field "${seerr_dir}/package.json" version
 }
 
 # Seerr asks for Node.js 22.19 or newer, and npx, which Debian's nodejs package lacks
@@ -36,12 +42,14 @@ function _seerr_node_ok() {
 }
 
 # seerr_setup_done: succeeds once the admin has finished Seerr's setup: a media server chosen, so its
-# Plex, Jellyfin and Emby sign-ins no longer make the first visitor the admin. Read as the master, who owns the file
+# Plex, Jellyfin and Emby sign-ins no longer make the first visitor the admin. Read as the master, who owns the file,
+# through setpriv: runuser would log a PAM session each minute the timer calls it
 function seerr_setup_done() {
-    local settings
+    local settings master
+    master=$(_get_master_username)
     settings="$(_seerr_datadir)/settings.json"
     [[ -f $settings ]] || return 1
-    runuser -u "$(_get_master_username)" -- "$seerr_node" -e '
+    setpriv --reuid="$master" --regid="$(id -g "$master")" --clear-groups -- "$seerr_node" -e '
         const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
         process.exit(s.public.initialized === true && [1, 2, 3].includes(s.main.mediaServerType) ? 0 : 1);' "$settings" 2> /dev/null
 }
@@ -69,7 +77,7 @@ function _seerr_check_resources() {
     ram=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
     disk=$(df -Pm /opt | awk 'NR == 2 { print $4 }')
     if ((ram < 2560)); then
-        echo_warn "Only ${ram} MB of memory is available, the Seerr build needs about 2.5 GB: it may fail or be killed"
+        echo_warn "Only ${ram} MB of memory is available, the Seerr build needs about 2.5 GB: it may fail, or the kernel may kill another app (a download client, Plex) to free memory"
     fi
     if ((disk < 3072)); then
         echo_warn "Only ${disk} MB is free in /opt, the Seerr build needs about 3 GB"
@@ -80,7 +88,7 @@ function _seerr_check_resources() {
 # stops for the swap only. Exits on failure, the current version left in place, or put back with its
 # database and settings when the new one does not answer after starting
 function seerr_download_latest() {
-    local user datadir version old_version pm backup='' f tmp new="${seerr_dir}.new" active=''
+    local user datadir version old_version pm backup='' f failed tmp new="${seerr_dir}.new" active=''
     user=$(_get_master_username)
     datadir=$(_seerr_datadir)
     _seerr_node_ok || npm_install
@@ -114,7 +122,7 @@ function seerr_download_latest() {
 
     echo_progress_start "Building Seerr, this takes several minutes"
     # the pnpm version the release pins
-    pm=$("$seerr_node" -p "require('${new}/package.json').packageManager" 2> /dev/null)
+    pm=$(_seerr_package_field "${new}/package.json" packageManager)
     # Seerr's .npmrc refuses any Node.js but 22 (engine-strict): it runs on the newer one npm_install brings
     sed -i '/^engine-strict/d' "$new/.npmrc" >> "$log" 2>&1
     # the packages' install scripts run as the master, not root; pnpm, its store and the caches go away with the build.
@@ -132,7 +140,8 @@ function seerr_download_latest() {
         echo_error "Could not build Seerr (see $log)"
         exit 1
     fi
-    rm -rf "$new/.npm-cache" "$new/.local" "$new/.cache" "$new/.next/cache"
+    # as the master, who owns them until the chown: a link planted there would point root elsewhere
+    runuser -u "$user" -- rm -rf "$new/.npm-cache" "$new/.local" "$new/.cache" "$new/.next/cache"
     # root owns the code: the service must not be able to change what it runs
     chown -R root:root "$new"
     chmod -R u=rwX,go=rX "$new"
@@ -167,14 +176,28 @@ function seerr_download_latest() {
     fi
     if [[ -n $active ]]; then
         systemctl start seerr
-        if ! _seerr_answers && [[ -d ${seerr_dir}.old && -n $backup ]]; then
+        if ! _seerr_answers; then
+            # without a database copy the old version would open a database the new one may have migrated
+            if [[ ! -d ${seerr_dir}.old || -z $backup ]]; then
+                echo_error "Seerr ${version} did not start (journalctl -u seerr), and there is no database copy to go back with: the previous version stays in ${seerr_dir}.old"
+                exit 1
+            fi
             systemctl stop seerr
             rm -rf "$seerr_dir"
-            mv "${seerr_dir}.old" "$seerr_dir"
+            if ! mv "${seerr_dir}.old" "$seerr_dir"; then
+                echo_error "Seerr ${version} did not start, and the previous version could not be put back: it is in ${seerr_dir}.old"
+                exit 1
+            fi
             rm -f "$datadir"/db/db.sqlite3-wal "$datadir"/db/db.sqlite3-shm
+            failed=''
             for f in db/db.sqlite3 db/db.sqlite3-wal db/db.sqlite3-shm settings.json; do
-                [[ -f $datadir/$f.$backup ]] && runuser -u "$user" -- cp -p "$datadir/$f.$backup" "$datadir/$f"
+                [[ -f $datadir/$f.$backup ]] || continue
+                runuser -u "$user" -- cp -p "$datadir/$f.$backup" "$datadir/$f" || failed+=" $f"
             done
+            if [[ -n $failed ]]; then
+                echo_error "Seerr ${version} did not start; ${old_version} is back, stopped, but these files could not be restored:${failed}. Copy each ${datadir}/<file>.${backup} over it as ${user}, then systemctl start seerr"
+                exit 1
+            fi
             systemctl start seerr
             echo_error "Seerr ${version} did not start (journalctl -u seerr): ${old_version} and its database are back"
             exit 1

@@ -67,6 +67,7 @@ $L['SPORTARR'] = 'Sportarr manages sports events the way Sonarr manages TV serie
 $L['SUPERSTATION'] = 'Superstation IPTV plays your IPTV lists in the browser, with a TV guide, recordings and a profile for each person.';
 $L['SWIZDASH'] = 'A modern web dashboard to start, stop, install and monitor your apps and your server.';
 $L['SYNCTHING'] = 'Open Source Continuous File Synchronization between your devices.';
+$L['TAILSCALE'] = 'Tailscale joins your server to your tailnet, a private WireGuard network of your devices: reach it and its apps without opening a port.';
 $L['TAUTULLI'] = 'A python based web application for monitoring, analytics and notifications for Plex Media Server.';
 $L['TRANSFERSH'] = 'transfer.sh shares files from the command line, through a download link.';
 $L['TRANSMISSION'] = 'A simple, lightweight and stable torrent client with a built-in web UI and an RPC interface.';
