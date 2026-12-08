@@ -2,14 +2,24 @@
 
 systemctl stop -q nginx
 
-APT="nginx libnginx-mod-http-fancyindex ssl-cert php php-cli php-fpm php-dev php-xml php-curl php-xmlrpc php-json php-opcache"
-apt_remove $APT
-
-LIST='nginx-* php-*'
-apt_remove --purge $LIST
+# ssl-cert stays: cups and postgresql-common depend on it, vsftpd uses its certificate, and apt would remove
+# what depends on it
+nginx_dependants=$(apt_dependants nginx libnginx-mod-http-fancyindex | grep -vE '^(nginx|libnginx-mod-|python3-certbot-nginx$)')
+[[ -n $nginx_dependants ]] && echo_warn "Removing nginx also removes: ${nginx_dependants//$'\n'/ }"
+apt_remove nginx libnginx-mod-http-fancyindex
+apt_remove --purge 'nginx-*'
+# apt would also remove every package that depends on PHP (php-common is under all of them); pkg-php-tools and
+# dh-php come with php-dev, a recommends of it
+php_dependants=$(apt_dependants php-common | grep -vE '^(php([0-9.]+)?(-|$)|pkg-php-tools$|dh-php$)')
+if [[ -n $php_dependants ]]; then
+    echo_warn "PHP stays, removing it would also remove: ${php_dependants//$'\n'/ }"
+else
+    apt_remove php php-cli php-fpm php-dev php-xml php-curl php-xmlrpc php-json php-opcache
+    apt_remove --purge 'php-*'
+    rm -rf /etc/php
+fi
 
 rm -rf /etc/nginx
-rm -rf /etc/php
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
@@ -75,6 +85,11 @@ if [[ -f /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf ]]; then
     rm -f /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf
     systemctl daemon-reload
     if systemctl -q is-active shellinabox; then systemctl restart shellinabox; fi
+    if grep -q '^SHELLINABOX_ARGS=".*--localhost-only' /etc/default/shellinabox 2> /dev/null; then
+        echo_warn "Shell in a Box now only answers this server, on 127.0.0.1:4200"
+    else
+        echo_warn "Shell in a Box is now on port 4200, open to the network: its login prompt no longer has the site password in front"
+    fi
 fi
 
 # transfer.sh stays on 127.0.0.1: without nginx, nothing would ask for the password on uploads
@@ -98,6 +113,7 @@ if [[ -f /install/.gotify.lock ]]; then
     . /etc/swizzin/sources/functions/gotify
     runuser -u "$(_get_master_username)" -- sed -i '/^GOTIFY_SERVER_\(LISTENADDR\|TRUSTEDPROXIES\|SECURECOOKIE\)=/d' "$(_gotify_dir)/gotify-server.env"
     systemctl try-restart gotify
+    echo_warn "Gotify is now on http://<your server>:$(cd / && runuser -u "$(_get_master_username)" -- sed -n 's/^GOTIFY_SERVER_PORT=\([0-9]*\)$/\1/p' "$(_gotify_dir)/gotify-server.env"), plain HTTP: passwords cross the network unencrypted"
 fi
 
 # FileBrowser Quantum back on its own port at the root, open to the network: it has its own login
@@ -119,6 +135,11 @@ if [[ -f /install/.kavita.lock ]]; then
     systemctl stop kavita
     _kavita_set ".IpAddresses = \"$ip\" | .BaseUrl = \"/\""
     systemctl start kavita
+    if [[ -z $ip ]]; then
+        echo_warn "Kavita is now on http://<your server>:$(jq -r '.Port' "$kavita_settings"), plain HTTP: passwords cross the network unencrypted"
+    else
+        echo_warn "Kavita has no admin yet, so it stays on 127.0.0.1: run box upgrade kavita to make the master its admin and open it"
+    fi
 fi
 if [[ -f /install/.komga.lock ]]; then
     #shellcheck source=sources/functions/komga
@@ -129,6 +150,11 @@ if [[ -f /install/.komga.lock ]]; then
     systemctl stop komga
     sed -i -e "s|^  address: .*|  address: $ip|" -e 's|^    context-path: .*|    context-path: /|' "$config/application.yml"
     systemctl start komga
+    if [[ $ip == 0.0.0.0 ]]; then
+        echo_warn "Komga is now on http://<your server>:$(cd / && runuser -u "$(_get_master_username)" -- sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config/application.yml"), plain HTTP: passwords cross the network unencrypted"
+    else
+        echo_warn "Komga is not claimed yet, so it stays on 127.0.0.1: run box upgrade komga to claim it for the master and open it"
+    fi
 fi
 
 # Requestrr back on its own port at the root, open to the network: it has its own login

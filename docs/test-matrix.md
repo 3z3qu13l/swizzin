@@ -73,6 +73,7 @@ For the apps marked in the Users column, each user gets their own instance.
 - [ ] Each "own port" app opens on `http://<server>:<port>/` (the port is in the warning) and asks for its login.
 - [ ] Each "removed" app is gone: no lock in `/install`, `box install nginx` does not bring it back, `box install <app>` does.
 - [ ] Each "unreachable" app gets its warning.
+- [ ] No other package goes: `ssl-cert` and what depends on it (cups, PostgreSQL, vsftpd) stay, and PHP stays with a warning when another package needs it (`dpkg -l | grep ^ii` before and after).
 - [ ] `box install nginx` puts every "own port" app back behind the site.
 
 ## Matrix

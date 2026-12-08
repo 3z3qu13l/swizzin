@@ -40,9 +40,20 @@ location /bazarr/ {
 
 BAZN
 
-sed 's|ip = 0.0.0.0|ip = 127.0.0.1|' -i /opt/bazarr/data/config/config.ini
-# Replace only first occurance of base_url to prevent causing issues.
-sed -i '/^\[general\]$/,/^\[/ s/^base_url = .*/base_url = \/bazarr/' /opt/bazarr/data/config/config.ini
+# Bazarr turns config.ini into config.yaml at its first start: the install writes the ini, a Bazarr that ran has the yaml
+config=/opt/bazarr/data/config
+if [[ -f $config/config.ini ]]; then
+    sed 's|ip = 0.0.0.0|ip = 127.0.0.1|' -i $config/config.ini
+    # Replace only first occurance of base_url to prevent causing issues.
+    sed -i '/^\[general\]$/,/^\[/ s/^base_url = .*/base_url = \/bazarr/' $config/config.ini
+elif [[ -f $config/config.yaml ]]; then
+    # sonarr and radarr have their own ip and base_url: only those of the general section
+    if ! runuser -u "$user" -- sed -i -e '/^general:$/,/^[^ ]/ s|^  ip: .*|  ip: 127.0.0.1|' \
+        -e '/^general:$/,/^[^ ]/ s|^  base_url: .*|  base_url: /bazarr|' "$config/config.yaml" ||
+        ! runuser -u "$user" -- sed -n '/^general:$/,/^[^ ]/p' "$config/config.yaml" | grep -q '^  base_url: /bazarr$'; then
+        echo_warn "Could not set Bazarr's base URL: set base_url to /bazarr and ip to 127.0.0.1 under general in $config/config.yaml"
+    fi
+fi
 
 if [[ $isactive == "active" ]]; then
     systemctl start bazarr

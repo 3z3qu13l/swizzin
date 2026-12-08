@@ -13,7 +13,7 @@ if ((${#needed[@]})); then
 fi
 
 # apt would remove every package that depends on ffmpeg with it
-others=$(apt-get -s remove ffmpeg 2>> "$log" | awk '$1 == "Remv" && $2 != "ffmpeg" { print $2 }')
+others=$(apt_dependants ffmpeg)
 if [[ -n $others ]]; then
     echo_error "ffmpeg stays, removing it would also remove: ${others//$'\n'/ }"
     exit 1
