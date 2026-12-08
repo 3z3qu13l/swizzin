@@ -63,16 +63,32 @@ function pyenv_create_venv() {
 # Parameters:
 # - `$1` = The user to install the `venv` for
 # - `$2` = The name of the app to install it for
-#    - This will create `/opt/.venv/$2` and `chown $1:` the directory
+#    - This will create `/opt/.venv/$2`, owned and built by `$1`
 function python3_venv() {
     user=$1
     app=$2
     echo_progress_start "Setting up the ${app} venv"
+    # root-owned: a user owning it could swap the venv of another app, whose code root or that app runs
     mkdir -p /opt/.venv
-    chown ${user}: /opt/.venv
-    python3 -m venv /opt/.venv/${app} >> "${log}" 2>&1
+    chown root: /opt/.venv
+    chmod 755 /opt/.venv
+    mkdir -p /opt/.venv/${app}
     chown -R ${user}: /opt/.venv/${app}
+    (cd / && runuser -u ${user} -- python3 -m venv /opt/.venv/${app}) >> "${log}" 2>&1 || {
+        echo_error "Could not create the ${app} venv, see ${log}"
+        exit 1
+    }
     echo_progress_done "Venv set up"
+}
+
+# python3_venv_run <app> <command> [args]: runs /opt/.venv/<app>/bin/<command> as the venv's owner; refuses a root-owned venv
+function python3_venv_run() {
+    local venv=/opt/.venv/$1
+    [[ $(stat -c %u "$venv") != 0 ]] || {
+        echo_error "$venv belongs to root: give it to its app's user first"
+        return 1
+    }
+    (cd / && runuser -u "$(stat -c %U "$venv")" -- "$venv/bin/$2" "${@:3}")
 }
 
 # Checks if requirements are installed. Returns 1 if reqs missing.
@@ -85,7 +101,7 @@ function python3_check_reqs() {
     app=$1
     reqs_path=$2
 
-    report=$(/opt/.venv/"${app}"/bin/pip install -r "$reqs_path" --dry-run --quiet --disable-pip-version-check --report - 2>> "$log")
+    report=$(python3_venv_run "${app}" pip install -r "$reqs_path" --dry-run --quiet --disable-pip-version-check --report - 2>> "$log")
     to_install_count=$(jq '.install | length' <<< "$report")
     # empty means pip or the report failed: treat as missing so the install runs
     [[ -z $to_install_count ]] && return 1

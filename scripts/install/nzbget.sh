@@ -17,11 +17,12 @@
 . /etc/swizzin/sources/functions/utils
 
 function _install() {
-    cd /tmp
     for u in "${users[@]}"; do
         echo_progress_start "Installing nzbget for $u"
-        sh nzbget-latest-bin-linux.run --destdir /home/$u/nzbget >> $log 2>&1
-        chown -R $u:$u /home/$u/nzbget
+        if ! (cd / && runuser -u "$u" -- sh "$nzbget_installer" --destdir /home/$u/nzbget) >> $log 2>&1; then
+            echo_error "The nzbget installer failed for $u, see $log"
+            continue
+        fi
         if [[ $u == $master ]]; then
             :
         else
@@ -59,8 +60,7 @@ function _install() {
 }
 
 function _cleanup() {
-    cd /tmp
-    rm -rf nzbget-latest-bin-linux.run
+    rm -rf "$nzbget_dir"
 }
 
 mapfile -t users < <(_get_user_list)

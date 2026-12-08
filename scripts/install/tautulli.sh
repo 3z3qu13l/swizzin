@@ -28,6 +28,9 @@ else
     apt_install $LIST
 fi
 
+# before the venv, which belongs to it
+adduser --system --no-create-home tautulli >> "${log}" 2>&1
+
 case ${PYENV} in
     True)
         pyenv_install
@@ -45,8 +48,7 @@ echo_progress_start "Cloning latest Tautulli repo"
 git clone https://github.com/Tautulli/Tautulli.git tautulli >> "${log}" 2>&1
 echo_progress_done
 
-echo_progress_start "Adding user and setting up Tautulli"
-adduser --system --no-create-home tautulli >> "${log}" 2>&1
+echo_progress_start "Setting up Tautulli"
 chown tautulli:nogroup -R /opt/tautulli
 echo_progress_done
 

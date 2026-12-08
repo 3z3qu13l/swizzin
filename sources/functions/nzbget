@@ -1,10 +1,20 @@
 #!/bin/bash
 # NZBGet: download its installer and write its per-user service
 
+# _download: downloads the installer to $nzbget_installer, in a new folder $nzbget_dir that only root can write
 function _download() {
     echo_progress_start "Downloading install script"
-    cd /tmp
-    wget https://nzbget.com/download/nzbget-latest-bin-linux.run >> $log 2>&1
+    # not a fixed name in /tmp: any user could plant a file there that the other users would run
+    nzbget_dir=$(mktemp -d) || exit 1
+    chmod 755 "$nzbget_dir"
+    nzbget_installer=$nzbget_dir/nzbget-latest-bin-linux.run
+    wget -O "$nzbget_installer" https://nzbget.com/download/nzbget-latest-bin-linux.run >> $log 2>&1 || {
+        echo_error "Failed to download the nzbget installer"
+        rm -rf "$nzbget_dir"
+        exit 1
+    }
+    # every user runs it, whatever root's umask
+    chmod 644 "$nzbget_installer"
     echo_progress_done
 }
 

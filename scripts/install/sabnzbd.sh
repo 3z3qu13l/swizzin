@@ -29,21 +29,28 @@ python3_venv ${user} sabnzbd
 
 echo_progress_start "Downloading and extracting sabnzbd"
 mkdir -p /opt/sabnzbd
-wget -O /tmp/sabnzbd.tar.gz "$latest" >> "${log}" 2>&1 || {
+# not a fixed name in /tmp, where any user could put their own archive first
+sab_dir=$(mktemp -d) || exit 1
+wget -O "$sab_dir/sabnzbd.tar.gz" "$latest" >> "${log}" 2>&1 || {
     echo_error "Failed to download archive"
+    rm -rf "$sab_dir"
     exit 1
 }
-tar xzf /tmp/sabnzbd.tar.gz --strip-components=1 -C /opt/sabnzbd >> "${log}" 2>&1
-rm -rf /tmp/sabnzbd.tar.gz
+tar xzf "$sab_dir/sabnzbd.tar.gz" --strip-components=1 -C /opt/sabnzbd >> "${log}" 2>&1
+rm -rf "$sab_dir"
+# before pip, which reads requirements.txt as the master
+chown -R ${user}: /opt/sabnzbd
 echo_progress_done
 
 echo_progress_start "Installing pip requirements"
 
-/opt/.venv/sabnzbd/bin/pip install --upgrade pip wheel >> "${log}" 2>&1
-/opt/.venv/sabnzbd/bin/pip install -r /opt/sabnzbd/requirements.txt >> "${log}" 2>&1
+python3_venv_run sabnzbd pip install --upgrade pip wheel >> "${log}" 2>&1
+python3_venv_run sabnzbd pip install -r /opt/sabnzbd/requirements.txt >> "${log}" 2>&1 || {
+    echo_error "SABnzbd's python dependencies failed to install, see ${log}"
+    exit 1
+}
 echo_progress_done
 
-chown -R ${user}: /opt/.venv/sabnzbd
 mkdir -p /home/${user}/.config/sabnzbd
 mkdir -p /home/${user}/Downloads/{complete,incomplete}
 
@@ -81,7 +88,6 @@ direct_unpack_threads = 1
 username = "${user}"
 url_base = "sabnzbd"
 SAB_INI
-chown -R ${user}: /opt/sabnzbd
 chown -h ${user}: /home/${user}/.config
 chown -R ${user}: /home/${user}/.config/sabnzbd
 chown ${user}: /home/${user}/Downloads

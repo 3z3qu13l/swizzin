@@ -5,6 +5,8 @@
 user=$(cut -d: -f1 < /root/.master.info)
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/pyenv
+. /etc/swizzin/sources/functions/pyenv
 
 if [[ $(systemctl is-active sickgear) == "active" ]]; then
     active=sickgear
@@ -28,16 +30,10 @@ if [[ -n $active ]]; then
     fi
 fi
 
-mkdir -p /opt/.venv
-chown ${user}: /opt/.venv
-
 apt_install git-core openssl libssl-dev python3 python3-venv
 
 # maybe TODO pyenv this up and down?
-echo_progress_start "Making venv for medusa"
-python3 -m venv /opt/.venv/medusa
-chown -R ${user}: /opt/.venv/medusa
-echo_progress_done
+python3_venv ${user} medusa
 
 install_rar
 

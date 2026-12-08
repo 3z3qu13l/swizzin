@@ -21,11 +21,6 @@ python3_venv "${mylar_owner}" mylar
 _download_latest
 echo_progress_done
 
-echo_progress_start "Setting permissions"
-chown -R "${mylar_owner}": /opt/mylar
-chown -R "${mylar_owner}": /opt/.venv/mylar
-echo_progress_done
-
 echo_progress_start "Configuring Mylar"
 mkdir -p "/home/${mylar_owner}/.config/mylar/"
 cat > "/home/${mylar_owner}/.config/mylar/config.ini" << EOF
