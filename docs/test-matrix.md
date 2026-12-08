@@ -129,7 +129,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | qbittorrent | `/qbittorrent/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | `QBITTORRENT_VERSION` | Asks which version |
 | quassel | direct 4242 | ☐ | — | ☐ | ☐ | | | | | | Unit `quasselcore`; test with a Quassel client |
 | qui | `/qui/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
-| quota | | ☐ | — | ☐ | ☐ | | | | | | Disk quotas per user |
+| quota | | ☐ | — | ☐ | ☐ | | | | | `QUOTA_MOUNT`, `QUOTA_SIZE` | Disk quotas per user, on `/` or `/home` (ext4). `box test quota` checks `quotaon -pu`. With quota installed, `box adduser` sets the new user's size from `QUOTA_SIZE`, asks it at a terminal, else sets none (`max`). `box remove quota` turns quotas off and leaves `/etc/fstab` as before the install |
 | radarr | `/radarr/` | ☐ | — | ☐ | ☐ | | | | | `RADARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
 | rclone | | ☐ | ☐ | ☐ | ☐ | | | | | `RCLONE_ALLOW_OTHER` | `box upgrade rclone` restarts the running `rclone@<user>` mounts |
 | requestrr | `/requestrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Its own login only, no site password |

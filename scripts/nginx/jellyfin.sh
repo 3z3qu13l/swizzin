@@ -2,7 +2,7 @@
 #
 # A functions for reused commands.
 function reused_commands() {
-    sed -iE 's|<LocalNetworkAddresses />|<LocalNetworkAddresses>\n    <string>127.0.0.1</string>\n  </LocalNetworkAddresses>|g' -i /etc/jellyfin/network.xml
+    sed -i 's|<LocalNetworkAddresses />|<LocalNetworkAddresses>\n    <string>127.0.0.1</string>\n  </LocalNetworkAddresses>|g' /etc/jellyfin/network.xml
     sed -r 's#<BaseUrl />#<BaseUrl>/jellyfin</BaseUrl>#g' -i /etc/jellyfin/network.xml
 }
 #

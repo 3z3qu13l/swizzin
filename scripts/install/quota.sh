@@ -21,85 +21,89 @@ green=$(tput setaf 2)
 yellow=$(tput setaf 3)
 bold=$(tput bold)
 normal=$(tput sgr0)
-alert=${white}${on_red}
-title=${standout}
 
-echo
-echo "##################################################################################"
-echo "#${bold} By default the quota script will use ${green}/${normal} ${bold}as the${normal}"
-echo "#${bold} primary partition for mounting quotas.${normal}"
-echo "#"
-echo "#${bold} Some providers, such as OVH and SYS force ${green}/home${normal} ${bold}as the primary mount ${normal}"
-echo "#${bold} on their server setups. So if you have an OVH or SYS server and have not"
-echo "#${bold} modified your partitions, it is safe to choose option ${yellow}2)${normal} ${bold}below.${normal}"
-echo "#"
-echo "#${bold} If you are not sure:${normal}"
-echo "#${bold} I have listed out your current partitions below. Your mountpoint will be"
-echo "#${bold} listed as ${green}/home${normal} ${bold}or ${green}/${normal}${bold}. ${normal}"
-echo "#"
-echo "#${bold} Typically, the partition with the most space assigned is your default.${normal}"
-echo "##################################################################################"
-echo
-lsblk
-echo
-echo -e "${bold}${yellow}1)${normal} / - ${green}root mount${normal}"
-echo -e "${bold}${yellow}2)${normal} /home - ${green}home mount${normal}"
-echo -ne "${bold}${yellow}What is your mount point for user quotas?${normal} (Default ${green}1${normal}): "
-read version
-case $version in
-    1 | "") primaryroot=root ;;
-    2) primaryroot=home ;;
-    *) primaryroot=root ;;
+#shellcheck source=sources/functions/quota
+. /etc/swizzin/sources/functions/quota
+
+if [[ -z $QUOTA_MOUNT ]]; then
+    echo
+    echo "##################################################################################"
+    echo "#${bold} By default the quota script will use ${green}/${normal} ${bold}as the${normal}"
+    echo "#${bold} primary partition for mounting quotas.${normal}"
+    echo "#"
+    echo "#${bold} Some providers, such as OVH and SYS force ${green}/home${normal} ${bold}as the primary mount ${normal}"
+    echo "#${bold} on their server setups. So if you have an OVH or SYS server and have not"
+    echo "#${bold} modified your partitions, it is safe to choose option ${yellow}2)${normal} ${bold}below.${normal}"
+    echo "#"
+    echo "#${bold} If you are not sure:${normal}"
+    echo "#${bold} I have listed out your current partitions below. Your mountpoint will be"
+    echo "#${bold} listed as ${green}/home${normal} ${bold}or ${green}/${normal}${bold}. ${normal}"
+    echo "#"
+    echo "#${bold} Typically, the partition with the most space assigned is your default.${normal}"
+    echo "##################################################################################"
+    echo
+    lsblk
+    echo
+    echo -e "${bold}${yellow}1)${normal} / - ${green}root mount${normal}"
+    echo -e "${bold}${yellow}2)${normal} /home - ${green}home mount${normal}"
+    echo -ne "${bold}${yellow}What is your mount point for user quotas?${normal} (Default ${green}1${normal}): "
+    read version
+    case $version in
+        2) QUOTA_MOUNT=home ;;
+        *) QUOTA_MOUNT=root ;;
+    esac
+fi
+case $QUOTA_MOUNT in
+    root) mnt=/ ;;
+    home) mnt=/home ;;
+    *)
+        echo_error "QUOTA_MOUNT must be root or home"
+        exit 1
+        ;;
 esac
-echo "Using ${green}$primaryroot mount${normal} for quotas"
+echo "Using ${green}$QUOTA_MOUNT mount${normal} for quotas"
 echo
 
 function _installquota() {
-    #TODO why are we installing the quota package twice?
-    apt_install quota
-    if [[ ${primaryroot} == "root" ]]; then
-        loc=$(echo -e "/\t")
-        loc2="/ "
-    elif [[ ${primaryroot} == "home" ]]; then
-        loc=$(echo -e "/home\t")
-        loc2="/home "
+    local line opts hook
+    # the mount point's own line: not a comment, nor another line that only contains "$mnt "
+    line=$(awk -v m="$mnt" '$1 !~ /^#/ && $2 == m { print NR }' /etc/fstab)
+    if [[ ! $line =~ ^[0-9]+$ ]]; then
+        echo_error "Cannot find a single line for $mnt in /etc/fstab. Installer cannot continue."
+        exit 1
     fi
-    hook=$(grep "${loc}" /etc/fstab)
-    hook2=$(grep "${loc2}" /etc/fstab)
-
-    if [[ -z $hook ]]; then
-        if [[ -z $hook2 ]]; then
-            echo "ERROR: Cannot determine $primaryroot mount point. Installer cannot continue."
-            exit 1
-        fi
-        hook=$hook2
-        loc=$loc2
-    fi
-
-    if [[ -n $(echo $hook | grep defaults) ]]; then
+    opts=",$(awk -v n="$line" 'NR == n { print $4 }' /etc/fstab),"
+    if [[ $opts == *,defaults,* ]]; then
         hook=defaults
-    elif [[ -n $(echo $hook | grep errors=remount-ro) ]]; then
+    elif [[ $opts == *,errors=remount-ro,* ]]; then
         hook=errors=remount-ro
     else
-        echo "ERROR: Could not find a hook in /etc/fstab for quotas to install to. Quota requires either defaults or errors=remount-ro to be present as a mount option for the intended quota partition."
+        echo_error "Could not find a hook in /etc/fstab for quotas to install to. Quota requires either defaults or errors=remount-ro to be present as a mount option for the intended quota partition."
         exit 1
     fi
 
-    echo "Installing dependencies"
+    apt_install quota
     if [[ $DISTRO == Ubuntu ]]; then
-        sed -ie '/\'"${loc}"'/ s/'${hook}'/'${hook}',usrjquota=aquota.user,jqfmt=vfsv1/' /etc/fstab
-        apt_install linux-image-extra-virtual quota
-        mount -o remount ${loc} >> "${log}" 2>&1
-        quotacheck -auMF vfsv1 >> "${log}" 2>&1
-        quotaon -uv / >> "${log}" 2>&1
-        systemctl start quota >> "${log}" 2>&1
-    elif [[ $DISTRO == Debian ]]; then
-        sed -ie '/\'"${loc}"'/ s/'${hook}'/'${hook}',usrjquota=aquota.user,jqfmt=vfsv1/' /etc/fstab
-        apt_install quota
-        mount -o remount ${loc} >> "${log}" 2>&1
-        quotacheck -auMF vfsv1 >> "${log}" 2>&1
-        quotaon -uv / >> "${log}" 2>&1
-        systemctl start quota >> "${log}" 2>&1
+        apt_install linux-image-extra-virtual
+    fi
+
+    # already there when an earlier install stopped after this step
+    if [[ $opts != *,usrjquota=* ]]; then
+        sed -i -e "${line}s/\([[:space:],]\)${hook}\([[:space:],]\)/\1${hook},usrjquota=aquota.user,jqfmt=vfsv1\2/" /etc/fstab
+        systemctl daemon-reload
+    fi
+    # a line the kernel refuses would stop the next boot
+    if ! mount -o remount "$mnt" >> "${log}" 2>&1; then
+        quota_fstab_strip "$line"
+        apt_remove quota
+        echo_error "$mnt could not be remounted with quotas (an ext4 file system is needed): /etc/fstab is back as it was"
+        exit 1
+    fi
+    quotacheck -uMF vfsv1 "$mnt" >> "${log}" 2>&1
+    quotaon -uv "$mnt" >> "${log}" 2>&1
+    systemctl start quota >> "${log}" 2>&1
+    if ! quota_on "$mnt"; then
+        echo_warn "User quotas are not on for $mnt, see $log"
     fi
 
     if [[ -d /srv/rutorrent ]]; then
@@ -113,11 +117,9 @@ DISTRO=$(lsb_release -is)
 
 _installquota
 
-#shellcheck source=sources/functions/quota
-. /etc/swizzin/sources/functions/quota
 quota_sudoers || exit 1
 
-touch /install/.quota.lock
-echo "${primaryroot}" > /install/.quota.lock
+echo "${QUOTA_MOUNT}" > /install/.quota.lock
 
 echo "Quotas have been installed. Use the command setdisk to set quotas per user."
+echo "box adduser sets the new user's quota from QUOTA_SIZE (500GB, 2TB, max), asks it at a terminal, else sets none."

@@ -1,4 +1,22 @@
 #!/bin/bash
+# User quota helpers, shared by its install, remove, update and test scripts
+
+# Prints the mount point the quotas are on, from the lock: /home or /
+function quota_mount() {
+    if [[ $(cat /install/.quota.lock 2> /dev/null) == home ]]; then echo /home; else echo /; fi
+}
+
+# Exits 0 when the kernel has user quotas on for mount point $1
+function quota_on() {
+    # quotaon -p exits with the number of quotas on: its output tells
+    LC_ALL=C quotaon -pu "$1" 2> /dev/null | grep -q ' is on'
+}
+
+# Takes the options the install added out of /etc/fstab (line number $1 only, if given), which is then as it was before
+function quota_fstab_strip() {
+    sed -i -e "${1}s/,usrjquota=aquota.user,jqfmt=vfsv1//g" /etc/fstab
+    systemctl daemon-reload
+}
 
 # Sudo rules letting the web server read the disk quotas
 function quota_sudoers() {

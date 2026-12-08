@@ -85,6 +85,9 @@ function check_swap_on() {
             echo_error "Cannot continue with install because swap file could not be created. Does device have 2GB of free space?"
             exit 1
         }
+        # read by check_swap_off; the swapped memory is root's only
+        swap=true
+        chmod 600 /.swapfile
         mkswap /.swapfile > /dev/null 2>&1
         swapon /.swapfile > /dev/null 2>&1
         echo_progress_done 'Swap enabled'
