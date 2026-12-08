@@ -575,11 +575,42 @@ function _chpasswd() {
     mkdir -p /etc/htpasswd.d/
     (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr shinkro deluge dispatcharr filebrowser filebrowserquantum gotify kavita komga listenarr lounge netronome notifiarr organizr qbittorrent qui requestrr sportarr superstation transmission uptimekuma; do
+    for app in autobrr shinkro deluge dispatcharr filebrowser filebrowserquantum gotify jackett kavita komga listenarr lounge navidrome netronome notifiarr ombi organizr qbittorrent quassel qui requestrr sportarr superstation tautulli transmission uptimekuma; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
-                kavita | komga)
+                kavita | komga | navidrome | ombi)
                     [[ $user == "$master" ]] && echo_warn "Change the ${app^} password in ${app^}'s settings too"
+                    ;;
+                jackett)
+                    # only the master has Jackett
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/jackett
+                        jkactive=$(systemctl is-active jackett@"$user")
+                        systemctl stop jackett@"$user" >> $log 2>&1
+                        jackett_set_password "$pass" || echo_warn "Could not change the Jackett password (see $log)"
+                        [[ $jkactive == active ]] && systemctl start jackett@"$user" >> $log 2>&1
+                    fi
+                    ;;
+                quassel)
+                    # only the master's core account is swizzin's
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/quassel
+                        qactive=$(systemctl is-active quasselcore)
+                        systemctl stop quasselcore >> $log 2>&1
+                        quassel_set_password "$user" "$pass" || echo_warn "Could not change the Quassel password: does the core have an account named $user? (see $log)"
+                        [[ $qactive == active ]] && systemctl start quasselcore >> $log 2>&1
+                    fi
+                    ;;
+                tautulli)
+                    # one login, changed only while it is the master's
+                    . /etc/swizzin/sources/functions/tautulli
+                    if [[ $user == "$master" && $(tautulli_username) == "$user" ]]; then
+                        tactive=$(systemctl is-active tautulli)
+                        # it writes its config when it stops
+                        systemctl stop tautulli >> $log 2>&1
+                        tautulli_set_password "$user" "$pass" || echo_warn "Could not change the Tautulli password (see $log)"
+                        [[ $tactive == active ]] && systemctl start tautulli >> $log 2>&1
+                    fi
                     ;;
                 dispatcharr)
                     # only the master's admin account is swizzin's

@@ -27,9 +27,10 @@ function organizr_install() {
     fi
 }
 
+# organizr_nginx [--setup]: see nginx/organizr.sh
 function organizr_nginx() {
     echo_progress_start "Configuring nginx"
-    bash /usr/local/bin/swizzin/nginx/organizr.sh
+    bash /usr/local/bin/swizzin/nginx/organizr.sh "$@"
     systemctl reload nginx
     echo_progress_done
 }
@@ -124,9 +125,17 @@ fi
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 organizr_install
-organizr_nginx
+# its setup page makes admin whoever runs it: only the server reaches it while the setup below runs
+organizr_nginx --setup
 touch /install/.organizr.lock
 organizr_setup
+# then without the site password once Organizr has its admin, with it otherwise
+organizr_nginx
+#shellcheck source=sources/functions/organizr
+. /etc/swizzin/sources/functions/organizr
+if ! organizr_setup_done; then
+    echo_warn "Organizr's setup is not done (see $log): finish it on /organizr/, behind your site password, then run box update to take that password away"
+fi
 # Removing master because that's already done in the _setup
 # shellcheck disable=SC2034 #(while addusers is commented)
 mapfile -t users < <(_get_user_list | grep -vw "$(_get_master_username)")

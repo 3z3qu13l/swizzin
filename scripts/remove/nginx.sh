@@ -110,7 +110,7 @@ if [[ -f /install/.filebrowserquantum.lock ]]; then
     echo_warn "FileBrowser Quantum is now on http://<your server>:$(sed -n 's/^  port: \([0-9]*\)$/\1/p' "$(_fbq_config)"), plain HTTP: passwords cross the network unencrypted"
 fi
 
-# Kavita and Komga back on their own port at the root, open to the network once they have an admin
+# Kavita, Komga, Navidrome and Ombi back on their own port at the root, open to the network once they have an admin
 if [[ -f /install/.kavita.lock ]]; then
     #shellcheck source=sources/functions/kavita
     . /etc/swizzin/sources/functions/kavita
@@ -129,6 +129,57 @@ if [[ -f /install/.komga.lock ]]; then
     systemctl stop komga
     sed -i -e "s|^  address: .*|  address: $ip|" -e 's|^    context-path: .*|    context-path: /|' "$config/application.yml"
     systemctl start komga
+fi
+if [[ -f /install/.navidrome.lock ]]; then
+    #shellcheck source=sources/functions/navidrome
+    . /etc/swizzin/sources/functions/navidrome
+    ip=127.0.0.1
+    [[ -f $(navidrome_dir)/.swizzin-open ]] && ip=0.0.0.0
+    runuser -u "$(_get_master_username)" -- sed -ri -e "s|^Address = .*|Address = \"$ip\"|" -e 's|^BaseUrl = .*|BaseUrl = ""|' "$(navidrome_dir)/navidrome.toml"
+    systemctl try-restart navidrome
+    [[ $ip == 0.0.0.0 ]] && echo_warn "Navidrome is now on http://<your server>:$(sed -rn 's|^Port = "(.*)"|\1|p' "$(navidrome_dir)/navidrome.toml"), plain HTTP: passwords cross the network unencrypted"
+fi
+if [[ -f /install/.ombi.lock ]]; then
+    #shellcheck source=sources/functions/ombi
+    . /etc/swizzin/sources/functions/ombi
+    ip=127.0.0.1
+    swizdb get ombi/admin > /dev/null 2>&1 && ip=0.0.0.0
+    ombi_listen "$ip"
+    [[ $ip == 0.0.0.0 ]] && echo_warn "Ombi is now on http://<your server>:3000, plain HTTP: passwords cross the network unencrypted"
+fi
+
+# Jackett back on every address, once it has its own admin password
+if [[ -f /install/.jackett.lock ]]; then
+    #shellcheck source=sources/functions/jackett
+    . /etc/swizzin/sources/functions/jackett
+    master=$(_get_master_username)
+    if runuser -u "$master" -- jq -e '(.AdminPassword // "") != ""' "$(jackett_config)" > /dev/null; then
+        active=$(systemctl is-active jackett@"$master")
+        # it writes its config when it stops
+        systemctl stop jackett@"$master"
+        _jackett_set '.AllowExternal = true'
+        if [[ $active == "active" ]]; then systemctl start jackett@"$master"; fi
+        echo_warn "Jackett is now on http://<your server>:9117/jackett/, plain HTTP: passwords cross the network unencrypted"
+    else
+        echo_warn "Jackett has no admin password, so it stays on 127.0.0.1: run box update to give it the master's"
+    fi
+fi
+
+# Tautulli back on its own port at the root, open to the network once it has its own login
+if [[ -f /install/.tautulli.lock ]]; then
+    #shellcheck source=sources/functions/tautulli
+    . /etc/swizzin/sources/functions/tautulli
+    if [[ -n $(tautulli_username) ]]; then
+        active=$(systemctl is-active tautulli)
+        # it writes its config when it stops
+        systemctl stop tautulli
+        _tautulli_set http_host 0.0.0.0
+        _tautulli_set http_root '""'
+        if [[ $active == "active" ]]; then systemctl start tautulli; fi
+        echo_warn "Tautulli is now on http://<your server>:8181, plain HTTP: passwords cross the network unencrypted"
+    else
+        echo_warn "Tautulli has no login, so it stays on 127.0.0.1: run box update to give it the master's"
+    fi
 fi
 
 # Requestrr back on its own port at the root, open to the network: it has its own login

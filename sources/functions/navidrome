@@ -1,5 +1,5 @@
 #!/bin/bash
-# Navidrome: download its latest release for this architecture
+# Navidrome: download its latest release for this architecture, make the master its admin
 
 function _navidrome_download_latest() {
     echo_progress_start "Downloading release archive"
@@ -30,4 +30,56 @@ function _navidrome_download_latest() {
     }
     rm_if_exists "/tmp/navidrome.tar.gz"
     echo_progress_done "Archive extracted"
+}
+
+# Prints the master's Navidrome config folder
+function navidrome_dir() {
+    echo "/home/$(_get_master_username)/.config/navidrome"
+}
+
+# Makes the master Navidrome's admin while it has no user (its first visitor would become the admin), then
+# leaves .swizzin-open in its config folder, which the nginx script and remove/nginx.sh read. Navidrome runs.
+function navidrome_create_admin() {
+    local user pw dir port base code i
+    user=$(_get_master_username)
+    dir=$(navidrome_dir)
+    pw=$(_get_user_password "$user")
+    if [[ -z $pw ]]; then
+        echo_warn "No password found for ${user}, so Navidrome has no admin yet and stays closed"
+        return 1
+    fi
+    port=$(sed -rn 's|^Port = "(.*)"|\1|p' "$dir/navidrome.toml")
+    base=$(sed -rn 's|^BaseUrl = "(.*)"|\1|p' "$dir/navidrome.toml")
+    for ((i = 0; i < 30; i++)); do
+        code=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: .}' |
+            curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' --data @- "http://127.0.0.1:${port}${base}/auth/createAdmin")
+        [[ $code != 000 ]] && break
+        sleep 2
+    done
+    case $code in
+        200) echo_info "Navidrome's admin is ${user}, with the master password" ;;
+        # it already has a user
+        403) ;;
+        *)
+            echo_warn "Could not make ${user} Navidrome's admin (HTTP ${code}), so Navidrome stays closed"
+            return 1
+            ;;
+    esac
+    runuser -u "$user" -- touch "$dir/.swizzin-open"
+}
+
+# Behind nginx, writes its conf, the site password in front until Navidrome has an admin. Without nginx, Navidrome's
+# own port is open to the network once it has one, on 127.0.0.1 until then
+function navidrome_publish() {
+    local ip=127.0.0.1 toml
+    toml="$(navidrome_dir)/navidrome.toml"
+    [[ -f $(navidrome_dir)/.swizzin-open ]] && ip=0.0.0.0
+    if [[ -f /install/.nginx.lock ]]; then
+        bash /etc/swizzin/scripts/nginx/navidrome.sh && systemctl reload nginx
+    elif ! grep -qx "Address = \"$ip\"" "$toml"; then
+        runuser -u "$(_get_master_username)" -- sed -ri "s|^Address = .*|Address = \"$ip\"|" "$toml"
+        systemctl try-restart navidrome
+    fi
+    [[ $ip == 0.0.0.0 ]] ||
+        echo_warn "Navidrome has no admin yet, so it stays behind your site password, or on 127.0.0.1 without nginx: run box update to try again"
 }

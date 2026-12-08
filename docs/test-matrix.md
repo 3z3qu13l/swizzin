@@ -101,7 +101,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | filebrowserquantum | `/filebrowserquantum/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | flood | `/flood/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Unit `flood@<user>`; needs a torrent client |
 | gotify | `/gotify/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
-| jackett | `/jackett/` | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | | Unit `jackett@<master>` |
+| jackett | `/jackett/` | ☐ | — | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Unit `jackett@<master>`; admin password the master's; on 127.0.0.1 behind nginx |
 | jellyfin | `/jellyfin/` | ☐ | — | ☐ | ☐ | | | | | | Stops Emby |
 | jfago | `/jfa-go/` | ☐ | — | ☐ | ☐ | | | | | | Needs Jellyfin or Emby |
 | kavita | `/kavita/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
@@ -113,21 +113,21 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | lounge | `/irc/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | | The Lounge |
 | medusa | `/medusa/` | ☐ | — | ☐ | ☐ | | | | | | |
 | mylar | `/mylar/` | ☐ | ☐ | ☐ | ☐ | | | | | | |
-| navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64 | | Uses ffmpeg when installed |
+| navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Uses ffmpeg when installed; admin is the master; chpasswd only warns |
 | netdata | `/netdata/` | ☐ | — | ☐ | gen. | | | | | | |
 | netronome | `/netronome/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
-| nextcloud | `/nextcloud/` | ☐ | — | ☐ | ☐ | | | | | | Needs nginx; database |
+| nextcloud | `/nextcloud/` | ☐ | — | ☐ | ☐ | | | | | | Needs nginx; database; set up by the install, the master as admin |
 | nginx | site | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade nginx` resets its config; see `box remove nginx` above |
 | notifiarr | `/notifiarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | `NOTIFIARR_API_KEY` | Needs a notifiarr.com API key |
 | nzbget | `/nzbget/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | |
 | nzbhydra | `/nzbhydra/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64 | | Java |
-| ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | | | | amd64, arm64 | | |
-| organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it |
+| ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | ☐ | | own port | amd64, arm64 | | Admin is the master; chpasswd only warns |
+| organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it; site password in front until its setup is done |
 | panel | `/` | ☐ | ☐ | ☐ | ☐ | | | removed | | | The swizzin web panel. `box remove nginx` deletes its files but keeps `/install/.panel.lock`, so `box install panel` then answers "already installed" |
 | plex | direct 32400 | ☐ | ☐ | ☐ | ☐ | | | | | | Claim the server at the first login |
 | prowlarr | `/prowlarr/` | ☐ | — | ☐ | ☐ | | | | | `PROWLARR_OWNER` | Upgrades itself from its UI; API with its key, no site password |
 | qbittorrent | `/qbittorrent/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | `QBITTORRENT_VERSION` | Asks which version |
-| quassel | direct 4242 | ☐ | — | ☐ | ☐ | | | | | | Unit `quasselcore`; test with a Quassel client |
+| quassel | direct 4242 | ☐ | — | ☐ | ☐ | ☐ | | | | | Unit `quasselcore`; test with a Quassel client; core set up with the master's account |
 | qui | `/qui/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
 | quota | | ☐ | — | ☐ | ☐ | | | | | | Disk quotas per user |
 | radarr | `/radarr/` | ☐ | — | ☐ | ☐ | | | | | `RADARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
@@ -147,7 +147,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | swizdash | port 8444 | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; Install buttons come from its catalog |
 | syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade syncthing` migrates to v2; not in `--all` |
 | tailscale | | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | `TAILSCALE_AUTHKEY` | VPN; unit `tailscaled`; apt updates it; without the key, the install starts no login: run `tailscale up --reset --accept-dns=false` over SSH (needed after a dashboard install too); the test fails until the server is logged in and up |
-| tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | | | | | | Needs Plex to be useful |
+| tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | ☐ | | own port | | | Needs Plex to be useful; login is the master's |
 | transfersh | `/transfersh/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | | Needs nginx |
 | transmission | `/transmission/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | own port | | | Unit `transmission@<user>` |
 | uptimekuma | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |

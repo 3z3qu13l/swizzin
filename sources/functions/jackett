@@ -1,0 +1,33 @@
+#!/bin/bash
+# Jackett helpers: its settings and admin password, in the master's ServerConfig.json
+
+# Prints the master's Jackett config file
+function jackett_config() {
+    echo "/home/$(_get_master_username)/.config/Jackett/ServerConfig.json"
+}
+
+# _jackett_set <jq filter>: rewrites the config with that filter, as the master (runuser keeps the environment the
+# filter reads with $ENV). Jackett is stopped: it writes its config when it stops
+function _jackett_set() {
+    local user config new
+    user=$(_get_master_username)
+    config=$(jackett_config)
+    new=$(runuser -u "$user" -- jq "$1" "$config") || return 1
+    printf '%s\n' "$new" | runuser -u "$user" -- tee "$config" > /dev/null
+}
+
+# jackett_set_password <password>: makes it Jackett's admin password, stored as Jackett hashes it: the SHA-512 of the
+# password and its API key, in UTF-16. Creates the API key when there is none yet. Jackett is stopped
+function jackett_set_password() {
+    local key hash
+    if [[ -z $1 ]]; then
+        echo_warn "No password found for the master, so Jackett's admin password was not set"
+        return 1
+    fi
+    key=$(runuser -u "$(_get_master_username)" -- jq -r '.APIKey // ""' "$(jackett_config)") || return 1
+    # 32 lowercase letters and digits, like the keys Jackett makes
+    [[ -z $key ]] && key=$(tr -dc 'a-z0-9' < /dev/urandom | head -c 32)
+    hash=$(printf '%s%s' "$1" "$key" | iconv -f UTF-8 -t UTF-16LE | sha512sum | cut -d' ' -f1)
+    # through the environment, off the command lines
+    JACKETT_KEY="$key" JACKETT_HASH="$hash" _jackett_set '.APIKey = $ENV.JACKETT_KEY | .AdminPassword = $ENV.JACKETT_HASH'
+}

@@ -1,0 +1,8 @@
+#!/bin/bash
+# Organizr helpers
+
+# Succeeds once Organizr's setup wizard has run: until then anyone reaching it can run it and become its admin. Its
+# config moved from api/config to data/config
+function organizr_setup_done() {
+    [[ -f /srv/organizr/data/config/config.php || -f /srv/organizr/api/config/config.php ]]
+}

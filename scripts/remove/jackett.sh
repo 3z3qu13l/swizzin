@@ -4,12 +4,13 @@
 
 username=$(cut -d: -f1 < /root/.master.info)
 
+# stopped first: Jackett writes its config again when it stops
+systemctl stop -q jackett@${username}
+systemctl disable -q jackett@${username}
 rm -r /home/$username/Jackett
 rm /install/.jackett.lock
 rm -r /home/${username}/.config/Jackett
 
-systemctl stop -q jackett@${username}
-systemctl disable -q jackett@${username}
 rm /etc/systemd/system/jackett@.service
 systemctl daemon-reload
 rm -f /etc/nginx/apps/jackett.conf

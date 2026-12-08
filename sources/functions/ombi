@@ -1,5 +1,6 @@
 #!/bin/bash
-# Ombi: install from GitHub releases (and move installs off its retired apt repository), upgrade with rollback, purge
+# Ombi: install from GitHub releases (and move installs off its retired apt repository), upgrade with rollback, purge,
+# the address it listens on, and its admin made the master
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
@@ -186,4 +187,65 @@ function ombi_migrate_to_github() {
     systemctl enable -q ombi >> "$log" 2>&1
     [[ -n $active ]] && systemctl start ombi
     return 0
+}
+
+ombi_override=/etc/systemd/system/ombi.service.d/override.conf
+
+# ombi_listen <address> [<base url>]: runs Ombi on http://<address>:3000, under that base URL. Restarts it if it ran
+# and the address changed
+function ombi_listen() {
+    local active= conf
+    conf="[Service]
+ExecStart=
+ExecStart=/opt/Ombi/Ombi ${2:+--baseurl $2 }--host http://$1:3000 --storage /etc/Ombi"
+    [[ $(cat "$ombi_override" 2> /dev/null) == "$conf" ]] && return 0
+    systemctl -q is-active ombi && active=1 && systemctl stop -q ombi
+    mkdir -p "${ombi_override%/*}"
+    echo "$conf" > "$ombi_override"
+    systemctl daemon-reload
+    [[ -n $active ]] && systemctl start -q ombi
+    return 0
+}
+
+# ombi_create_admin [<tries>]: makes the master Ombi's admin while it has no account (whoever opens its setup wizard
+# first would become the admin), and records it in swizdb (ombi/admin). Ombi runs; it is asked every 2 seconds, 150
+# times by default. Returns 0 once it has an admin, 1 when Ombi refused or did not answer
+function ombi_create_admin() {
+    local user pw url out i tries=${1:-150}
+    swizdb get ombi/admin > /dev/null 2>&1 && return 0
+    user=$(_get_master_username)
+    pw=$(_get_user_password "$user")
+    if [[ -z $pw ]]; then
+        echo_warn "No password found for ${user}, so Ombi has no admin yet"
+        return 1
+    fi
+    url="http://127.0.0.1:3000$(grep -oP -- '--baseurl \K\S+' "$ombi_override")"
+    # its first start creates its databases
+    for ((i = 0; i < tries; i++)); do
+        out=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: ., usePlexAdminAccount: false}' |
+            curl -sf --max-time 10 -H 'Content-Type: application/json' --data @- "$url/api/v1/Identity/Wizard" 2>> "$log") && break
+        sleep 2
+    done
+    if jq -e '.result == true' <<< "$out" > /dev/null 2>&1; then
+        echo_info "Ombi's admin is ${user}, with the master password"
+    elif ! jq -e 'any(.errors[]?; test("existing user"))' <<< "$out" > /dev/null 2>&1; then
+        echo_warn "Could not make ${user} Ombi's admin: ${out:-no answer}"
+        return 1
+    fi
+    swizdb set ombi/admin "$user"
+}
+
+# Behind nginx, writes its conf, the site password in front until Ombi has an admin. Without nginx, Ombi's own port is
+# open to the network once it has one, on 127.0.0.1 until then
+function ombi_publish() {
+    if [[ -f /install/.nginx.lock ]]; then
+        bash /etc/swizzin/scripts/nginx/ombi.sh && systemctl reload nginx
+    elif swizdb get ombi/admin > /dev/null 2>&1; then
+        ombi_listen 0.0.0.0
+        echo_info "Ombi is accessible under port 3000"
+    else
+        ombi_listen 127.0.0.1
+    fi
+    swizdb get ombi/admin > /dev/null 2>&1 ||
+        echo_warn "Ombi has no admin yet, so it stays behind your site password, or on 127.0.0.1 without nginx: run box update to try again"
 }

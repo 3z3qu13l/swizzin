@@ -27,31 +27,15 @@ function _install() {
         apt_install ombi
     fi
 
-    mkdir -p /etc/systemd/system/ombi.service.d
-    cat > /etc/systemd/system/ombi.service.d/override.conf << CONF
-[Service]
-ExecStart=
-ExecStart=/opt/Ombi/Ombi --host http://0.0.0.0:3000 --storage /etc/Ombi
-CONF
-    systemctl daemon-reload
+    # on 127.0.0.1 until the master is its admin
+    ombi_listen 127.0.0.1
     systemctl enable --now -q ombi
-}
-
-function _nginx() {
-    if [[ -f /install/.nginx.lock ]]; then
-        echo_progress_start "Configuring nginx"
-        bash /usr/local/bin/swizzin/nginx/ombi.sh
-        systemctl reload nginx
-        echo_progress_done "Nginx configured"
-    else
-        echo_info "Ombi is accessible under port 3000"
-    fi
-
 }
 
 _dependencies
 _install
-_nginx
+ombi_create_admin
+ombi_publish
 touch /install/.ombi.lock
 echo_success "Ombi installed"
-echo_info "Please continue setting up your administrator user through the browser"
+echo_info "Connect your media server and request apps in Ombi's settings"
