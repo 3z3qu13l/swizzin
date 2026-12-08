@@ -13,7 +13,6 @@ function gotify_download_latest() {
     local arch version tmp
     case "$(_os_arch)" in
         amd64 | arm64) arch=$(_os_arch) ;;
-        armhf) arch=arm-7 ;;
         *)
             echo_error "$(_os_arch) is not supported by Gotify"
             exit 1

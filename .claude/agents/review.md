@@ -22,7 +22,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 - `scripts/install|remove|update|upgrade|nginx|tests/<app>.sh`, the `scripts/box` CLI, shared functions in `sources/functions/*`, `sources/globals.sh`.
 - `box update` runs every file of `scripts/update/` in name order and stops at the first one that exits non-zero. Each update script runs on every server, whether the app is installed or not: it checks its own `/install/.<app>.lock`, and fails only when the server is really broken, or the migrations after it never run.
 - Supported OS versions: Debian 12 bookworm, 13 trixie; Ubuntu 24.04 noble, 26.04 resolute. The list lives in `setup.sh`, the `_update` `case` of `scripts/box` and `sources/functions/os` (CONTRIBUTING, "Supported releases"): a change to it touches all three.
-- Architectures: amd64 and arm64 (`_arch_check` in `setup.sh`); armhf and others only get a warning.
+- Architectures: amd64 and arm64 only (`_arch_check` in `setup.sh` refuses the others).
 - Conventions from `CONTRIBUTING.md`:
   - apt through swizzin's functions (`apt_install`, `apt_remove`…), never raw `apt-get`;
   - every question has an environment variable that answers it, prefixed with the app's name, so the install runs unattended;

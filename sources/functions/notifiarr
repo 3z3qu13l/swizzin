@@ -38,7 +38,6 @@ function notifiarr_download_latest() {
     local arch version asset url tmp sum active
     case "$(_os_arch)" in
         amd64 | arm64) arch=$(_os_arch) ;;
-        armhf) arch=arm ;;
         *)
             echo_error "$(_os_arch) is not supported by Notifiarr"
             exit 1
@@ -136,23 +135,15 @@ function notifiarr_set_password() {
     systemctl try-restart notifiarr >> "$log" 2>&1
 }
 
-# Prints the DN_ settings that connect Notifiarr to the Lidarr, Prowlarr, Radarr and Sonarr swizzin installed, from
-# their config.xml, read as their owner so that root never follows a link planted there
+# Prints the DN_ settings that connect Notifiarr to the Lidarr, Prowlarr, Radarr and Sonarr swizzin installed
 function notifiarr_starr_settings() {
-    local app owner xml key port base
+    local app api
     #shellcheck source=sources/functions/servarr
     . /etc/swizzin/sources/functions/servarr
     for app in lidarr prowlarr radarr sonarr; do
-        [[ -f /install/.${app}.lock ]] || continue
-        owner=$(servarr_owner "$app")
-        xml=$(runuser -u "$owner" -- cat "/home/${owner}/.config/${app^}/config.xml" 2> /dev/null) || continue
-        key=$(grep -oPm1 '<ApiKey>\K[0-9a-f]{32}(?=</ApiKey>)' <<< "$xml")
-        port=$(grep -oPm1 '<Port>\K[0-9]+(?=</Port>)' <<< "$xml")
-        base=$(grep -oPm1 '<UrlBase>\K[A-Za-z0-9_/-]*(?=</UrlBase>)' <<< "$xml")
-        [[ -n $key && -n $port ]] || continue
-        base=${base#/}
+        api=$(servarr_api "$app") || continue
         echo "DN_${app^^}_0_NAME=${app^}"
-        echo "DN_${app^^}_0_URL=http://127.0.0.1:${port}${base:+/$base}"
-        echo "DN_${app^^}_0_API_KEY=${key}"
+        echo "DN_${app^^}_0_URL=${api% *}"
+        echo "DN_${app^^}_0_API_KEY=${api#* }"
     done
 }

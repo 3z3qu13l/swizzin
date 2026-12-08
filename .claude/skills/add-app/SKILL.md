@@ -11,7 +11,7 @@ An app lands in two repositories, in this order: this one (`3z3qu13l/swizzin`, t
 
 Read the app's own docs for a non-Docker install. The user rejects Docker: servers have 4 GB of RAM. Decide, and tell the user:
 
-- **Source**: a published release (`github_latest_version` gives the latest one; it does not pin a major version), never a moving branch. Check the real asset names for amd64, arm64 and armhf.
+- **Source**: a published release (`github_latest_version` gives the latest one; it does not pin a major version), never a moving branch. Check the real asset names for amd64 and arm64 (armhf is not supported).
 - **Sub-path**: can it run behind nginx under `/<app>/`? If not, it runs on its own port (catalog `link`), with its own login.
 - **First-run wizard**: a wizard open to whoever reaches the page first is a hole on a public server. Create the admin at install time as the master user with the master password (`_get_user_password`), and keep it in sync in the `chpasswd` loop of `scripts/box`.
 - **Memory**: the user cares. Measure idle PSS: the sum of `Pss` in `/proc/<pid>/smaps_rollup` over the app's processes.

@@ -18,14 +18,8 @@ _install() {
     apt_install python3-pip python3-dev python3-venv
     python3_venv ${user} bazarr
 
-    if [[ $(_os_arch) =~ "arm" ]]; then
-        arm_deps=(libxml2-dev libxslt1-dev python3-libxml2 python3-lxml unrar-free ffmpeg)
-        if [[ -n "$(get_candidate_version libatlas-base-dev)" ]]; then
-            arm_deps+=(libatlas-base-dev)
-        else
-            echo_warn "Skipping libatlas-base-dev because no apt candidate is available on this architecture."
-        fi
-        apt_install "${arm_deps[@]}"
+    if [[ $(_os_arch) == arm64 ]]; then
+        apt_install libxml2-dev libxslt1-dev python3-libxml2 python3-lxml unrar-free ffmpeg
     fi
 
     echo_progress_start "Downloading bazarr source"

@@ -6,7 +6,6 @@
 # Output examples:
 # - `ubuntu`
 # - `debian`
-# - `raspbian`
 _os_distro() {
     source /etc/os-release
     printf '%s' "$ID"
@@ -28,10 +27,9 @@ export -f _os_codename
 
 # Returns the architecture of the device as interpreted by `dpkg`.
 # \
-# Possible output is one of the following:
+# Possible output on a supported server (setup.sh refuses any other):
 # - `amd64` (x86_64 essentially)
 # - `arm64`
-# - `armhf`
 _os_arch() {
     dpkg --print-architecture
 }

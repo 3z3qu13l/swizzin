@@ -1,14 +1,14 @@
 #!/bin/bash
-# *arr apps (Sonarr, Radarr, Lidarr, Prowlarr, Readarr): download URL for this architecture, owner of the install
+# *arr apps (Sonarr, Radarr, Lidarr, Prowlarr, Readarr): download URL for this architecture, owner of the install,
+# local URL and API key (also Sportarr's)
 
-# servarr_url <urlbase>: prints the download URL with &arch= for this architecture. Fails with a message on an architecture they do not build for
+# servarr_url <urlbase>: prints the download URL with &arch= for this architecture. Fails with a message on another architecture
 function servarr_url() {
     case "$(_os_arch)" in
         "amd64") echo "${1}&arch=x64" ;;
-        "armhf") echo "${1}&arch=arm" ;;
         "arm64") echo "${1}&arch=arm64" ;;
         *)
-            echo_error "Arch not supported" >&2
+            echo_error "$(_os_arch) is not supported by the *arr apps" >&2
             return 1
             ;;
     esac
@@ -23,4 +23,26 @@ function servarr_owner() {
     swizdb get "$1/owner" && return 0
     _get_master_username
     return 1
+}
+
+# servarr_api <app>: prints "<local URL> <API key>" of an *arr app swizzin installed (lidarr, prowlarr, radarr,
+# readarr, sonarr, sportarr), from its config.xml read as its owner, so that root never follows a link planted there.
+# Fails when the app is not installed or its config.xml has no port or key
+function servarr_api() {
+    local app=$1 owner xml key port base
+    [[ -f /install/.${app}.lock ]] || return 1
+    if [[ $app == sportarr ]]; then
+        owner=$(_get_master_username)
+        xml=/home/${owner}/.config/sportarr/config.xml
+    else
+        owner=$(servarr_owner "$app")
+        xml=/home/${owner}/.config/${app^}/config.xml
+    fi
+    xml=$(runuser -u "$owner" -- cat "$xml" 2> /dev/null) || return 1
+    key=$(grep -oPm1 '<ApiKey>\K[0-9a-f]{32}(?=</ApiKey>)' <<< "$xml")
+    port=$(grep -oPm1 '<Port>\K[0-9]+(?=</Port>)' <<< "$xml")
+    base=$(grep -oPm1 '<UrlBase>\K[A-Za-z0-9_/-]*(?=</UrlBase>)' <<< "$xml")
+    [[ -n $key && -n $port ]] || return 1
+    base=${base#/}
+    echo "http://127.0.0.1:${port}${base:+/$base} ${key}"
 }

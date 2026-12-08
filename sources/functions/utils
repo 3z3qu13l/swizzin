@@ -14,8 +14,8 @@ function install_rar() {
                 apt_install unrar
                 ;;
             *)
-                # Debian (non-free) and Ubuntu (multiverse) build unrar for their other architectures too, and
-                # keep it updated. unrar is optional: the install goes on without it
+                # armhf servers installed before its support ended: Debian (non-free) and Ubuntu (multiverse) build
+                # unrar for them too, and keep it updated. unrar is optional: the install goes on without it
                 apt_install --ignore-errors unrar
                 ;;
         esac
@@ -206,6 +206,7 @@ function remove_peruser_app() {
 function app_docs() {
     case $1 in
         calibre | calibrecs) echo https://github.com/kovidgoyal/calibre ;;
+        decluttarr) echo https://github.com/ManiMatter/decluttarr ;;
         dispatcharr) echo https://github.com/Dispatcharr/Dispatcharr ;;
         filebrowserquantum) echo https://github.com/gtsteffaniak/filebrowser ;;
         gotify) echo https://github.com/gotify/server ;;
@@ -216,6 +217,7 @@ function app_docs() {
         notifiarr) echo https://github.com/Notifiarr/notifiarr ;;
         qui) echo https://github.com/autobrr/qui ;;
         requestrr) echo https://github.com/thomst08/requestrr ;;
+        seerr) echo https://github.com/seerr-team/seerr ;;
         shinkro) echo https://github.com/shinkro/shinkro ;;
         sportarr) echo https://github.com/Sportarr/Sportarr ;;
         superstation) echo https://github.com/austin-72/superstation-iptv ;;

@@ -25,11 +25,9 @@ case "$(_os_arch)" in
     arm64)
         arch="ARM64"
         ;;
-    armhf)
-        arch="ARM32"
-        ;;
     *)
-        echo_error "Arch not supported for jackett"
+        echo_error "$(_os_arch) is not supported by Jackett"
+        exit 1
         ;;
 esac
 
