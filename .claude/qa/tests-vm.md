@@ -10,10 +10,13 @@ What "fresh install that succeeds" tests do not see. Drawn from the checklists o
 | an `update` script (migration, repair) | 1, 3, 6 |
 | permissions, ACLs, sudoers, user folders | 1, 4, 6 |
 | passwords, accounts | 3, 4 |
+| an app's login (added or changed) | 4, 6 |
 | nginx, listen address, proxy | 5, 6 |
 | apt sources, keys, OS versions | 2, 3, 6 |
 
 ## 1. Starting state of the server
+
+Set the test server up with the default umask (022), unless the umask is what you test: a setup run under `umask 077` created `/etc/nginx` and `/etc/htpasswd.d` readable by root only, and nginx answered 500 (tracked in #230).
 
 - [ ] **Old server updated** (installed with an earlier version of the fork, then `box update`), not only a fresh install. Typical leftovers: old systemd files with `%I`, `adoptopenjdk` Java, uninstalled packages in "rc" state. [systemd_template, first_run_wizard, new_jvm_app, deb_to_tarball]
 - [ ] **At least two users**, one of them not the master. Check that the other user was not restarted or reconfigured for no reason. [update_repair_blocks]
@@ -44,6 +47,8 @@ What "fresh install that succeeds" tests do not see. Drawn from the checklists o
 - [ ] **Symbolic links planted by a non-master user** where root writes or runs `chown` (e.g. `~/.config/<app>/settings.json -> /etc/shadow`): after the script, `/etc/shadow` still belongs to root. [root_ops_in_user_homes, apparmor_override, shared_profile_perm_walks]
 - [ ] **FIFO planted** instead of a file root reads (`mkfifo`): the script does not hang. [root_ops_in_user_homes, root_helper_polling]
 - [ ] **Odd value** in an app's config (port `8080; return 200`): it does not end up in the nginx conf. [loopback_bind_migration, root_ops_in_user_homes]
+- [ ] **Value that bash evaluates**: `rm -f /tmp/pwn`, then `x[$(touch /tmp/pwn)]` in a numeric field a root script reads (a port in `settings.json`, an env file), also `1;}`, `0`, `70000`: no `/tmp/pwn` owned by root (`stat -c %U /tmp/pwn`), a warning, `nginx -t` still passes. [root_ops_in_user_homes]
+- [ ] **Per-user setup that fails** (planted `~/.config` link, then `box adduser` or the user-mode install): the instance is neither enabled nor started, nothing listens on the app's default port. [root_ops_in_user_homes]
 
 ## 5. Network
 
@@ -59,6 +64,8 @@ What "fresh install that succeeds" tests do not see. Drawn from the checklists o
   - [ ] `apt autoremove` did not remove a library used by another app [deb_to_tarball, new_jvm_app]
   - [ ] no ACL entry for the UID of a deleted user [named_acl_grant, php_pool_split]
 - [ ] **`box remove nginx` afterwards**: apps moved to `127.0.0.1` become reachable again. [config_rewrite, loopback_bind_migration, web_terminal_restart]
+- [ ] **`box install nginx` again**: nothing a removed app left in `/srv` is served without the site password (`curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1/<app>/`), and apps on their own HTTPS port keep it. [config_rewrite, served_root_leftovers]
+- [ ] **App given a login**: as another local account, `curl` the app's local port without credentials → 401 for every user's instance (an app with a login form: on its API path, `/` redirects to the login page); `systemctl stop` of its unit leaves nothing in `systemctl --failed`; `box test` passes. [app_login_rollout, loopback_trust_multiuser, first_run_wizard]
 - [ ] **Change started from the web terminal** (port 4200): the session is not cut off halfway. [web_terminal_restart]
 
 ## Checks at the end of each test

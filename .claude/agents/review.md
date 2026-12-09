@@ -66,7 +66,8 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 
 1. **Root / multi-user security**
    - Root writing, `chown`, `chmod`, `cp`, `rm` or reading in a user's folder: symbolic links, hard links, FIFOs, race between check and use.
-   - Values from a file the user can edit (app config, port) injected into nginx, systemd, sudoers, AppArmor or a command.
+   - Values from a file the user can edit (app config, port) injected into nginx, systemd, sudoers, AppArmor or a command. Look for the indirect forms too: such a value in `[[ … -lt/-ge/-eq … ]]`, `(( ))`, `$(( ))` or an array index (bash evaluates `x[$(cmd)]` and runs `cmd`), and root running `.`/`source` on a user's file. A port must pass `_valid_port` (1-65535), not only `^[0-9]+$`.
+   - Root using a fixed name in `/tmp` (a local user can create it first): downloads, build trees, packages. They belong in `mktemp`, registered with `tmp_cleanup_add` so failed runs clean up too.
    - Secrets as command arguments (visible in `/proc` to other accounts), world-readable secret files, passwords in logs.
    - Services exposed on `0.0.0.0` instead of `127.0.0.1` behind nginx; access without authentication during an install window; nginx locations that skip the password for more paths than intended.
 2. **Data loss / broken server**
@@ -84,6 +85,18 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 5. **Bugs and consistency**: logic, edge cases, departures from the conventions of neighbouring scripts and existing shared functions.
 6. **Docs**: commands in `README`, `docs/` or `CHANGELOG` that would fail or hurt a server if copied as written, and claims the code does not back.
 7. **Maintainability**: only if it really hurts readability or duplicates a function from `sources/functions`.
+
+## A login added or changed: checklist
+
+The VM tests of December 2026 found these after the reviews had passed:
+
+- **Local trust left on**: the app's own setting that lets local addresses in without a password (NZBGet `AuthorizedIP=127.0.0.1`, the *arr `AuthenticationRequired` set to `DisabledForLocalAddresses`). Any local account then skips the new login.
+- **Callers that cannot log in**: a systemd `ExecStop`/`ExecReload` that runs the app's client, `box test` expecting 200, a health check, another app's client settings.
+- **Per-user setup that fails but returns 0**: `box adduser` then starts the instance on its defaults (Transmission without RPC auth). Every per-user install must exit non-zero on failure.
+- **Secrets reaching the log through a tool's output** (mysql echoing `IDENTIFIED BY`, curl verbose), not only through `echo`.
+- **Files left under a served root**: a `remove` (`box remove nginx` included) that deletes an app's lock but leaves its folder in `/srv`, which the default site then serves without a password.
+
+Ask whether the config formats, HTTP codes and CLI behaviour the change relies on were read on a VM. If not, list them under "Not verified" with the exact check.
 
 ## Server already in service: checklist
 

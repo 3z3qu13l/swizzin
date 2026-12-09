@@ -62,7 +62,19 @@ Security rules for every app:
 - Root never writes in the master's home with `cat >`, `sed -i`, `mkdir`, `chmod` or `chown`, and never runs the app's CLI there: a planted link would point it at a system file. Do it as the master with `_as_user` (`sources/functions/users`): `_as_user "$user" mkdir -p "$dir"`, `_as_user "$user" tee "$file" > /dev/null` (without the redirect, tee prints what it writes, passwords included); edit a file with `_rewrite_file "$user" "$file" sed ...`.
 - Downloads and builds run as root go in a `mktemp` file or folder (a fixed `/tmp` name can be created first by a local user), registered with `tmp_cleanup_add` (`sources/functions/utils`) so that a failed run removes it too.
 - Never put a password on a command line, which every local user can read. Pass it on stdin; if the app's CLI only takes arguments, write a hash to its database instead.
+- A value read from a file a user can edit (port, host, path) is checked before root uses it: for a port, `_user_conf_port` (TOML configs) or `_valid_port` on the value you read. Never `source` (`.`) such a file, and never put its value in `[[ … -lt … ]]`, `(( ))`, `$(( ))` or an array index: bash evaluates those as code, so `x[$(cmd)]` runs `cmd` as root.
+- Create a folder in a home as its user from the start (`_as_user "$user" mkdir -p`), never as root then `chown`: `_rewrite_file` writes a temporary file next to the original, which needs a folder the user can write.
+- Output that can echo a secret (mysql echoes the failed statement, `curl -v`, an app's CLI) goes to `/dev/null` or through a filter, never into `$log`.
+- A per-user setup (the install run by `box adduser` for one user) exits non-zero when any step fails, so `box adduser` does not start an instance left on its defaults.
 - An upgrade that swaps code or migrates a database backs up the database first, keeps the old version until the new one answers, and puts both back if it does not.
+
+Giving an app a login (also when a fix adds one to an existing app), check what else talks to it:
+
+- Its own trust of local addresses: many apps let 127.0.0.1 in without a password, and on a seedbox 127.0.0.1 is every local account. Turn it off where the app has a setting (NZBGet `AuthorizedIP`, the *arr `AuthenticationRequired` set to `DisabledForLocalAddresses`: swizzin sets `Enabled`). Where it is hard-coded (Listenarr's debug routes), nginx sends `X-Forwarded-For` so its own requests are not local; name the access that remains in the PR.
+- Everything that connects to it must now send the login: the unit's `ExecStop`/`ExecReload` when they call the app's own client (prefer a plain SIGTERM), `box test` (expect 401 without the login, `check_login_asked` in `sources/functions/tests`; an app with a login form answers 401 on its API path, while `/` redirects to the login page), nginx (passes it on, or asks once), other apps' download-client settings (say so in the CHANGELOG).
+- Existing servers: `box update` sets it once (swizdb `<app>/login-migrated`) and keeps a login the admin chose; `box chpasswd` keeps it in sync when it is the user's swizzin password; `box remove nginx` reopens the app on its port only with that login.
+
+Check on the VM before writing the code that depends on it, not after: a config's real layout (indentation, quoting, which file the app actually reads), the HTTP codes the app gives with and without a login, the folder its CLI runs from. Docs and upstream source say what should happen; the VM says what does. Fixes written from reading alone are where the VM-only bugs of the December 2026 campaign came from.
 
 Branch `feat/<app>` from master. Commits are conventional (`feat(<app>): …`), signed with `git commit -S`, and never carry a `Co-Authored-By` line. Run `shellcheck` (installed on the test VM) and `shfmt -d -i 4 -ci -sr` (on Windows, `pip install shfmt-py`; the binary lands in the Python user `Scripts` folder).
 
