@@ -5,7 +5,9 @@
 # creating it when missing. Runs the CLI as that user. The server locks its database: stop it first
 function filebrowser_set_password() {
     local user=$1 pass=$2 db hash tmp users created='' ret=0
-    local fb=(runuser -u "$user" -- "/home/$user/bin/filebrowser")
+    # from the home, the service's working folder: File Browser's root "." is relative, and users add makes the scope
+    # under it, which fails in a folder the user cannot read (root's)
+    local fb=(runuser -u "$user" -- env -C "/home/$user" "/home/$user/bin/filebrowser")
     db="/home/$user/.config/Filebrowser/filebrowser.db"
     [[ -n $pass ]] || return 1
     # bcrypt, as File Browser hashes them; the password goes through stdin
@@ -25,6 +27,8 @@ function filebrowser_set_password() {
     fi
     [[ -n $tmp ]] && rm -rf "$tmp"
     # its throwaway password was readable: no account rather than that one
-    [[ $ret == 1 && -n $created ]] && "${fb[@]}" users rm "$user" -d "$db" >> "$log" 2>&1
+    if [[ $ret == 1 && -n $created ]] && ! "${fb[@]}" users rm "$user" -d "$db" >> "$log" 2>&1; then
+        echo_warn "File Browser kept the account ${user} with a throwaway password: delete it in File Browser's user settings, or run box chpasswd ${user} again"
+    fi
     return $ret
 }

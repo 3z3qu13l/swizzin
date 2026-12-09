@@ -545,12 +545,14 @@ function _adduser() {
         if [[ -z $password ]]; then
             echo_progress_done "No password found for $u"
             echo_warn "$u not added to The Lounge"
+            failed=1
             continue
         fi
         # bcrypt with The Lounge's 11 rounds
         crypt=$(_bcrypt 11 <<< "$password") || {
             echo_progress_done "Could not hash the password of $u"
             echo_warn "$u not added to The Lounge (see $log)"
+            failed=1
             continue
         }
         cat > /opt/lounge/.thelounge/users/$u.json << EOU
@@ -565,13 +567,14 @@ EOU
         echo_progress_done "Added $u to lounge"
     done
     chown -R lounge: /opt/lounge
+    [[ -z $failed ]]
 }
 
 users=($(cut -d: -f1 < /etc/htpasswd))
 
 if [[ -n $1 ]]; then
     users=$1
-    _adduser
+    _adduser || exit 1
     exit 0
 fi
 

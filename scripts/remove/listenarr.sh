@@ -15,4 +15,5 @@ if [[ -f $listenarr_nginx_conf ]]; then
     rm -f "$listenarr_nginx_conf"
     nginx_reload
 fi
+swizdb clear listenarr/nginx-port
 rm_if_exists /install/.listenarr.lock

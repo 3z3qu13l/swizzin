@@ -29,18 +29,19 @@ _install() {
     urlbase="https://services.sonarr.tv/v1/download/main/latest?version=4&os=linux"
     dlurl=$(servarr_url "$urlbase") || exit 1
 
-    if ! curl "$dlurl" -L -o "/tmp/$app_name.tar.gz" >> "$log" 2>&1; then
+    archive=$(mktemp) || exit 1
+    if ! curl "$dlurl" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
     fi
     echo_progress_done "Archive downloaded"
 
     echo_progress_start "Extracting archive"
-    tar xfv "/tmp/$app_name.tar.gz" --directory /opt/ --no-same-owner >> "$log" 2>&1 || {
+    tar xfv "$archive" --directory /opt/ --no-same-owner >> "$log" 2>&1 || {
         echo_error "Failed to extract"
         exit 1
     }
-    rm -rf "/tmp/$app_name.tar.gz"
+    rm -rf "$archive"
     chown -R "${user}": "$app_dir"
     echo_progress_done "Archive extracted"
 }

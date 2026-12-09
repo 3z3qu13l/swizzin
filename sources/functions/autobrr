@@ -18,7 +18,8 @@ function autobrr_download_latest() {
         exit 1
     }
 
-    if ! curl "$latest" -L -o "/tmp/autobrr.tar.gz" >> "$log" 2>&1; then
+    archive=$(mktemp) || exit 1
+    if ! curl "$latest" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
     fi
@@ -27,10 +28,10 @@ function autobrr_download_latest() {
     echo_progress_start "Extracting archive"
 
     # the archive contains both autobrr and autobrrctl to easily setup the user
-    install_release_bins "/tmp/autobrr.tar.gz" autobrr autobrrctl || {
+    install_release_bins "$archive" autobrr autobrrctl || {
         echo_error "Failed to extract"
         exit 1
     }
-    rm -rf "/tmp/autobrr.tar.gz"
+    rm -rf "$archive"
     echo_progress_done "Archive extracted"
 }

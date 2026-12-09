@@ -23,7 +23,8 @@ _install() {
     fi
 
     echo_progress_start "Downloading bazarr source"
-    wget https://github.com/morpheus65535/bazarr/releases/latest/download/bazarr.zip -O /tmp/bazarr.zip >> $log 2>&1 || {
+    archive=$(mktemp) || exit 1
+    wget https://github.com/morpheus65535/bazarr/releases/latest/download/bazarr.zip -O "$archive" >> $log 2>&1 || {
         echo_error "Failed to download"
         exit 1
     }
@@ -32,11 +33,11 @@ _install() {
     echo_progress_start "Extracting zip"
     rm -rf /opt/bazarr
     mkdir /opt/bazarr
-    unzip /tmp/bazarr.zip -d /opt/bazarr >> $log 2>&1 || {
+    unzip "$archive" -d /opt/bazarr >> $log 2>&1 || {
         echo_error "Failed to extract zip"
         exit 1
     }
-    rm /tmp/bazarr.zip
+    rm "$archive"
     echo_progress_done "Zip extracted"
 
     chown -R "${user}": /opt/bazarr

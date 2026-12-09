@@ -24,4 +24,5 @@ if [[ -f $seerr_nginx_conf ]]; then
     rm -f "$seerr_nginx_conf"
     nginx_reload
 fi
+swizdb clear seerr/nginx-port
 rm_if_exists /install/.seerr.lock

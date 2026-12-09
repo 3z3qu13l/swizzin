@@ -23,7 +23,8 @@ function qui_download_latest() {
         exit 1
     }
 
-    if ! curl "$latest" -L -o "/tmp/qui.tar.gz" >> "$log" 2>&1; then
+    archive=$(mktemp) || exit 1
+    if ! curl "$latest" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
     fi
@@ -31,10 +32,10 @@ function qui_download_latest() {
 
     echo_progress_start "Extracting archive"
 
-    install_release_bins "/tmp/qui.tar.gz" qui || {
+    install_release_bins "$archive" qui || {
         echo_error "Failed to extract"
         exit 1
     }
-    rm -rf "/tmp/qui.tar.gz"
+    rm -rf "$archive"
     echo_progress_done "Archive extracted"
 }

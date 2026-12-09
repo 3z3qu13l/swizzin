@@ -17,10 +17,12 @@
 . /etc/swizzin/sources/functions/utils
 
 function _install() {
+    local failed=()
     for u in "${users[@]}"; do
         echo_progress_start "Installing nzbget for $u"
         if ! (cd / && runuser -u "$u" -- sh "$nzbget_installer" --destdir /home/$u/nzbget) >> $log 2>&1; then
             echo_error "The nzbget installer failed for $u, see $log"
+            failed+=("$u")
             continue
         fi
         if [[ $u == $master ]]; then
@@ -38,7 +40,12 @@ function _install() {
         # the home private first: nzbget.conf keeps the password in clear
         _home_private "$u" >> "$log" 2>&1
         # a random login instead of NZBGet's published default (nzbget/tegbzn6789)
-        nzbget_new_login "$u"
+        # NZBGet's published default login would let anyone in
+        if ! nzbget_new_login "$u"; then
+            echo_error "NZBGet is not started for $u: its login could not be set (see $log)"
+            failed+=("$u")
+            continue
+        fi
         echo_progress_done "Nzbget installed for $u"
     done
 
@@ -54,10 +61,12 @@ function _install() {
 
     echo_progress_start "Enabling nzbget for all users"
     for u in "${users[@]}"; do
+        [[ " ${failed[*]} " == *" $u "* ]] && continue
         systemctl enable -q nzbget@$u 2>&1 | tee -a $log
         systemctl start nzbget@$u
     done
     echo_progress_done
+    [[ ${#failed[@]} -eq 0 ]]
 }
 
 function _cleanup() {
@@ -72,8 +81,9 @@ if [[ -n $1 ]]; then
     users=($1)
     _download
     _install
+    rc=$?
     _cleanup
-    exit 0
+    exit $rc
 fi
 
 _download

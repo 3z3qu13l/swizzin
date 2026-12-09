@@ -14,7 +14,7 @@ function _rconf() {
     local piece_mem
     # rTorrent's default ignores the RAM (32 GB on 0.16): a quarter of it per user, from 256 MB to 4 GB
     piece_mem=$(awk '/^MemTotal:/ {m = int($2 / 4096); print (m < 256 ? 256 : m > 4096 ? 4096 : m)}' /proc/meminfo)
-    _as_user "${user}" tee /home/${user}/.rtorrent.rc > /dev/null << EOF
+    _as_user "${user}" tee /home/${user}/.rtorrent.rc > /dev/null << EOF || {
 # -- START HERE --
 directory.default.set = /home/${user}/torrents/rtorrent
 encoding.add = UTF-8
@@ -47,12 +47,18 @@ execute = {sh,-c,/usr/bin/php /srv/rutorrent/php/initplugins.php ${user} &}
 
 # -- END HERE --
 EOF
+        echo_warn "Could not write .rtorrent.rc for ${user}"
+        return 1
+    }
     rtorrent_rc_convert "${user}"
     _home_private "${user}" >> "$log" 2>&1
 }
 
 function _makedirs() {
-    _as_user "${user}" mkdir -p /home/${user}/torrents/rtorrent /home/${user}/.sessions /home/${user}/rwatch 2>> $log
+    _as_user "${user}" mkdir -p /home/${user}/torrents/rtorrent /home/${user}/.sessions /home/${user}/rwatch 2>> $log || {
+        echo_warn "Could not create the rTorrent folders of ${user}"
+        return 1
+    }
     _www_acl_served "${user}" torrents/rtorrent >> $log 2>&1 || echo_warn "Could not let nginx read /home/${user}/torrents/rtorrent"
     rtorrent_socket_acl "${user}"
     rtorrent_session_acl "${user}" >> "$log" 2>&1 || echo_warn "Could not let ruTorrent read /home/${user}/.sessions, Get .torrent will fail"
@@ -92,8 +98,8 @@ portend=$((${port} + 1500))
 
 if [[ -n $1 ]]; then
     user=$1
-    _makedirs
-    _rconf
+    _makedirs || exit 1
+    _rconf || exit 1
     exit 0
 fi
 

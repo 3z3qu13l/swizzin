@@ -24,18 +24,19 @@ _lidarr_install() {
     urlbase="https://lidarr.servarr.com/v1/update/master/updatefile?os=linux&runtime=netcore"
     dlurl=$(servarr_url "$urlbase") || exit 1
 
-    if ! curl "$dlurl" -L -o /tmp/lidarr.tar.gz >> "$log" 2>&1; then
+    archive=$(mktemp) || exit 1
+    if ! curl "$dlurl" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
     fi
     echo_progress_done "Archive downloaded"
 
     echo_progress_start "Extracting archive"
-    tar xfv /tmp/lidarr.tar.gz --directory /opt/ --no-same-owner >> $log 2>&1 || {
+    tar xfv "$archive" --directory /opt/ --no-same-owner >> $log 2>&1 || {
         echo_error "Failed to extract"
         exit 1
     }
-    rm -rf /tmp/lidarr.tar.gz
+    rm -rf "$archive"
     chown -R "${user}": /opt/Lidarr
     echo_progress_done "Archive extracted"
 }

@@ -15,4 +15,5 @@ if [[ -f $uptimekuma_nginx_conf ]]; then
     rm -f "$uptimekuma_nginx_conf"
     nginx_reload
 fi
+swizdb clear uptimekuma/nginx-port
 rm_if_exists /install/.uptimekuma.lock

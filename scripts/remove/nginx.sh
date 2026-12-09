@@ -69,7 +69,11 @@ if [[ -f /install/.transmission.lock ]]; then
         transmission_rpc_is_local "$u" || continue
         active=$(systemctl is-active transmission@"$u")
         systemctl stop transmission@"$u"
-        transmission_rpc_local "$u" 0.0.0.0 || echo_warn "Transmission of $u still only listens on 127.0.0.1"
+        if transmission_rpc_local "$u" 0.0.0.0; then
+            echo_warn "Transmission of $u is now on http://<your server>:$(_as_user "$u" jq -r '.["rpc-port"] // .rpc_port' "/home/${u}/.config/transmission-daemon/settings.json")/transmission/web/, plain HTTP: passwords cross the network unencrypted"
+        else
+            echo_warn "Transmission of $u still only listens on 127.0.0.1"
+        fi
         if [[ $active == "active" ]]; then systemctl start transmission@"$u"; fi
     done
 fi
@@ -83,7 +87,11 @@ if [[ -f /install/.deluge.lock ]]; then
         [[ $(deluge_web_interface "$u") == 127.0.0.1 ]] || continue
         active=$(systemctl is-active deluge-web@"$u")
         systemctl stop deluge-web@"$u"
-        deluge_web_listen "$u" 0.0.0.0 true || echo_warn "Deluge web interface of $u still only listens on 127.0.0.1"
+        if deluge_web_listen "$u" 0.0.0.0 true; then
+            echo_warn "Deluge web interface of $u is now on https://<your server>:$(_as_user "$u" grep -oP '"port":\s*\K[0-9]+' "/home/${u}/.config/deluge/web.conf"), with a self-signed certificate"
+        else
+            echo_warn "Deluge web interface of $u still only listens on 127.0.0.1"
+        fi
         if [[ $active == "active" ]]; then systemctl start deluge-web@"$u"; fi
     done
 fi

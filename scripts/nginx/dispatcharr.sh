@@ -11,11 +11,8 @@
 
 port=$(dispatcharr_port)
 ws_port=$(_dispatcharr_env DISPATCHARR_WS_PORT)
-listen_port=$(dispatcharr_nginx_port)
-# the app's own ports are free until it starts
-while [[ -z $listen_port || $listen_port == "$port" || $listen_port == "$ws_port" || $listen_port == "$(_dispatcharr_env REDIS_PORT)" ]]; do
-    listen_port=$(port 10001 32001)
-done
+# kept across box remove nginx, which deletes the site file
+listen_port=$(nginx_own_port dispatcharr "$(dispatcharr_nginx_port)" "$port" "$ws_port" "$(_dispatcharr_env REDIS_PORT)")
 
 # same certificate as the main site, so Let's Encrypt is reused when present
 cert=$(grep -m1 -oP '^\s*ssl_certificate\s+\K[^;]+' /etc/nginx/sites-enabled/default)

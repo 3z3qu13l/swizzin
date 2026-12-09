@@ -426,6 +426,10 @@ function _adduser() {
                 rutorrent)
                     /usr/local/bin/swizzin/install/${app}.sh
                     ;;
+                lounge | organizr | wireguard)
+                    # no <app>@user unit: The Lounge serves every user, Wireguard starts its own interface
+                    /usr/local/bin/swizzin/install/${app}.sh "${user}" || echo_warn "${app^} was not set up for ${user} (see $log)"
+                    ;;
                 *)
                     # a half-done setup started anyway could listen with no login
                     if /usr/local/bin/swizzin/install/${app}.sh "${user}"; then

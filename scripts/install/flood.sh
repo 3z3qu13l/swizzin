@@ -41,17 +41,20 @@ _nginx() {
 
 _flood_port() {
     flood_port=$(port 3300 3400)
-    _as_user "${user}" mkdir -p /home/${user}/.config/flood
-    echo "FLOOD_PORT=${flood_port}" | _as_user "${user}" tee /home/${user}/.config/flood/env > /dev/null
+    _as_user "${user}" mkdir -p /home/${user}/.config/flood &&
+        echo "FLOOD_PORT=${flood_port}" | _as_user "${user}" tee /home/${user}/.config/flood/env > /dev/null || {
+        echo_warn "Could not write Flood's port for ${user}: Flood is not started for ${user}"
+        return 1
+    }
 }
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
 if [[ -n $1 ]]; then
-    echo_progress_start "Assigning flood port to $user"
     user=$1
-    _flood_port
+    echo_progress_start "Assigning flood port to $user"
+    _flood_port || exit 1
     _nginx
     echo_progress_done "Done"
     exit 0
@@ -63,8 +66,7 @@ _systemd
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
     echo_progress_start "Assigning flood port to $user and starting service"
-    _flood_port
-    systemctl enable --now flood@${user} >> ${log} 2>&1
+    _flood_port && systemctl enable --now flood@${user} >> ${log} 2>&1
     echo_progress_done "Done"
 done
 

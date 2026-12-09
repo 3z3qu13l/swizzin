@@ -9,7 +9,7 @@ systemctl stop -q jackett@${username}
 systemctl disable -q jackett@${username}
 rm -r /home/$username/Jackett
 rm /install/.jackett.lock
-rm -r /home/${username}/.config/Jackett
+_as_user "$username" rm -r "/home/${username}/.config/Jackett"
 
 rm /etc/systemd/system/jackett@.service
 systemctl daemon-reload

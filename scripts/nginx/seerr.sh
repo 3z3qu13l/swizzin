@@ -9,11 +9,8 @@
 . /etc/swizzin/sources/functions/seerr
 
 port=$(seerr_port)
-listen_port=$(seerr_nginx_port)
-# the app's own port is free until it starts
-while [[ -z $listen_port || $listen_port == "$port" ]]; do
-    listen_port=$(port 10001 32001)
-done
+# kept across box remove nginx, which deletes the site file
+listen_port=$(nginx_own_port seerr "$(seerr_nginx_port)" "$port")
 
 # same certificate as the main site, so Let's Encrypt is reused when present
 cert=$(grep -m1 -oP '^\s*ssl_certificate\s+\K[^;]+' /etc/nginx/sites-enabled/default)

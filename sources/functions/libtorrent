@@ -221,8 +221,15 @@ function libtorrent_clone() {
     libtorrent_github_tag_default="$(grep -Eom1 "v${tag_libtorrent_version}.([0-9]{1,2})" <<< "${libtorrent_github_tags_list}")"
     libtorrent_github_tag="${libtorrent_github_tag:-$libtorrent_github_tag_default}"
 
-    git clone --no-tags --single-branch --branch "${libtorrent_github_tag}" --shallow-submodules --recurse-submodules -j"$(nproc)" --depth 1 "https://github.com/arvidn/libtorrent.git" "/tmp/libtorrent" >> ${log} 2>&1 || {
+    # private to root, with the package tree in $libtorrent_tmp/dist: a local user could create a fixed /tmp path first
+    # and swap what root builds and installs
+    libtorrent_tmp=$(mktemp -d) || {
+        echo_error "Could not create a build folder for libtorrent"
+        exit 1
+    }
+    git clone --no-tags --single-branch --branch "${libtorrent_github_tag}" --shallow-submodules --recurse-submodules -j"$(nproc)" --depth 1 "https://github.com/arvidn/libtorrent.git" "$libtorrent_tmp/libtorrent" >> ${log} 2>&1 || {
         echo_error "Libtorrent could not be cloned from git. Setup will not proceed"
+        rm -rf "$libtorrent_tmp"
         exit 1
     }
 }

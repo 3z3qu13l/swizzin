@@ -107,7 +107,9 @@ else
     #Depends
     apt_install unzip php-mysql php-common php-gd php-json php-curl php-zip php-xml php-mbstring
     #a2enmod rewrite > /dev/null 2>&1
-    cd /tmp
+    # private to root: in /tmp a local user could create the nextcloud folder or zip first and swap the code
+    nc_tmp=$(mktemp -d) || exit 1
+    cd "$nc_tmp"
 
     echo_progress_start "Configuring nginx and php"
     #shellcheck source=sources/functions/php
@@ -247,7 +249,8 @@ EOF
         exit 1
     fi
     mv nextcloud /srv
-    rm -rf "/tmp/$zip"
+    cd /tmp
+    rm -rf "$nc_tmp"
     echo_progress_done "Nextcloud extracted"
 
     #Set permissions as per nextcloud

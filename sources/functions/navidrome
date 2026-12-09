@@ -16,7 +16,8 @@ function _navidrome_download_latest() {
     github_tag="$(git ls-remote -q -t --refs https://github.com/navidrome/navidrome.git | awk '{sub("refs/tags/", ""); print $2 }' | awk '!/^$/' | sort -rV | head -n 1)"
     latest="https://github.com/navidrome/navidrome/releases/download/${github_tag}/navidrome_${github_tag#v}_Linux_${arch}.tar.gz"
 
-    if ! curl "${latest}" -f -L -o "/tmp/navidrome.tar.gz" &>> "${log}"; then
+    archive=$(mktemp) || exit 1
+    if ! curl "${latest}" -f -L -o "$archive" &>> "${log}"; then
         echo_error "Download failed, exiting"
         exit 1
     fi
@@ -24,11 +25,11 @@ function _navidrome_download_latest() {
 
     echo_progress_start "Extracting archive"
 
-    tar xfv "/tmp/navidrome.tar.gz" --directory /opt/navidrome/ --no-same-owner &>> "${log}" || {
+    tar xfv "$archive" --directory /opt/navidrome/ --no-same-owner &>> "${log}" || {
         echo_error "Failed to extract"
         exit 1
     }
-    rm_if_exists "/tmp/navidrome.tar.gz"
+    rm_if_exists "$archive"
     echo_progress_done "Archive extracted"
 }
 

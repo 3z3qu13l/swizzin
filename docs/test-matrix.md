@@ -66,6 +66,7 @@ For the apps marked in the Users column, each user gets their own instance.
 
 - [ ] After `adduser`: the new user's instance runs (`systemctl status <app>@<user>`) and opens with the new user's login.
 - [ ] The other users' instances were not restarted.
+- [ ] When the new user's setup fails (for example `~/.config` is a link to a folder the user cannot write): `adduser` warns "<App> was not set up for <user> and is not started", and `systemctl is-enabled <app>@<user>` says `disabled` (Transmission: the user's `settings.json` is not replaced by defaults).
 - [ ] After `deluser`: the instance, its config and its nginx conf are gone, and the other users still work.
 
 ### `box remove nginx`
@@ -75,6 +76,7 @@ For the apps marked in the Users column, each user gets their own instance.
 - [ ] Each "unreachable" app gets its warning.
 - [ ] No other package goes: `ssl-cert` and what depends on it (cups, PostgreSQL, vsftpd) stay, and PHP stays with a warning when another package needs it or Nextcloud is installed (`dpkg -l | grep ^ii` before and after).
 - [ ] `box install nginx` puts every "own port" app back behind the site.
+- [ ] The apps with their own HTTPS port (Web "port") come back on the same port as before `box remove nginx`.
 
 ## Matrix
 

@@ -300,15 +300,16 @@ function install_qt_swizzin() {
     installed_qt_swizzin=$(dpkg-query --showformat='${Version}' --show qt6-swizzin 2> /dev/null)
     if [[ -z ${installed_qt_swizzin} ]] || dpkg --compare-versions ${installed_qt_swizzin} lt ${latest_qt_swizzin}; then
         echo_progress_start "Installing latest qt6-swizzin"
-        wget -O /tmp/qt6-swizzin.deb https://github.com/swizzin/qt6_crossbuild/releases/download/${latest_qt_swizzin}/$(_os_distro)-$(_os_codename)-qt6-swizzin-$(_os_arch).deb >> ${log} 2>&1 || {
+        qt_deb=$(mktemp) || exit 1
+        wget -O "$qt_deb" https://github.com/swizzin/qt6_crossbuild/releases/download/${latest_qt_swizzin}/$(_os_distro)-$(_os_codename)-qt6-swizzin-$(_os_arch).deb >> ${log} 2>&1 || {
             echo_error "qt6-swizzin could not be downloaded from github. Setup will not proceed"
             exit 1
         }
-        dpkg -i /tmp/qt6-swizzin.deb >> ${log} 2>&1 || {
+        dpkg -i "$qt_deb" >> ${log} 2>&1 || {
             echo_error "Something went wrong when installing qt6-swizzin. Setup will not proceed"
             exit 1
         }
-        rm -rf /tmp/qt6-swizzin.deb
+        rm -f "$qt_deb"
         echo_progress_done "qt6-swizzin installed"
     fi
 }
@@ -322,29 +323,29 @@ function install_zlib_ng() {
     installed_zlib_ng=$(dpkg-query --showformat='${Version}' --show zlib-ng 2> /dev/null)
     if [[ -z ${installed_zlib_ng} ]] || dpkg --compare-versions ${installed_zlib_ng} lt ${latest_zlib_ng//_/+}; then
         echo_progress_start "Installing latest zlib-ng"
-        wget -O /tmp/zlib-ng.deb https://github.com/swizzin/zlib-ng-crossbuild/releases/download/${latest_zlib_ng}/$(_os_distro)-$(_os_codename)-zlib-ng-$(_os_arch).deb >> ${log} 2>&1 || {
+        zlib_deb=$(mktemp) || exit 1
+        wget -O "$zlib_deb" https://github.com/swizzin/zlib-ng-crossbuild/releases/download/${latest_zlib_ng}/$(_os_distro)-$(_os_codename)-zlib-ng-$(_os_arch).deb >> ${log} 2>&1 || {
             echo_error "zlib-ng could not be downloaded from github. Setup will not proceed"
             exit 1
         }
-        dpkg -i /tmp/zlib-ng.deb >> ${log} 2>&1 || {
+        dpkg -i "$zlib_deb" >> ${log} 2>&1 || {
             echo_error "Something went wrong when installing zlib-ng. Setup will not proceed"
             exit 1
         }
-        rm -rf /tmp/zlib-ng.deb
+        rm -f "$zlib_deb"
         echo_progress_done "zlib-ng installed"
     fi
 }
 
 function build_libtorrent_qbittorrent() {
     tmp_exec
-    rm_if_exists /tmp/libtorrent
     booststrap
     apt_install libssl-dev
 
     export "${libtorrent_branch}"
     libtorrent_clone
 
-    cd /tmp/libtorrent
+    cd "$libtorrent_tmp/libtorrent"
     if [[ -f /root/libtorrent-${libtorrent_branch}.patch ]]; then
         patch -p1 < /root/libtorrent-${libtorrent_branch}.patch >> ${log} 2>&1 || {
             echo_error "Something went wrong when patching libtorrent"
@@ -366,7 +367,7 @@ function build_libtorrent_qbittorrent() {
                 -D BUILD_SHARED_LIBS=OFF \
                 -D CMAKE_CXX_FLAGS="${CXXFLAGS}" \
                 -D CMAKE_C_FLAGS="${CFLAGS}" \
-                -D CMAKE_INSTALL_PREFIX="/tmp/dist/libtorrent/usr/local" >> ${log} 2>&1 || {
+                -D CMAKE_INSTALL_PREFIX="$libtorrent_tmp/dist/usr/local" >> ${log} 2>&1 || {
                 echo_error "The cmake build of libtorrent did not complete successfully"
                 exit 1
             }
@@ -379,12 +380,12 @@ function build_libtorrent_qbittorrent() {
                 exit 1
             }
             #Fix pkgconfig paths/quirks
-            sed -i 's|/tmp/dist/libtorrent||g' /tmp/dist/libtorrent/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc
-            sed -i 's|-ltorrent-rasterbar|-l:libtorrent-rasterbar.a|g' /tmp/dist/libtorrent/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc
+            sed -i "s|$libtorrent_tmp/dist||g" "$libtorrent_tmp/dist/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc"
+            sed -i 's|-ltorrent-rasterbar|-l:libtorrent-rasterbar.a|g' "$libtorrent_tmp/dist/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc"
             ;;
         autotools)
             echo "using gcc : : : <cflags>\"-O3 -march=native -std=${stdcver}\" <cxxflags>\"-O3 -march=native -std=${stdcver}\" ;" > /root/user-config.jam
-            /opt/boost_${BOOST_VERSION}/b2 -j$(nproc) crypto=${cryptography_type} variant=release link=static install --prefix=/tmp/dist/libtorrent/usr/local install >> ${log} 2>&1 || {
+            /opt/boost_${BOOST_VERSION}/b2 -j$(nproc) crypto=${cryptography_type} variant=release link=static install --prefix="$libtorrent_tmp/dist/usr/local" install >> ${log} 2>&1 || {
                 echo_error "The boost build of libtorrent did not complete successfully"
                 exit 1
             }
@@ -396,10 +397,9 @@ function build_libtorrent_qbittorrent() {
     esac
     tag=" static with ${stdcver} O3 march=native"
     mkdir -p /root/dist
-    fpm -f -C /tmp/dist/libtorrent -p /root/dist/libtorrent-rasterbar_VERSION.deb -s dir -t deb -n libtorrent-rasterbar --version ${VERSION} --description "Libtorrent rasterbar compiled by swizzin$tag" >> ${log} 2>&1
+    fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rasterbar_VERSION.deb -s dir -t deb -n libtorrent-rasterbar --version ${VERSION} --description "Libtorrent rasterbar compiled by swizzin$tag" >> ${log} 2>&1
     cd /tmp
-    rm_if_exists /tmp/libtorrent
-    rm_if_exists /tmp/dist
+    rm -rf "$libtorrent_tmp"
     dpkg -i /root/dist/libtorrent-rasterbar_${VERSION}.deb >> ${log} 2>&1 || {
         echo_error "Libtorrent could not be installed. Setup will not proceed"
         exit 1
@@ -413,16 +413,20 @@ function build_qbittorrent() {
     LIST='build-essential automake pkg-config libtool git zlib1g-dev libssl-dev libgeoip-dev python3 libstdc++-*-dev libicu6* libicu-dev libiconv-hook-dev'
     apt_install --no-recommends "$LIST ${OS_DEPS}"
     install_qt
-    rm_if_exists "/tmp/qbittorrent"
-    wget -O /tmp/release-${VERSION}.tar.gz https://github.com/qbittorrent/qBittorrent/archive/release-${VERSION}.tar.gz >> "${log}" 2>&1 || {
-        echo_error "qBittorrent could not be downloaded. Setup will not proceed"
+    # private to root: a local user could create a fixed /tmp path first and swap what root builds and installs
+    qbittorrent_tmp=$(mktemp -d) && mkdir "$qbittorrent_tmp/src" || {
+        echo_error "Could not create a build folder for qBittorrent"
         exit 1
     }
-    mkdir -p /tmp/qbittorrent
-    tar -xvf /tmp/release-${VERSION}.tar.gz -C /tmp/qbittorrent --strip-components=1 >> $log 2>&1
-    rm -rf /tmp/release-${VERSION}.tar.gz
+    wget -O "$qbittorrent_tmp/release.tar.gz" https://github.com/qbittorrent/qBittorrent/archive/release-${VERSION}.tar.gz >> "${log}" 2>&1 || {
+        echo_error "qBittorrent could not be downloaded. Setup will not proceed"
+        rm -rf "$qbittorrent_tmp"
+        exit 1
+    }
+    tar -xvf "$qbittorrent_tmp/release.tar.gz" -C "$qbittorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1
+    rm -f "$qbittorrent_tmp/release.tar.gz"
 
-    cd /tmp/qbittorrent
+    cd "$qbittorrent_tmp/src"
     tag=" static with ${stdcver} O3 march=native"
     #Ensure boost variables are loaded (i.e. libtorrent skipped)
     if [[ $VERSION = "4.6.7" ]]; then
@@ -440,7 +444,7 @@ function build_qbittorrent() {
                 -D CMAKE_CXX_FLAGS="${CXXFLAGS}" \
                 -D CMAKE_C_FLAGS="${CFLAGS}" \
                 -D GUI=OFF \
-                -D CMAKE_INSTALL_PREFIX="/tmp/dist/qbittorrent/usr" >> ${log} 2>&1 || {
+                -D CMAKE_INSTALL_PREFIX="$qbittorrent_tmp/dist/usr" >> ${log} 2>&1 || {
                 echo_error "The cmake build of qbittorrent did not complete successfully"
                 exit 1
             }
@@ -462,7 +466,7 @@ function build_qbittorrent() {
                 echo_error "The make of qbittorrent did not complete successfully"
                 exit 1
             }
-            make INSTALL_ROOT=/tmp/dist/qbittorrent install >> ${log} 2>&1 || {
+            make INSTALL_ROOT="$qbittorrent_tmp/dist" install >> ${log} 2>&1 || {
                 echo_error "The make install of qbittorrent did not complete successfully"
                 exit 1
             }
@@ -472,13 +476,13 @@ function build_qbittorrent() {
             exit 1
             ;;
     esac
-    if [[ ! -f /tmp/dist/qbittorrent/usr/bin/qbittorrent-nox ]]; then
+    if [[ ! -f $qbittorrent_tmp/dist/usr/bin/qbittorrent-nox ]]; then
         echo_error "Compile did not produce a qbittorrent-nox binary. Something went wrong"
         exit 1
     fi
     #install qbt-cli
     qbt_cli_version=$(github_latest_version ludviglundgren/qbittorrent-cli)
-    cd /tmp/dist/qbittorrent/usr/bin
+    cd "$qbittorrent_tmp/dist/usr/bin"
     # the release archive holds the qbt binary at its root (goreleaser default layout)
     if ! wget -O qbtcli.tar.gz https://github.com/ludviglundgren/qbittorrent-cli/releases/download/${qbt_cli_version}/qbittorrent-cli_${qbt_cli_version//v/}_linux_$(_os_arch).tar.gz >> ${log} 2>&1 ||
         ! tar xvf qbtcli.tar.gz --no-same-owner qbt >> ${log} 2>&1; then
@@ -487,15 +491,14 @@ function build_qbittorrent() {
     fi
     rm -f qbtcli.tar.gz >> ${log} 2>&1
     mkdir -p /root/dist
-    fpm -f -C /tmp/dist/qbittorrent -p /root/dist/qbittorrent-nox_VERSION.deb -s dir -t deb -n qbittorrent-nox --version ${VERSION} --description "qbittorrent-nox compiled by swizzin$tag" >> ${log} 2>&1
+    fpm -f -C "$qbittorrent_tmp/dist" -p /root/dist/qbittorrent-nox_VERSION.deb -s dir -t deb -n qbittorrent-nox --version ${VERSION} --description "qbittorrent-nox compiled by swizzin$tag" >> ${log} 2>&1
     dpkg -i /root/dist/qbittorrent-nox_${VERSION}.deb >> ${log} 2>&1 || {
         echo_error "qBittorrent could not be installed. Setup will not proceed"
         exit 1
     }
     apt-mark hold qbittorrent-nox >> ${log} 2>&1
     cd /tmp
-    rm_if_exists /tmp/qbittorrent
-    rm_if_exists /tmp/dist
+    rm -rf "$qbittorrent_tmp"
     tmp_exec_restore
 }
 

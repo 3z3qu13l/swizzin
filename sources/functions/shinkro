@@ -21,7 +21,8 @@ function shinkro_download_latest() {
         exit 1
     }
 
-    if ! curl "$latest" -L -o "/tmp/shinkro.tar.gz" >> "$log" 2>&1; then
+    archive=$(mktemp) || exit 1
+    if ! curl "$latest" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
     fi
@@ -29,11 +30,11 @@ function shinkro_download_latest() {
 
     echo_progress_start "Extracting archive"
 
-    install_release_bins "/tmp/shinkro.tar.gz" shinkro || {
+    install_release_bins "$archive" shinkro || {
         echo_error "Failed to extract"
         exit 1
     }
-    rm -rf "/tmp/shinkro.tar.gz"
+    rm -rf "$archive"
     echo_progress_done "Archive extracted"
 }
 
