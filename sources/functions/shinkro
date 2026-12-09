@@ -1,5 +1,5 @@
 #!/bin/bash
-# shinkro: download its latest release for this architecture
+# shinkro: download its latest release for this architecture, its password tool, set a user's login
 
 #Log is required for checking for failures
 if [[ -z $log ]]; then export log="/root/logs/swizzin.log"; fi
@@ -21,7 +21,9 @@ function shinkro_download_latest() {
         exit 1
     }
 
-    if ! curl "$latest" -L -o "/tmp/shinkro.tar.gz" >> "$log" 2>&1; then
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
+    if ! curl "$latest" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
     fi
@@ -29,10 +31,41 @@ function shinkro_download_latest() {
 
     echo_progress_start "Extracting archive"
 
-    tar xfv "/tmp/shinkro.tar.gz" --directory /usr/bin/ shinkro >> "$log" 2>&1 || {
+    install_release_bins "$archive" shinkro || {
         echo_error "Failed to extract"
         exit 1
     }
-    rm -rf "/tmp/shinkro.tar.gz"
     echo_progress_done "Archive extracted"
+}
+
+# shinkro_deps: installs argon2, which hashes the passwords, at install time only. Marks it as installed for shinkro
+# when it was not there, so box remove shinkro takes it away again and leaves an argon2 the admin had
+function shinkro_deps() {
+    check_installed argon2 && return 0
+    apt_install argon2 python3
+    swizdb set shinkro/argon2 1
+}
+
+# shinkro_set_password <user> <password>: sets the user's shinkro login to the password, as the user. shinkro's own CLI
+# takes passwords only on its command line, which every local account can read: the argon2id hash shinkro checks
+# against goes into its database instead. Fails on an empty password, without argon2 (shinkro_deps), or when the user
+# has no shinkro login yet
+function shinkro_set_password() {
+    local hash
+    [[ -n $2 ]] || return 1
+    if ! command -v argon2 > /dev/null; then
+        echo_log_only "argon2 is missing: apt install argon2, then set the shinkro password again"
+        return 1
+    fi
+    # shinkro (alexedwards/argon2id) reads the parameters from the hash; the salt is no secret
+    hash=$(printf '%s' "$2" | argon2 "$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 16)" -id -t 1 -k 65536 -p 2 -l 32 -e)
+    [[ $hash == '$argon2id$'* ]] || return 1
+    printf '%s' "$hash" | (cd / && runuser -u "$1" -- python3 -I -c '
+import sqlite3, sys
+db, user = sys.argv[1], sys.argv[2]
+con = sqlite3.connect("file:" + db + "?mode=rw", uri=True, timeout=30)
+with con:
+    n = con.execute("UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE username = ?",
+                    (sys.stdin.read(), user)).rowcount
+sys.exit(0 if n == 1 else db + ": no shinkro login " + user)' "/home/$1/.config/shinkro/shinkro.db" "$1") >> "$log" 2>&1
 }

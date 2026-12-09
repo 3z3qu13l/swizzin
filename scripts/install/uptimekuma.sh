@@ -16,8 +16,6 @@ host=0.0.0.0
 uptimekuma_download_latest
 
 echo_progress_start "Configuring Uptime Kuma"
-# a ~/.config made here by root would lock the master out of it
-[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
 runuser -u "$user" -- mkdir -p -m 700 "$datadir"
 # the embedded SQLite database: no database choice on the first start
 echo '{"type":"sqlite"}' | runuser -u "$user" -- tee "$datadir/db-config.json" > /dev/null

@@ -10,7 +10,12 @@ for user in "${users[@]}"; do
         continue
     }
     check_service "flood@$user" || BAD=true
-    port=$(sed -n 's/^FLOOD_PORT=//p' "/home/$user/.config/flood/env")
+    port=$(_as_user "$user" sed -n 's/^FLOOD_PORT=//p' "/home/$user/.config/flood/env" 2> /dev/null | head -1)
+    _valid_port "$port" || {
+        echo_warn "No valid FLOOD_PORT for $user"
+        BAD=true
+        continue
+    }
     check_port "$port" || BAD=true
 done
 check_nginx "flood" || BAD=true

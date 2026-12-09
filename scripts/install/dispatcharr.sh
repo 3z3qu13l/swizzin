@@ -57,8 +57,6 @@ while [[ $ws_port == "$http_port" ]]; do ws_port=$(port 10001 32001); done
 redis_port=$http_port
 while [[ $redis_port == "$http_port" || $redis_port == "$ws_port" ]]; do redis_port=$(port 10001 32001); done
 
-# a ~/.config made here by root would lock the master out of it
-[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
 runuser -u "$user" -- mkdir -p -m 700 "$datadir"
 # the folders upstream's image creates in /data
 for d in backups logos cache recordings uploads/m3us uploads/epgs m3us epgs plugins models scripts logs media; do

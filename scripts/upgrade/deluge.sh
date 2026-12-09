@@ -62,3 +62,4 @@ for u in "${users[@]}"; do
     systemctl try-restart deluged@${u}
     systemctl try-restart deluge-web@${u}
 done
+echo_success "Deluge upgraded"

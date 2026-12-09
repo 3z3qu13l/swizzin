@@ -539,15 +539,22 @@ EOSD
 }
 
 function _adduser() {
-    master=$(cut -d: -f1 < /root/.master.info)
     for u in "${users[@]}"; do
         echo_progress_start "Adding $u to lounge"
-        if [[ $u = "$master" ]]; then
-            password=$(cut -d: -f2- < /root/.master.info)
-        else
-            password=$(cut -d: -f2- < /root/$u.info)
+        password=$(_get_user_password "$u")
+        if [[ -z $password ]]; then
+            echo_progress_done "No password found for $u"
+            echo_warn "$u not added to The Lounge"
+            failed=1
+            continue
         fi
-        crypt=$(node /usr/local/share/.config/yarn/global/node_modules/bcryptjs/bin/bcrypt "${password}")
+        # bcrypt with The Lounge's 11 rounds
+        crypt=$(_bcrypt 11 <<< "$password") || {
+            echo_progress_done "Could not hash the password of $u"
+            echo_warn "$u not added to The Lounge (see $log)"
+            failed=1
+            continue
+        }
         cat > /opt/lounge/.thelounge/users/$u.json << EOU
 {
 	"password": "${crypt}",
@@ -560,13 +567,14 @@ EOU
         echo_progress_done "Added $u to lounge"
     done
     chown -R lounge: /opt/lounge
+    [[ -z $failed ]]
 }
 
 users=($(cut -d: -f1 < /etc/htpasswd))
 
 if [[ -n $1 ]]; then
     users=$1
-    _adduser
+    _adduser || exit 1
     exit 0
 fi
 

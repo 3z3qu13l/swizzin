@@ -9,16 +9,13 @@
 . /etc/swizzin/sources/functions/servarr
 
 app_name="prowlarr"
-if ! PROWLARR_OWNER=$(servarr_owner "$app_name" "$PROWLARR_OWNER"); then
-    echo_info "Setting ${app_name^} owner = $PROWLARR_OWNER"
-    swizdb set "$app_name/owner" "$PROWLARR_OWNER"
-fi
+PROWLARR_OWNER=$(servarr_install_owner "$app_name" "$PROWLARR_OWNER") || exit 1
 user="$PROWLARR_OWNER"
 swiz_configdir="/home/$user/.config"
 app_configdir="$swiz_configdir/${app_name^}"
 app_group="$user"
 app_port="9696"
-app_reqs=("curl" "sqlite3")
+app_reqs=("curl" "sqlite3" "python3")
 app_servicefile="$app_name.service"
 app_dir="/opt/${app_name^}"
 app_binary="${app_name^}"
@@ -27,17 +24,7 @@ app_lockname="${app_name//-/}"
 app_branch="master"
 #ToDo: Update branch
 
-if [ ! -d "$swiz_configdir" ]; then
-    mkdir -p "$swiz_configdir"
-fi
-chown "$user":"$user" "$swiz_configdir"
-
 _install_prowlarr() {
-    if [ ! -d "$app_configdir" ]; then
-        mkdir -p "$app_configdir"
-    fi
-    chown -R "$user":"$user" "$app_configdir"
-
     apt_install "${app_reqs[@]}"
 
     echo_progress_start "Downloading release archive"
@@ -45,18 +32,19 @@ _install_prowlarr() {
     urlbase="https://$app_name.servarr.com/v1/update/$app_branch/updatefile?os=linux&runtime=netcore"
     dlurl=$(servarr_url "$urlbase") || exit 1
 
-    if ! curl "$dlurl" -L -o "/tmp/$app_name.tar.gz" >> "$log" 2>&1; then
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
+    if ! curl "$dlurl" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
     fi
     echo_progress_done "Archive downloaded"
 
     echo_progress_start "Extracting archive"
-    tar xfv "/tmp/$app_name.tar.gz" --directory /opt/ >> "$log" 2>&1 || {
+    tar xfv "$archive" --directory /opt/ --no-same-owner >> "$log" 2>&1 || {
         echo_error "Failed to extract"
         exit 1
     }
-    rm -rf "/tmp/$app_name.tar.gz"
     chown -R "${user}": "$app_dir"
     echo_progress_done "Archive extracted"
 }
@@ -115,6 +103,9 @@ _nginx_prowlarr() {
         echo_progress_done "Nginx configured"
     else
         echo_info "$app_name will run on port $app_port"
+        # on every address without nginx: its own login, its owner's, is the only one
+        servarr_login_on "$app_name" "$user" "$(_get_user_password "$user")" ||
+            echo_warn "${app_name^} has no login of its own (see $log): anyone reaching port $app_port can use it. Set one in its Settings > General"
     fi
 }
 _install_prowlarr

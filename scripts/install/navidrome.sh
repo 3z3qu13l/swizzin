@@ -71,11 +71,11 @@ _systemd() {
 _nginx() {
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx for navidrome"
-        bash /etc/swizzin/scripts/nginx/navidrome.sh
-        systemctl reload nginx &>> "${log}"
+        navidrome_publish &>> "${log}"
         echo_progress_done "Nginx configured for navidrome"
         echo_info "navidrome is now running on /navidrome"
     else
+        navidrome_publish
         echo_info "navidrome is now running on port ${http_port}"
     fi
 }
@@ -89,28 +89,19 @@ _ffmpegrequired() {
 _navidromedirectories() {
     echo_progress_start "Making data directory"
     mkdir -p "/opt/navidrome"
-    mkdir -p "/home/${user}/.config/navidrome"
-    mkdir -p "/home/$user/music"
+    _as_user "$user" mkdir -p "/home/${user}/.config/navidrome" "/home/$user/music"
     echo_progress_done "Data Directory created."
 }
 
 _navidromeconfig() {
     echo_progress_start "Installing configuration file"
-    cat > "/home/${user}/.config/navidrome/navidrome.toml" <<- SERV
+    _as_user "$user" tee "/home/${user}/.config/navidrome/navidrome.toml" > /dev/null <<- SERV
 		MusicFolder = "/home/$user/music"
 		Port = "${http_port}"
-		Address = "0.0.0.0"
+		Address = "127.0.0.1"
 		BaseUrl = ""
 	SERV
     echo_progress_done "Configuration installed"
-}
-
-_navidromeowner() {
-    echo_progress_start "Owning directories to $user"
-    chown -R "$user":"$user" /opt/navidrome
-    chown -R "$user":"$user" "/home/${user}/.config/navidrome"
-    chown -R "$user":"$user" "/home/$user/music"
-    echo_progress_done "Directory Owned."
 }
 
 _navidromedirectories
@@ -118,9 +109,16 @@ _navidrome_download_latest
 _navidromeconfig
 _ffmpegrequired
 _systemd
-_nginx
-_navidromeowner
 
+# on 127.0.0.1 until the master is its admin
 systemctl enable -q --now navidrome.service &>> "${log}"
+admin_made=1
+navidrome_create_admin install || admin_made=''
+_nginx
+# even closed: box remove needs it, box update opens it once the master is its admin
 touch "/install/.navidrome.lock"
+if [[ -z $admin_made ]]; then
+    echo_error "Navidrome is installed but stays closed: the master is not its admin (see above)"
+    exit 1
+fi
 echo_success "navidrome installed"

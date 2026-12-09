@@ -14,18 +14,15 @@ komga_dependencies
 komga_download_latest
 
 echo_progress_start "Configuring Komga"
-# a ~/.config made here by root would lock the master out of it
-[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
-install -d -m 700 -o "$user" -g "$user" "$config"
+_as_user "$user" mkdir -p -m 700 "$config"
 # on 127.0.0.1 until the master has claimed it
-cat > "$config/application.yml" <<- YAML
+_as_user "$user" tee "$config/application.yml" > /dev/null <<- YAML
 	server:
 	  port: ${port}
 	  address: 127.0.0.1
 	  servlet:
 	    context-path: /
 YAML
-chown "$user:" "$config/application.yml"
 
 cat > /etc/systemd/system/komga.service <<- SERV
 	[Unit]

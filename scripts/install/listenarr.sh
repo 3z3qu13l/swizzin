@@ -25,8 +25,6 @@ apt_install_icu
 listenarr_download
 
 echo_progress_start "Configuring Listenarr"
-# a ~/.config made here by root would lock the master out of it
-[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
 runuser -u "$user" -- mkdir -p -m 700 "$datadir" "$datadir/config"
 # the login is on from the first start: Listenarr is open to anyone without it. It generates its API key
 if [[ ! -f $datadir/config/config.json ]]; then

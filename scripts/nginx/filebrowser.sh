@@ -4,14 +4,19 @@ username="$(cut -d: -f1 < /root/.master.info)"
 #
 if [[ -n "$1" && ! -f /install/.filebrowser.lock ]]; then
     port="$1"
-    "/home/${username}/bin/filebrowser" config set -a "127.0.0.1" -b "/filebrowser" -d "/home/${username}/.config/Filebrowser/filebrowser.db" > /dev/null 2>&1
+    _as_user "${username}" "/home/${username}/bin/filebrowser" config set -a "127.0.0.1" -b "/filebrowser" -d "/home/${username}/.config/Filebrowser/filebrowser.db" > /dev/null 2>&1
 fi
 #
 if [[ -z "$1" && -f /install/.filebrowser.lock ]]; then
     systemctl stop filebrowser
-    port="$("/home/${username}/bin/filebrowser" config cat -d "/home/${username}/.config/Filebrowser/filebrowser.db" | grep 'Port:' | awk '{ print $2 }')"
-    "/home/${username}/bin/filebrowser" config set -a "127.0.0.1" -b "/filebrowser" -d "/home/${username}/.config/Filebrowser/filebrowser.db" > /dev/null 2>&1
+    port="$(_as_user "${username}" "/home/${username}/bin/filebrowser" config cat -d "/home/${username}/.config/Filebrowser/filebrowser.db" | grep 'Port:' | awk '{ print $2 }')"
+    _as_user "${username}" "/home/${username}/bin/filebrowser" config set -a "127.0.0.1" -b "/filebrowser" -d "/home/${username}/.config/Filebrowser/filebrowser.db" > /dev/null 2>&1
     systemctl start filebrowser
+fi
+# the database belongs to the master: only a number may go into the conf root writes for nginx
+if [[ ! $port =~ ^[0-9]+$ ]]; then
+    echo_error "File Browser's port is not a number: nginx config not written"
+    exit 1
 fi
 #
 cat > /etc/nginx/apps/filebrowser.conf <<- NGINGCONF

@@ -26,8 +26,9 @@ transfersh_download_latest
 echo_progress_start "Configuring transfer.sh"
 # uploads are written to the temp path first: /tmp can be in RAM, keep them on the same disk as the files.
 # The files sit one level below, so that a path going up from them stays in transfer.sh's folder.
-install -d -o "$user" -g "$user" -m 750 "$datadir" "$datadir/files" "$datadir/.tmp"
-touch "$datadir/.swizzin-transfersh"
+_as_user "$user" mkdir -p "$datadir" "$datadir/files" "$datadir/.tmp"
+_as_user "$user" chmod 750 "$datadir" "$datadir/files" "$datadir/.tmp"
+_as_user "$user" touch "$datadir/.swizzin-transfersh"
 
 # Its own password, given to nginx only. Nginx asks the master's on uploads: transfer.sh's own check can be
 # bypassed from outside (dutchcoders/transfer.sh#670)

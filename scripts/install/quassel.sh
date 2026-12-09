@@ -17,13 +17,29 @@
 
 IP=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 
+# the package starts the core unconfigured on 0.0.0.0, where the first client to connect creates its admin
+systemctl mask -q quasselcore.service >> ${log} 2>&1
 apt_install quassel-core
+systemctl unmask -q quasselcore.service >> ${log} 2>&1
+
+#shellcheck source=sources/functions/quassel
+. /etc/swizzin/sources/functions/quassel
+user=$(_get_master_username)
+echo_progress_start "Setting up the quassel core"
+# an unconfigured core lets the first client to connect create its admin
+systemctl stop quasselcore >> ${log} 2>&1
+if ! quassel_setup "$user" "$(_get_user_password "$user")"; then
+    systemctl disable -q quasselcore >> ${log} 2>&1
+    echo_error "Could not set up the quassel core (see ${log}), it stays stopped"
+    exit 1
+fi
+echo_progress_done
 
 echo_progress_start "Starting quassel"
 systemctl enable -q --now quasselcore >> ${log} 2>&1
 echo_progress_done
 
 echo_success "Quassel installed"
-echo_info "Please install quassel-client on your personal computer and connect to the newly created core at ${IP}:4242 to set up your account"
+echo_info "Please install quassel-client on your personal computer and connect to the core at ${IP}:4242 as ${user}, with your password"
 
 touch /install/.quassel.lock

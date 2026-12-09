@@ -51,11 +51,9 @@ _add_users() {
         # generate a sessionSecret
         sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
 
-        mkdir -p "/home/$user/.config/autobrr/"
-        chown "$user": "/home/$user/.config"
-        chown -R "$user": "/home/$user/.config/autobrr"
+        _as_user "$user" mkdir -p "/home/$user/.config/autobrr/"
 
-        cat > "/home/$user/.config/autobrr/config.toml" << CFG
+        _as_user "$user" tee "/home/$user/.config/autobrr/config.toml" > /dev/null << CFG
 # config.toml
 # Hostname / IP
 #
@@ -93,12 +91,10 @@ logLevel = "DEBUG"
 sessionSecret = "${sessionSecret}"
 CFG
 
-        _get_user_password "$user" | /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" create-user "$user" || {
+        _get_user_password "$user" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" create-user "$user" || {
             echo_error "Failed to execute autobrrctl command"
             exit 1
         }
-
-        chown -R "$user": "/home/$user/.config/autobrr"
 
         systemctl enable -q --now autobrr@"${user}" 2>&1 | tee -a $log
         echo_progress_done "Started autobrr for $user"

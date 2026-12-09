@@ -12,9 +12,8 @@ for user in "${users[@]}"; do
 
     atleastonerunning=true
 
-    extra_params="--user $user:$(_get_user_password "$user")"
-    web_port=$(jq -r '.["port"]' < /home/"$user"/.config/deluge/web.conf | grep -e '^[0-9]*$')
-    check_port_curl "$web_port" "$extra_params" || BAD=true
+    web_port=$(_as_user "$user" jq -r '.["port"]' /home/"$user"/.config/deluge/web.conf | grep -e '^[0-9]*$')
+    _curl_user_config "$user" | check_port_curl "$web_port" "-K -" || BAD=true
 done
 
 if [[ "$atleastonerunning" = "true" ]]; then

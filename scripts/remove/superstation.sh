@@ -22,4 +22,5 @@ if [[ -f $superstation_nginx_conf ]]; then
     rm -f "$superstation_nginx_conf"
     nginx_reload
 fi
+swizdb clear superstation/nginx-port
 rm_if_exists /install/.superstation.lock

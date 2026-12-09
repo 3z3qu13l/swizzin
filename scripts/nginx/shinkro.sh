@@ -22,7 +22,10 @@ location /shinkro/ {
 SHINKRO
 
 for user in "${users[@]}"; do
-    port=$(grep '^Port =' "/home/${user}/.config/shinkro/config.toml" | awk '{ print $3 }')
+    port=$(_user_conf_port "$user" "/home/${user}/.config/shinkro/config.toml" Port) || {
+        echo_warn "No valid shinkro port in /home/${user}/.config/shinkro/config.toml, shinkro skipped for ${user}"
+        continue
+    }
     cat > "/etc/nginx/conf.d/${user}.shinkro.conf" << SHINKROUC
 upstream ${user}.shinkro {
   server 127.0.0.1:${port};
@@ -30,7 +33,8 @@ upstream ${user}.shinkro {
 SHINKROUC
 
     # change listening addr to 127.0.0.1
-    sed -i 's|Host = "0.0.0.0"|Host = "127.0.0.1"|g' "/home/${user}/.config/shinkro/config.toml"
+    _rewrite_file "$user" "/home/${user}/.config/shinkro/config.toml" sed 's|Host = "0.0.0.0"|Host = "127.0.0.1"|g' ||
+        echo_warn "Could not move shinkro of ${user} to 127.0.0.1, it may still answer on its own port (see $log)"
 
     # Restart shinkro for all user after changing port
     echo_log_only "Restarting shinkro for ${user}"

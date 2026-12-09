@@ -1,0 +1,34 @@
+#!/bin/bash
+# File Browser helpers
+
+# filebrowser_set_password <user> <password>: sets the password of the master's File Browser account, an admin,
+# creating it when missing. Runs the CLI as that user. The server locks its database: stop it first
+function filebrowser_set_password() {
+    local user=$1 pass=$2 db hash tmp users created='' ret=0
+    # from the home, the service's working folder: File Browser's root "." is relative, and users add makes the scope
+    # under it, which fails in a folder the user cannot read (root's)
+    local fb=(runuser -u "$user" -- env -C "/home/$user" "/home/$user/bin/filebrowser")
+    db="/home/$user/.config/Filebrowser/filebrowser.db"
+    [[ -n $pass ]] || return 1
+    # bcrypt, as File Browser hashes them; the password goes through stdin
+    hash=$(_bcrypt <<< "$pass") || return 1
+    # The CLI takes passwords on its command line, readable by any local user: a new account gets a throwaway
+    # one, then the hash goes in through an export and import of the users
+    if ! "${fb[@]}" users find "$user" -d "$db" > /dev/null 2>&1; then
+        "${fb[@]}" users add --perm.admin -d "$db" -- "$user" "$(openssl rand -hex 16)" >> "$log" 2>&1 || return 1
+        created=1
+    fi
+    if tmp=$(runuser -u "$user" -- mktemp -d) && "${fb[@]}" users export -d "$db" "$tmp/users.json" >> "$log" 2>&1 &&
+        users=$(runuser -u "$user" -- cat -- "$tmp/users.json" | SWIZ_HASH=$hash jq --arg u "$user" 'map(if .username == $u then .password = env.SWIZ_HASH else . end)') &&
+        printf '%s\n' "$users" | runuser -u "$user" -- tee "$tmp/users.json" > /dev/null; then
+        "${fb[@]}" users import --overwrite -d "$db" "$tmp/users.json" >> "$log" 2>&1 || ret=1
+    else
+        ret=1
+    fi
+    [[ -n $tmp ]] && rm -rf "$tmp"
+    # its throwaway password was readable: no account rather than that one
+    if [[ $ret == 1 && -n $created ]] && ! "${fb[@]}" users rm "$user" -d "$db" >> "$log" 2>&1; then
+        echo_warn "File Browser kept the account ${user} with a throwaway password: delete it in File Browser's user settings, or run box chpasswd ${user} again"
+    fi
+    return $ret
+}

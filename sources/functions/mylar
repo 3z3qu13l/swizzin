@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Mylar: release download into its venv, systemd unit, the port it listens on
+# Mylar: release download into its venv, systemd unit, the port it listens on, its login
 # Author: Brett
 # Copyright (C) 2022 Swizzin
 
@@ -13,30 +13,38 @@ function _download_latest() {
         echo_error "Failed to grab latest mylar version"
         exit 1
     }
-    curl -sL https://github.com/mylar3/mylar3/archive/refs/tags/${mylar_latest}.tar.gz -o /tmp/mylar.tar.gz || {
+    # not a fixed name in /tmp, where any user could put their own archive first
+    mylar_dir=$(mktemp -d) || exit 1
+    chmod 755 "$mylar_dir"
+    curl -sL https://github.com/mylar3/mylar3/archive/refs/tags/${mylar_latest}.tar.gz -o "$mylar_dir/mylar.tar.gz" || {
         echo_error "Failed to grab latest mylar version"
+        rm -rf "$mylar_dir"
         exit 1
     }
+    # readable by the owner, who extracts it, whatever root's umask
+    chmod 644 "$mylar_dir/mylar.tar.gz"
     echo_progress_done
     echo_progress_start "Extracting mylar"
     mkdir -p /opt/mylar
-    tar xvf /tmp/mylar.tar.gz --directory /opt/mylar --strip-components=1 >> "${log}" 2>&1 || {
+    chown -R "${mylar_owner}": /opt/mylar
+    (cd / && runuser -u "${mylar_owner}" -- tar xvf "$mylar_dir/mylar.tar.gz" --directory /opt/mylar --strip-components=1) >> "${log}" 2>&1 || {
         echo_error "Failed to extract."
+        rm -rf "$mylar_dir"
         exit 1
     }
-    rm -f /tmp/mylar.tar.gz
+    rm -rf "$mylar_dir"
     echo_progress_done
     echo_progress_start "Fixing dependencies"
-    /opt/.venv/mylar/bin/pip install --upgrade pip &>> "${log}"
-    /opt/.venv/mylar/bin/pip install -r /opt/mylar/requirements.txt &>> "${log}"
+    #shellcheck source=sources/functions/pyenv
+    . /etc/swizzin/sources/functions/pyenv
+    python3_venv_run mylar pip install --upgrade pip &>> "${log}"
+    python3_venv_run mylar pip install -r /opt/mylar/requirements.txt &>> "${log}" || echo_warn "Mylar's requirements failed to install, see ${log}"
     # hotfix for urllib3 breaking stuff
-    /opt/.venv/mylar/bin/pip install 'urllib3<2'
+    python3_venv_run mylar pip install 'urllib3<2'
     # Python 3.13+ removed stdlib imghdr; Mylar still imports it.
-    /opt/.venv/mylar/bin/pip install standard-imghdr &>> "${log}"
+    python3_venv_run mylar pip install standard-imghdr &>> "${log}"
     # Mylar puts its own lib/ first, and its old bundled natsort needs distutils (gone in Python 3.12): setuptools brings it back
-    /opt/.venv/mylar/bin/pip install setuptools &>> "${log}"
-    chown -R "${mylar_owner}": /opt/mylar/
-    chown -R "${mylar_owner}": /opt/.venv/mylar/
+    python3_venv_run mylar pip install setuptools &>> "${log}"
 }
 
 function _service() {
@@ -61,4 +69,50 @@ EOS
 # mylar_port <owner>: prints the port Mylar listens on, from the owner's config.ini. Fails when it is not a number
 function mylar_port() {
     grep -m1 -oP '^http_port\s*=\s*\K[0-9]+$' "/home/$1/.config/mylar/config.ini"
+}
+
+# mylar_has_login <owner>: true when the owner's Mylar asks for a login (authentication 1, basic, or 2, a form)
+function mylar_has_login() {
+    (cd / && runuser -u "$1" -- grep -qsE '^authentication = [12]$' "/home/$1/.config/mylar/config.ini")
+}
+
+# mylar_set_login <owner> <password> [own]: makes the owner, with this password, the basic login of Mylar (the one
+# nginx passes on), in the [Interface] section of its config.ini, as the owner. Mylar keeps the password in clear, its
+# % doubled for its config parser. With "own", only while the login is the owner's or nobody's. Stops Mylar while it
+# writes, starts it again if it ran. Fails on an empty password, a missing config.ini, or (own) another user's login
+function mylar_set_login() {
+    local conf="/home/$1/.config/mylar/config.ini" cur active ret=0
+    if [[ -z $2 ]]; then
+        echo "Mylar: no password for ${1}, login left as it is" >> "$log"
+        return 1
+    fi
+    if [[ $3 == own ]]; then
+        cur=$(cd / && runuser -u "$1" -- sed -n 's/^http_username = //p' "$conf" 2> /dev/null)
+        if [[ -n $cur && $cur != None && $cur != "$1" ]]; then
+            echo "Mylar: its login is ${cur}, not ${1}, left as it is" >> "$log"
+            return 1
+        fi
+    fi
+    active=$(systemctl is-active mylar)
+    # it writes its config when it stops
+    [[ $active == active ]] && systemctl stop mylar
+    SWIZ_USER=$1 SWIZ_PASS=${2//\%/%%} _rewrite_file "$1" "$conf" awk '
+        function add() {
+            if (!a) print "authentication = 1"
+            if (!u) print "http_username = " ENVIRON["SWIZ_USER"]
+            if (!p) print "http_password = " ENVIRON["SWIZ_PASS"]
+            a = u = p = 1
+        }
+        in_if && /^\[/ { add(); in_if = 0 }
+        /^\[Interface\]$/ { in_if = seen = 1; print; next }
+        in_if && /^authentication = / { $0 = "authentication = 1"; a = 1 }
+        in_if && /^http_username = / { $0 = "http_username = " ENVIRON["SWIZ_USER"]; u = 1 }
+        in_if && /^http_password = / { $0 = "http_password = " ENVIRON["SWIZ_PASS"]; p = 1 }
+        { print }
+        END {
+            if (in_if) add()
+            if (!seen) { print "[Interface]"; add() }
+        }' || ret=1
+    [[ $active == active ]] && systemctl start mylar
+    return $ret
 }

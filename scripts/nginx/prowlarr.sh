@@ -48,11 +48,23 @@ if [[ $wasActive == "active" ]]; then
     systemctl stop -q "$app_servicefile"
 fi
 
-apikey=$(grep -oPm1 "(?<=<ApiKey>)[^<]+" "$app_configdir"/config.xml)
+apikey=$(servarr_config "$app_name" | grep -oPm1 '<ApiKey>\K[^<]+')
 
 # Set to Debug as this is alpha software
 # ToDo: Logs back to Info
-cat > "$app_configdir"/config.xml << ARRCONFIG
+# the master's login in the app too: other local accounts reach 127.0.0.1 without going through nginx. A login already
+# on (swizzin's or the admin's) is kept
+auth=$(servarr_login_method "$app_name")
+if [[ $auth != Forms && $auth != Basic ]]; then
+    auth=Forms
+    if ! servarr_set_login "$app_name" "$master" "$(_get_user_password "$master")"; then
+        auth=None
+        echo_warn "${app_name^} has no login of its own (see $log): any local account can open it on 127.0.0.1. Set one in its Settings > General"
+    fi
+fi
+
+# as the owner: root would follow a link planted in place of config.xml
+runuser -u "$user" -- tee "$app_configdir"/config.xml > /dev/null << ARRCONFIG
 <Config>
   <LogLevel>debug</LogLevel>
   <UpdateMechanism>BuiltIn</UpdateMechanism>
@@ -62,13 +74,12 @@ cat > "$app_configdir"/config.xml << ARRCONFIG
   <EnableSsl>False</EnableSsl>
   <LaunchBrowser>False</LaunchBrowser>
   <ApiKey>${apikey}</ApiKey>
-  <AuthenticationMethod>None</AuthenticationMethod>
+  <AuthenticationMethod>${auth}</AuthenticationMethod>
+  <AuthenticationRequired>Enabled</AuthenticationRequired>
   <UrlBase>$app_baseurl</UrlBase>
   <Branch>$app_branch</Branch>
 </Config>
 ARRCONFIG
-
-chown -R "$user":"$user" "$app_configdir"
 
 # Switch app back off if it was dead before; otherwise start it
 if [[ $wasActive == "active" ]]; then

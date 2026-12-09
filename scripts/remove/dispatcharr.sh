@@ -14,6 +14,7 @@ if [[ -f $dispatcharr_nginx_conf ]]; then
     rm -f "$dispatcharr_nginx_conf"
     nginx_reload
 fi
+swizdb clear dispatcharr/nginx-port
 if [[ $(swizdb get dispatcharr/data-mountpoint) == yes ]]; then
     rmdir /data 2> /dev/null
     swizdb clear dispatcharr/data-mountpoint

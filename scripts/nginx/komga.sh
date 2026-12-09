@@ -10,7 +10,8 @@ config=$(_komga_config)
 port=$(sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config/application.yml")
 
 _rewrite_config() {
-    sed -i -e 's|^  address: .*|  address: 127.0.0.1|' -e 's|^    context-path: .*|    context-path: /komga|' "$config/application.yml"
+    _rewrite_file "$(_get_master_username)" "$config/application.yml" sed -e 's|^  address: .*|  address: 127.0.0.1|' -e 's|^    context-path: .*|    context-path: /komga|' ||
+        echo_warn "Could not move Komga to 127.0.0.1 under /komga, see $log"
 }
 
 if [[ -f /install/.komga.lock ]]; then

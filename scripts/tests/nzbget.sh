@@ -18,7 +18,8 @@ for user in "${users[@]}"; do
     }
     confpath="/home/${user}/nzbget/nzbget.conf"
     port=$(grep 'ControlPort' "$confpath" | cut -d= -f2)
-    check_port_curl "$port" "$extra_params" || BAD=true
+    # NZBGet answers, and asks for its login: other local accounts must not get in without it
+    check_login_asked "NZBGet of ${user}" "http://127.0.0.1:${port}/jsonrpc/version" || BAD=true
 done
 
 if [[ "$atleastonerunning" = "true" ]]; then

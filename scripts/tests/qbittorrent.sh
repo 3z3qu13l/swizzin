@@ -19,9 +19,8 @@ for user in "${users[@]}"; do
         continue
     }
 
-    extra_params="--user $user:$(_get_user_password "$user")"
     port=$(qbittorrent_webui_setting "$user" Port)
-    check_port_curl "$port" "$extra_params" || BAD=true
+    _curl_user_config "$user" | check_port_curl "$port" "-K -" || BAD=true
 done
 
 if [[ "$atleastonerunning" = "true" ]]; then

@@ -20,8 +20,6 @@ fi
 requestrr_download_latest
 
 echo_progress_start "Configuring Requestrr"
-# a ~/.config made here by root would lock the master out of it
-[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
 runuser -u "$user" -- mkdir -p -m 700 "$confdir"
 
 # the registration page would give the admin account to whoever opens it first

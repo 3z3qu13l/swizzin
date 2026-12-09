@@ -18,7 +18,10 @@ location /netronome/ {
 netronome
 
 for user in ${users[@]}; do
-    port=$(grep 'port =' /home/${user}/.config/netronome/config.toml | awk '{ print $3 }')
+    port=$(_user_conf_port "$user" "/home/${user}/.config/netronome/config.toml" port) || {
+        echo_warn "No valid netronome port in /home/${user}/.config/netronome/config.toml, netronome skipped for ${user}"
+        continue
+    }
     cat > /etc/nginx/conf.d/${user}.netronome.conf << netronomeUC
 upstream ${user}.netronome {
   server 127.0.0.1:${port};
@@ -26,7 +29,8 @@ upstream ${user}.netronome {
 netronomeUC
 
     # change listening addr to 127.0.0.1
-    sed -i 's|host = "0.0.0.0"|host = "127.0.0.1"|g' "/home/${user}/.config/netronome/config.toml"
+    _rewrite_file "$user" "/home/${user}/.config/netronome/config.toml" sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g' ||
+        echo_warn "Could not move netronome of ${user} to 127.0.0.1, it may still answer on its own port (see $log)"
 
     # Restart netronome for all user after changing port
     echo_log_only "Restarting netronome for ${user}"

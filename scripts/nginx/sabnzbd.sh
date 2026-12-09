@@ -26,8 +26,8 @@ location /sabnzbd {
 SAB
 fi
 
-sed -i "s|^host = .*|host = 127.0.0.1|g" /home/${user}/.config/sabnzbd/sabnzbd.ini
-sed -i 's/^\s*url_base\s*=\s*""\s*$/url_base = "\/sabnzbd"/' /home/${user}/.config/sabnzbd/sabnzbd.ini
+_rewrite_file "${user}" /home/${user}/.config/sabnzbd/sabnzbd.ini sed -e "s|^host = .*|host = 127.0.0.1|g" -e 's/^\s*url_base\s*=\s*""\s*$/url_base = "\/sabnzbd"/' ||
+    echo_warn "Could not set SABnzbd's address and base URL (see $log)"
 
 if [[ $active == "active" ]]; then
     systemctl start sabnzbd

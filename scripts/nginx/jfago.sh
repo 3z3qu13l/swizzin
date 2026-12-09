@@ -1,9 +1,30 @@
 #!/usr/bin/env bash
 #
+# jfa-go behind nginx: on 127.0.0.1 only, under /jfa-go once its setup is done
+
+#shellcheck source=sources/functions/jfago
+. /etc/swizzin/sources/functions/jfago
+
+# Its setup page asks no login and only answers at the root, so nginx cannot guard it: jfa-go stays off the network,
+# and the admin reaches the page through an SSH tunnel. The -host flag is the only address jfa-go reads before its setup
+mkdir -p "${jfago_nginx_dropin%/*}"
+cat > "$jfago_nginx_dropin" << EOF
+[Service]
+ExecStart=
+ExecStart=$(jfago_exec -host 127.0.0.1)
+EOF
+systemctl daemon-reload
+
+# Set before the setup, url_base would break the setup page, which takes its links from it
+if jfago_setup_done; then
+    runuser -u jfago -- crudini --set "$jfago_config" ui url_base /jfa-go
+fi
+systemctl try-restart jfago
+
 # Create our nginx application conf for jfa-go
 cat > /etc/nginx/apps/jfago.conf <<- NGINXCONF
 location ^~ /jfa-go {
-    proxy_pass http://localhost:8056/jfa-go;
+    proxy_pass http://127.0.0.1:8056/jfa-go;
 
     http2_push_preload on;
 

@@ -24,25 +24,28 @@ dlurl=$(github_release_asset filebrowser/filebrowser "linux-${fb_arch}.*\.tar\.g
     exit 1
 }
 
-mv /home/${username}/bin/filebrowser /home/${username}/bin/filebrowser.bak
-wget -O "/home/${username}/filebrowser.tar.gz" "$dlurl" >> $log 2>&1 || {
-    mv "/home/${username}/bin/filebrowser.bak" "/home/${username}/bin/filebrowser"
+# the master owns ~/bin: everything there is done as them, so a link they planted only reaches their own files
+fb_dir=$(mktemp -d) || exit 1
+_as_user "$username" mv /home/${username}/bin/filebrowser /home/${username}/bin/filebrowser.bak
+wget -O "$fb_dir/filebrowser.tar.gz" "$dlurl" >> $log 2>&1 || {
+    _as_user "$username" mv "/home/${username}/bin/filebrowser.bak" "/home/${username}/bin/filebrowser"
+    rm -rf "$fb_dir"
     echo_error "Failed to download archive"
     exit 1
 }
-tar -xvzf "/home/${username}/filebrowser.tar.gz" --exclude LICENSE --exclude README.md -C "/home/${username}/bin" >> $log 2>&1 || {
-    mv "/home/${username}/bin/filebrowser.bak" "/home/${username}/bin/filebrowser"
+_as_user "$username" tar -xvzf - --exclude LICENSE --exclude README.md -C "/home/${username}/bin" < "$fb_dir/filebrowser.tar.gz" >> $log 2>&1 || {
+    _as_user "$username" mv "/home/${username}/bin/filebrowser.bak" "/home/${username}/bin/filebrowser"
+    rm -rf "$fb_dir"
     echo_error "Failed to extract downloaded file"
     exit 1
 }
 
-rm -f "/home/${username}/filebrowser.tar.gz"
-chown $username: "/home/${username}/bin/filebrowser"
-chmod 700 "/home/${username}/bin/filebrowser"
+rm -rf "$fb_dir"
+_as_user "$username" chmod 700 "/home/${username}/bin/filebrowser"
 if [[ -f /home/${username}/bin/filebrowser ]]; then
-    rm /home/${username}/bin/filebrowser.bak
+    _as_user "$username" rm /home/${username}/bin/filebrowser.bak
 else
     echo_error "Something went wrong during the upgrade, reverting changes"
-    mv /home/${username}/bin/filebrowser.bak /home/${username}/bin/filebrowser
+    _as_user "$username" mv /home/${username}/bin/filebrowser.bak /home/${username}/bin/filebrowser
 fi
 systemctl try-restart filebrowser

@@ -1,0 +1,30 @@
+#!/bin/bash
+# calibre-web: the password of its admin account in app.db
+
+# calibreweb_set_admin <library>: sets the password of calibre-web's admin to the one on stdin, hashed as calibre-web
+# does, and its library folder when <library> is not empty. As the calibreweb account; calibre-web must be stopped:
+# it writes its settings back from memory. Its password rules (8 characters with a digit, a lower and an upper case
+# letter and a special character) only apply to its own forms and to cps.py -s, so a simpler password is set too
+function calibreweb_set_admin() {
+    _as_user calibreweb /opt/.venv/calibreweb/bin/python3 -I -c '
+import sqlite3, sys
+from werkzeug.security import generate_password_hash
+con = sqlite3.connect(sys.argv[1], timeout=30)
+with con:
+    if con.execute("UPDATE user SET password = ? WHERE name = ?", (generate_password_hash(sys.stdin.read()), "admin")).rowcount != 1:
+        sys.exit("no admin user in " + sys.argv[1])
+    if sys.argv[2]:
+        con.execute("UPDATE settings SET config_calibre_dir = ?", (sys.argv[2],))
+' /opt/calibreweb/app.db "$1"
+}
+
+# calibreweb_admin_default: true while calibre-web's admin still has its default password, admin123. Read only
+function calibreweb_admin_default() {
+    _as_user calibreweb /opt/.venv/calibreweb/bin/python3 -I -c '
+import sqlite3, sys
+from werkzeug.security import check_password_hash
+con = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True, timeout=30)
+row = con.execute("SELECT password FROM user WHERE name = ?", ("admin",)).fetchone()
+sys.exit(0 if row and check_password_hash(row[0] or "", "admin123") else 1)
+' /opt/calibreweb/app.db 2>> "$log"
+}

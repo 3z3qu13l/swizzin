@@ -9,6 +9,9 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 _install() {
 
     user=$(cut -d: -f1 < /root/.master.info)
@@ -23,7 +26,9 @@ _install() {
     fi
 
     echo_progress_start "Downloading bazarr source"
-    wget https://github.com/morpheus65535/bazarr/releases/latest/download/bazarr.zip -O /tmp/bazarr.zip >> $log 2>&1 || {
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
+    wget https://github.com/morpheus65535/bazarr/releases/latest/download/bazarr.zip -O "$archive" >> $log 2>&1 || {
         echo_error "Failed to download"
         exit 1
     }
@@ -32,11 +37,10 @@ _install() {
     echo_progress_start "Extracting zip"
     rm -rf /opt/bazarr
     mkdir /opt/bazarr
-    unzip /tmp/bazarr.zip -d /opt/bazarr >> $log 2>&1 || {
+    unzip "$archive" -d /opt/bazarr >> $log 2>&1 || {
         echo_error "Failed to extract zip"
         exit 1
     }
-    rm /tmp/bazarr.zip
     echo_progress_done "Zip extracted"
 
     chown -R "${user}": /opt/bazarr
@@ -46,87 +50,86 @@ _install() {
         echo_error "Dependencies failed to install"
         exit 1
     }
-    mkdir -p /opt/bazarr/data/config/
+    _as_user "$user" mkdir -p /opt/bazarr/data/config/
     echo_progress_done "Dependencies installed"
 }
 
-_config() {
-    if [[ -f /install/.sonarr.lock ]]; then
-        echo_progress_start "Configuring bazarr to work with sonarr"
+# _arr_section <app> <section>: appends that section of Bazarr's config.ini (sonarr or radarr), with the app's local
+# port, URL base and API key read as the app's owner (servarr_api). Fails with a warning when they cannot be read
+_arr_section() {
+    local api url port base
+    if ! api=$(servarr_api "$1"); then
+        echo_warn "${1^} configuration was not found, configure api key, port and url base manually in bazarr"
+        return 1
+    fi
+    url=${api% *}
+    url=${url#http://127.0.0.1:}
+    port=${url%%/*}
+    base=${url#"$port"}
+    _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << ARRC
 
-        # TODO: Use owner when the updaters are merged
-        sonarrConfigFile=/home/${user}/.config/Sonarr/config.xml
-
-        if [[ -f "${sonarrConfigFile}" ]]; then
-            sonarrapi=$(grep -oP "ApiKey>\K[^<]+" "${sonarrConfigFile}")
-            sonarrport=$(grep -oP "\<Port>\K[^<]+" "${sonarrConfigFile}")
-            sonarrbase=$(grep -oP "UrlBase>\K[^<]+" "${sonarrConfigFile}")
-            sonarr_config="true"
-        else
-            echo_warn "Sonarr configuration was not found in ${sonarrConfigFile}, configure api key, port and url base manually in bazarr"
-            sonarr_config="false"
-        fi
-
-        cat >> /opt/bazarr/data/config/config.ini << SONC
-[sonarr]
-apikey = ${sonarrapi} 
+[$2]
+apikey = ${api#* }
 full_update = Daily
 ip = 127.0.0.1
 only_monitored = False
-base_url = /${sonarrbase}
+base_url = ${base:-/}
 ssl = False
-port = ${sonarrport}
-SONC
+port = ${port}
+ARRC
+}
 
+_config() {
+    #shellcheck source=sources/functions/servarr
+    . /etc/swizzin/sources/functions/servarr
+    sonarr_config=false
+    radarr_config=false
+    if [[ -f /install/.sonarr.lock ]]; then
+        echo_progress_start "Configuring bazarr to work with sonarr"
+        _arr_section sonarr sonarr && sonarr_config=true
         echo_progress_done
     fi
 
     if [[ -f /install/.radarr.lock ]]; then
         echo_progress_start "Configuring bazarr to work with radarr"
-
-        # TODO: Use owner when the updaters are merged
-        radarrConfigFile=/home/${user}/.config/Radarr/config.xml
-
-        if [[ -f "${radarrConfigFile}" ]]; then
-            radarrapi=$(grep -oP "ApiKey>\K[^<]+" "${radarrConfigFile}")
-            radarrport=$(grep -oP "\<Port>\K[^<]+" "${radarrConfigFile}")
-            radarrbase=$(grep -oP "UrlBase>\K[^<]+" "${radarrConfigFile}")
-            radarr_config="true"
-        else
-            echo_warn "Radarr configuration was not found in ${radarrConfigFile}, configure api key, port and url base manually in bazarr"
-            radarr_config="false"
-        fi
-
-        cat >> /opt/bazarr/data/config/config.ini << RADC
-
-[radarr]
-apikey = ${radarrapi}
-full_update = Daily
-ip = 127.0.0.1
-only_monitored = False
-base_url = /${radarrbase}
-ssl = False
-port = ${radarrport}
-RADC
+        _arr_section radarr radarr && radarr_config=true
         echo_progress_done
     fi
 
-    cat >> /opt/bazarr/data/config/config.ini << BAZC
+    # its own login too, the one nginx passes on: other local accounts reach its port without going through nginx
+    #shellcheck source=sources/functions/bazarr
+    . /etc/swizzin/sources/functions/bazarr
+    password=$(_get_user_password "$user")
+    if [[ -n $password ]]; then
+        # quoted: Bazarr reads each value as a Python literal when it turns the ini into its config.yaml
+        _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << BAZA
+[auth]
+type = 'basic'
+username = '${user}'
+password = '$(_bazarr_md5 "$password")'
+
+BAZA
+    else
+        echo_warn "No password found for ${user}: Bazarr has no login of its own, set one in its Settings > General"
+    fi
+    unset password
+
+    _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << BAZC
 [general]
 ip = 0.0.0.0
 base_url = /
 BAZC
 
     if [[ -f /install/.sonarr.lock ]] && [[ "${sonarr_config}" == "true" ]]; then
-        echo "use_sonarr = True" >> /opt/bazarr/data/config/config.ini
+        echo "use_sonarr = True" | _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null
     else
-        echo "use_sonarr = False" >> /opt/bazarr/data/config/config.ini
+        echo "use_sonarr = False" | _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null
     fi
 
     if [[ -f /install/.radarr.lock ]] && [[ "${radarr_config}" == "true" ]]; then
-        echo "use_radarr = True" >> /opt/bazarr/data/config/config.ini
+        echo "use_radarr = True" | _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null
     else
-        echo "use_radarr = False" >> /opt/bazarr/data/config/config.ini
+        echo "use_radarr = False" | _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null
 
     fi
 }
@@ -135,7 +138,6 @@ _nginx() {
 
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
-        sleep 10
         bash /usr/local/bin/swizzin/nginx/bazarr.sh
         systemctl reload nginx
         echo_progress_done "nginx configured"
@@ -171,6 +173,8 @@ WantedBy=multi-user.target
 BAZ
 
     chown -R ${user}: /opt/bazarr
+    # the Sonarr and Radarr API keys are in there, and Bazarr writes with umask 0002: the master's only (as the owner)
+    runuser -u "$user" -- chmod 700 /opt/bazarr/data/config
 
     systemctl enable -q --now bazarr 2>&1 | tee -a $log
     echo_progress_done "Service started"

@@ -29,7 +29,12 @@ EOF
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
     if [[ ! -f /etc/nginx/conf.d/${user}.flood.conf ]]; then
-        . /home/${user}/.config/flood/env || { echo_warn "Could not determine flood port for ${user}"; }
+        # read, not sourced: the user writes this file
+        FLOOD_PORT=$(_as_user "$user" timeout 5 sed -n 's/^FLOOD_PORT=//p' "/home/${user}/.config/flood/env" 2> /dev/null | head -1)
+        if ! _valid_port "$FLOOD_PORT"; then
+            echo_warn "Could not determine flood port for ${user}, skipped"
+            continue
+        fi
         echo_progress_start "Creating flood nginx upstream for $user"
         cat > /etc/nginx/conf.d/${user}.flood.conf << FLUPS
 upstream $user.flood {

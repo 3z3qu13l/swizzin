@@ -18,7 +18,9 @@ function netronome_download_latest() {
         exit 1
     }
 
-    if ! curl "$latest" -L -o "/tmp/netronome.tar.gz" >> "$log" 2>&1; then
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
+    if ! curl "$latest" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
     fi
@@ -26,10 +28,9 @@ function netronome_download_latest() {
 
     echo_progress_start "Extracting archive"
 
-    tar xfv "/tmp/netronome.tar.gz" --directory /usr/bin/ >> "$log" 2>&1 || {
+    install_release_bins "$archive" netronome || {
         echo_error "Failed to extract"
         exit 1
     }
-    rm -rf "/tmp/netronome.tar.gz"
     echo_progress_done "Archive extracted"
 }

@@ -8,23 +8,23 @@
 . /etc/swizzin/sources/functions/servarr
 
 _install_radarr() {
-    apt_install curl mediainfo sqlite3
+    apt_install curl mediainfo sqlite3 python3
 
     radarrConfDir="/home/$RADARR_OWNER/.config/Radarr"
-    mkdir -p "$radarrConfDir"
-    chown -R "$RADARR_OWNER":"$RADARR_OWNER" /home/"$RADARR_OWNER"/.config
 
     echo_progress_start "Downloading release archive"
     dlurl=$(servarr_url "https://radarr.servarr.com/v1/update/master/updatefile?os=linux&runtime=netcore") || exit 1
 
-    if ! curl "$dlurl" -L -o /tmp/Radarr.tar.gz >> "$log" 2>&1; then
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
+    if ! curl "$dlurl" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
     fi
     echo_progress_done "Archive downloaded"
 
     echo_progress_start "Extracting archive"
-    tar -xvf /tmp/Radarr.tar.gz -C /opt >> "$log" 2>&1
+    tar -xvf "$archive" -C /opt --no-same-owner >> "$log" 2>&1
     echo_progress_done "Archive extracted"
 
     touch /install/.radarr.lock
@@ -76,24 +76,26 @@ EOF
 }
 
 _nginx_radarr() {
+    # its first start creates the database the login is written to
+    if ! timeout 30 bash -c -- "while ! curl -sIL http://127.0.0.1:7878 >> \"$log\" 2>&1; do sleep 2; done"; then
+        echo_warn "Radarr did not answer within 30 seconds"
+    fi
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Installing nginx configuration"
-        #TODO what is this sleep here for? See if this can be fixed by doing a check for whatever it needs to
-        sleep 10
         bash /usr/local/bin/swizzin/nginx/radarr.sh
         systemctl -q reload nginx
         echo_progress_done "Nginx configured"
     else
-        echo_info "Radarr will be available on port 7878. Secure your installation manually through the web interface."
+        echo_info "Radarr will be available on port 7878"
+        # on every address without nginx: its own login, its owner's, is the only one
+        servarr_login_on radarr "$RADARR_OWNER" "$(_get_user_password "$RADARR_OWNER")" ||
+            echo_warn "Radarr has no login of its own (see $log): anyone reaching port 7878 can use it. Set one in its Settings > General"
     fi
 }
 
 # radarrOwner: the name this variable had before
 RADARR_OWNER=${RADARR_OWNER:-$radarrOwner}
-if ! RADARR_OWNER=$(servarr_owner radarr "$RADARR_OWNER"); then
-    echo_info "Setting Radarr owner = $RADARR_OWNER"
-    swizdb set "radarr/owner" "$RADARR_OWNER"
-fi
+RADARR_OWNER=$(servarr_install_owner radarr "$RADARR_OWNER") || exit 1
 
 _install_radarr
 _nginx_radarr

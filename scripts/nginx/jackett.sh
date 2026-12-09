@@ -29,7 +29,10 @@ location /jackett/ {
 RAD
 fi
 
-sed -i "s/\"BasePathOverride.*/\"BasePathOverride\": \"\/jackett\",/g" /home/${MASTER}/.config/Jackett/ServerConfig.json
+#shellcheck source=sources/functions/jackett
+. /etc/swizzin/sources/functions/jackett
+# on 127.0.0.1 only: its own port would skip nginx's password
+_jackett_set '.BasePathOverride = "/jackett" | .AllowExternal = false'
 
 if [[ $isactive == "active" ]]; then
     systemctl start jackett@$MASTER

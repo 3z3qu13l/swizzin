@@ -18,7 +18,7 @@ whiptail_rtorrent
 
 users=($(cut -d: -f1 < /etc/htpasswd))
 
-# its EXIT trap is replaced by restore_old_rtorrent once the old rTorrent is removed
+# its EXIT trap is replaced by restore_old_rtorrent, which calls tmp_exit, once the old rTorrent is removed
 tmp_exec
 
 curl_local_remove
@@ -33,6 +33,7 @@ fi
 # Its packages are copied aside, a rebuild of the same version overwrites them in /root/dist
 old_debs=()
 rollback=$(mktemp -d)
+tmp_cleanup_add "$rollback"
 for p in libtorrent-rakshasa rtorrent; do
     v=$(dpkg-query -W -f='${Version}' "$p" 2> /dev/null)
     [[ -f /root/dist/${p}_${v}.deb ]] && cp "/root/dist/${p}_${v}.deb" "$rollback/" && old_debs+=("$rollback/${p}_${v}.deb")
@@ -49,8 +50,7 @@ restore_old_rtorrent() {
     else
         echo_error "rTorrent upgrade failed and no previous package was found to reinstall: run box upgrade rtorrent again"
     fi
-    rm -rf "$rollback"
-    tmp_exec_restore
+    tmp_exit
 }
 trap restore_old_rtorrent EXIT
 
@@ -76,13 +76,12 @@ if [[ $installed != "installed "* ]] || [[ $rtorrentver != repo && $installed !=
     echo_error "The new rTorrent was not installed, check $log"
     exit 1
 fi
-trap - EXIT
-rm -rf "$rollback"
+trap tmp_exit EXIT
 remove_xmlrpc_c
 tmp_exec_restore
 
 for u in "${users[@]}"; do
-    rtorrent_rc_convert /home/$u/.rtorrent.rc
+    rtorrent_rc_convert "$u"
     rtorrent_session_acl "$u" >> "$log" 2>&1
     systemctl try-restart rtorrent@${u}
 done

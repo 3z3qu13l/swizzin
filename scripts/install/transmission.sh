@@ -85,22 +85,17 @@ _unsetenv_transmission() {
 
 _mkdir_transmission() {
     echo_progress_start "Creating directories for ${bold}$user"
-    mkdir -p /home/${user}/${download_dir}
-    chown ${user}:${user} -R /home/${user}/${download_dir%%/*}
-    mkdir -p /home/${user}/.config/transmission-daemon
-    mkdir -p /home/${user}/.config/transmission-daemon/blocklists
-    mkdir -p /home/${user}/.config/transmission-daemon/resume
-    mkdir -p /home/${user}/.config/transmission-daemon/torrents
-    chown ${user}:${user} -R /home/${user}/.config
+    _as_user "${user}" mkdir -p /home/${user}/${download_dir} /home/${user}/.config/transmission-daemon/{blocklists,resume,torrents} || {
+        echo_warn "Could not create Transmission's folders for ${user}"
+        return 1
+    }
 
     if [[ $incomplete_dir_enabled = "true" ]]; then
-        mkdir -p /home/${user}/${incomplete_dir}
-        chown ${user}:${user} -R /home/${user}/${incomplete_dir%%/*}
+        _as_user "${user}" mkdir -p /home/${user}/${incomplete_dir}
     fi
 
     if [[ $watch_dir_enabled = "true" ]]; then
-        mkdir -p /home/${user}/${watch_dir}
-        chown ${user}:${user} -R /home/${user}/${watch_dir%%/*}
+        _as_user "${user}" mkdir -p /home/${user}/${watch_dir}
     fi
     # the folder nginx serves, whatever download_dir is
     _www_acl_served "${user}" transmission/downloads >> $log 2>&1 || echo_warn "Could not let nginx read /home/${user}/transmission/downloads"
@@ -112,7 +107,7 @@ _mkconf_transmission() {
     echo_progress_start "Creating config for ${bold}$user"
     # removed and written as the user: Transmission can read it under any umask, and a symlink placed there only reaches the user's own files
     runuser -u ${user} -- rm -f /home/${user}/.config/transmission-daemon/settings.json
-    runuser -u ${user} -- tee /home/${user}/.config/transmission-daemon/settings.json > /dev/null << EOF
+    _as_user "${user}" tee /home/${user}/.config/transmission-daemon/settings.json > /dev/null << EOF || {
 {
     "alt-speed-down": 50,
     "alt-speed-enabled": false,
@@ -189,6 +184,9 @@ _mkconf_transmission() {
     "watch-dir-enabled": ${watch_dir_enabled}
 }
 EOF
+        echo_warn "Could not write Transmission's settings.json for ${user}"
+        return 1
+    }
     echo_progress_done "Config created"
     if [[ ! -f /install/.nginx.lock ]]; then
         echo_info "Transmission RPC port for ${bold}${user} = ${rpc_port}"
@@ -217,8 +215,9 @@ if [[ -n $1 ]]; then
     user=$1
     echo_info "Configuring transmission for ${bold}$user"
     _setenv_transmission
-    _mkdir_transmission
-    _mkconf_transmission
+    # a daemon started without its settings.json listens on its defaults, with no login
+    _mkdir_transmission || exit 1
+    _mkconf_transmission || exit 1
     _apparmor_transmission "/home/${user}/${download_dir}" "/home/${user}/${incomplete_dir}" "/home/${user}/${watch_dir}"
     # an existing upstream is kept as is, the nginx script would restart every user's Transmission
     if [[ ! -f /etc/nginx/conf.d/${user}.transmission.conf ]]; then
@@ -232,11 +231,16 @@ fi
 . /etc/swizzin/sources/functions/transmission
 _install_transmission
 _mkservice_transmission
+failed=()
 for user in ${users[@]}; do
     echo_progress_start "Setting up transmission for $user"
     _setenv_transmission
-    _mkdir_transmission
-    _mkconf_transmission
+    if ! _mkdir_transmission || ! _mkconf_transmission; then
+        failed+=("$user")
+        _unsetenv_transmission
+        echo_warn "Transmission is not set up for $user and is not started"
+        continue
+    fi
     _apparmor_transmission "/home/${user}/${download_dir}" "/home/${user}/${incomplete_dir}" "/home/${user}/${watch_dir}"
     # _start_transmission
     _unsetenv_transmission
@@ -250,6 +254,7 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 for user in ${users[@]}; do
+    [[ " ${failed[*]} " == *" $user "* ]] && continue
     _start_transmission
 done
 

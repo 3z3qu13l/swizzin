@@ -28,6 +28,9 @@ else
     apt_install $LIST
 fi
 
+# before the venv, which belongs to it
+adduser --system --no-create-home tautulli >> "${log}" 2>&1
+
 case ${PYENV} in
     True)
         pyenv_install
@@ -45,9 +48,16 @@ echo_progress_start "Cloning latest Tautulli repo"
 git clone https://github.com/Tautulli/Tautulli.git tautulli >> "${log}" 2>&1
 echo_progress_done
 
-echo_progress_start "Adding user and setting up Tautulli"
-adduser --system --no-create-home tautulli >> "${log}" 2>&1
+echo_progress_start "Setting up Tautulli"
 chown tautulli:nogroup -R /opt/tautulli
+# the master's login from the first start: Tautulli has none, or a random one it only writes in its log
+#shellcheck source=sources/functions/tautulli
+. /etc/swizzin/sources/functions/tautulli
+printf '[General]\nhttp_host = 0.0.0.0\nhttp_port = 8181\nhttp_root = ""\n' | runuser -u tautulli -- tee "$tautulli_config" > /dev/null
+if ! tautulli_set_password "$user" "$(_get_user_password "$user")"; then
+    echo_error "Could not set Tautulli's login (see $log)"
+    exit 1
+fi
 echo_progress_done
 
 echo_progress_start "Enabling Tautulli Systemd configuration"

@@ -36,6 +36,8 @@ USAGE
 }
 
 main() {
+    # not a fixed name a local user could create first, for PHP-FPM to run their code; 644 for the pool user
+    PHPFPMCLI_FILE=$(mktemp --suffix=.php) && chmod 644 "$PHPFPMCLI_FILE" || exit 1
     echo "<?php $PHPCODE" > $PHPFPMCLI_FILE
     SCRIPT_FILENAME=$PHPFPMCLI_FILE \
         REQUEST_METHOD=GET \
@@ -51,7 +53,6 @@ stripheaders() {
 phpversion=$(php_service_version)
 sock="php${phpversion}-fpm"
 
-PHPFPMCLI_FILE="/tmp/php-fpm-cli.$$.php"
 CONN="/run/php/${sock}.sock"
 PHPCODE=""
 init() {

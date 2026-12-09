@@ -13,14 +13,17 @@
 #
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/deluge
+. /etc/swizzin/sources/functions/deluge
 
 users=($(cut -d: -f1 < /etc/htpasswd))
 for u in "${users[@]}"; do
     systemctl disable --now -q deluged@$u
     systemctl disable --now -q deluge-web@$u
-    rm -rf /home/${u}/.config/deluge
+    _as_user "$u" rm -rf "/home/$u/.config/deluge"
     rm -rf /home/${u}/dwatch
 done
+deluge_skel_cleanup
 
 rm /etc/systemd/system/deluged@.service
 rm /etc/systemd/system/deluge-web@.service

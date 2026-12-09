@@ -90,11 +90,11 @@ function notifiarr_download_latest() {
 }
 
 # _notifiarr_hash <user> <password>: prints what Notifiarr checks its login against: a bcrypt of user:password.
-# The password goes to htpasswd on stdin
+# The password goes to _bcrypt on stdin
 function _notifiarr_hash() {
     local hash
-    hash=$(printf '%s:%s' "$1" "$2" | htpasswd -niBC 10 notifiarr 2>> "$log") || return 1
-    echo "!!cryptd!!${hash#notifiarr:}"
+    hash=$(printf '%s:%s' "$1" "$2" | _bcrypt) || return 1
+    echo "!!cryptd!!${hash}"
 }
 
 # _notifiarr_write_config <DN_VAR=value>...: rewrites the master's notifiarr.conf through Notifiarr's own template,

@@ -34,9 +34,7 @@ check_nginx() {
 
     extra_params="$2"
     echo_log_only "Checking if $1 is reachable via nginx"
-    master="$(_get_master_username)"
-    password="$(_get_user_password "$master")"
-    curl --user "${master}:${password}" $extra_params -sSfLk https://127.0.0.1/"$1" -o /dev/null >> $log 2>&1 || {
+    _curl_user_config "$(_get_master_username)" | curl -K - $extra_params -sSfLk https://127.0.0.1/"$1" -o /dev/null >> $log 2>&1 || {
         echo_warn "Querying https://127.0.0.1/$1 failed"
         return 1
     }
@@ -80,6 +78,30 @@ check_port() {
         return 1
     }
 
+}
+
+# local_url <port> <base>: prints http://127.0.0.1:<port>/<base>/, the base path as read from the app's config (quotes
+# and slashes trimmed; left out unless it is a plain path)
+local_url() {
+    local base=${2//[\'\"]/}
+    base=${base#/}
+    base=${base%/}
+    [[ $base =~ ^[A-Za-z0-9/_-]*$ ]] || base=
+    echo "http://127.0.0.1:${1}/${base:+$base/}"
+}
+
+# check_login_asked <name> <url>: fails unless the app answers 401 at this local URL to a request without its login, as
+# it would to another local account (or the network, off nginx)
+check_login_asked() {
+    local code
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$2")
+    [[ $code == 401 ]] && return 0
+    if [[ $code == 000 ]]; then
+        echo_warn "$1 did not answer on $2"
+    else
+        echo_warn "$1 answered $code without a login on $2, 401 expected"
+    fi
+    return 1
 }
 
 # based off the value of $BAD, returns an appropriate message and kills the test with an appropriate exit code.

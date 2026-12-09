@@ -53,11 +53,9 @@ _add_users() {
         # generate a sessionSecret
         sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
 
-        mkdir -p "/home/$user/.config/netronome/"
-        chown "$user": "/home/$user/.config"
-        chown -R "$user": "/home/$user/.config/netronome"
+        _as_user "$user" mkdir -p "/home/$user/.config/netronome/"
 
-        cat > "/home/$user/.config/netronome/config.toml" << CFG
+        _as_user "$user" tee "/home/$user/.config/netronome/config.toml" > /dev/null << CFG
 # Netronome Configuration
 
 [database]
@@ -83,12 +81,10 @@ parallel_conns = 4
 session_secret = "${sessionSecret}"
 CFG
 
-        _get_user_password "$user" | /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" create-user "$user" >> "$log" 2>&1 || {
+        _get_user_password "$user" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" create-user "$user" >> "$log" 2>&1 || {
             echo_error "Failed to execute netronome command"
             exit 1
         }
-
-        chown -R "$user": "/home/$user/.config/netronome"
 
         systemctl enable -q --now netronome@"${user}" 2>&1 | tee -a $log
         echo_progress_done "Started netronome for $user"

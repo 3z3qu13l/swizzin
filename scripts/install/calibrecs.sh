@@ -29,6 +29,12 @@ else
 fi
 
 _systemd() {
+    # its own login, the library user's: other local accounts reach its port without going through nginx
+    #shellcheck source=sources/functions/calibrecs
+    . /etc/swizzin/sources/functions/calibrecs
+    if ! calibrecs_set_login "$CALIBRE_LIBRARY_USER" "$(_get_user_password "$CALIBRE_LIBRARY_USER")"; then
+        echo_warn "The Calibre content server has no account yet (see $log), so it lets nobody in: add one with calibre-server --userdb $(calibrecs_userdb "$CALIBRE_LIBRARY_USER") --manage-users, as ${CALIBRE_LIBRARY_USER}"
+    fi
     cat > /etc/systemd/system/calibrecs.service << CALICS
 [Unit]
 Description=calibre content server
@@ -38,14 +44,13 @@ After=network.target
 Type=simple
 User=$CALIBRE_LIBRARY_USER
 Group=$CALIBRE_LIBRARY_USER
-ExecStart=/usr/bin/calibre-server --max-opds-items=30 --max-opds-ungrouped-items=100 --port 8089 "${CALIBRE_LIBRARY_PATH:=CALIBRE_LIBRARY_PATH_GOES_HERE}"
+ExecStart=/usr/bin/calibre-server --max-opds-items=30 --max-opds-ungrouped-items=100 --port 8089 --enable-auth --userdb=$(calibrecs_userdb "$CALIBRE_LIBRARY_USER") "${CALIBRE_LIBRARY_PATH:=CALIBRE_LIBRARY_PATH_GOES_HERE}"
 
 
 [Install]
 WantedBy=multi-user.target
     
 CALICS
-    # ExecStart=/usr/bin/calibre-server --max-opds-items=30 --max-opds-ungrouped-items=100 --port 8089 --log="/home/$CALIBRE_LIBRARY_USER/.config/calibrecs/.calibre.log" --enable-auth --userdb="/home/$CALIBRE_LIBRARY_USER/.config/calibre/server-users.sqlite" "${CALIBRE_LIBRARY_PATH:=CALIBRE_LIBRARY_PATH_GOES_HERE}"
     echo_progress_done "Calibre content server installed"
     echo_info "The Calibre content server will run on port 8089, please make note of this in case you want to use it in automation"
 }

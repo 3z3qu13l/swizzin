@@ -1,0 +1,31 @@
+#!/bin/bash
+# Resilio Sync (btsync) helpers: the web UI login in its config.json
+
+btsync_conf=/etc/resilio-sync/config.json
+
+# btsync_set_login <user> <password>: makes them the web UI login, stored as a salted SHA-256 (Resilio's
+# password_hash_unified), and turns on HTTPS so the password does not cross the network in clear. Resilio Sync
+# reads it when it next starts
+function btsync_set_login() {
+    local salt hash group tmp
+    # _get_user_password prints nothing without /root/<user>.info: never write an empty login
+    if [[ -z $2 ]]; then
+        echo "Resilio Sync: no password for $1, login left as it is" >> "$log"
+        return 1
+    fi
+    salt=$(openssl rand -hex 16) || return 1
+    hash=$(printf '%s%s' "$salt" "$2" | sha256sum | cut -d' ' -f1)
+    [[ $hash =~ ^[0-9a-f]{64}$ ]] || return 1
+    # Resilio Sync runs as this group and must read the hash; other accounts must not
+    group=$(systemctl show -p Group --value resilio-sync 2> /dev/null)
+    [[ -n $group ]] || group=$(_get_master_username)
+    tmp=$(mktemp "${btsync_conf}.XXXXXX") || return 1
+    # through the environment: arguments are readable by every local account
+    if ! BTS_L="$1" BTS_H="$hash" BTS_S="$salt" jq \
+        '.webui += {login: $ENV.BTS_L, password_hash_unified: $ENV.BTS_H, password_hash_salt_unified: $ENV.BTS_S, force_https: true} | del(.webui.password, .webui.password_hash)' \
+        "$btsync_conf" > "$tmp" 2>> "$log" ||
+        ! chown root:"$group" "$tmp" || ! chmod 640 "$tmp" || ! mv -f "$tmp" "$btsync_conf"; then
+        rm -f "$tmp"
+        return 1
+    fi
+}

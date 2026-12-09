@@ -224,6 +224,14 @@ location /fancyindex {
 FIAC
 echo_progress_done "Fancyindex installed"
 
+# no script of scripts/nginx writes Nextcloud's config: box remove nginx kept it aside. Before the app loop: an app
+# script (ruTorrent) reloads nginx, which would serve /srv/nextcloud as plain files until then
+if [[ -f /install/.nextcloud.lock && -f /root/nextcloud.nginx.conf ]]; then
+    mv /root/nextcloud.nginx.conf /etc/nginx/apps/nextcloud.conf
+    chown root:root /etc/nginx/apps/nextcloud.conf
+    echo_info "Nextcloud's nginx config, kept by box remove nginx, is back in /etc/nginx/apps/nextcloud.conf"
+fi
+
 locks=($(find /usr/local/bin/swizzin/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r))
 for i in "${locks[@]}"; do
     app=${i}

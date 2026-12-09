@@ -1,6 +1,6 @@
 #!/bin/bash
 # *arr apps (Sonarr, Radarr, Lidarr, Prowlarr, Readarr): download URL for this architecture, owner of the install,
-# local URL and API key (also Sportarr's)
+# config.xml, local URL and API key (also Sportarr's), the login in the app
 
 # servarr_url <urlbase>: prints the download URL with &arch= for this architecture. Fails with a message on another architecture
 function servarr_url() {
@@ -25,24 +25,171 @@ function servarr_owner() {
     return 1
 }
 
-# servarr_api <app>: prints "<local URL> <API key>" of an *arr app swizzin installed (lidarr, prowlarr, radarr,
-# readarr, sonarr, sportarr), from its config.xml read as its owner, so that root never follows a link planted there.
-# Fails when the app is not installed or its config.xml has no port or key
-function servarr_api() {
-    local app=$1 owner xml key port base
-    [[ -f /install/.${app}.lock ]] || return 1
-    if [[ $app == sportarr ]]; then
-        owner=$(_get_master_username)
-        xml=/home/${owner}/.config/sportarr/config.xml
-    else
-        owner=$(servarr_owner "$app")
-        xml=/home/${owner}/.config/${app^}/config.xml
+# servarr_install_owner <app> [<owner>]: for an install: prints the owner (servarr_owner), after creating its
+# ~/.config/<App> as the owner and storing the owner in swizdb. Fails with an error, nothing stored, when the owner
+# cannot create that folder (a link planted there): the install stops before it downloads or writes anything
+function servarr_install_owner() {
+    local owner store=0
+    owner=$(servarr_owner "$1" "$2") || store=1
+    if ! _as_user "$owner" mkdir -p "/home/${owner}/.config/${1^}" >> "$log" 2>&1; then
+        echo_error "${owner} cannot create /home/${owner}/.config/${1^}: ${1^} was not installed" >&2
+        return 1
     fi
-    xml=$(runuser -u "$owner" -- cat "$xml" 2> /dev/null) || return 1
+    if ((store)); then
+        echo_info "Setting ${1^} owner = $owner" >&2
+        swizdb set "$1/owner" "$owner"
+    fi
+    echo "$owner"
+}
+
+# servarr_config <app>: prints the config.xml of an *arr app (lidarr, prowlarr, radarr, readarr, sonarr, sportarr),
+# read as its owner, so that root never follows a link planted there. Fails when it cannot be read
+function servarr_config() {
+    local owner
+    if [[ $1 == sportarr ]]; then
+        owner=$(_get_master_username)
+        _as_user "$owner" cat "/home/${owner}/.config/sportarr/config.xml" 2> /dev/null
+    else
+        owner=$(servarr_owner "$1")
+        _as_user "$owner" cat "/home/${owner}/.config/${1^}/config.xml" 2> /dev/null
+    fi
+}
+
+# servarr_api <app>: prints "<local URL> <API key>" of an *arr app swizzin installed (lidarr, prowlarr, radarr,
+# readarr, sonarr, sportarr), from its config.xml (servarr_config). Fails when the app is not installed or its
+# config.xml has no port or key
+function servarr_api() {
+    local app=$1 xml key port base
+    [[ -f /install/.${app}.lock ]] || return 1
+    xml=$(servarr_config "$app") || return 1
     key=$(grep -oPm1 '<ApiKey>\K[0-9a-f]{32}(?=</ApiKey>)' <<< "$xml")
     port=$(grep -oPm1 '<Port>\K[0-9]+(?=</Port>)' <<< "$xml")
     base=$(grep -oPm1 '<UrlBase>\K[A-Za-z0-9_/-]*(?=</UrlBase>)' <<< "$xml")
     [[ -n $key && -n $port ]] || return 1
     base=${base#/}
     echo "http://127.0.0.1:${port}${base:+/$base} ${key}"
+}
+
+# The login of an *arr app in its database (Users table, of which the app reads exactly one row). Arguments: database,
+# user, hash rounds, mode: "check" (exits 0 when the table is there and, given a user, holds only that user), "set"
+# (makes the user the only login) or "own" (changes the user's password, or adds the user to an empty table, and fails
+# when the login is someone else's).
+# Password on stdin, hashed as the app does (PBKDF2-HMAC-SHA512, 16 byte salt, 32 byte key)
+_servarr_login_py='
+import base64, hashlib, os, sqlite3, sys, uuid
+db, user, rounds, mode = sys.argv[1], sys.argv[2].lower(), int(sys.argv[3]), sys.argv[4]
+if not os.path.isfile(db):
+    sys.exit(db + " does not exist yet")
+con = sqlite3.connect("file:" + db + ("?mode=ro" if mode == "check" else ""), uri=True)
+if "Salt" not in [c[1] for c in con.execute("PRAGMA table_info(Users)")]:
+    sys.exit(db + " has no Users table with a Salt column")
+names = [r[0] for r in con.execute("SELECT Username FROM Users")]
+if mode == "check":
+    sys.exit(0 if not user or [n.lower() for n in names] == [user] else 1)
+if mode == "own" and names and names != [user]:
+    sys.exit(db + ": its login is " + ", ".join(names) + ", not " + user + ", left as it is")
+salt = os.urandom(16)
+row = (base64.b64encode(hashlib.pbkdf2_hmac("sha512", sys.stdin.buffer.read(), salt, rounds, 32)).decode(),
+       base64.b64encode(salt).decode(), rounds)
+with con:
+    if mode == "own" and names:
+        con.execute("UPDATE Users SET Password = ?, Salt = ?, Iterations = ? WHERE Username = ?", row + (user,))
+    else:
+        con.execute("DELETE FROM Users")
+        con.execute("INSERT INTO Users (Password, Salt, Iterations, Identifier, Username) VALUES (?, ?, ?, ?, ?)",
+                    row + (str(uuid.uuid4()), user))
+con.close()'
+
+# _servarr_login <app> <user> <mode> [<password>]: runs the code above on the app's database, as the app's owner
+function _servarr_login() {
+    local owner
+    owner=$(servarr_owner "$1")
+    # 10000 rounds, as the releases swizzin installs (Sonarr main among them); a release that wants more hashes again
+    # at the next login
+    printf '%s' "$4" | (cd / && runuser -u "$owner" -- python3 -I -c "$_servarr_login_py" \
+        "/home/${owner}/.config/${1^}/${1}.db" "$2" 10000 "$3") >> "$log" 2>&1
+}
+
+# servarr_test_login <app>: for box test: fails unless the app refuses its interface data (initialize.json, which holds
+# its API key) to a request without its login, as one from another local account (or the network, without nginx) would be
+function servarr_test_login() {
+    local api code
+    if ! api=$(servarr_api "$1"); then
+        echo_warn "No local address or API key found for ${1^}"
+        return 1
+    fi
+    # an XHR gets 401, a page request a redirect to the login page
+    code=$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Requested-With: XMLHttpRequest' "${api% *}/initialize.json")
+    [[ $code == 401 ]] && return 0
+    if [[ $code == 000 ]]; then
+        echo_warn "${1^} did not answer on ${api% *}"
+    else
+        echo_warn "${1^} answered ${code} without a login, 401 expected"
+    fi
+    return 1
+}
+
+# servarr_login_user <app>: prints whose login the app gets: the master's behind nginx (the one nginx asks), else its
+# owner's
+function servarr_login_user() {
+    if [[ -f /install/.nginx.lock ]]; then
+        _get_master_username
+    else
+        servarr_owner "$1"
+    fi
+}
+
+# servarr_login_method <app>: prints the login its config.xml names (Forms, Basic, None...), empty when none
+function servarr_login_method() {
+    servarr_config "$1" | grep -oPm1 '<AuthenticationMethod>\K[A-Za-z]+(?=</AuthenticationMethod>)'
+}
+
+# servarr_login_ready <app>: true when the app's database has its login table (made by the app's first start)
+function servarr_login_ready() {
+    _servarr_login "$1" "" check
+}
+
+# servarr_login_is <app> <user>: true when <user> is the only login in the app's database
+function servarr_login_is() {
+    _servarr_login "$1" "$2" check
+}
+
+# servarr_set_login <app> <user> <password> [own]: makes <user> with this password the only login of an *arr app
+# swizzin installed (lidarr, prowlarr, radarr, sonarr), for its Forms login. With "own", only changes the password of
+# <user> (or adds it to an empty table) and leaves a login of another name alone. Stops the app while it writes, starts
+# it again if it ran. Fails on an empty password, before the app's first start has created its database, or (own) on
+# another user's login
+function servarr_set_login() {
+    local app=$1 active ret=0
+    # _get_user_password prints nothing without /root/<user>.info: that login would accept no password
+    if [[ -z $3 ]]; then
+        echo "${app^}: no password for ${2}, login left as it is" >> "$log"
+        return 1
+    fi
+    active=$(systemctl is-active "$app")
+    [[ $active == active ]] && systemctl stop "$app"
+    _servarr_login "$app" "$2" "${4:-set}" "$3" || ret=1
+    [[ $active == active ]] && systemctl start "$app"
+    return $ret
+}
+
+# servarr_login_on <app> <user> <password>: makes <user> with this password the only login of an *arr app swizzin
+# installed (lidarr, prowlarr, radarr, sonarr) and turns on its Forms login in config.xml, where the app itself wrote
+# its settings (no nginx, or an install from before December 2026). Stops the app while it writes, starts it again if
+# it ran. Fails as servarr_set_login, config.xml then left alone
+function servarr_login_on() {
+    local app=$1 owner active ret=0
+    owner=$(servarr_owner "$app")
+    active=$(systemctl is-active "$app")
+    # it writes config.xml when it stops
+    [[ $active == active ]] && systemctl stop "$app"
+    if servarr_set_login "$app" "$2" "$3"; then
+        (cd / && runuser -u "$owner" -- sed -i -e '/<AuthenticationMethod[ >/]/d' -e '/<AuthenticationRequired[ >/]/d' \
+            -e 's#^</Config>#  <AuthenticationMethod>Forms</AuthenticationMethod>\n  <AuthenticationRequired>Enabled</AuthenticationRequired>\n</Config>#' \
+            "/home/${owner}/.config/${app^}/config.xml") || ret=1
+    else
+        ret=1
+    fi
+    [[ $active == active ]] && systemctl start "$app"
+    return $ret
 }

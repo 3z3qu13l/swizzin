@@ -8,6 +8,9 @@
 #   changes/dates in source files. Any modifications to our software
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
+#shellcheck source=sources/functions/netdata
+. /etc/swizzin/sources/functions/netdata
+
 user=$(cut -d: -f1 < /root/.master.info)
 isactive=$(systemctl is-active netdata)
 
@@ -39,23 +42,24 @@ location ~ /netdata/(?<ndpath>.*) {
 NET
 fi
 # Behind nginx netdata only answers on 127.0.0.1, or it shows the server's state to the network without a password.
-# Recent netdata.conf files are a short stub, without the "# bind to = *" line older ones had
-# a static netdata install (no package for the distribution) keeps its configuration under /opt/netdata
-conf=/etc/netdata/netdata.conf
-[[ -f $conf || ! -f /opt/netdata/etc/netdata/netdata.conf ]] || conf=/opt/netdata/etc/netdata/netdata.conf
-if [[ ! -f $conf ]]; then
-    echo_warn "netdata.conf not found: netdata may still answer the network on port 19999"
+# Netdata 2.x ships no netdata.conf: it runs on built-in defaults and reads only the settings a netdata.conf overrides
+if ! conf=$(netdata_conf); then
+    echo_error "Netdata's configuration directory was not found: netdata still answers the network on port 19999"
     exit 1
 fi
-if ! grep -qE '^\s*bind to\s*=\s*127\.0\.0\.1\s*$' "$conf"; then
-    if grep -qE '^\s*bind to\s*=' "$conf"; then
-        sed -i -E 's/^(\s*)bind to\s*=.*/\1bind to = 127.0.0.1/' "$conf"
-    elif grep -q '^\[web\]' "$conf"; then
-        sed -i '/^\[web\]/a\    bind to = 127.0.0.1' "$conf"
-    else
-        printf '\n[web]\n    bind to = 127.0.0.1\n' >> "$conf"
+bind=$(netdata_web_bind "$conf")
+if [[ $bind != "127.0.0.1" ]]; then
+    [[ -n $bind ]] && echo_warn "Netdata's [web] bind to was \"$bind\" in $conf, now 127.0.0.1"
+    if ! netdata_web_bind_local "$conf" || [[ $(netdata_web_bind "$conf") != "127.0.0.1" ]]; then
+        echo_error "Could not write \"bind to = 127.0.0.1\" in [web] of $conf: netdata still answers the network on port 19999"
+        exit 1
     fi
 fi
 if [[ $isactive == "active" ]]; then
     systemctl restart netdata
+    # two config directories, or a setting netdata ignores, would leave it on every address
+    if ! netdata_listens_local; then
+        echo_error "Netdata does not listen on 127.0.0.1 only (ss -ltnp 'sport = :19999'): it may answer the network without a password"
+        exit 1
+    fi
 fi

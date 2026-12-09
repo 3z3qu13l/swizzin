@@ -19,6 +19,23 @@ function nginx_http2_directive() {
     [[ -n $version ]] && dpkg --compare-versions "$version" ge 1.25.1
 }
 
+# nginx_own_port <app> <port of its site file> <app port>...: prints the HTTPS port of an app nginx serves on a port
+# of its own: the one of its site file, else the one it had before box remove nginx deleted that file (swizdb
+# <app>/nginx-port) while nothing listens there, else a random free one; never one of the app's own ports, free until
+# it starts. Records it in swizdb
+function nginx_own_port() {
+    local app=$1 p=$2 saved
+    shift 2
+    if [[ -z $p ]] && saved=$(swizdb get "$app/nginx-port" 2> /dev/null) && _valid_port "$saved" && ! ss -Htln "sport = :$saved" | grep -q .; then
+        p=$saved
+    fi
+    while [[ -z $p || " $* " == *" $p "* ]]; do
+        p=$(port 10001 32001)
+    done
+    swizdb set "$app/nginx-port" "$p"
+    echo "$p"
+}
+
 # nginx_ssl_listen <port> [<listen option>...]: prints a server block's IPv4 and IPv6 HTTPS listen lines with HTTP/2
 function nginx_ssl_listen() {
     local port=$1

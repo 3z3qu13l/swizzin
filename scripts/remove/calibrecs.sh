@@ -11,7 +11,7 @@ fi
 
 remove_unit calibrecs
 
-rm -rf /home/"$CALIBRE_LIBRARY_USER"/.config/calibrecs
+_as_user "$CALIBRE_LIBRARY_USER" rm -rf "/home/${CALIBRE_LIBRARY_USER}/.config/calibrecs"
 
 if [[ -f /install/.nginx.lock ]]; then
     rm /etc/nginx/apps/calibrecs.conf

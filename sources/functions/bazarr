@@ -1,0 +1,60 @@
+#!/bin/bash
+# Bazarr: its login (basic, the one nginx passes on) in /opt/bazarr/data/config/config.yaml
+
+bazarr_config=/opt/bazarr/data/config/config.yaml
+
+# _bazarr_md5 <password>: prints what Bazarr checks its password against (an MD5, hexadecimal); the password goes
+# through stdin
+function _bazarr_md5() {
+    local md5
+    md5=$(printf '%s' "$1" | md5sum) || return 1
+    printf '%s' "${md5%% *}"
+}
+
+# bazarr_has_login: true when Bazarr asks for a login (auth type basic or form)
+function bazarr_has_login() {
+    (cd / && runuser -u "$(stat -c %U /opt/bazarr)" -- sed -n '/^auth:$/,/^[^ ]/p' "$bazarr_config" 2> /dev/null) |
+        grep -qE "^  type: '?(basic|form)'?$"
+}
+
+# bazarr_set_login <user> <password> [own]: makes them Bazarr's basic login, in the auth section of config.yaml, as
+# Bazarr's owner. With "own", only while the login is <user>'s or nobody's. Stops Bazarr while it writes, starts it
+# again if it ran. Fails on an empty password, a missing config.yaml, or (own) another user's login
+function bazarr_set_login() {
+    local owner md5 cur active ret=0
+    if [[ -z $2 ]]; then
+        echo "Bazarr: no password for ${1}, login left as it is" >> "$log"
+        return 1
+    fi
+    owner=$(stat -c %U /opt/bazarr) || return 1
+    if [[ $3 == own ]]; then
+        cur=$(cd / && runuser -u "$owner" -- sed -n '/^auth:$/,/^[^ ]/ s/^  username: //p' "$bazarr_config" 2> /dev/null | tr -d "'\"")
+        if [[ -n $cur && $cur != "$1" ]]; then
+            echo "Bazarr: its login is ${cur}, not ${1}, left as it is" >> "$log"
+            return 1
+        fi
+    fi
+    md5=$(_bazarr_md5 "$2") || return 1
+    active=$(systemctl is-active bazarr)
+    [[ $active == active ]] && systemctl stop bazarr
+    # quoted: YAML would read a hash of digits only as a number
+    SWIZ_USER=$1 SWIZ_MD5=$md5 _rewrite_file "$owner" "$bazarr_config" awk '
+        function add() {
+            if (!t) print "  type: basic"
+            if (!u) print "  username: '"'"'" ENVIRON["SWIZ_USER"] "'"'"'"
+            if (!p) print "  password: '"'"'" ENVIRON["SWIZ_MD5"] "'"'"'"
+            t = u = p = 1
+        }
+        in_auth && /^[^ ]/ { add(); in_auth = 0 }
+        /^auth:$/ { in_auth = seen = 1; print; next }
+        in_auth && /^  username: / { $0 = "  username: '"'"'" ENVIRON["SWIZ_USER"] "'"'"'"; u = 1 }
+        in_auth && /^  type: / { $0 = "  type: basic"; t = 1 }
+        in_auth && /^  password: / { $0 = "  password: '"'"'" ENVIRON["SWIZ_MD5"] "'"'"'"; p = 1 }
+        { print }
+        END {
+            if (in_auth) add()
+            if (!seen) { print "auth:"; add() }
+        }' || ret=1
+    [[ $active == active ]] && systemctl start bazarr
+    return $ret
+}

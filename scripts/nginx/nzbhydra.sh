@@ -26,8 +26,8 @@ location /nzbhydra {
 }
 RAD
 fi
-sed -i "s/urlBase.*/urlBase: \"\/nzbhydra\"/g" /home/${user}/.config/nzbhydra2/nzbhydra.yml
-sed -i "s/host: \"0.0.0.0\"/host: \"127.0.0.1\"/g" /home/${user}/.config/nzbhydra2/nzbhydra.yml
+_rewrite_file "${user}" /home/${user}/.config/nzbhydra2/nzbhydra.yml sed -e "s/urlBase.*/urlBase: \"\/nzbhydra\"/g" -e "s/host: \"0.0.0.0\"/host: \"127.0.0.1\"/g" ||
+    echo_warn "Could not set NZBHydra's address and base URL (see $log)"
 if [[ $active == "active" ]]; then
     systemctl start nzbhydra
 fi

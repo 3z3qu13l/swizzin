@@ -1,5 +1,10 @@
 #!/bin/bash
-# qui: download its latest release for this architecture
+# qui: download its latest release for this architecture, password check
+
+# qui_password_ok <password>: true when qui can take it. qui reads the password from stdin as one word and fails on a space
+function qui_password_ok() {
+    [[ ! $1 =~ [[:space:]] ]]
+}
 
 function qui_download_latest() {
     echo_progress_start "Downloading qui release archive"
@@ -18,7 +23,9 @@ function qui_download_latest() {
         exit 1
     }
 
-    if ! curl "$latest" -L -o "/tmp/qui.tar.gz" >> "$log" 2>&1; then
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
+    if ! curl "$latest" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
     fi
@@ -26,10 +33,9 @@ function qui_download_latest() {
 
     echo_progress_start "Extracting archive"
 
-    tar xfv "/tmp/qui.tar.gz" --directory /usr/bin/ >> "$log" 2>&1 || {
+    install_release_bins "$archive" qui || {
         echo_error "Failed to extract"
         exit 1
     }
-    rm -rf "/tmp/qui.tar.gz"
     echo_progress_done "Archive extracted"
 }

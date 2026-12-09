@@ -31,7 +31,7 @@ if _tailscale_needs_login && [[ -n $TAILSCALE_AUTHKEY ]]; then
     echo_progress_start "Joining the tailnet with TAILSCALE_AUTHKEY"
     # in a root-only file: a key on the command line shows in ps to every local account
     keyfile=$(mktemp)
-    trap 'rm -f "$keyfile"' EXIT
+    tmp_cleanup_add "$keyfile"
     printf '%s' "$TAILSCALE_AUTHKEY" > "$keyfile"
     # --reset: SSH, exit node and routes off whatever an earlier install left; --accept-dns=false keeps the server's DNS
     if tailscale up --reset --accept-dns=false --timeout=60s --auth-key="file:${keyfile}" >> "$log" 2>&1; then

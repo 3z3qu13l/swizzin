@@ -27,7 +27,10 @@ location /qui/ {
 qui
 
 for user in ${users[@]}; do
-    port=$(grep 'port =' /home/${user}/.config/qui/config.toml | awk '{ print $3 }')
+    port=$(_user_conf_port "$user" "/home/${user}/.config/qui/config.toml" port) || {
+        echo_warn "No valid qui port in /home/${user}/.config/qui/config.toml, qui skipped for ${user}"
+        continue
+    }
     cat > /etc/nginx/conf.d/${user}.qui.conf << quiUC
 upstream ${user}.qui {
   server 127.0.0.1:${port};
@@ -35,7 +38,8 @@ upstream ${user}.qui {
 quiUC
 
     # change listening addr to 127.0.0.1
-    sed -i 's|host = "0.0.0.0"|host = "127.0.0.1"|g' "/home/${user}/.config/qui/config.toml"
+    _rewrite_file "$user" "/home/${user}/.config/qui/config.toml" sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g' ||
+        echo_warn "Could not move qui of ${user} to 127.0.0.1, it may still answer on its own port (see $log)"
 
     # Restart qui for all user after changing port
     echo_log_only "Restarting qui for ${user}"

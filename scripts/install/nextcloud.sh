@@ -13,28 +13,78 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
+# _nextcloud_quote <text>: prints the text escaped for a '...' string, in MariaDB SQL as in PHP: only \ and ' are
+# special there. The caller writes the quotes around it
+_nextcloud_quote() {
+    local text=${1//\\/\\\\}
+    printf '%s' "${text//\'/\\\'}"
+}
+
+# _nextcloud_no_answer <variable>: stops the install when a question finds no input left, which would ask it forever
+_nextcloud_no_answer() {
+    echo
+    echo_error "No answer to read: set $1"
+    exit 1
+}
+
+# _nextcloud_mysql_errors: copies to the log only the error codes of the mysql messages on stdin: an error can quote its
+# statement, a password with it
+_nextcloud_mysql_errors() {
+    grep -o '^ERROR [0-9]* ([0-9A-Z]*)' >> "$log"
+}
+
+# _nextcloud_mysql [<mysql option>...]: runs mysql as root on the SQL of stdin, root's password ($password) in the
+# environment, which only root can read, unlike the command line. Errors as _nextcloud_mysql_errors
+_nextcloud_mysql() {
+    MYSQL_PWD=$password mysql --user=root "$@" 2> >(_nextcloud_mysql_errors)
+}
+
+# _nextcloud_db_found: prints how many of the nextcloud database and its user nextcloud@localhost exist (0 to 2).
+# Fails when root cannot log in
+_nextcloud_db_found() {
+    _nextcloud_mysql --batch --skip-column-names <<< "SELECT (SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = 'nextcloud') + (SELECT COUNT(*) FROM mysql.user WHERE User = 'nextcloud' AND Host = 'localhost');"
+}
+
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 inst=$(which mysql)
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "Web server not detected. Please install nginx and restart panel install."
     exit 1
 else
-    echo_query "Please choose a password for the nextcloud mysql user." "hidden"
-    read -s 'nextpass'
-    echo
+    master=$(_get_master_username)
+    masterpass=$(_get_user_password "$master")
+    if [[ -z $masterpass ]]; then
+        echo_error "No password found for ${master}: Nextcloud would have no admin"
+        exit 1
+    fi
+    nextpass=$NEXTCLOUD_DB_PASSWORD
+    while [[ -z $nextpass ]]; do
+        echo_query "Please choose a password for the nextcloud mysql user." "hidden"
+        read -s 'nextpass' || _nextcloud_no_answer NEXTCLOUD_DB_PASSWORD
+        echo
+    done
     #Check for existing mysql and install if not found
     if [[ -n $inst ]]; then
         echo_warn "Existing mysql server detected!"
-        echo_query "Please enter mysql root password so that installation may continue." "hidden"
-        read -s 'password'
-        echo
+        # set, even empty (root logs in through the socket), it answers the question
+        if [[ -v NEXTCLOUD_MYSQL_ROOT_PASSWORD ]]; then
+            password=$NEXTCLOUD_MYSQL_ROOT_PASSWORD
+        else
+            echo_query "Please enter mysql root password so that installation may continue." "hidden"
+            read -s 'password'
+            echo
+        fi
     else
-        while [ -z "$password" ]; do
+        password=$NEXTCLOUD_MYSQL_ROOT_PASSWORD
+        while [[ -z $password ]]; do
             echo_query "Please enter a mysql root password" "hidden"
-            read -s 'pass1'
+            read -s 'pass1' || _nextcloud_no_answer NEXTCLOUD_MYSQL_ROOT_PASSWORD
             echo_query "Re-enter password to verify" "hidden"
-            read -s 'pass2'
-            if [ $pass1 = $pass2 ]; then
+            read -s 'pass2' || _nextcloud_no_answer NEXTCLOUD_MYSQL_ROOT_PASSWORD
+            if [[ $pass1 == "$pass2" ]]; then
                 password=$pass1
             else
                 echo_warn "Passwords do not match"
@@ -45,56 +95,25 @@ else
         if [[ $(systemctl is-active mysql) != "active" ]]; then
             systemctl start mysql
         fi
-        mysqladmin -u root password ${password}
+        # on stdin, out of the process list; SET PASSWORD keeps root's login through the socket
+        mysql --user=root <<< "SET PASSWORD FOR root@localhost = PASSWORD('$(_nextcloud_quote "$password")');" 2> >(_nextcloud_mysql_errors)
         echo_progress_done "Database installed"
     fi
-    #Depends
-    apt_install unzip php-mysql libxml2-dev php-common php-gd php-json php-curl php-zip php-xml php-mbstring
-    #a2enmod rewrite > /dev/null 2>&1
-    cd /tmp
-
-    echo_progress_start "Downloading and extracting Nextcloud"
-    zip=latest.zip
-    # Nextcloud 35 needs PHP 8.3, bookworm has 8.2: drop this with bookworm
-    [[ $(_os_codename) == bookworm ]] && zip=latest-34.zip
-    wget "https://download.nextcloud.com/server/releases/$zip" >> ${log} 2>&1 || {
-        echo_error "Could not download nextcloud"
+    found=$(_nextcloud_db_found) || {
+        echo_error "Could not log in to the database as root (wrong mysql root password?), see $log"
         exit 1
     }
-    unzip "$zip" >> ${log} 2>&1
-    mv nextcloud /srv
-    rm -rf "/tmp/$zip"
-    echo_progress_done "Nextcloud extracted"
-
-    #Set permissions as per nextcloud
-    echo_progress_start "Configuring permissions"
-    ocpath='/srv/nextcloud'
-    htuser='www-data'
-    htgroup='www-data'
-    rootuser='root'
-
-    mkdir -p $ocpath/data
-    mkdir -p $ocpath/assets
-    mkdir -p $ocpath/updater
-    find ${ocpath}/ -type f -print0 | xargs -0 chmod 0640
-    find ${ocpath}/ -type d -print0 | xargs -0 chmod 0750
-    chown -R ${rootuser}:${htgroup} ${ocpath}/
-    chown -R ${htuser}:${htgroup} ${ocpath}/apps/
-    chown -R ${htuser}:${htgroup} ${ocpath}/assets/
-    chown -R ${htuser}:${htgroup} ${ocpath}/config/
-    chown -R ${htuser}:${htgroup} ${ocpath}/data/
-    chown -R ${htuser}:${htgroup} ${ocpath}/themes/
-    chown -R ${htuser}:${htgroup} ${ocpath}/updater/
-    chmod +x ${ocpath}/occ
-    if [ -f ${ocpath}/.htaccess ]; then
-        chmod 0644 ${ocpath}/.htaccess
-        chown ${rootuser}:${htgroup} ${ocpath}/.htaccess
+    if [[ $found != 0 ]]; then
+        echo_error "The database already has a nextcloud database or user (left by an earlier install?): drop them (DROP DATABASE nextcloud; DROP USER nextcloud@localhost;), then install Nextcloud again"
+        exit 1
     fi
-    if [ -f ${ocpath}/data/.htaccess ]; then
-        chmod 0644 ${ocpath}/data/.htaccess
-        chown ${rootuser}:${htgroup} ${ocpath}/data/.htaccess
-    fi
-    echo_progress_done "Permissions set"
+    #Depends
+    apt_install unzip php-mysql php-common php-gd php-json php-curl php-zip php-xml php-mbstring
+    #a2enmod rewrite > /dev/null 2>&1
+    # private to root: in /tmp a local user could create the nextcloud folder or zip first and swap the code
+    nc_tmp=$(mktemp -d) || exit 1
+    tmp_cleanup_add "$nc_tmp"
+    cd "$nc_tmp"
 
     echo_progress_start "Configuring nginx and php"
     #shellcheck source=sources/functions/php
@@ -102,7 +121,11 @@ else
     phpversion=$(php_service_version)
     sock="php${phpversion}-fpm"
 
-    cat > /etc/nginx/apps/nextcloud.conf << EOF
+    # Until the setup is done, only the install's own request reaches Nextcloud: from this server, with this token.
+    # The file stays readable by root only while it holds the token: any local account could send it from 127.0.0.1
+    setup_token=$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 32)
+    rm -f /etc/nginx/apps/nextcloud.conf
+    (umask 077 && cat > /etc/nginx/apps/nextcloud.conf) << EOF
 # The following 2 rules are only needed for the user_webfinger app.
 # Uncomment it if you're planning to use this app.
 #rewrite ^/.well-known/host-meta /nextcloud/public.php?service=host-meta last;
@@ -111,6 +134,10 @@ else
 # The following rule is only needed for the Social app.
 # Uncomment it if you're planning to use this app.
 #rewrite ^/.well-known/webfinger /nextcloud/public.php?service=webfinger last;
+
+# server level: the PHP locations nested in /nextcloud skip its if # swizzin: until the setup is done
+set \$swizzin_nextcloud_setup "\$uri:\$http_x_swizzin_setup"; # swizzin: until the setup is done
+if (\$swizzin_nextcloud_setup ~ "^/nextcloud[^:]*:(?!${setup_token}\$)") { return 403; } # swizzin: until the setup is done
 
 location = /.well-known/carddav {
   return 301 \$scheme://\$host:\$server_port/nextcloud/remote.php/dav;
@@ -122,6 +149,7 @@ location = /.well-known/caldav {
 location /.well-known/acme-challenge { }
 
 location ^~ /nextcloud {
+    allow 127.0.0.1; allow ::1; deny all; # swizzin: until the setup is done
 
     # set max upload size
     client_max_body_size 512M;
@@ -165,6 +193,8 @@ location ^~ /nextcloud {
         fastcgi_pass unix:/run/php/$sock.sock;
         fastcgi_intercept_errors on;
         fastcgi_request_buffering off;
+        # the setup the install runs takes longer than nginx's default 60 s
+        fastcgi_read_timeout 600s;
     }
 
     location ~ ^\/nextcloud\/(?:updater|oc[ms]-provider)(?:\$|\/) {
@@ -207,24 +237,127 @@ location ^~ /nextcloud {
     }
 }
 EOF
+    # before the files are in /srv, which the default site serves: autoconfig.php must never be served as a plain file,
+    # nor index.php before the setup, and the setup request needs PHP
+    systemctl reload nginx
     echo_progress_done
 
+    echo_progress_start "Downloading and extracting Nextcloud"
+    zip=latest.zip
+    # Nextcloud 35 needs PHP 8.3, bookworm has 8.2: drop this with bookworm
+    [[ $(_os_codename) == bookworm ]] && zip=latest-34.zip
+    if ! wget "https://download.nextcloud.com/server/releases/$zip" >> ${log} 2>&1 || ! unzip "$zip" >> ${log} 2>&1 ||
+        [[ -e /srv/nextcloud ]] || ! mv nextcloud /srv; then
+        rm -f /etc/nginx/apps/nextcloud.conf
+        systemctl reload nginx
+        echo_error "Could not download, extract or move Nextcloud to /srv/nextcloud (left by an earlier install? remove it first), see $log"
+        exit 1
+    fi
+    cd /tmp
+    rm -rf "$nc_tmp"
+    echo_progress_done "Nextcloud extracted"
+
+    #Set permissions as per nextcloud
+    echo_progress_start "Configuring permissions"
+    ocpath='/srv/nextcloud'
+    htuser='www-data'
+    htgroup='www-data'
+    rootuser='root'
+
+    mkdir -p $ocpath/data
+    mkdir -p $ocpath/assets
+    mkdir -p $ocpath/updater
+    find ${ocpath}/ -type f -print0 | xargs -0 chmod 0640
+    find ${ocpath}/ -type d -print0 | xargs -0 chmod 0750
+    chown -R ${rootuser}:${htgroup} ${ocpath}/
+    chown -R ${htuser}:${htgroup} ${ocpath}/apps/
+    chown -R ${htuser}:${htgroup} ${ocpath}/assets/
+    chown -R ${htuser}:${htgroup} ${ocpath}/config/
+    chown -R ${htuser}:${htgroup} ${ocpath}/data/
+    chown -R ${htuser}:${htgroup} ${ocpath}/themes/
+    chown -R ${htuser}:${htgroup} ${ocpath}/updater/
+    chmod +x ${ocpath}/occ
+    if [ -f ${ocpath}/.htaccess ]; then
+        chmod 0644 ${ocpath}/.htaccess
+        chown ${rootuser}:${htgroup} ${ocpath}/.htaccess
+    fi
+    if [ -f ${ocpath}/data/.htaccess ]; then
+        chmod 0644 ${ocpath}/data/.htaccess
+        chown ${rootuser}:${htgroup} ${ocpath}/data/.htaccess
+    fi
+    echo_progress_done "Permissions set"
+
     echo_progress_start "Configuring database"
-    mysql --user="root" --password="$password" --execute="CREATE DATABASE nextcloud;"
-    mysql --user="root" --password="$password" --execute="CREATE USER nextcloud@localhost IDENTIFIED BY '$nextpass';"
-    mysql --user="root" --password="$password" --execute="GRANT ALL PRIVILEGES ON nextcloud.* TO nextcloud@localhost;"
-    mysql --user="root" --password="$password" --execute="FLUSH PRIVILEGES;"
+    db_failed=''
+    _nextcloud_mysql > /dev/null << SQL || db_failed=1
+CREATE DATABASE nextcloud;
+CREATE USER nextcloud@localhost IDENTIFIED BY '$(_nextcloud_quote "$nextpass")';
+GRANT ALL PRIVILEGES ON nextcloud.* TO nextcloud@localhost;
+FLUSH PRIVILEGES;
+SQL
+    [[ $(_nextcloud_db_found) == 2 ]] || db_failed=1
+    if [[ -n $db_failed ]]; then
+        # so that box remove nextcloud can take away the files and what the database got
+        touch /install/.nextcloud.lock
+        echo_error "The Nextcloud database or its user could not be created, see $log. Run box remove nextcloud, then install it again"
+        exit 1
+    fi
     echo_progress_done "Database configured"
 
-    echo_progress_start "Restarting nginx"
+    # The setup page made admin whoever opened it first. With every answer in autoconfig.php, Nextcloud sets itself up on
+    # the install's own request, the master as its admin, and deletes the file. The trusted domains are given: Nextcloud
+    # would otherwise trust only the host of that request
+    echo_progress_start "Setting up Nextcloud"
+    domains="'localhost', '$(_nextcloud_quote "$ip")'"
+    # read -ra splits the names without expanding a * in them (server_name *.example.com)
+    mapfile -t name_lines < <(grep -hoP '^\s*server_name\s+\K[^;]+' /etc/nginx/sites-enabled/default)
+    for line in "${name_lines[@]}"; do
+        read -ra names <<< "$line"
+        for name in "${names[@]}"; do
+            [[ $name == _ ]] || domains+=", '$(_nextcloud_quote "$name")'"
+        done
+    done
+    # it holds the master and database passwords: gone whatever happens, a cut session included
+    tmp_cleanup_add "${ocpath}/config/autoconfig.php"
+    (umask 027 && runuser -u www-data -- tee "${ocpath}/config/autoconfig.php" > /dev/null) << EOF
+<?php
+\$AUTOCONFIG = [
+  'dbtype' => 'mysql',
+  'dbname' => 'nextcloud',
+  'dbuser' => 'nextcloud',
+  'dbpass' => '$(_nextcloud_quote "$nextpass")',
+  'dbhost' => 'localhost',
+  'dbtableprefix' => 'oc_',
+  'directory' => '${ocpath}/data',
+  'adminlogin' => '$(_nextcloud_quote "$master")',
+  'adminpass' => '$(_nextcloud_quote "$masterpass")',
+  'trusted_domains' => [${domains}],
+];
+EOF
+    # a failed setup page shows the autoconfig answers, passwords included: only this request reaches it
+    # the token on stdin, out of the process list
+    printf 'X-Swizzin-Setup: %s\n' "$setup_token" |
+        curl -sk --max-time 600 -H @- -H "Host: ${ip}" https://127.0.0.1/nextcloud/index.php -o /dev/null >> "$log" 2>&1
+    # PHP may still be at it when curl gives up
+    for _ in {1..36}; do
+        [[ ! -f ${ocpath}/config/autoconfig.php ]] && grep -q "'installed' => true" "${ocpath}/config/config.php" 2> /dev/null && break
+        sleep 5
+    done
+    rm -f "${ocpath}/config/autoconfig.php"
+    if ! grep -q "'installed' => true" "${ocpath}/config/config.php" 2> /dev/null; then
+        # so that box remove nextcloud can take away the files, the database and its user
+        touch /install/.nextcloud.lock
+        echo_error "Nextcloud could not set itself up (see ${ocpath}/data/nextcloud.log): it stays closed to the network. Run box remove nextcloud, then install it again"
+        exit 1
+    fi
+    sed -i '/# swizzin: until the setup is done$/d' /etc/nginx/apps/nextcloud.conf
+    chmod 644 /etc/nginx/apps/nextcloud.conf
     systemctl reload nginx
-    echo_progress_start "nginx restarted"
+    echo_progress_done "Nextcloud set up"
 
     touch /install/.nextcloud.lock
     echo_success "Nextcloud installed"
 
-    echo_info "Visit https://${ip}/nextcloud to finish installation."
-    echo_info "Database user: nextcloud"
-    echo_info "Database password: ${nextpass}"
-    echo_info "Database name: nextcloud"
+    echo_info "Nextcloud is on https://${ip}/nextcloud: log in as ${master}, with your password"
+    echo_info "It answers only on localhost, ${ip} and the site's server names: behind NAT, add your public address with sudo -u www-data php ${ocpath}/occ config:system:set trusted_domains 5 --value=<host>"
 fi

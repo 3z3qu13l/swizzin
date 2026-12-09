@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# swizzin users: names and passwords, sudoers, home and web-server ACLs, running a command as another user
+# swizzin users: names and passwords, curl logins on stdin, sudoers, home and web-server ACLs, running a command as another user
 
 # Returns a password for a user in case one exists.
 # If password is not found, returns with error code 1
@@ -23,6 +23,22 @@ function _get_user_password() {
     echo "$password"
 }
 export -f _get_user_password
+
+# _curl_quote <text>: prints the text escaped for a double-quoted value in a curl config (curl -K -), the way to
+# hand curl a secret on stdin instead of on its command line, which every local user can read
+function _curl_quote() {
+    local text=${1//\\/\\\\}
+    printf '%s' "${text//\"/\\\"}"
+}
+export -f _curl_quote
+
+# _curl_user_config <user>: prints the curl config line that logs in as that user with their swizzin password
+function _curl_user_config() {
+    local pass
+    pass=$(_get_user_password "$1")
+    printf 'user = "%s"\n' "$(_curl_quote "$1:$pass")"
+}
+export -f _curl_user_config
 
 #Returns all users managed by swizzin as a newline separated list
 function _get_user_list() {
@@ -303,6 +319,69 @@ function _as_www_data() {
 }
 export -f _as_www_data
 
+# _rewrite_file <owner> <file> <command...>: rewrites a file of a user through a filter command. The file is read and
+# written as that user, so a link they planted to a system file is never followed as root. Passwords reach awk through
+# the environment, which it reads as-is: a / & \ or " in them is written as typed, and they stay out of the process
+# list. Returns 1, the file left alone, when it is missing, or the filter fails or prints nothing
+function _rewrite_file() {
+    local owner="$1" file="$2" new
+    shift 2
+    # timeout: a FIFO in place of the file would block the read forever
+    new=$(cd / && runuser -u "$owner" -- timeout 5 cat -- "$file" 2>> "$log" | "$@") || return 1
+    [[ -n $new ]] || return 1
+    printf '%s\n' "$new" | _write_user_file "$owner" "$file"
+}
+export -f _rewrite_file
+
+# _write_user_file <owner> <file>: writes stdin to a file of a user, as that user, to a new file in the same folder
+# then renamed over it: a link they planted is never followed as root, and a full disk leaves the old file whole.
+# The new file keeps the old one's mode
+function _write_user_file() {
+    local tmp
+    tmp=$(cd / && runuser -u "$1" -- mktemp "${2%/*}/.${2##*/}.XXXXXX") || return 1
+    if (cd / && runuser -u "$1" -- tee -- "$tmp" > /dev/null) &&
+        { [[ ! -e $2 ]] || (cd / && runuser -u "$1" -- chmod --reference="$2" -- "$tmp"); } &&
+        (cd / && runuser -u "$1" -- mv -f -- "$tmp" "$2"); then
+        return 0
+    fi
+    (cd / && runuser -u "$1" -- rm -f -- "$tmp")
+    return 1
+}
+export -f _write_user_file
+
+# _bcrypt [<cost>]: prints the bcrypt hash (cost 10 by default) of the password on stdin, its first line. Through
+# htpasswd, which reads it there: it stays out of the process list
+function _bcrypt() {
+    local hash
+    hash=$(htpasswd -niBC "${1:-10}" x 2>> "$log") || return 1
+    [[ $hash == x:* ]] || return 1
+    printf '%s\n' "${hash#x:}"
+}
+export -f _bcrypt
+
+# _as_user <user> <command...>: runs a command as that user from /, e.g. mkdir -p, or tee <file> > /dev/null to write
+# stdin to their file: a link they planted in their home then only reaches what they could already change
+function _as_user() {
+    (cd / && runuser -u "$1" -- "${@:2}")
+}
+export -f _as_user
+
+# _user_conf_port <user> <file> <key>: prints the number of the first `<key> = N` line of a user's TOML config, read as
+# that user. Fails unless it is a port number: the user writes the file, and the value goes into nginx or a curl call
+function _user_conf_port() {
+    local port
+    port=$(_as_user "$1" timeout 5 sed -nE "s/^$3[[:space:]]*=[[:space:]]*\"?([0-9]+)\"?[[:space:]]*$/\1/p" "$2" 2> /dev/null | head -1)
+    _valid_port "$port" || return 1
+    echo "$port"
+}
+export -f _user_conf_port
+
+# _valid_port <value>: true when the value is a TCP port number (1-65535), safe in an nginx conf or in arithmetic
+function _valid_port() {
+    [[ $1 =~ ^[0-9]{1,5}$ ]] && ((10#$1 >= 1 && 10#$1 <= 65535))
+}
+export -f _valid_port
+
 # test's arguments, checked as an account ($1) without its groups. The shell's own test asks the kernel:
 # the test of rust-coreutils (Ubuntu 26.04) reads the mode bits only and ignores ACLs
 function _test_as() {
@@ -314,14 +393,14 @@ export -f _test_as
 
 # Sets ACL entries on a folder ($2) and what is in it: $3 on folders, $4 on the rest. Run as its owner ($1)
 # from /, so only what they own and can read is changed, never on another disk mounted inside (rclone,
-# FUSE); setfacl leaves entries already right untouched. Prints the first entry of another owner and
-# the first error
+# FUSE); setfacl leaves entries already right untouched. $5 is setfacl's operation: -m (default), or -x
+# to remove the entries. Prints the first entry of another owner and the first error
 function _acl_tree() {
-    local u=$1 r=$2 mp prune=()
+    local u=$1 r=$2 op=${5:--m} mp prune=()
     while read -r mp; do
         if [[ $mp == "$r/"* ]]; then prune+=(-path "$mp" -prune -o); fi
     done < <(findmnt -rno TARGET)
-    runuser -u "$u" -- find "$r" -xdev "${prune[@]}" \( -type d ! -readable -prune \) -o ! -type l \( ! -user "$u" -printf 'F %p\n' -o -type d -exec setfacl -P -m "$3" {} + -o -exec setfacl -P -m "$4" {} + \) 2>&1 |
+    runuser -u "$u" -- find "$r" -xdev "${prune[@]}" \( -type d ! -readable -prune \) -o ! -type l \( ! -user "$u" -printf 'F %p\n' -o -type d -exec setfacl -P "$op" "$3" {} + -o -exec setfacl -P "$op" "$4" {} + \) 2>&1 |
         awk -v u="$u" '{gsub(/[[:cntrl:]]/, "?")} /^F \// {if (!f++) print substr($0, 3) " is not owned by " u ", it keeps its own permissions"; next} {if (!e++) print}'
 }
 export -f _acl_tree
@@ -413,3 +492,25 @@ function _media_acl() {
     )
 }
 export -f _media_acl
+
+# Takes back what _media_acl gave an account ($1) on a folder ($2) and its parents, as the folder's owner.
+# Run before the account is deleted: its entries would stay under its uid, for the next account to get it
+function _media_acl_drop() {
+    local a=$1 r p o
+    r=$(readlink -f -- "$2")
+    [[ -d $r ]] || return 0
+    o=$(stat -c %U "$r")
+    [[ $o == root ]] && return 0
+    (
+        cd / || exit 1
+        p=$r
+        while
+            p=${p%/*}
+            [[ -n $p ]]
+        do
+            if [[ $(stat -c %U "$p") == "$o" ]]; then runuser -u "$o" -- setfacl -P -x "u:$a" "$p"; fi
+        done
+        _acl_tree "$o" "$r" "u:$a,d:u:$a" "u:$a" -x
+    )
+}
+export -f _media_acl_drop

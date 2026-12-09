@@ -1,0 +1,32 @@
+#!/bin/bash
+# Calibre content server: its login, in the user database it reads (--userdb), owned by the library's user
+
+# calibrecs_userdb <user>: prints the path of the user database of the library's user
+function calibrecs_userdb() {
+    echo "/home/$1/.config/calibrecs/server-users.sqlite"
+}
+
+# calibrecs_set_login <user> <password>: gives the account <user> of the content server this password, creating it with
+# write access when missing, with calibre's own code, as the library's user (calibre keeps it in clear, in a folder of
+# mode 700). Other accounts of the database are left alone. Restarts the server if it runs. Fails on an empty password
+# and on a name or password calibre refuses
+function calibrecs_set_login() {
+    local user=$1 db
+    db=$(calibrecs_userdb "$user")
+    if [[ -z $2 ]]; then
+        echo "Calibre content server: no password for ${user}, login left as it is" >> "$log"
+        return 1
+    fi
+    (cd / && runuser -u "$user" -- mkdir -p -m 700 "${db%/*}") || return 1
+    # the password through stdin; HOME, for the config calibre writes there
+    printf '%s' "$2" | (cd / && runuser -u "$user" -- env HOME="/home/$user" CALIBRECS_DB="$db" CALIBRECS_USER="$user" \
+        calibre-debug -c 'import os, sys
+from calibre.srv.users import UserManager
+m = UserManager(os.environ["CALIBRECS_DB"])
+u, pw = os.environ["CALIBRECS_USER"], sys.stdin.read()
+if m.has_user(u):
+    m.change_password(u, pw)
+else:
+    m.add_user(u, pw, readonly=False)') >> "$log" 2>&1 || return 1
+    systemctl try-restart calibrecs >> "$log" 2>&1
+}

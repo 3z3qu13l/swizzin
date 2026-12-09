@@ -46,7 +46,8 @@ function komga_download_latest() {
         exit 1
     fi
     chmod 644 "$tmp"
-    local db old= dbs=("$(_komga_config)"/database.sqlite{,-wal,-shm})
+    local db old= owner dbs=("$(_komga_config)"/database.sqlite{,-wal,-shm})
+    owner=$(_get_master_username)
     systemctl -q is-active komga && active=1 && systemctl stop komga
     # a release that does not start goes back, with the database it may have migrated (one way only)
     if [[ -f $komga_dir/komga.jar ]]; then
@@ -54,8 +55,8 @@ function komga_download_latest() {
         cp -p "$komga_dir/komga.jar" "$komga_dir/komga.jar.old"
         cp -p "$komga_dir/.swizzin-version" "$komga_dir/.swizzin-version.old" 2> /dev/null
         for db in "${dbs[@]}"; do
-            rm -f "$db.swizzin-bak"
-            [[ -f $db ]] && cp -p "$db" "$db.swizzin-bak"
+            _as_user "$owner" rm -f "$db.swizzin-bak"
+            [[ -f $db ]] && _as_user "$owner" cp -p "$db" "$db.swizzin-bak"
         done
     fi
     mv "$tmp" "$komga_dir/komga.jar"
@@ -68,8 +69,8 @@ function komga_download_latest() {
             mv "$komga_dir/komga.jar.old" "$komga_dir/komga.jar"
             mv "$komga_dir/.swizzin-version.old" "$komga_dir/.swizzin-version" 2> /dev/null
             for db in "${dbs[@]}"; do
-                rm -f "$db"
-                [[ -f $db.swizzin-bak ]] && mv "$db.swizzin-bak" "$db"
+                _as_user "$owner" rm -f "$db"
+                [[ -f $db.swizzin-bak ]] && _as_user "$owner" mv "$db.swizzin-bak" "$db"
             done
             systemctl start komga
             echo_error "Komga ${version} did not start: the previous release and its database are back"
@@ -113,7 +114,8 @@ function _komga_open() {
         fi
     elif grep -q '^  address: 127.0.0.1$' "$config"; then
         systemctl stop komga
-        sed -i 's|^  address: 127.0.0.1$|  address: 0.0.0.0|' "$config"
+        _rewrite_file "$(_get_master_username)" "$config" sed 's|^  address: 127.0.0.1$|  address: 0.0.0.0|' ||
+            echo_warn "Could not open Komga on its port, it stays on 127.0.0.1 (see $log)"
         systemctl start komga
     fi
 }
@@ -140,12 +142,9 @@ function komga_claim() {
             echo "Komga cannot take a password with characters outside ASCII through its claim" >> "$log"
             pw=
         fi
-        # the password goes in a header: curl reads it from stdin, not from its command line,
-        # quoted for curl's config syntax
-        pw=${pw//\\/\\\\}
-        pw=${pw//\"/\\\"}
+        # the password goes in a header: curl reads it from stdin, not from its command line
         if [[ -n $pw ]] &&
-            printf 'header = "X-Komga-Email: %s"\nheader = "X-Komga-Password: %s"\n' "$(komga_login)" "$pw" |
+            printf 'header = "X-Komga-Email: %s"\nheader = "X-Komga-Password: %s"\n' "$(_curl_quote "$(komga_login)")" "$(_curl_quote "$pw")" |
             curl -sf --max-time 10 -o /dev/null -X POST -K - "$api/api/v1/claim"; then
             echo_info "Komga's admin is $(komga_login), with the master password"
             claimed=true
@@ -153,7 +152,7 @@ function komga_claim() {
     fi
     if [[ $claimed == true ]]; then
         # read by the nginx script, which can run before Komga is up
-        touch "$(_komga_config)/.swizzin-open"
+        _as_user "$(_get_master_username)" touch "$(_komga_config)/.swizzin-open"
         _komga_open
         return 0
     fi

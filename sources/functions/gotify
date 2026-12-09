@@ -50,8 +50,7 @@ function gotify_set_password() {
     local user=$1 pass=$2 dir hash active created='' ret=0
     dir=$(_gotify_dir)
     # bcrypt, as Gotify hashes them; the password goes through stdin
-    hash=$(htpasswd -niBC 10 x <<< "$pass" 2>> "$log") || return 1
-    hash=${hash#x:}
+    hash=$(_bcrypt <<< "$pass") || return 1
     active=$(systemctl is-active gotify)
     systemctl stop gotify >> "$log" 2>&1
     # Gotify's CLI takes the password on its command line, readable by any local user: it gets a throwaway one,

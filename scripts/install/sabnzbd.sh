@@ -29,23 +29,29 @@ python3_venv ${user} sabnzbd
 
 echo_progress_start "Downloading and extracting sabnzbd"
 mkdir -p /opt/sabnzbd
-wget -O /tmp/sabnzbd.tar.gz "$latest" >> "${log}" 2>&1 || {
+# not a fixed name in /tmp, where any user could put their own archive first
+sab_dir=$(mktemp -d) || exit 1
+wget -O "$sab_dir/sabnzbd.tar.gz" "$latest" >> "${log}" 2>&1 || {
     echo_error "Failed to download archive"
+    rm -rf "$sab_dir"
     exit 1
 }
-tar xzf /tmp/sabnzbd.tar.gz --strip-components=1 -C /opt/sabnzbd >> "${log}" 2>&1
-rm -rf /tmp/sabnzbd.tar.gz
+tar xzf "$sab_dir/sabnzbd.tar.gz" --strip-components=1 -C /opt/sabnzbd >> "${log}" 2>&1
+rm -rf "$sab_dir"
+# before pip, which reads requirements.txt as the master
+chown -R ${user}: /opt/sabnzbd
 echo_progress_done
 
 echo_progress_start "Installing pip requirements"
 
-/opt/.venv/sabnzbd/bin/pip install --upgrade pip wheel >> "${log}" 2>&1
-/opt/.venv/sabnzbd/bin/pip install -r /opt/sabnzbd/requirements.txt >> "${log}" 2>&1
+python3_venv_run sabnzbd pip install --upgrade pip wheel >> "${log}" 2>&1
+python3_venv_run sabnzbd pip install -r /opt/sabnzbd/requirements.txt >> "${log}" 2>&1 || {
+    echo_error "SABnzbd's python dependencies failed to install, see ${log}"
+    exit 1
+}
 echo_progress_done
 
-chown -R ${user}: /opt/.venv/sabnzbd
-mkdir -p /home/${user}/.config/sabnzbd
-mkdir -p /home/${user}/Downloads/{complete,incomplete}
+_as_user "${user}" mkdir -p /home/${user}/.config/sabnzbd /home/${user}/Downloads/{complete,incomplete}
 
 echo_progress_start "Installing systemd service"
 cat > /etc/systemd/system/sabnzbd.service << SABSD
@@ -65,7 +71,7 @@ WantedBy=multi-user.target
 SABSD
 
 echo_progress_start "Configuring SABnzbd"
-cat > /home/${user}/.config/sabnzbd/sabnzbd.ini << SAB_INI
+_as_user "${user}" tee /home/${user}/.config/sabnzbd/sabnzbd.ini > /dev/null << SAB_INI
 [misc]
 host_whitelist = $(hostname -f), $(hostname)
 host = 0.0.0.0
@@ -81,14 +87,8 @@ direct_unpack_threads = 1
 username = "${user}"
 url_base = "sabnzbd"
 SAB_INI
-chown -R ${user}: /opt/sabnzbd
-chown -h ${user}: /home/${user}/.config
-chown -R ${user}: /home/${user}/.config/sabnzbd
-chown ${user}: /home/${user}/Downloads
-chown ${user}: /home/${user}/Downloads/{complete,incomplete}
-# configobj picks the quoting that keeps any password intact; written as the user, whose file it is.
 # Without it SABnzbd would run with no password, so the install stops
-(cd / && runuser -u "${user}" -- env SAB_PASS="${password}" /opt/.venv/sabnzbd/bin/python -c 'import os, sys; from configobj import ConfigObj; c = ConfigObj(sys.argv[1], encoding="utf-8"); c["misc"]["password"] = os.environ["SAB_PASS"]; c.write()' /home/${user}/.config/sabnzbd/sabnzbd.ini) || {
+python3_configobj_login sabnzbd "/home/${user}/.config/sabnzbd/sabnzbd.ini" misc username password "${user}" "${password}" || {
     echo_error "Could not set the SABnzbd password"
     exit 1
 }

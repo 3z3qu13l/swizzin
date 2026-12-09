@@ -312,6 +312,13 @@ DIN
         echo_progress_done
     fi
 
+    # the apps on a port of their own keep it across box remove nginx, which deletes their site file
+    local app p
+    for app in dispatcharr listenarr seerr superstation uptimekuma; do
+        p=$(grep -oP 'listen \K[0-9]+' "/etc/nginx/sites-enabled/$app" 2> /dev/null | head -1)
+        [[ -n $p ]] && ! swizdb get "$app/nginx-port" > /dev/null 2>&1 && swizdb set "$app/nginx-port" "$p"
+    done
+
     #TODO: This needs an if statement
     echo_progress_start "Restarting php-fpm and nginx"
     #shellcheck source=sources/functions/php

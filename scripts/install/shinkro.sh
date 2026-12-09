@@ -54,19 +54,17 @@ _add_users() {
         # generate encryptionKey (64 character hex string)
         encryptionKey="$(head /dev/urandom | tr -dc A-Fa-f0-9 | head -c64)"
 
-        mkdir -p "/home/$user/.config/shinkro/"
-        chown "$user": "/home/$user/.config"
-        chown -R "$user": "/home/$user/.config/shinkro"
+        _as_user "$user" mkdir -p "/home/$user/.config/shinkro/"
 
-        # Run shinkro setup to create config, DB, and admin user
-        user_password="$(_get_user_password "$user")"
-        /usr/bin/shinkro setup --config="/home/$user/.config/shinkro" --username="$user" --password="$user_password" >> "$log" 2>&1 || {
+        # Run shinkro setup to create config, DB, and admin user; the password on its command line is a throwaway one,
+        # every local account can read it there
+        _as_user "$user" /usr/bin/shinkro setup --config="/home/$user/.config/shinkro" --username="$user" --password="$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 16)" >> "$log" 2>&1 || {
             echo_error "Failed to execute shinkro setup command"
             exit 1
         }
 
         # Update config with our custom values (port, secrets, etc.)
-        cat > "/home/$user/.config/shinkro/config.toml" << CFG
+        _as_user "$user" tee "/home/$user/.config/shinkro/config.toml" > /dev/null << CFG
 Host = "0.0.0.0"
 Port = ${port}
 BaseUrl = "/shinkro/"
@@ -79,7 +77,10 @@ LogMaxBackups = 3
 CheckForUpdates = true
 CFG
 
-        chown -R "$user": "/home/$user/.config/shinkro"
+        shinkro_set_password "$user" "$(_get_user_password "$user")" || {
+            echo_error "Failed to set the shinkro password of $user (see $log)"
+            exit 1
+        }
 
         systemctl enable -q --now shinkro@"${user}" 2>&1 | tee -a "$log"
         echo_progress_done "Started shinkro for $user"
@@ -92,12 +93,14 @@ CFG
 # If `box adduser` is running, only do _add_users and then exit. Otherwise, run the whole installer
 if [ -n "$1" ]; then
     users=("$1")
+    shinkro_deps
     _add_users
     _nginx
     exit 0
 fi
 
 shinkro_download_latest
+shinkro_deps
 _systemd
 
 readarray -t users < <(_get_user_list)

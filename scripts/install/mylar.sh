@@ -21,26 +21,24 @@ python3_venv "${mylar_owner}" mylar
 _download_latest
 echo_progress_done
 
-echo_progress_start "Setting permissions"
-chown -R "${mylar_owner}": /opt/mylar
-chown -R "${mylar_owner}": /opt/.venv/mylar
-echo_progress_done
-
 echo_progress_start "Configuring Mylar"
-mkdir -p "/home/${mylar_owner}/.config/mylar/"
-cat > "/home/${mylar_owner}/.config/mylar/config.ini" << EOF
+_as_user "${mylar_owner}" mkdir -p "/home/${mylar_owner}/.config/mylar/"
+_as_user "${mylar_owner}" tee "/home/${mylar_owner}/.config/mylar/config.ini" > /dev/null << EOF
 [Interface]
 http_port = ${http_port}
 http_host = 0.0.0.0
 http_root = /
 authentication = 0
 EOF
-chown -R "${mylar_owner}": "/home/${mylar_owner}/.config/mylar"
+# behind nginx too: other local accounts reach 127.0.0.1 without going through it
+if ! mylar_set_login "${mylar_owner}" "$(_get_user_password "${mylar_owner}")"; then
+    echo_warn "Mylar has no login of its own (see ${log}): set one in its Settings > Web Interface"
+fi
 echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    bash /usr/local/bin/swizzin/nginx/mylar.sh
+    bash /usr/local/bin/swizzin/nginx/mylar.sh || exit 1
     systemctl reload -q nginx
     echo_progress_done
     echo_info "Mylar is now running on /mylar"

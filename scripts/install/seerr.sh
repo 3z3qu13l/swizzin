@@ -27,8 +27,6 @@ port=$(port 10001 32001)
 seerr_download_latest
 
 echo_progress_start "Configuring Seerr"
-# a ~/.config made here by root would lock the master out of it
-[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
 if ! runuser -u "$user" -- mkdir -p -m 700 "$datadir"; then
     echo_error "Could not create ${datadir} as ${user}"
     exit 1

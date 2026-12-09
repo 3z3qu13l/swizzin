@@ -405,8 +405,6 @@ function _adduser() {
         bash /etc/swizzin/scripts/setdisk "$user"
     fi
 
-    mkdir /home/"$user"/.config
-    chown "$user": /home/"$user"/.config
     chmod 750 /home/"${user}"
 
     _home_acl "$user" >> $log 2>&1 || echo_warn "Could not set an ACL on /home/${user}, its web download listings will be refused"
@@ -418,18 +416,28 @@ function _adduser() {
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 deluge)
-                    /usr/local/bin/swizzin/install/${app}.sh "${user}"
-                    app="{deluged,deluge-web}"
-                    eval systemctl enable -q ${app}@"${user}"
-                    eval systemctl start ${app}@"${user}"
+                    if /usr/local/bin/swizzin/install/${app}.sh "${user}"; then
+                        systemctl enable -q {deluged,deluge-web}@"${user}"
+                        systemctl start {deluged,deluge-web}@"${user}"
+                    else
+                        echo_warn "Deluge was not set up for ${user} and is not started (see $log)"
+                    fi
                     ;;
                 rutorrent)
                     /usr/local/bin/swizzin/install/${app}.sh
                     ;;
+                lounge | organizr | wireguard)
+                    # no <app>@user unit: The Lounge serves every user, Wireguard starts its own interface
+                    /usr/local/bin/swizzin/install/${app}.sh "${user}" || echo_warn "${app^} was not set up for ${user} (see $log)"
+                    ;;
                 *)
-                    /usr/local/bin/swizzin/install/${app}.sh "${user}"
-                    systemctl enable -q ${app}@"${user}"
-                    systemctl start ${app}@"${user}"
+                    # a half-done setup started anyway could listen with no login
+                    if /usr/local/bin/swizzin/install/${app}.sh "${user}"; then
+                        systemctl enable -q ${app}@"${user}"
+                        systemctl start ${app}@"${user}"
+                    else
+                        echo_warn "${app^} was not set up for ${user} and is not started (see $log)"
+                    fi
                     ;;
             esac
         fi
@@ -485,6 +493,11 @@ function _deluser() {
                     ;;
                 lounge)
                     su -s /bin/sh lounge -c "thelounge remove ${user}" > /dev/null
+                    ;;
+                nzbget)
+                    systemctl disable -q --now nzbget@"${user}" >> "$log" 2>&1
+                    # the login nginx sent for them (root's file); its line is `  \<user> "Basic ..."`, . matches the \
+                    sed -i "/^  .${user} \"/d" /etc/nginx/conf.d/0-nzbget-auth.conf 2> /dev/null
                     ;;
                 organizr)
                     #TODO automate removal steps
@@ -543,17 +556,6 @@ function _deluser() {
     echo_success "User $user removed"
 }
 
-# Rewrites a file of a user through a filter. The file is read and written as that user, so a link they
-# planted to a system file is never followed as root. Passwords reach awk through the environment, which
-# it reads as-is: a / & \ or " in them is written as typed, and they stay out of the process list
-function _rewrite_file() {
-    local owner="$1" file="$2" new
-    shift 2
-    new=$(runuser -u "$owner" -- cat -- "$file" | "$@")
-    [[ -n $new ]] || return 1
-    printf '%s\n' "$new" | runuser -u "$owner" -- tee -- "$file" > /dev/null
-}
-
 function _chpasswd() {
     user="$2"
     if ! id "$user"; then
@@ -575,11 +577,104 @@ function _chpasswd() {
     mkdir -p /etc/htpasswd.d/
     (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr shinkro deluge dispatcharr filebrowser filebrowserquantum gotify kavita komga listenarr lounge netronome notifiarr organizr qbittorrent qui requestrr sportarr superstation transmission uptimekuma; do
+    for app in autobrr bazarr btsync calibrecs shinkro deluge dispatcharr filebrowser filebrowserquantum gotify jackett kavita komga lidarr listenarr lounge medusa mylar navidrome netronome notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr superstation syncthing tautulli transmission uptimekuma; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
-                kavita | komga)
+                lidarr | prowlarr | radarr | sonarr)
+                    # the app's login is the master's behind nginx (the one nginx asks), its owner's without; a login of
+                    # another name is the admin's
+                    . /etc/swizzin/sources/functions/servarr
+                    if [[ $user == "$(servarr_login_user "$app")" ]]; then
+                        servarr_set_login "$app" "$user" "$pass" own || echo_warn "${app^} keeps its password: its login may be another user's (see $log)"
+                    fi
+                    ;;
+                bazarr)
+                    # one login, the master's, the one nginx passes on; a login of another name is the admin's
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/bazarr
+                        bazarr_set_login "$user" "$pass" own || echo_warn "Bazarr keeps its password: its login may be another user's (see $log)"
+                    fi
+                    ;;
+                calibrecs)
+                    # the library's owner is its swizzin account
+                    if [[ $user == "$(swizdb get calibre/library_user 2> /dev/null || echo "$master")" ]]; then
+                        . /etc/swizzin/sources/functions/calibrecs
+                        calibrecs_set_login "$user" "$pass" || echo_warn "Could not change the Calibre content server password (see $log)"
+                    fi
+                    ;;
+                medusa | sickchill | sickgear)
+                    # one login, the master's; a login of another name is the admin's
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/sickbeard
+                        sickbeard_set_login "$app" "$user" "$pass" own || echo_warn "${app^} keeps its password: its login may be another user's (see $log)"
+                    fi
+                    ;;
+                mylar)
+                    # one login, its owner's, the one nginx passes on
+                    if [[ $user == "$(swizdb get mylar/owner)" ]]; then
+                        . /etc/swizzin/sources/functions/mylar
+                        mylar_set_login "$user" "$pass" own || echo_warn "Mylar keeps its password: its login may be another user's (see $log)"
+                    fi
+                    ;;
+                nzbhydra)
+                    # only the master has NZBHydra; its other accounts are the admin's
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/nzbhydra
+                        nzbhydra_set_login "$user" "$pass" own || echo_warn "NZBHydra keeps its password: it has no account named $user (see $log)"
+                    fi
+                    ;;
+                sabnzbd)
+                    # only the master has SABnzbd
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/pyenv
+                        sabactive=$(systemctl is-active sabnzbd)
+                        # it writes its config when it stops
+                        systemctl stop sabnzbd >> $log 2>&1
+                        python3_configobj_login sabnzbd "/home/$user/.config/sabnzbd/sabnzbd.ini" misc username password "$user" "$pass" own ||
+                            echo_warn "SABnzbd keeps its password: its login may be another user's (see $log)"
+                        [[ $sabactive == active ]] && systemctl start sabnzbd >> $log 2>&1
+                    fi
+                    ;;
+                syncthing)
+                    # only the master has a Syncthing
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/syncthing
+                        syncthing_set_login "$user" "$pass" || echo_warn "Could not change the Syncthing password (see $log)"
+                    fi
+                    ;;
+                kavita | komga | navidrome | ombi)
                     [[ $user == "$master" ]] && echo_warn "Change the ${app^} password in ${app^}'s settings too"
+                    ;;
+                jackett)
+                    # only the master has Jackett
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/jackett
+                        jkactive=$(systemctl is-active jackett@"$user")
+                        systemctl stop jackett@"$user" >> $log 2>&1
+                        jackett_set_password "$pass" || echo_warn "Could not change the Jackett password (see $log)"
+                        [[ $jkactive == active ]] && systemctl start jackett@"$user" >> $log 2>&1
+                    fi
+                    ;;
+                quassel)
+                    # only the master's core account is swizzin's
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/quassel
+                        qactive=$(systemctl is-active quasselcore)
+                        systemctl stop quasselcore >> $log 2>&1
+                        quassel_set_password "$user" "$pass" || echo_warn "Could not change the Quassel password: does the core have an account named $user? (see $log)"
+                        [[ $qactive == active ]] && systemctl start quasselcore >> $log 2>&1
+                    fi
+                    ;;
+                tautulli)
+                    # one login, changed only while it is the master's
+                    . /etc/swizzin/sources/functions/tautulli
+                    if [[ $user == "$master" && $(tautulli_username) == "$user" ]]; then
+                        tactive=$(systemctl is-active tautulli)
+                        # it writes its config when it stops
+                        systemctl stop tautulli >> $log 2>&1
+                        tautulli_set_password "$user" "$pass" || echo_warn "Could not change the Tautulli password (see $log)"
+                        [[ $tactive == active ]] && systemctl start tautulli >> $log 2>&1
+                    fi
                     ;;
                 dispatcharr)
                     # only the master's admin account is swizzin's
@@ -587,6 +682,17 @@ function _chpasswd() {
                         . /etc/swizzin/sources/functions/dispatcharr
                         dispatcharr_set_password "$user" "$pass" || echo_warn "Could not change the Dispatcharr password (see $log)"
                         echo_info "Dispatcharr keeps its open sessions and API keys: revoke them in Dispatcharr's settings if needed"
+                    fi
+                    ;;
+                btsync)
+                    # only the master has a login, in Resilio Sync's config
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/btsync
+                        if btsync_set_login "$user" "$pass"; then
+                            systemctl try-restart resilio-sync >> $log 2>&1
+                        else
+                            echo_warn "Could not change the Resilio Sync password (see $log)"
+                        fi
                     fi
                     ;;
                 gotify)
@@ -651,49 +757,54 @@ function _chpasswd() {
                 filebrowser)
                     # Only the master has File Browser. Other users may run this through sudo and own their
                     # home, so nothing under it is trusted, and the CLI never runs as root.
-                    fbdb="/home/$master/.config/Filebrowser/filebrowser.db"
-                    if [[ $user == "$master" && -f $fbdb ]]; then
-                        fb=(runuser -u "$master" -- "/home/$master/bin/filebrowser")
-                        # the server locks its database
+                    if [[ $user == "$master" && -f /home/$master/.config/Filebrowser/filebrowser.db ]]; then
+                        . /etc/swizzin/sources/functions/filebrowser
                         fbactive=$(systemctl is-active filebrowser)
                         systemctl stop filebrowser >> $log 2>&1
-                        "${fb[@]}" config set --minimumPasswordLength 1 -d "$fbdb" >> $log 2>&1
-                        # the account is missing when the install failed to create it
-                        if "${fb[@]}" users find "$user" -d "$fbdb" > /dev/null 2>&1; then
-                            fbout=$("${fb[@]}" users update "$user" --password="$pass" -d "$fbdb" 2>&1)
-                        else
-                            fbout=$("${fb[@]}" users add --perm.admin -d "$fbdb" -- "$user" "$pass" 2>&1)
-                        fi || echo_warn "File Browser refused the password: ${fbout##*$'\n'}"
-                        echo "$fbout" >> $log
+                        filebrowser_set_password "$user" "$pass" || echo_warn "Could not change the File Browser password (see $log)"
                         [[ $fbactive == active ]] && systemctl start filebrowser >> $log 2>&1
                     fi
                     ;;
                 autobrr)
-                    echo -n "$pass" | /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user"
+                    echo -n "$pass" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user" >> "$log" 2>&1 ||
+                        echo_warn "Could not change the autobrr password (see $log)"
                     ;;
                 shinkro)
-                    /usr/bin/shinkro --config="/home/$user/.config/shinkro" change-password "$user" --password="$pass" >> "$log" 2>&1
+                    . /etc/swizzin/sources/functions/shinkro
+                    shinkro_set_password "$user" "$pass" || echo_warn "Could not change the shinkro password (see $log)"
                     ;;
                 deluge)
+                    dactive=$(systemctl is-active deluged@${user})
+                    dwactive=$(systemctl is-active deluge-web@${user})
                     systemctl stop deluged@${user} >> $log 2>&1
                     systemctl stop deluge-web@${user} >> $log 2>&1
                     DWSALT=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
                     DWP=$(printf %s "$pass" | python3 /usr/local/bin/swizzin/deluge.Userpass.py "${DWSALT}")
                     SWIZ_PASS="$pass" _rewrite_file "$user" /home/$user/.config/deluge/auth \
-                        awk -F: -v u="$user" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1'
-                    sed -i "s/.*pwd_salt.*/  \"pwd_salt\": \"${DWSALT}\",/" /home/$user/.config/deluge/web.conf
-                    sed -i "s/.*pwd_sha1.*/  \"pwd_sha1\": \"${DWP}\",/" /home/$user/.config/deluge/web.conf
-                    systemctl start deluged@${user} >> $log 2>&1
-                    systemctl start deluge-web@${user} >> $log 2>&1
+                        awk -F: -v u="$user" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1' ||
+                        echo_warn "Could not change the Deluge daemon password of $user (see $log)"
+                    SWIZ_SALT="$DWSALT" SWIZ_SHA1="$DWP" _rewrite_file "$user" /home/$user/.config/deluge/web.conf \
+                        awk '/pwd_salt/ { $0 = "  \"pwd_salt\": \"" ENVIRON["SWIZ_SALT"] "\"," } /pwd_sha1/ { $0 = "  \"pwd_sha1\": \"" ENVIRON["SWIZ_SHA1"] "\"," } 1' ||
+                        echo_warn "Could not change the Deluge web password of $user (see $log)"
+                    [[ $dactive == active ]] && systemctl start deluged@${user} >> $log 2>&1
+                    [[ $dwactive == active ]] && systemctl start deluge-web@${user} >> $log 2>&1
                     ;;
                 lounge)
                     su -s /bin/sh lounge -c "thelounge reset $user " <<< "${pass}" >> $log 2>&1
                     ;;
                 netronome)
-                    echo -n "$pass" | /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user"
+                    echo -n "$pass" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user" >> "$log" 2>&1 ||
+                        echo_warn "Could not change the netronome password (see $log)"
                     ;;
                 qui)
-                    /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" --new-password "$pass"
+                    . /etc/swizzin/sources/functions/qui
+                    # stdin keeps the password out of the process list
+                    if ! qui_password_ok "$pass"; then
+                        echo_warn "qui cannot take a password with a space from a script: its password is unchanged"
+                    else
+                        printf '%s\n' "$pass" | _as_user "$user" /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 ||
+                            echo_warn "Could not change the qui password (see $log)"
+                    fi
                     ;;
                 organizr)
                     #TODO fix when API allows to
@@ -704,10 +815,13 @@ function _chpasswd() {
                     qbittorrent_chpasswd "${user}" "${pass}"
                     ;;
                 transmission)
+                    tmactive=$(systemctl is-active transmission@${user})
+                    # it saves its settings over the file when it stops
                     systemctl stop transmission@${user} >> $log 2>&1
                     SWIZ_PASS=$(printf %s "$pass" | jq -Rs .) _rewrite_file "$user" /home/$user/.config/transmission-daemon/settings.json \
-                        awk 'ENVIRON["SWIZ_PASS"] != "" && /"rpc-password"/ { $0 = "  \"rpc-password\": " ENVIRON["SWIZ_PASS"] "," } 1'
-                    systemctl start transmission@${user} >> $log 2>&1
+                        awk 'ENVIRON["SWIZ_PASS"] != "" && /"rpc-password"/ { $0 = "  \"rpc-password\": " ENVIRON["SWIZ_PASS"] "," } 1' ||
+                        echo_warn "Could not change the Transmission password of $user (see $log)"
+                    [[ $tmactive == active ]] && systemctl start transmission@${user} >> $log 2>&1
                     ;;
                 *) ;;
             esac

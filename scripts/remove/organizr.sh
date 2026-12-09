@@ -7,6 +7,8 @@
 
 rm -rf /srv/organizr
 rm -rf /srv/organizr_db
+# the API key, hash key and registration password the install generated
+rm -f /root/.organizr
 rm -rf /etc/nginx/apps/organizr.conf
 rm -rf /install/.organizr.lock
 rm /etc/fail2ban/filter.d/organizr-auth.conf

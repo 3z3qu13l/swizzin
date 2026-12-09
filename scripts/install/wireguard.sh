@@ -76,21 +76,21 @@ Please consult the swizzin log for further info if required."
 function _mkconf_wg() {
     echo_progress_start "Configuring Wireguard for $u"
 
-    mkdir -p /home/$u/.wireguard/{server,client}
+    serverpriv=$(wg genkey)
+    serverpub=$(wg pubkey <<< "$serverpriv")
+    peerpriv=$(wg genkey)
+    peerpub=$(wg pubkey <<< "$peerpriv")
 
-    cd /home/$u/.wireguard/server
-    wg genkey | tee wg$(id -u $u).key | wg pubkey > wg$(id -u $u).pub
-
-    cd /home/$u/.wireguard/client
-    wg genkey | tee $u.key | wg pubkey > $u.pub
-
-    chown $u: /home/$u/.wireguard
-    chmod -R 700 /home/$u/.wireguard
-
-    serverpriv=$(cat /home/$u/.wireguard/server/wg$(id -u $u).key)
-    serverpub=$(cat /home/$u/.wireguard/server/wg$(id -u $u).pub)
-    peerpriv=$(cat /home/$u/.wireguard/client/$u.key)
-    peerpub=$(cat /home/$u/.wireguard/client/$u.pub)
+    # 700 folders keep the keys private whatever mode tee gives the files
+    if ! _as_user "$u" mkdir -p -m 700 /home/$u/.wireguard /home/$u/.wireguard/{server,client} >> "$log" 2>&1 ||
+        ! _as_user "$u" chmod 700 /home/$u/.wireguard /home/$u/.wireguard/{server,client} >> "$log" 2>&1; then
+        echo_error "$u cannot create /home/$u/.wireguard (a home owned by root, such as an SFTP chroot?): Wireguard is not set up for $u"
+        return 1
+    fi
+    echo "$serverpriv" | _as_user "$u" tee /home/$u/.wireguard/server/wg$(id -u $u).key > /dev/null
+    echo "$serverpub" | _as_user "$u" tee /home/$u/.wireguard/server/wg$(id -u $u).pub > /dev/null
+    echo "$peerpriv" | _as_user "$u" tee /home/$u/.wireguard/client/$u.key > /dev/null
+    echo "$peerpub" | _as_user "$u" tee /home/$u/.wireguard/client/$u.pub > /dev/null
 
     net=$(id -u $u | cut -c 1-3)
     sub=$(id -u $u | rev | cut -c 1 | rev)
@@ -118,7 +118,7 @@ EOWGS
     #PublicKey = $peerpub
     #AllowedIPs = ${subnet}2/32
 
-    cat > /home/$u/.wireguard/$u.conf << EOWGC
+    _as_user "$u" tee /home/$u/.wireguard/$u.conf > /dev/null << EOWGC
 [Interface]
 Address = ${subnet}2/24
 PrivateKey = $peerpriv
@@ -138,8 +138,6 @@ AllowedIPs = 0.0.0.0/0
 # want the connection to be kept alive.
 #PersistentKeepalive = 25
 EOWGC
-
-    chown -R "$u": /home/"$u"/.wireguard
 
     systemctl enable -q --now wg-quick@wg$(id -u $u) 2>&1 | tee -a $log
     if [[ $? == 0 ]]; then
@@ -166,7 +164,7 @@ fi
 #When a new user is being installed
 if [[ -n $1 ]]; then
     u=$1
-    _mkconf_wg
+    _mkconf_wg || exit 1
     exit 0
 fi
 

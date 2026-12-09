@@ -2,13 +2,24 @@
 # Netdata installer for swizzin
 # Author: liara
 
+# an earlier removal of the netdata package masks its units, and reinstalling unmasks netdata.service only
+systemctl unmask -q netdata.service netdata-updater.timer 2> /dev/null
+
 echo_progress_start "Running netdata install script"
-bash <(curl -Ss https://get.netdata.cloud/kickstart.sh) --non-interactive >> $log 2>&1
+bash <(curl -Ssf https://get.netdata.cloud/kickstart.sh 2>> "$log" || { echo "exit 1"; }) --non-interactive --stable-channel >> "$log" 2>&1 || {
+    echo_error "Netdata install script failed, see $log"
+    exit 1
+}
 echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    bash /usr/local/bin/swizzin/nginx/netdata.sh
+    if ! bash /usr/local/bin/swizzin/nginx/netdata.sh; then
+        # left running, it would show the server's state to the network without a password
+        systemctl disable -q --now netdata netdata-updater.timer
+        echo_error "Netdata could not be restricted to 127.0.0.1, so it was stopped and disabled. Fix the cause, then run box install netdata again, or remove it with /usr/libexec/netdata/netdata-uninstaller.sh --yes -f (/opt/netdata/usr/libexec/netdata/netdata-uninstaller.sh for a static install)"
+        exit 1
+    fi
     systemctl reload nginx
     echo_progress_done
 fi

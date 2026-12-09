@@ -15,7 +15,8 @@ rm -f /etc/apt/preferences.d/ombi
 github=
 ombi_from_apt || github=1
 
-if ask "Would you like to purge the configuration?" Y; then
+# OMBI_PURGE=yes or no answers without a question
+if [[ $OMBI_PURGE == yes ]] || { [[ -z $OMBI_PURGE ]] && ask "Would you like to purge the configuration?" Y; }; then
     [[ -z $github ]] && apt_remove ombi --purge
     if [[ -d /opt/ombi ]]; then
         rm -rf /opt/ombi
@@ -39,4 +40,5 @@ rm -f /etc/systemd/system/ombi.service.d/override.conf
 rmdir --ignore-fail-on-non-empty /etc/systemd/system/ombi.service.d 2> /dev/null
 systemctl daemon-reload
 
+swizdb clear ombi/admin
 rm /install/.ombi.lock

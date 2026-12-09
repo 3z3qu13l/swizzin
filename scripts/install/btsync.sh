@@ -15,7 +15,15 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 #
+#shellcheck source=sources/functions/btsync
+. /etc/swizzin/sources/functions/btsync
 MASTER=$(cut -d: -f1 < /root/.master.info)
+# _get_user_password prints nothing without /root/<master>.info: never an open web UI
+pass=$(_get_user_password "$MASTER")
+if [[ -z $pass ]]; then
+    echo_error "No password found for ${MASTER}: Resilio Sync's web UI would have no login"
+    exit 1
+fi
 BTSYNCIP=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 
 function _installBTSync1() {
@@ -28,14 +36,12 @@ function _installBTSync1() {
 }
 
 function _installBTSync3() {
-    cd && mkdir -p /home/"${MASTER}"/.config/resilio-sync/storage/
+    _as_user "${MASTER}" mkdir -p /home/"${MASTER}"/.config/resilio-sync/storage/
     apt_install resilio-sync
 }
 function _installBTSync4() {
-    cd && mkdir -p /home/"${MASTER}"/sync_folder
-    chown ${MASTER}: /home/${MASTER}/sync_folder
-    chmod 2775 /home/${MASTER}/sync_folder
-    chown ${MASTER}: -R /home/${MASTER}/.config/
+    _as_user "${MASTER}" mkdir -p /home/"${MASTER}"/sync_folder
+    _as_user "${MASTER}" chmod 2775 /home/${MASTER}/sync_folder
 }
 function _installBTSync5() {
     cat > /etc/resilio-sync/config.json << RSCONF
@@ -54,6 +60,11 @@ RSCONF
     sed -i "s/=rslsync/=${MASTER}/g" /etc/systemd/system/resilio-sync.service
     sed -i "s/rslsync:rslsync/${MASTER}:${MASTER}/g" /etc/systemd/system/resilio-sync.service
     systemctl daemon-reload
+    # without a login, whoever opens the web UI first takes the instance
+    btsync_set_login "$MASTER" "$pass" || {
+        echo_error "Could not set Resilio Sync's web UI login (see $log)"
+        exit 1
+    }
 }
 function _installBTSync6() {
     touch /install/.btsync.lock
@@ -82,4 +93,5 @@ echo_progress_start "Starting btsync"
 _installBTSync6
 echo_progress_done "Started"
 
+echo_info "Resilio Sync's web UI is on https://${BTSYNCIP}:8888 (a self-signed certificate: accept the browser warning), with the login of ${MASTER}"
 echo_success "BTSync installed"

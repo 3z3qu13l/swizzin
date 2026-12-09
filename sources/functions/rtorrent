@@ -73,32 +73,33 @@ function rtorrent_installed_atleast() {
     dpkg --compare-versions "${version:-0}" ge "$1"
 }
 
+# rtorrent_rc_convert <user>: adapts the commands of the user's ~/.rtorrent.rc to the installed rTorrent, as the user
 function rtorrent_rc_convert() {
-    local rc=$1
+    local u=$1 rc=/home/$1/.rtorrent.rc e
     [[ -f $rc ]] || return 0
     # schedule and execute behave like schedule2 and execute2 on every version
-    sed -i -E 's/\b(schedule|execute)2(\s*=)/\1\2/g' "$rc"
+    e=(-e 's/\b(schedule|execute)2(\s*=)/\1\2/g')
     if rtorrent_installed_atleast 0.16.18; then
         # rtorrent itself maps the swizzin legacy encryption options to allow
-        sed -i -E -e 's/\bnetwork\.port_(range|random)\.set\b/network.listen.port.\1.set/g' \
-            -e 's/^(\s*)port_random\b/\1network.listen.port.random.set/' \
-            -e 's/^(\s*)encryption\s*=\s*allow_incoming,try_outgoing,enable_retry\s*$/\1protocol.encryption.set = allow/' "$rc"
+        e+=(-e 's/\bnetwork\.port_(range|random)\.set\b/network.listen.port.\1.set/g'
+            -e 's/^(\s*)port_random\b/\1network.listen.port.random.set/'
+            -e 's/^(\s*)encryption\s*=\s*allow_incoming,try_outgoing,enable_retry\s*$/\1protocol.encryption.set = allow/')
     else
-        sed -i -E -e 's/\bnetwork\.listen\.port\.(range|random)\.set\b/network.port_\1.set/g' \
-            -e 's/^(\s*)protocol\.encryption\.set\s*=\s*allow\s*$/\1encryption = allow_incoming,try_outgoing,enable_retry/' "$rc"
+        e+=(-e 's/\bnetwork\.listen\.port\.(range|random)\.set\b/network.port_\1.set/g'
+            -e 's/^(\s*)protocol\.encryption\.set\s*=\s*allow\s*$/\1encryption = allow_incoming,try_outgoing,enable_retry/')
     fi
     if rtorrent_installed_atleast 0.16; then
-        sed -i -E -e 's/\bschedule_remove2\b/schedule.remove/g' \
-            -e '/^\s*(encoding\.add|trackers\.use_udp\.set)\b/d' "$rc"
+        e+=(-e 's/\bschedule_remove2\b/schedule.remove/g' -e '/^\s*(encoding\.add|trackers\.use_udp\.set)\b/d')
     else
-        sed -i -E 's/\bschedule\.remove\b/schedule_remove2/g' "$rc"
+        e+=(-e 's/\bschedule\.remove\b/schedule_remove2/g')
     fi
     # from 0.16.25 the session files are written 0600, a mask no ACL entry gets past (rtorrent_session_acl)
     if rtorrent_installed_atleast 0.16.26; then
-        grep -qE '^\s*session\.umask\.set\b' "$rc" || sed -i -E '/^\s*session(\.path\.set)?\s*=/a session.umask.set = 0027' "$rc"
+        _as_user "$u" grep -qE '^\s*session\.umask\.set\b' "$rc" || e+=(-e '/^\s*session(\.path\.set)?\s*=/a session.umask.set = 0027')
     else
-        sed -i -E '/^\s*session\.umask\.set\b/d' "$rc"
+        e+=(-e '/^\s*session\.umask\.set\b/d')
     fi
+    _rewrite_file "$u" "$rc" sed -E "${e[@]}"
 }
 
 # Prints the ExecStop of rtorrent@.service: SIGINT is rTorrent's clean shutdown on every version (stopped
@@ -190,12 +191,18 @@ function build_libtorrent_rakshasa() {
 
 function download_libtorrent_rakshasa() {
     libtorrentloc="https://github.com/rakshasa/libtorrent/archive/refs/tags/v${libtorrentver}.tar.gz"
-    cd "/tmp"
-    rm_if_exists "/tmp/libtorrent"
-    mkdir /tmp/libtorrent
-    curl -sL ${libtorrentloc} -o /tmp/libtorrent-${libtorrentver}.tar.gz
-    tar -xf /tmp/libtorrent-${libtorrentver}.tar.gz -C /tmp/libtorrent --strip-components=1 >> $log 2>&1
-    cd /tmp/libtorrent >> $log 2>&1
+    # private to root: a local user could create a fixed /tmp path first and swap what root builds and installs
+    libtorrent_tmp=$(mktemp -d) && mkdir "$libtorrent_tmp/src" || {
+        echo_error "Could not create a build folder for libtorrent"
+        exit 1
+    }
+    tmp_cleanup_add "$libtorrent_tmp"
+    curl -sfL ${libtorrentloc} -o "$libtorrent_tmp/libtorrent.tar.gz" &&
+        tar -xf "$libtorrent_tmp/libtorrent.tar.gz" -C "$libtorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1 || {
+        echo_error "Could not download libtorrent ${libtorrentver}"
+        exit 1
+    }
+    cd "$libtorrent_tmp/src"
 }
 
 function auto_patch_libtorrent_rakshasa() {
@@ -212,10 +219,9 @@ function auto_patch_libtorrent_rakshasa() {
 
 function install_libtorrent_rakshasa() {
     VERSION=$libtorrentver
-    rm_if_exists "/tmp/dist/libtorrent-rakshasa"
-    make DESTDIR=/tmp/dist/libtorrent-rakshasa install >> $log 2>&1
+    make DESTDIR="$libtorrent_tmp/dist" install >> $log 2>&1
     mkdir -p /root/dist
-    fpm -f -C /tmp/dist/libtorrent-rakshasa -p /root/dist/libtorrent-rakshasa_VERSION.deb -s dir -t deb -n libtorrent-rakshasa --version ${VERSION} --description "libtorrent-rakshasa compiled by swizzin" >> $log 2>&1 || {
+    fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rakshasa_VERSION.deb -s dir -t deb -n libtorrent-rakshasa --version ${VERSION} --description "libtorrent-rakshasa compiled by swizzin" >> $log 2>&1 || {
         echo_error "Error packaging libtorrent-rakshasa, check $log"
         exit 1
     }
@@ -224,8 +230,7 @@ function install_libtorrent_rakshasa() {
         exit 1
     }
     cd /tmp
-    rm -rf /tmp/dist/libtorrent-rakshasa
-    rm -rf libtorrent*
+    rm -rf "$libtorrent_tmp"
 }
 
 function build_rtorrent() {
@@ -247,12 +252,17 @@ function build_rtorrent() {
 
 function download_rtorrent() {
     rtorrentloc="https://github.com/rakshasa/rtorrent/archive/refs/tags/v${rtorrentver}.tar.gz"
-    cd "/tmp"
-    rm -rf /tmp/rtorrent /tmp/rtorrent-*.tar.gz
-    mkdir /tmp/rtorrent
-    curl -sL ${rtorrentloc} -o /tmp/rtorrent-${rtorrentver}.tar.gz
-    tar -xzf /tmp/rtorrent-${rtorrentver}.tar.gz -C /tmp/rtorrent --strip-components=1 >> $log 2>&1
-    cd /tmp/rtorrent
+    rtorrent_tmp=$(mktemp -d) && mkdir "$rtorrent_tmp/src" || {
+        echo_error "Could not create a build folder for rtorrent"
+        exit 1
+    }
+    tmp_cleanup_add "$rtorrent_tmp"
+    curl -sfL ${rtorrentloc} -o "$rtorrent_tmp/rtorrent.tar.gz" &&
+        tar -xzf "$rtorrent_tmp/rtorrent.tar.gz" -C "$rtorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1 || {
+        echo_error "Could not download rtorrent ${rtorrentver}"
+        exit 1
+    }
+    cd "$rtorrent_tmp/src"
 }
 
 function auto_patch_rtorrent() {
@@ -269,10 +279,9 @@ function auto_patch_rtorrent() {
 
 function install_rtorrent() {
     VERSION=$rtorrentver
-    rm_if_exists "/tmp/dist/rtorrent"
-    make DESTDIR=/tmp/dist/rtorrent install >> $log 2>&1
+    make DESTDIR="$rtorrent_tmp/dist" install >> $log 2>&1
     mkdir -p /root/dist
-    fpm -f -C /tmp/dist/rtorrent -p /root/dist/rtorrent_VERSION.deb -s dir -t deb -n rtorrent --version ${VERSION} --description "rtorrent compiled by swizzin" >> $log 2>&1 || {
+    fpm -f -C "$rtorrent_tmp/dist" -p /root/dist/rtorrent_VERSION.deb -s dir -t deb -n rtorrent --version ${VERSION} --description "rtorrent compiled by swizzin" >> $log 2>&1 || {
         echo_error "Error packaging rtorrent, check $log"
         exit 1
     }
@@ -282,8 +291,7 @@ function install_rtorrent() {
     }
     cd "/tmp"
     ldconfig >> $log 2>&1
-    rm -rf rtorrent* >> $log 2>&1
-    rm -rf /tmp/dist/rtorrent
+    rm -rf "$rtorrent_tmp"
     apt-mark hold rtorrent >> ${log} 2>&1
 }
 

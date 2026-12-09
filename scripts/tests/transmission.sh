@@ -17,9 +17,13 @@ for user in "${users[@]}"; do
         continue
     }
 
-    extra_params="--user $user:$(_get_user_password "$user")"
-    port=$(jq -r ".[\"rpc-port\"]" < "/home/$user/.config/transmission-daemon/settings.json")
-    check_port_curl "$port" "$extra_params" || BAD=true
+    port=$(_as_user "$user" jq -r '.["rpc-port"] // empty' "/home/$user/.config/transmission-daemon/settings.json" 2> /dev/null)
+    _valid_port "$port" || {
+        echo_warn "No valid Transmission rpc-port for $user"
+        BAD=true
+        continue
+    }
+    _curl_user_config "$user" | check_port_curl "$port" "-K -" || BAD=true
 done
 
 if [[ "$atleastonerunning" = "true" ]]; then

@@ -43,6 +43,13 @@ _nginx() {
 # This method will perform all logic related to user accounts. For each user when installed, and for only one user when via box adduser
 _add_users() {
     for user in "${users[@]}"; do
+        password=$(_get_user_password "$user")
+        # checked before anything is written: qui would start with no account
+        if ! qui_password_ok "$password"; then
+            echo_warn "qui cannot take a password with a space from a script: qui is not set up for $user. Give $user one without (box chpasswd $user), then run /usr/local/bin/swizzin/install/qui.sh $user"
+            skipped=1
+            continue
+        fi
         echo_progress_start "Enabling qui for $user"
 
         # get random available port
@@ -51,11 +58,9 @@ _add_users() {
         # generate a sessionSecret
         sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
 
-        mkdir -p "/home/$user/.config/qui/"
-        chown "$user": "/home/$user/.config"
-        chown -R "$user": "/home/$user/.config/qui"
+        _as_user "$user" mkdir -p "/home/$user/.config/qui/"
 
-        cat > "/home/$user/.config/qui/config.toml" << CFG
+        _as_user "$user" tee "/home/$user/.config/qui/config.toml" > /dev/null << CFG
 # qui Configuration
 host = "0.0.0.0"
 port = ${port}
@@ -63,19 +68,17 @@ baseUrl = "/qui/"
 level = "INFO"  # ERROR, DEBUG, INFO, WARN, TRACE
 sessionSecret = "${sessionSecret}"
 CFG
-        # Create user account using qui CLI
-        password=$(_get_user_password "$user")
-        /usr/bin/qui create-user --config-dir "/home/$user/.config/qui/" --username "$user" --password "$password" >> "$log" 2>&1 || {
+        # Create user account using qui CLI. The password goes through stdin, out of the process list
+        printf '%s\n' "$password" | _as_user "$user" /usr/bin/qui create-user --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 || {
             echo_error "Failed to execute qui command"
             exit 1
         }
-
-        chown -R "$user": "/home/$user/.config/qui"
 
         systemctl enable -q --now qui@"${user}" 2>&1 | tee -a $log
         echo_progress_done "Started qui for $user"
 
     done
+    [[ -z $skipped ]]
 }
 
 ##############################
@@ -83,7 +86,7 @@ CFG
 # If `box adduser` is running, only do _add_users and then exit. Otherwise, run the whole installer
 if [ -n "$1" ]; then
     users=("$1")
-    _add_users
+    _add_users || exit 1
     _nginx
     exit 0
 fi

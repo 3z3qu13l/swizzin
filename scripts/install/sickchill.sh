@@ -32,11 +32,8 @@ fi
 
 LIST='git python3-dev python3-venv python3-pip'
 apt_install $LIST
-echo_progress_start "Installing venv for sickchill"
-python3 -m venv /opt/.venv/sickchill >> ${log} 2>&1
-echo_progress_done
+python3_venv ${user} sickchill
 
-chown -R ${user}: /opt/.venv/sickchill
 echo_progress_start "Cloning SickChill"
 git clone https://github.com/SickChill/SickChill.git /opt/sickchill >> ${log} 2>&1
 chown -R $user: /opt/sickchill
@@ -71,13 +68,17 @@ SCSD
 systemctl enable -q --now sickchill 2>&1 | tee -a $log
 echo_progress_done "Sickchill started"
 
+#shellcheck source=sources/functions/sickbeard
+. /etc/swizzin/sources/functions/sickbeard
+echo_progress_start "Setting the SickChill login (the master's)"
+# behind nginx too: other local accounts reach 127.0.0.1 without going through it
+if ! sickbeard_set_login sickchill "$user" "$(_get_user_password "$user")"; then
+    echo_warn "SickChill has no login of its own (see $log): set one in its Settings > General > Interface"
+fi
+echo_progress_done
+
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    # Wait for SickChill to generate config.ini on first launch
-    timeout=10
-    while [[ ! -f /opt/sickchill/config.ini ]] && ((timeout-- > 0)); do
-        sleep 1
-    done
     bash /usr/local/bin/swizzin/nginx/sickchill.sh
     systemctl reload nginx
     echo_progress_done
