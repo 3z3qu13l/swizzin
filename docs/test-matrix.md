@@ -125,7 +125,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | nzbget | `/nzbget/` | ☐ | ☐ | ☐ | ☐ | | ☐ | own port | | | Each user's NZBGet has a random password (ControlPassword in `~/nzbget/nzbget.conf`), sent by nginx after the site password; test: 401 without it on its port |
 | nzbhydra | `/nzbhydra/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Java; its own basic login (the master's) on every area, which nginx passes on: one prompt; test: 401 without it on port 5076, at its `urlBase` (`/nzbhydra/` behind nginx and after `box remove nginx`) |
 | ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | ☐ | | own port | amd64, arm64 | `OMBI_PURGE` | Admin is the master; chpasswd only warns |
-| organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it; site password in front until its setup is done |
+| organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it; site password in front until its setup is done; `box remove nginx` moves its files to `/root/organizr-saved` |
 | panel | `/` | ☐ | ☐ | ☐ | ☐ | | | removed | | | The swizzin web panel. `box remove nginx` deletes its files but keeps `/install/.panel.lock`, so `box install panel` then answers "already installed" |
 | plex | direct 32400 | ☐ | ☐ | ☐ | ☐ | | | | | `PLEX_CLAIM` | Claim the server at the first login |
 | prowlarr | `/prowlarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `PROWLARR_OWNER`, `PROWLARR_PURGE` | Upgrades itself from its UI; API with its key, no site password; its own login: the master's behind nginx, after the site password, its owner's without (set once by `box update` on older installs); test: 401 without it |

@@ -58,7 +58,15 @@ rm_if_exists "/srv/panel"
 rm_if_exists "/etc/sudoers.d/panel"
 rm_if_exists "/etc/cron.d/set_interface"
 
-# rm_if_exists "/srv/organizr"
+# Organizr needs nginx and goes with it; its files (config and database included) stay out of /srv, which a later
+# box install nginx serves to anyone without a password
+if [[ -d /srv/organizr || -d /srv/organizr_db ]]; then
+    install -d -m 700 /root/organizr-saved
+    for d in /srv/organizr /srv/organizr_db; do
+        [[ -d $d ]] && mv "$d" /root/organizr-saved/
+    done
+    echo_warn "Organizr was removed with nginx: its files, settings and database included, are in /root/organizr-saved (delete it if you do not need them)"
+fi
 rm_if_exists "/install/.organizr.lock"
 
 # Without nginx, Transmission's own port is the only way in again
