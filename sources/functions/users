@@ -322,11 +322,11 @@ export -f _as_www_data
 # _rewrite_file <owner> <file> <command...>: rewrites a file of a user through a filter command. The file is read and
 # written as that user, so a link they planted to a system file is never followed as root. Passwords reach awk through
 # the environment, which it reads as-is: a / & \ or " in them is written as typed, and they stay out of the process
-# list. Returns 1, the file left alone, when it is missing or the filter prints nothing
+# list. Returns 1, the file left alone, when it is missing, or the filter fails or prints nothing
 function _rewrite_file() {
     local owner="$1" file="$2" new
     shift 2
-    new=$(cd / && runuser -u "$owner" -- cat -- "$file" 2>> "$log" | "$@")
+    new=$(cd / && runuser -u "$owner" -- cat -- "$file" 2>> "$log" | "$@") || return 1
     [[ -n $new ]] || return 1
     printf '%s\n' "$new" | (cd / && runuser -u "$owner" -- tee -- "$file" > /dev/null)
 }

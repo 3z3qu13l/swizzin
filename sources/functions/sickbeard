@@ -1,0 +1,32 @@
+#!/bin/bash
+# Medusa, SickChill and SickGear (SickBeard forks, in /opt/<app>): their web login in /opt/<app>/config.ini
+
+#shellcheck source=sources/functions/pyenv
+. /etc/swizzin/sources/functions/pyenv
+
+# sickbeard_set_login <app> <user> <password> [own]: makes them the app's web login (web_username, web_password, which
+# the app keeps in clear) and makes /opt/<app> its owner's only. With "own", only while the login is already <user>'s.
+# Waits up to 30 seconds for the config.ini of a first start. Stops the app while it writes, starts it again if it ran.
+# Fails on an empty password, a config not written yet, an encrypted one, or (own) another user's login
+function sickbeard_set_login() {
+    local app=$1 conf=/opt/$1/config.ini owner active ret=0 i
+    owner=$(stat -c %U "/opt/$app") || return 1
+    for ((i = 0; i < 15; i++)); do
+        (cd / && runuser -u "$owner" -- test -s "$conf") && break
+        sleep 2
+    done
+    # other local accounts read the password there; as the owner, root would follow a link put in place of the folder
+    (cd / && runuser -u "$owner" -- chmod 700 "/opt/$app") >> "$log" 2>&1
+    active=$(systemctl is-active "$app")
+    # it writes its config when it stops
+    [[ $active == active ]] && systemctl stop "$app"
+    python3_configobj_login "$app" "$conf" General web_username web_password "$2" "$3" "$4" || ret=1
+    [[ $active == active ]] && systemctl start "$app"
+    return $ret
+}
+
+# sickbeard_has_login <app>: true when the app's config.ini has a web password
+function sickbeard_has_login() {
+    (cd / && runuser -u "$(stat -c %U "/opt/$1")" -- sed -n 's/^web_password = //p' "/opt/$1/config.ini" 2> /dev/null) |
+        grep -qvxE "|\"\"|''"
+}

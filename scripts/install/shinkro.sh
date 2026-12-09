@@ -58,9 +58,9 @@ _add_users() {
         chown "$user": "/home/$user/.config"
         chown -R "$user": "/home/$user/.config/shinkro"
 
-        # Run shinkro setup to create config, DB, and admin user
-        user_password="$(_get_user_password "$user")"
-        /usr/bin/shinkro setup --config="/home/$user/.config/shinkro" --username="$user" --password="$user_password" >> "$log" 2>&1 || {
+        # Run shinkro setup to create config, DB, and admin user; the password on its command line is a throwaway one,
+        # every local account can read it there
+        /usr/bin/shinkro setup --config="/home/$user/.config/shinkro" --username="$user" --password="$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 16)" >> "$log" 2>&1 || {
             echo_error "Failed to execute shinkro setup command"
             exit 1
         }
@@ -80,6 +80,10 @@ CheckForUpdates = true
 CFG
 
         chown -R "$user": "/home/$user/.config/shinkro"
+        shinkro_set_password "$user" "$(_get_user_password "$user")" || {
+            echo_error "Failed to set the shinkro password of $user (see $log)"
+            exit 1
+        }
 
         systemctl enable -q --now shinkro@"${user}" 2>&1 | tee -a "$log"
         echo_progress_done "Started shinkro for $user"

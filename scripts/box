@@ -562,14 +562,61 @@ function _chpasswd() {
     mkdir -p /etc/htpasswd.d/
     (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr btsync shinkro deluge dispatcharr filebrowser filebrowserquantum gotify jackett kavita komga lidarr listenarr lounge navidrome netronome notifiarr ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sonarr sportarr superstation syncthing tautulli transmission uptimekuma; do
+    for app in autobrr bazarr btsync calibrecs shinkro deluge dispatcharr filebrowser filebrowserquantum gotify jackett kavita komga lidarr listenarr lounge medusa mylar navidrome netronome notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr superstation syncthing tautulli transmission uptimekuma; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 lidarr | prowlarr | radarr | sonarr)
-                    # behind nginx, the app's login is the master's, the one nginx asks; a login of another name is the admin's
-                    if [[ $user == "$master" && -f /install/.nginx.lock ]]; then
+                    # the app's login is the master's, the one nginx asks; a login of another name is the admin's
+                    if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/servarr
                         servarr_set_login "$app" "$user" "$pass" own || echo_warn "${app^} keeps its password: its login may be another user's (see $log)"
+                    fi
+                    ;;
+                bazarr)
+                    # one login, the master's, the one nginx passes on; a login of another name is the admin's
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/bazarr
+                        bazarr_set_login "$user" "$pass" own || echo_warn "Bazarr keeps its password: its login may be another user's (see $log)"
+                    fi
+                    ;;
+                calibrecs)
+                    # the library's owner is its swizzin account
+                    if [[ $user == "$(swizdb get calibre/library_user 2> /dev/null || echo "$master")" ]]; then
+                        . /etc/swizzin/sources/functions/calibrecs
+                        calibrecs_set_login "$user" "$pass" || echo_warn "Could not change the Calibre content server password (see $log)"
+                    fi
+                    ;;
+                medusa | sickchill | sickgear)
+                    # one login, the master's; a login of another name is the admin's
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/sickbeard
+                        sickbeard_set_login "$app" "$user" "$pass" own || echo_warn "${app^} keeps its password: its login may be another user's (see $log)"
+                    fi
+                    ;;
+                mylar)
+                    # one login, its owner's, the one nginx passes on
+                    if [[ $user == "$(swizdb get mylar/owner)" ]]; then
+                        . /etc/swizzin/sources/functions/mylar
+                        mylar_set_login "$user" "$pass" own || echo_warn "Mylar keeps its password: its login may be another user's (see $log)"
+                    fi
+                    ;;
+                nzbhydra)
+                    # only the master has NZBHydra; its other accounts are the admin's
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/nzbhydra
+                        nzbhydra_set_login "$user" "$pass" own || echo_warn "NZBHydra keeps its password: it has no account named $user (see $log)"
+                    fi
+                    ;;
+                sabnzbd)
+                    # only the master has SABnzbd
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/pyenv
+                        sabactive=$(systemctl is-active sabnzbd)
+                        # it writes its config when it stops
+                        systemctl stop sabnzbd >> $log 2>&1
+                        python3_configobj_login sabnzbd "/home/$user/.config/sabnzbd/sabnzbd.ini" misc username password "$user" "$pass" own ||
+                            echo_warn "SABnzbd keeps its password: its login may be another user's (see $log)"
+                        [[ $sabactive == active ]] && systemctl start sabnzbd >> $log 2>&1
                     fi
                     ;;
                 syncthing)
@@ -706,7 +753,8 @@ function _chpasswd() {
                     echo -n "$pass" | /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user"
                     ;;
                 shinkro)
-                    /usr/bin/shinkro --config="/home/$user/.config/shinkro" change-password "$user" --password="$pass" >> "$log" 2>&1
+                    . /etc/swizzin/sources/functions/shinkro
+                    shinkro_set_password "$user" "$pass" || echo_warn "Could not change the shinkro password (see $log)"
                     ;;
                 deluge)
                     systemctl stop deluged@${user} >> $log 2>&1
@@ -728,7 +776,13 @@ function _chpasswd() {
                     echo -n "$pass" | /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user"
                     ;;
                 qui)
-                    /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" --new-password "$pass"
+                    # qui reads the password from stdin as one word, out of the process list
+                    if [[ $pass =~ [[:space:]] ]]; then
+                        echo_warn "qui cannot take a password with a space from a script: its password is unchanged"
+                    else
+                        printf '%s\n' "$pass" | /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 ||
+                            echo_warn "Could not change the qui password (see $log)"
+                    fi
                     ;;
                 organizr)
                     #TODO fix when API allows to

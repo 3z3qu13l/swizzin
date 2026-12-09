@@ -76,17 +76,21 @@ EOF
 }
 
 _nginx_radarr() {
+    # its first start creates the database the login is written to
+    if ! timeout 30 bash -c -- "while ! curl -sIL http://127.0.0.1:7878 >> \"$log\" 2>&1; do sleep 2; done"; then
+        echo_warn "Radarr did not answer within 30 seconds"
+    fi
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Installing nginx configuration"
-        # its first start creates the database the nginx script writes the login to
-        if ! timeout 30 bash -c -- "while ! curl -sIL http://127.0.0.1:7878 >> \"$log\" 2>&1; do sleep 2; done"; then
-            echo_warn "Radarr did not answer within 30 seconds"
-        fi
         bash /usr/local/bin/swizzin/nginx/radarr.sh
         systemctl -q reload nginx
         echo_progress_done "Nginx configured"
     else
-        echo_info "Radarr will be available on port 7878. Secure your installation manually through the web interface."
+        echo_info "Radarr will be available on port 7878"
+        # on every address without nginx: its own login is the only one
+        master=$(_get_master_username)
+        servarr_login_on radarr "$master" "$(_get_user_password "$master")" ||
+            echo_warn "Radarr has no login of its own (see $log): anyone reaching port 7878 can use it. Set one in its Settings > General"
     fi
 }
 

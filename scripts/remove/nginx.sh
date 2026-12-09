@@ -289,4 +289,122 @@ if [[ -f /install/.jfago.lock ]]; then
     fi
 fi
 
+# The apps below back on every address, at the same path, once they have a login of their own: the master's (or the
+# owner's) is given to those that have none. Otherwise they stay on 127.0.0.1, out of reach
+master=$(_get_master_username)
+masterpass=$(_get_user_password "$master")
+# _now_open <app> <url>: says where the app is now
+_now_open() {
+    echo_warn "${1} is now on ${2}, plain HTTP: passwords cross the network unencrypted"
+}
+
+#shellcheck source=sources/functions/servarr
+. /etc/swizzin/sources/functions/servarr
+for app in sonarr radarr lidarr prowlarr readarr; do
+    [[ -f /install/.${app}.lock ]] || continue
+    owner=$(servarr_owner "$app")
+    xml=/home/${owner}/.config/${app^}/config.xml
+    if [[ $app != readarr ]] && (cd / && runuser -u "$owner" -- grep -qs '<AuthenticationMethod>None</AuthenticationMethod>' "$xml"); then
+        servarr_login_on "$app" "$master" "$masterpass"
+    fi
+    if (cd / && runuser -u "$owner" -- grep -qsE '<AuthenticationMethod>(Forms|Basic)</AuthenticationMethod>' "$xml"); then
+        active=$(systemctl is-active "$app")
+        # it writes config.xml when it stops
+        [[ $active == active ]] && systemctl stop "$app"
+        (cd / && runuser -u "$owner" -- sed -i 's#<BindAddress>127.0.0.1</BindAddress>#<BindAddress>*</BindAddress>#' "$xml")
+        [[ $active == active ]] && systemctl start "$app"
+        url=$(servarr_api "$app") && url=${url% *} && _now_open "${app^}" "${url/127.0.0.1/<your server>}/"
+    else
+        echo_warn "${app^} has no login of its own, so it stays on 127.0.0.1: set one in its Settings > General (through an SSH tunnel), then BindAddress to * in ${xml}"
+    fi
+done
+
+if [[ -f /install/.bazarr.lock ]]; then
+    #shellcheck source=sources/functions/bazarr
+    . /etc/swizzin/sources/functions/bazarr
+    bazarr_has_login || bazarr_set_login "$master" "$masterpass" own
+    if bazarr_has_login; then
+        active=$(systemctl is-active bazarr)
+        [[ $active == active ]] && systemctl stop bazarr
+        (cd / && runuser -u "$(stat -c %U /opt/bazarr)" -- sed -i '/^general:$/,/^[^ ]/ s|^  ip: .*|  ip: 0.0.0.0|' "$bazarr_config")
+        [[ $active == active ]] && systemctl start bazarr
+        _now_open Bazarr "http://<your server>:6767/bazarr/"
+    else
+        echo_warn "Bazarr has no login of its own, so it stays on 127.0.0.1 (see $log)"
+    fi
+fi
+
+if [[ -f /install/.calibrecs.lock ]]; then
+    if grep -q '^ExecStart=.* --enable-auth' /etc/systemd/system/calibrecs.service; then
+        sed -E -i '/ExecStart=/ s/ --listen-on 127\.0\.0\.1 --url-prefix \/calibrecs( --enable-local-write| --auth-mode basic)?//g' /etc/systemd/system/calibrecs.service
+        systemctl daemon-reload
+        systemctl try-restart calibrecs
+        _now_open "The Calibre content server" "http://<your server>:8089/"
+    else
+        echo_warn "The Calibre content server has no login, so it stays on 127.0.0.1: run box update to give it one"
+    fi
+fi
+
+#shellcheck source=sources/functions/sickbeard
+. /etc/swizzin/sources/functions/sickbeard
+for app in medusa sickchill sickgear; do
+    [[ -f /install/.${app}.lock && -f /opt/${app}/config.ini ]] || continue
+    sickbeard_has_login "$app" || sickbeard_set_login "$app" "$master" "$masterpass"
+    if sickbeard_has_login "$app"; then
+        active=$(systemctl is-active "$app")
+        # it writes its config when it stops
+        [[ $active == active ]] && systemctl stop "$app"
+        (cd / && runuser -u "$(stat -c %U "/opt/$app")" -- sed -i 's/^web_host = .*/web_host = 0.0.0.0/' "/opt/$app/config.ini")
+        [[ $active == active ]] && systemctl start "$app"
+        _now_open "${app^}" "http://<your server>:8081/${app}/"
+    else
+        echo_warn "${app^} has no login of its own, so it stays on 127.0.0.1 (see $log)"
+    fi
+done
+
+if [[ -f /install/.mylar.lock ]]; then
+    #shellcheck source=sources/functions/mylar
+    . /etc/swizzin/sources/functions/mylar
+    owner=$(swizdb get mylar/owner)
+    mylar_has_login "$owner" || mylar_set_login "$owner" "$(_get_user_password "$owner")" own
+    if mylar_has_login "$owner"; then
+        active=$(systemctl is-active mylar)
+        [[ $active == active ]] && systemctl stop mylar
+        (cd / && runuser -u "$owner" -- sed -i 's/^http_host = .*/http_host = 0.0.0.0/' "/home/${owner}/.config/mylar/config.ini")
+        [[ $active == active ]] && systemctl start mylar
+        _now_open Mylar "http://<your server>:$(mylar_port "$owner")/mylar/"
+    else
+        echo_warn "Mylar has no login of its own, so it stays on 127.0.0.1 (see $log)"
+    fi
+fi
+
+if [[ -f /install/.nzbhydra.lock ]]; then
+    #shellcheck source=sources/functions/nzbhydra
+    . /etc/swizzin/sources/functions/nzbhydra
+    # given only where NZBHydra has no account yet, as box update does
+    if ! nzbhydra_has_login "$master" && (cd / && runuser -u "$master" -- grep -qsE '^ +users: \[ *\]$' "$(nzbhydra_config "$master")"); then
+        nzbhydra_set_login "$master" "$masterpass"
+    fi
+    if nzbhydra_has_login "$master"; then
+        active=$(systemctl is-active nzbhydra)
+        [[ $active == active ]] && systemctl stop nzbhydra
+        (cd / && runuser -u "$master" -- sed -i 's/^\( *host: \)"\?127\.0\.0\.1"\?$/\1"0.0.0.0"/' "$(nzbhydra_config "$master")")
+        [[ $active == active ]] && systemctl start nzbhydra
+        _now_open NZBHydra "http://<your server>:5076/nzbhydra/"
+    else
+        echo_warn "NZBHydra has no login of its own, so it stays on 127.0.0.1: turn it on in its Config > Authorization (through an SSH tunnel), then set host to 0.0.0.0 in $(nzbhydra_config "$master")"
+    fi
+fi
+
+# SABnzbd has had its password since its install
+if [[ -f /install/.sabnzbd.lock ]]; then
+    active=$(systemctl is-active sabnzbd)
+    # it writes its config when it stops
+    [[ $active == active ]] && systemctl stop sabnzbd
+    (cd / && runuser -u "$master" -- sed -i 's/^host = 127\.0\.0\.1$/host = 0.0.0.0/' "/home/${master}/.config/sabnzbd/sabnzbd.ini")
+    [[ $active == active ]] && systemctl start sabnzbd
+    _now_open SABnzbd "http://<your server>:65080/sabnzbd/"
+fi
+unset masterpass
+
 rm /install/.nginx.lock

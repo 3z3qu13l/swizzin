@@ -19,6 +19,13 @@ _nextcloud_sql_quote() {
     printf '%s' "${text//\'/\\\'}"
 }
 
+# _nextcloud_no_answer <variable>: stops the install when a question finds no input left, which would ask it forever
+_nextcloud_no_answer() {
+    echo
+    echo_error "No answer to read: set $1"
+    exit 1
+}
+
 inst=$(which mysql)
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ ! -f /install/.nginx.lock ]]; then
@@ -36,22 +43,31 @@ else
         local s=${1//\\/\\\\}
         printf "'%s'" "${s//\'/\\\'}"
     }
-    echo_query "Please choose a password for the nextcloud mysql user." "hidden"
-    read -s 'nextpass'
-    echo
+    nextpass=$NEXTCLOUD_DB_PASSWORD
+    while [[ -z $nextpass ]]; do
+        echo_query "Please choose a password for the nextcloud mysql user." "hidden"
+        read -s 'nextpass' || _nextcloud_no_answer NEXTCLOUD_DB_PASSWORD
+        echo
+    done
     #Check for existing mysql and install if not found
     if [[ -n $inst ]]; then
         echo_warn "Existing mysql server detected!"
-        echo_query "Please enter mysql root password so that installation may continue." "hidden"
-        read -s 'password'
-        echo
+        # set, even empty (root logs in through the socket), it answers the question
+        if [[ -v NEXTCLOUD_MYSQL_ROOT_PASSWORD ]]; then
+            password=$NEXTCLOUD_MYSQL_ROOT_PASSWORD
+        else
+            echo_query "Please enter mysql root password so that installation may continue." "hidden"
+            read -s 'password'
+            echo
+        fi
     else
-        while [ -z "$password" ]; do
+        password=$NEXTCLOUD_MYSQL_ROOT_PASSWORD
+        while [[ -z $password ]]; do
             echo_query "Please enter a mysql root password" "hidden"
-            read -s 'pass1'
+            read -s 'pass1' || _nextcloud_no_answer NEXTCLOUD_MYSQL_ROOT_PASSWORD
             echo_query "Re-enter password to verify" "hidden"
-            read -s 'pass2'
-            if [ $pass1 = $pass2 ]; then
+            read -s 'pass2' || _nextcloud_no_answer NEXTCLOUD_MYSQL_ROOT_PASSWORD
+            if [[ $pass1 == "$pass2" ]]; then
                 password=$pass1
             else
                 echo_warn "Passwords do not match"
@@ -67,7 +83,7 @@ else
         echo_progress_done "Database installed"
     fi
     #Depends
-    apt_install unzip php-mysql libxml2-dev php-common php-gd php-json php-curl php-zip php-xml php-mbstring
+    apt_install unzip php-mysql php-common php-gd php-json php-curl php-zip php-xml php-mbstring
     #a2enmod rewrite > /dev/null 2>&1
     cd /tmp
 

@@ -76,7 +76,12 @@ EOF
         #shellcheck source=sources/functions/php
         . /etc/swizzin/sources/functions/php
         reload_php_opcache
-        echo_progress_done "Organizr database set up and configured"
+        # Organizr answers its errors in a body curl does not fail on: only its config tells the setup ran
+        if organizr_setup_done; then
+            echo_progress_done "Organizr database set up and configured"
+        else
+            echo_progress_done "Organizr refused its setup, see its answer in $log"
+        fi
     fi
 }
 function organizr_f2b() {
@@ -117,6 +122,8 @@ fi
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/organizr
+. /etc/swizzin/sources/functions/organizr
 organizr_install
 # its setup page makes admin whoever runs it: only the server reaches it while the setup below runs
 organizr_nginx --setup
@@ -124,8 +131,6 @@ touch /install/.organizr.lock
 organizr_setup
 # then without the site password once Organizr has its admin, with it otherwise
 organizr_nginx
-#shellcheck source=sources/functions/organizr
-. /etc/swizzin/sources/functions/organizr
 if ! organizr_setup_done; then
     echo_warn "Organizr's setup is not done (see $log): finish it on /organizr/, behind your site password, then run box update to take that password away"
 fi

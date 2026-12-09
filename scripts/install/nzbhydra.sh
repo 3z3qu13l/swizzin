@@ -82,6 +82,19 @@ EOH2
 systemctl enable -q --now nzbhydra 2>&1 | tee -a $log
 echo_progress_done "Service installed and nzbhydra started"
 
+#shellcheck source=sources/functions/nzbhydra
+. /etc/swizzin/sources/functions/nzbhydra
+echo_progress_start "Setting the NZBHydra login (the master's)"
+# stopped only once its first start is over
+if ! timeout 120 bash -c -- "while ! curl -s -o /dev/null http://127.0.0.1:5076; do sleep 3; done"; then
+    echo_warn "NZBHydra did not answer within 120 seconds"
+fi
+# behind nginx too: other local accounts reach 127.0.0.1 without going through it
+if ! nzbhydra_set_login "$username" "$(_get_user_password "$username")"; then
+    echo_warn "NZBHydra has no login of its own (see $log): box update sets it once NZBHydra has written its config, or set one in its Config > Authorization"
+fi
+echo_progress_done
+
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
     sleep 15

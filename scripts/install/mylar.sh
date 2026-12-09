@@ -31,6 +31,10 @@ http_root = /
 authentication = 0
 EOF
 chown -R "${mylar_owner}": "/home/${mylar_owner}/.config/mylar"
+# behind nginx too: other local accounts reach 127.0.0.1 without going through it
+if ! mylar_set_login "${mylar_owner}" "$(_get_user_password "${mylar_owner}")"; then
+    echo_warn "Mylar has no login of its own (see ${log}): set one in its Settings > Web Interface"
+fi
 echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then

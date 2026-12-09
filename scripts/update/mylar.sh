@@ -15,4 +15,14 @@ if [[ -f /install/.mylar.lock ]]; then
         if systemctl -q is-enabled mylar; then systemctl restart mylar; fi
         echo_progress_done
     fi
+    # installs before December 2026 turned its login off (authentication = 0): it gets its owner's
+    #shellcheck source=sources/functions/mylar
+    . /etc/swizzin/sources/functions/mylar
+    if ! mylar_has_login "${mylar_owner}"; then
+        echo_progress_start "Turning on the Mylar login (its owner's)"
+        if ! mylar_set_login "${mylar_owner}" "$(_get_user_password "${mylar_owner}")" own; then
+            echo_warn "Mylar still has no login of its own (see ${log}): set one in its Settings > Web Interface"
+        fi
+        echo_progress_done
+    fi
 fi

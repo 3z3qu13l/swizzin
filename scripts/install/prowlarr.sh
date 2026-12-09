@@ -115,6 +115,10 @@ _nginx_prowlarr() {
         echo_progress_done "Nginx configured"
     else
         echo_info "$app_name will run on port $app_port"
+        # on every address without nginx: its own login is the only one
+        master=$(_get_master_username)
+        servarr_login_on "$app_name" "$master" "$(_get_user_password "$master")" ||
+            echo_warn "${app_name^} has no login of its own (see $log): anyone reaching port $app_port can use it. Set one in its Settings > General"
     fi
 }
 _install_prowlarr

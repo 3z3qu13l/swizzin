@@ -68,6 +68,15 @@ SCSD
 systemctl enable -q --now sickchill 2>&1 | tee -a $log
 echo_progress_done "Sickchill started"
 
+#shellcheck source=sources/functions/sickbeard
+. /etc/swizzin/sources/functions/sickbeard
+echo_progress_start "Setting the SickChill login (the master's)"
+# behind nginx too: other local accounts reach 127.0.0.1 without going through it
+if ! sickbeard_set_login sickchill "$user" "$(_get_user_password "$user")"; then
+    echo_warn "SickChill has no login of its own (see $log): set one in its Settings > General > Interface"
+fi
+echo_progress_done
+
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
     # Wait for SickChill to generate config.ini on first launch

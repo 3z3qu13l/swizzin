@@ -82,17 +82,21 @@ LID
 }
 
 _lidarr_nginx() {
+    # its first start creates the database the login is written to
+    if ! timeout 30 bash -c -- "while ! curl -sIL http://127.0.0.1:8686 >> \"$log\" 2>&1; do sleep 2; done"; then
+        echo_warn "Lidarr did not answer within 30 seconds"
+    fi
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
-        # its first start creates the database the nginx script writes the login to
-        if ! timeout 30 bash -c -- "while ! curl -sIL http://127.0.0.1:8686 >> \"$log\" 2>&1; do sleep 2; done"; then
-            echo_warn "Lidarr did not answer within 30 seconds"
-        fi
         bash /usr/local/bin/swizzin/nginx/lidarr.sh
         systemctl reload nginx
         echo_progress_done "Nginx configured"
     else
         echo_info "Lidarr will run on port 8686"
+        # on every address without nginx: its own login is the only one
+        master=$(_get_master_username)
+        servarr_login_on lidarr "$master" "$(_get_user_password "$master")" ||
+            echo_warn "Lidarr has no login of its own (see $log): anyone reaching port 8686 can use it. Set one in its Settings > General"
     fi
 }
 

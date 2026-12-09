@@ -72,6 +72,15 @@ systemctl restart sickgear
 sleep 10
 echo_progress_done "Started Sickgear"
 
+#shellcheck source=sources/functions/sickbeard
+. /etc/swizzin/sources/functions/sickbeard
+echo_progress_start "Setting the SickGear login (the master's)"
+# behind nginx too: other local accounts reach 127.0.0.1 without going through it
+if ! sickbeard_set_login sickgear "$user" "$(_get_user_password "$user")"; then
+    echo_warn "SickGear has no login of its own (see $log): set one in its Settings > General > Interface"
+fi
+echo_progress_done
+
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
     bash /usr/local/bin/swizzin/nginx/sickgear.sh

@@ -130,3 +130,24 @@ function servarr_set_login() {
     [[ $active == active ]] && systemctl start "$app"
     return $ret
 }
+
+# servarr_login_on <app> <user> <password>: makes <user> with this password the only login of an *arr app swizzin
+# installed (lidarr, prowlarr, radarr, sonarr) and turns on its Forms login in config.xml, where the app itself wrote
+# its settings (no nginx, or an install from before December 2026). Stops the app while it writes, starts it again if
+# it ran. Fails as servarr_set_login, config.xml then left alone
+function servarr_login_on() {
+    local app=$1 owner active ret=0
+    owner=$(servarr_owner "$app")
+    active=$(systemctl is-active "$app")
+    # it writes config.xml when it stops
+    [[ $active == active ]] && systemctl stop "$app"
+    if servarr_set_login "$app" "$2" "$3"; then
+        (cd / && runuser -u "$owner" -- sed -i -e '/<AuthenticationMethod[ >/]/d' -e '/<AuthenticationRequired[ >/]/d' \
+            -e 's#^</Config>#  <AuthenticationMethod>Forms</AuthenticationMethod>\n  <AuthenticationRequired>Enabled</AuthenticationRequired>\n</Config>#' \
+            "/home/${owner}/.config/${app^}/config.xml") || ret=1
+    else
+        ret=1
+    fi
+    [[ $active == active ]] && systemctl start "$app"
+    return $ret
+}

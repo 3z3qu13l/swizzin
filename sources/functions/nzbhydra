@@ -1,0 +1,106 @@
+#!/bin/bash
+# NZBHydra2: its login (basic, the one nginx passes on) in ~/.config/nzbhydra2/nzbhydra.yml of the master
+
+# nzbhydra_config <user>: prints the path of the user's nzbhydra.yml
+function nzbhydra_config() {
+    echo "/home/$1/.config/nzbhydra2/nzbhydra.yml"
+}
+
+# nzbhydra_has_login <user>: true when the user's NZBHydra asks for a login (authType other than NONE)
+function nzbhydra_has_login() {
+    (cd / && runuser -u "$1" -- grep -qsE '^ +authType: "?(BASIC|FORM|OIDC)"?$' "$(nzbhydra_config "$1")")
+}
+
+# _nzbhydra_obf <text>: prints the text as NZBHydra writes account names in its config ("{OBF}" and base64 of an
+# AES-128-CBC with a key and IV fixed in its source, SensitiveDataObfuscator), so the same text always gives the same
+function _nzbhydra_obf() {
+    local key
+    key=$(printf '%s' 'NZBHydra2-Obfuscation-Key-2024!' | sha256sum) || return 1
+    printf '{OBF}%s' "$(printf '%s' "$1" | openssl enc -aes-128-cbc -K "${key:0:32}" -iv 4e5a4248796472613249563132333435 | base64 -w0)"
+}
+
+# nzbhydra_set_login <user> <password> [own]: as the user, makes <user> with this password (a bcrypt hash) the only
+# account of the user's NZBHydra, with full rights, and turns on its basic login for every area (search, details and
+# downloads, indexer selection, stats, admin). With "own", only changes the password of the account named <user>.
+# Waits up to 60 seconds for the nzbhydra.yml of a first start. Stops NZBHydra while it writes, starts it again if it
+# ran. Fails, the config left alone, on an empty password, a config not written yet, or (own) no account named <user>
+function nzbhydra_set_login() {
+    local user=$1 conf hash obf active ret=0 i
+    conf=$(nzbhydra_config "$user")
+    if [[ -z $2 ]]; then
+        echo "NZBHydra: no password for ${user}, login left as it is" >> "$log"
+        return 1
+    fi
+    # the password goes through stdin
+    hash=$(htpasswd -niBC 10 x <<< "$2" 2>> "$log") || return 1
+    hash=${hash#x:}
+    obf=$(_nzbhydra_obf "$user") || return 1
+    for ((i = 0; i < 30; i++)); do
+        (cd / && runuser -u "$user" -- test -s "$conf") && break
+        sleep 2
+    done
+    active=$(systemctl is-active nzbhydra)
+    [[ $active == active ]] && systemctl stop nzbhydra
+    # The users list ends at the first line, indented no deeper than its key, that is not one of its items. Each
+    # account's fields are on the lines of its item, the first one starting with "- "
+    SWIZ_USER=$user SWIZ_OBF=$obf SWIZ_HASH=$hash SWIZ_MODE=${3:-set} _rewrite_file "$user" "$conf" awk '
+        function flush(i, l) {
+            for (i = 1; i <= n; i++) {
+                if (hit && buf[i] ~ /^ *(- )?password:/) {
+                    l = buf[i]
+                    sub(/password:.*/, "password: \"{bcrypt}" ENVIRON["SWIZ_HASH"] "\"", l)
+                    buf[i] = l
+                    done = 1
+                }
+                print buf[i]
+            }
+            n = hit = 0
+        }
+        list {
+            match($0, /^ */)
+            if ($0 ~ /^ *$/ || RLENGTH > ind || (RLENGTH == ind && substr($0, ind + 1, 2) == "- ")) {
+                if (ENVIRON["SWIZ_MODE"] == "own") {
+                    if (RLENGTH == ind) flush()
+                    buf[++n] = $0
+                    if ($0 ~ /^ *(- )?username:/) {
+                        v = $0
+                        sub(/^ *(- )?username: */, "", v)
+                        gsub(/^"|"$/, "", v)
+                        if (v == ENVIRON["SWIZ_USER"] || v == ENVIRON["SWIZ_OBF"]) hit = 1
+                    }
+                }
+                next
+            }
+            flush()
+            list = 0
+        }
+        /^[^ ]/ { top = $0 }
+        top == "auth:" && ENVIRON["SWIZ_MODE"] == "set" {
+            if ($0 ~ /^ +authType:/) sub(/:.*/, ": \"BASIC\"")
+            if ($0 ~ /^ +restrict(Admin|DetailsDl|IndexerSelection|Search|Stats):/) sub(/:.*/, ": true")
+        }
+        top == "auth:" && /^ +users:/ {
+            match($0, /^ */)
+            ind = RLENGTH
+            list = 1
+            if (ENVIRON["SWIZ_MODE"] == "set") {
+                s = substr($0, 1, ind)
+                print s "users:"
+                print s "- maySeeAdmin: true"
+                print s "  maySeeDetailsDl: true"
+                print s "  maySeeStats: true"
+                print s "  showIndexerSelection: true"
+                print s "  username: \"" ENVIRON["SWIZ_USER"] "\""
+                print s "  password: \"{bcrypt}" ENVIRON["SWIZ_HASH"] "\""
+                done = 1
+                next
+            }
+        }
+        { print }
+        END {
+            if (list) flush()
+            if (!done) exit 1
+        }' || ret=1
+    [[ $active == active ]] && systemctl start nzbhydra
+    return $ret
+}

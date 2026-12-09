@@ -1,5 +1,5 @@
 #!/bin/bash
-# Python: pyenv and its versions, and the venvs the Python apps run in
+# Python: pyenv and its versions, the venvs the Python apps run in, and the login in their ConfigObj ini
 
 # Installs `pyenv` if not yet installed
 function pyenv_install() {
@@ -89,6 +89,43 @@ function python3_venv_run() {
         return 1
     }
     (cd / && runuser -u "$(stat -c %U "$venv")" -- "$venv/bin/$2" "${@:3}")
+}
+
+# The login of a ConfigObj ini (SABnzbd, Medusa, SickChill, SickGear), written with the configobj the app itself
+# reads, which quotes any password right. Arguments: file, section, user key, password key, user, mode: "set" or "own"
+# (fails when the login is someone else's). Password on stdin. Without configobj in the venv, the one Medusa (ext/) or
+# SickGear (lib/) bundle next to their config. Refuses an encryption_version other than 0 in [General]: the app would
+# take the password for an encrypted one
+_configobj_login_py='
+import os, sys
+path, section, ukey, pkey, user, mode = sys.argv[1:7]
+try:
+    from configobj import ConfigObj
+except ImportError:
+    sys.path[:0] = [os.path.join(os.path.dirname(path), d) for d in ("ext", "lib")]
+    from configobj import ConfigObj
+if not os.path.isfile(path):
+    sys.exit(path + " does not exist yet")
+c = ConfigObj(path, encoding="utf-8")
+if str(c.get("General", {}).get("encryption_version", "0")) != "0":
+    sys.exit(path + ": its passwords are encrypted (encryption_version), login left as it is")
+if section not in c:
+    c[section] = {}
+if mode == "own" and c[section].get(ukey, "") != user:
+    sys.exit(path + ": its login is not " + user + ", left as it is")
+c[section][ukey] = user
+c[section][pkey] = sys.stdin.buffer.read().decode("utf-8")
+c.write()'
+
+# python3_configobj_login <app> <file> <section> <user key> <password key> <user> <password> [own]: writes the login
+# into a ConfigObj ini, as the owner of the app's venv (/opt/.venv/<app>), with the code above. The caller stops the
+# app, which writes its config when it stops. Fails on an empty password, and as the code above
+function python3_configobj_login() {
+    if [[ -z $7 ]]; then
+        echo "${1}: no password for ${6}, login left as it is" >> "$log"
+        return 1
+    fi
+    printf '%s' "$7" | python3_venv_run "$1" python3 -I -c "$_configobj_login_py" "$2" "$3" "$4" "$5" "$6" "${8:-set}" >> "$log" 2>&1
 }
 
 # Checks if requirements are installed. Returns 1 if reqs missing.

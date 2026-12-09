@@ -111,6 +111,24 @@ RADC
         echo_progress_done
     fi
 
+    # its own login too, the one nginx passes on: other local accounts reach its port without going through nginx
+    #shellcheck source=sources/functions/bazarr
+    . /etc/swizzin/sources/functions/bazarr
+    password=$(_get_user_password "$user")
+    if [[ -n $password ]]; then
+        # quoted: Bazarr reads each value as a Python literal when it turns the ini into its config.yaml
+        cat >> /opt/bazarr/data/config/config.ini << BAZA
+[auth]
+type = 'basic'
+username = '${user}'
+password = '$(_bazarr_md5 "$password")'
+
+BAZA
+    else
+        echo_warn "No password found for ${user}: Bazarr has no login of its own, set one in its Settings > General"
+    fi
+    unset password
+
     cat >> /opt/bazarr/data/config/config.ini << BAZC
 [general]
 ip = 0.0.0.0
