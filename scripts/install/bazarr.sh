@@ -46,7 +46,7 @@ _install() {
         echo_error "Dependencies failed to install"
         exit 1
     }
-    mkdir -p /opt/bazarr/data/config/
+    _as_user "$user" mkdir -p /opt/bazarr/data/config/
     echo_progress_done "Dependencies installed"
 }
 
@@ -67,7 +67,7 @@ _config() {
             sonarr_config="false"
         fi
 
-        cat >> /opt/bazarr/data/config/config.ini << SONC
+        _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << SONC
 [sonarr]
 apikey = ${sonarrapi} 
 full_update = Daily
@@ -97,7 +97,7 @@ SONC
             radarr_config="false"
         fi
 
-        cat >> /opt/bazarr/data/config/config.ini << RADC
+        _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << RADC
 
 [radarr]
 apikey = ${radarrapi}
@@ -117,7 +117,7 @@ RADC
     password=$(_get_user_password "$user")
     if [[ -n $password ]]; then
         # quoted: Bazarr reads each value as a Python literal when it turns the ini into its config.yaml
-        cat >> /opt/bazarr/data/config/config.ini << BAZA
+        _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << BAZA
 [auth]
 type = 'basic'
 username = '${user}'
@@ -129,22 +129,22 @@ BAZA
     fi
     unset password
 
-    cat >> /opt/bazarr/data/config/config.ini << BAZC
+    _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << BAZC
 [general]
 ip = 0.0.0.0
 base_url = /
 BAZC
 
     if [[ -f /install/.sonarr.lock ]] && [[ "${sonarr_config}" == "true" ]]; then
-        echo "use_sonarr = True" >> /opt/bazarr/data/config/config.ini
+        echo "use_sonarr = True" | _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null
     else
-        echo "use_sonarr = False" >> /opt/bazarr/data/config/config.ini
+        echo "use_sonarr = False" | _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null
     fi
 
     if [[ -f /install/.radarr.lock ]] && [[ "${radarr_config}" == "true" ]]; then
-        echo "use_radarr = True" >> /opt/bazarr/data/config/config.ini
+        echo "use_radarr = True" | _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null
     else
-        echo "use_radarr = False" >> /opt/bazarr/data/config/config.ini
+        echo "use_radarr = False" | _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null
 
     fi
 }

@@ -11,7 +11,7 @@ for user in "${users[@]}"; do
     }
     check_service "flood@$user" || BAD=true
     port=$(_as_user "$user" sed -n 's/^FLOOD_PORT=//p' "/home/$user/.config/flood/env" 2> /dev/null | head -1)
-    [[ $port =~ ^[0-9]{1,5}$ ]] || {
+    _valid_port "$port" || {
         echo_warn "No valid FLOOD_PORT for $user"
         BAD=true
         continue

@@ -88,8 +88,11 @@ if [[ -f /install/.nzbget.lock ]]; then
     for u in $(_get_user_list); do
         conf=/home/${u}/nzbget/nzbget.conf
         _as_user "$u" grep -qsx 'ControlIP=127.0.0.1' "$conf" || continue
-        if ! nzbget_password "$u" > /dev/null; then
-            echo_warn "NZBGet of $u has no password, so it stays on 127.0.0.1: set ControlPassword in ${conf}, then ControlIP to 0.0.0.0"
+        p=$(nzbget_password "$u") && [[ $p != tegbzn6789 ]]
+        rc=$?
+        unset p
+        if ((rc != 0)); then
+            echo_warn "NZBGet of $u has no password of its own, so it stays on 127.0.0.1: set ControlPassword in ${conf}, then ControlIP to 0.0.0.0"
             continue
         fi
         active=$(systemctl is-active nzbget@"$u")

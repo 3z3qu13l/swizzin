@@ -10,8 +10,8 @@ function _get_next_port_from_json() {
     local relpath=".config/transmission-daemon/settings.json"
     while read -r u; do
         [[ -n $u && -f /home/$u/$relpath ]] || continue
-        value=$(_as_user "$u" jq -r --arg k "$key" '.[$k] // empty' "/home/$u/$relpath" 2> /dev/null)
-        [[ $value =~ ^[0-9]{1,5}$ ]] || continue
+        value=$(_as_user "$u" timeout 5 jq -r --arg k "$key" '.[$k] // empty' "/home/$u/$relpath" 2> /dev/null)
+        _valid_port "$value" || continue
         if ((10#$value >= highestvalue)); then
             highestvalue=$((10#$value))
             wasincreased=true

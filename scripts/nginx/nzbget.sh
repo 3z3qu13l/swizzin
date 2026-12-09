@@ -44,7 +44,7 @@ for u in "${users[@]}"; do
     if [[ ! -f /etc/nginx/conf.d/${u}.nzbget.conf ]]; then
         NZBPORT=$(cd / && runuser -u "$u" -- grep ControlPort /home/$u/nzbget/nzbget.conf | cut -d= -f2)
         # the user can edit their config: only a port number goes into nginx
-        if [[ ! $NZBPORT =~ ^[0-9]{1,5}$ ]]; then
+        if ! _valid_port "$NZBPORT"; then
             echo_warn "NZBGet of ${u} has no valid ControlPort, it is not added to nginx"
             continue
         fi

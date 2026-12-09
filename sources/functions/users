@@ -370,11 +370,17 @@ export -f _as_user
 # that user. Fails unless it is a port number: the user writes the file, and the value goes into nginx or a curl call
 function _user_conf_port() {
     local port
-    port=$(_as_user "$1" sed -nE "s/^$3[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p" "$2" 2> /dev/null | head -1)
-    [[ $port =~ ^[0-9]{1,5}$ ]] || return 1
+    port=$(_as_user "$1" timeout 5 sed -nE "s/^$3[[:space:]]*=[[:space:]]*\"?([0-9]+)\"?[[:space:]]*$/\1/p" "$2" 2> /dev/null | head -1)
+    _valid_port "$port" || return 1
     echo "$port"
 }
 export -f _user_conf_port
+
+# _valid_port <value>: true when the value is a TCP port number (1-65535), safe in an nginx conf or in arithmetic
+function _valid_port() {
+    [[ $1 =~ ^[0-9]{1,5}$ ]] && ((10#$1 >= 1 && 10#$1 <= 65535))
+}
+export -f _valid_port
 
 # test's arguments, checked as an account ($1) without its groups. The shell's own test asks the kernel:
 # the test of rust-coreutils (Ubuntu 26.04) reads the mode bits only and ignores ACLs
