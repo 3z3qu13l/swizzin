@@ -53,12 +53,14 @@ The nginx lifecycle, which the reviews keep finding missing:
 
 - An nginx script that moves the app to `127.0.0.1` (or makes its cookie HTTPS only) needs the reverse in `scripts/remove/nginx.sh`, like its Transmission, Deluge and Uptime Kuma blocks (Gotify's for an HTTPS-only cookie): back on its own port, restarted only if it was running. Otherwise `box remove nginx` leaves it unreachable.
 - An app on its own HTTPS port copies the main site's certificate when its server block is written. Add it to the loop in `scripts/install/letsencrypt.sh` that re-runs those nginx scripts, or it keeps the self-signed certificate after `box install letsencrypt`.
+- Its nginx script picks that port with `nginx_own_port` (`sources/functions/nginx`), which keeps it in swizdb `<app>/nginx-port` across `box remove nginx`: add the app to the loop of `scripts/update/nginx.sh` that records the port of existing installs, and `swizdb clear <app>/nginx-port` to its remove script.
 - Check the port read back from the app's config before writing the nginx conf: an empty one breaks nginx for every app.
 
 Security rules for every app:
 
 - Refuse an empty password before creating the admin: `_get_user_password` prints nothing when the master's info file is missing.
 - Root never writes in the master's home with `cat >`, `sed -i`, `mkdir`, `chmod` or `chown`, and never runs the app's CLI there: a planted link would point it at a system file. Do it as the master with `_as_user` (`sources/functions/users`): `_as_user "$user" mkdir -p "$dir"`, `_as_user "$user" tee "$file" > /dev/null` (without the redirect, tee prints what it writes, passwords included); edit a file with `_rewrite_file "$user" "$file" sed ...`.
+- Downloads and builds run as root go in a `mktemp` file or folder (a fixed `/tmp` name can be created first by a local user), registered with `tmp_cleanup_add` (`sources/functions/utils`) so that a failed run removes it too.
 - Never put a password on a command line, which every local user can read. Pass it on stdin; if the app's CLI only takes arguments, write a hash to its database instead.
 - An upgrade that swaps code or migrates a database backs up the database first, keeps the old version until the new one answers, and puts both back if it does not.
 

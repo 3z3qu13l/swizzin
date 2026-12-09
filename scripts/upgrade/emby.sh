@@ -15,14 +15,13 @@ if dpkg --compare-versions ${latest} gt ${current}; then
     releases=https://github.com/MediaBrowser/Emby.Releases/releases/download
     # The installed release is fetched first, so a failed upgrade can always be rolled back to it
     emby_tmp=$(mktemp -d) || exit 1
+    tmp_cleanup_add "$emby_tmp"
     wget -O "$emby_tmp/emby-previous.dpkg" ${releases}/${current}/emby-server-deb_${current}_$(_os_arch).deb >> $log 2>&1 || {
         echo_error "Could not download the installed Emby ${current} to roll back to, not upgrading. To upgrade without a rollback, install the latest .deb by hand with dpkg -i"
-        rm -rf "$emby_tmp"
         exit 1
     }
     wget -O "$emby_tmp/emby.dpkg" ${releases}/${latest}/emby-server-deb_${latest}_$(_os_arch).deb >> $log 2>&1 || {
         echo_error "Emby failed to download"
-        rm -rf "$emby_tmp"
         exit 1
     }
     was_active=$(systemctl is-active emby-server)
@@ -41,10 +40,8 @@ if dpkg --compare-versions ${latest} gt ${current}; then
                 echo_error "Emby could not be upgraded, ${current} was restored"
             fi
         fi
-        rm -rf "$emby_tmp"
         exit 1
     fi
-    rm -rf "$emby_tmp"
 else
     echo_info "Emby is already up to date!"
 fi

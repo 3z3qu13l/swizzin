@@ -30,6 +30,7 @@ _install() {
     dlurl=$(servarr_url "$urlbase") || exit 1
 
     archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
     if ! curl "$dlurl" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
@@ -41,7 +42,6 @@ _install() {
         echo_error "Failed to extract"
         exit 1
     }
-    rm -rf "$archive"
     chown -R "${user}": "$app_dir"
     echo_progress_done "Archive extracted"
 }

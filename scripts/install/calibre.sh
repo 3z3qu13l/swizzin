@@ -30,13 +30,12 @@ _install() {
     if [[ $(_os_arch) = "amd64" ]]; then
         # a fixed /tmp file a local user made first is kept when wget cannot write it, and root would run it
         installer=$(mktemp) || exit 1
+        tmp_cleanup_add "$installer"
         if ! wget https://download.calibre-ebook.com/linux-installer.sh -O "$installer" >> $log 2>&1 ||
             ! bash "$installer" install_dir=/opt >> $log 2>&1; then
-            rm -f "$installer"
             echo_error "failed to install calibre"
             exit 1
         fi
-        rm -f "$installer"
     else
         echo_info "Calibre installer does not support $(_os_arch), falling back to package manager"
         apt_install calibre
@@ -62,12 +61,12 @@ _library() {
 
     # Need to start a library with a book so might as well get some good ass literature here
     books=$(mktemp -d) || exit 1
+    tmp_cleanup_add "$books"
     wget https://www.gutenberg.org/ebooks/59112.epub.images -O "$books/rur.epub" >> $log 2>&1
     wget https://www.gutenberg.org/ebooks/7849.epub.noimages -O "$books/trial.epub" >> $log 2>&1
 
     mkdir -p "$CALIBRE_LIBRARY_PATH"
     calibredb add "$books/rur.epub" "$books/trial.epub" --with-library "$CALIBRE_LIBRARY_PATH"/ >> $log
-    rm -rf "$books"
     chown -R "$CALIBRE_LIBRARY_USER":"$CALIBRE_LIBRARY_USER" "$CALIBRE_LIBRARY_PATH"
     chmod 0770 -R "$CALIBRE_LIBRARY_PATH"
     echo_progress_done "Library installed to $CALIBRE_LIBRARY_PATH"

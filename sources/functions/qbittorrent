@@ -301,6 +301,7 @@ function install_qt_swizzin() {
     if [[ -z ${installed_qt_swizzin} ]] || dpkg --compare-versions ${installed_qt_swizzin} lt ${latest_qt_swizzin}; then
         echo_progress_start "Installing latest qt6-swizzin"
         qt_deb=$(mktemp) || exit 1
+        tmp_cleanup_add "$qt_deb"
         wget -O "$qt_deb" https://github.com/swizzin/qt6_crossbuild/releases/download/${latest_qt_swizzin}/$(_os_distro)-$(_os_codename)-qt6-swizzin-$(_os_arch).deb >> ${log} 2>&1 || {
             echo_error "qt6-swizzin could not be downloaded from github. Setup will not proceed"
             exit 1
@@ -309,6 +310,7 @@ function install_qt_swizzin() {
             echo_error "Something went wrong when installing qt6-swizzin. Setup will not proceed"
             exit 1
         }
+        # a build follows, with /tmp often in memory
         rm -f "$qt_deb"
         echo_progress_done "qt6-swizzin installed"
     fi
@@ -324,6 +326,7 @@ function install_zlib_ng() {
     if [[ -z ${installed_zlib_ng} ]] || dpkg --compare-versions ${installed_zlib_ng} lt ${latest_zlib_ng//_/+}; then
         echo_progress_start "Installing latest zlib-ng"
         zlib_deb=$(mktemp) || exit 1
+        tmp_cleanup_add "$zlib_deb"
         wget -O "$zlib_deb" https://github.com/swizzin/zlib-ng-crossbuild/releases/download/${latest_zlib_ng}/$(_os_distro)-$(_os_codename)-zlib-ng-$(_os_arch).deb >> ${log} 2>&1 || {
             echo_error "zlib-ng could not be downloaded from github. Setup will not proceed"
             exit 1
@@ -332,6 +335,7 @@ function install_zlib_ng() {
             echo_error "Something went wrong when installing zlib-ng. Setup will not proceed"
             exit 1
         }
+        # a build follows, with /tmp often in memory
         rm -f "$zlib_deb"
         echo_progress_done "zlib-ng installed"
     fi
@@ -418,9 +422,9 @@ function build_qbittorrent() {
         echo_error "Could not create a build folder for qBittorrent"
         exit 1
     }
+    tmp_cleanup_add "$qbittorrent_tmp"
     wget -O "$qbittorrent_tmp/release.tar.gz" https://github.com/qbittorrent/qBittorrent/archive/release-${VERSION}.tar.gz >> "${log}" 2>&1 || {
         echo_error "qBittorrent could not be downloaded. Setup will not proceed"
-        rm -rf "$qbittorrent_tmp"
         exit 1
     }
     tar -xvf "$qbittorrent_tmp/release.tar.gz" -C "$qbittorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1

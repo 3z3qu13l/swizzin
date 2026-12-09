@@ -1,6 +1,7 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
-# nginx reload and compression, unit removal, per-user binary apps, release binaries in /usr/bin, app docs links, exec /tmp for builds
+# nginx reload and compression, unit removal, per-user binary apps, release binaries in /usr/bin, app docs links,
+# exec /tmp for builds, temporary paths removed on exit
 
 # Handles rar installation for all distros and architectures
 function install_rar() {
@@ -265,8 +266,7 @@ function app_docs() {
 }
 
 # tmp_exec: remounts /tmp with exec when its live mount is noexec, to compile there; does nothing when /tmp is
-# already exec, so a second call keeps the options the first one saved. Sets an EXIT trap that calls
-# tmp_exec_restore: a script that sets its own EXIT trap afterwards must call tmp_exec_restore in it
+# already exec, so a second call keeps the options the first one saved. tmp_exit restores them when the script ends
 function tmp_exec() {
     local options
     # -f: only the top mount when several are stacked on /tmp
@@ -278,7 +278,7 @@ function tmp_exec() {
         return 0
     }
     tmp_exec_options=$options
-    trap tmp_exec_restore EXIT
+    tmp_exit_trap
 }
 
 # tmp_exec_restore: puts back the exact /tmp mount options tmp_exec found; does nothing if tmp_exec changed nothing
@@ -286,4 +286,26 @@ function tmp_exec_restore() {
     [[ -n $tmp_exec_options ]] || return 0
     mount -o "remount,${tmp_exec_options}" /tmp || echo_warn "Could not restore the /tmp mount options: ${tmp_exec_options}"
     tmp_exec_options=
+}
+
+# tmp_cleanup_add <path>...: removes these temporary files or folders (rm -rf) when the script ends, failed or not,
+# through tmp_exit. Call it right after mktemp, in the script's own shell (not in a $(...) or a pipe)
+function tmp_cleanup_add() {
+    tmp_cleanup_paths+=("$@")
+    tmp_exit_trap
+}
+
+# tmp_exit_trap: makes tmp_exit the EXIT trap, unless the script has set its own (which calls tmp_exit)
+function tmp_exit_trap() {
+    [[ -n $(trap -p EXIT) ]] || trap tmp_exit EXIT
+}
+
+# tmp_exit: the EXIT trap of tmp_exec and tmp_cleanup_add: restores /tmp, removes the registered paths. A script that
+# sets its own EXIT trap must call tmp_exit in it, and put back `trap tmp_exit EXIT` rather than `trap - EXIT`
+function tmp_exit() {
+    tmp_exec_restore
+    if [[ ${#tmp_cleanup_paths[@]} -gt 0 ]]; then
+        rm -rf "${tmp_cleanup_paths[@]}"
+        tmp_cleanup_paths=()
+    fi
 }

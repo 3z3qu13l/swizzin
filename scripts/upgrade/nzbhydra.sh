@@ -27,14 +27,13 @@ if [[ -z $localversion ]] || dpkg --compare-versions ${localversion#v} lt ${late
     echo_progress_start "Upgrading NZBHydra to ${latestversion}"
     # downloaded first, so a failed download leaves the current install in place
     archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
     wget -O "$archive" ${latest} >> ${log} 2>&1 || {
         echo_error "Failed to download NZBHydra ${latestversion}"
-        rm -f "$archive"
         exit 1
     }
     unzip -tq "$archive" >> ${log} 2>&1 || {
         echo_error "The downloaded NZBHydra archive is corrupt"
-        rm -f "$archive"
         exit 1
     }
     cd /opt
@@ -43,10 +42,8 @@ if [[ -z $localversion ]] || dpkg --compare-versions ${localversion#v} lt ${late
     cd nzbhydra2
     unzip "$archive" >> ${log} 2>&1 || {
         echo_error "Failed to extract NZBHydra, reinstall it with: box remove nzbhydra && box install nzbhydra"
-        rm -f "$archive"
         exit 1
     }
-    rm -f "$archive"
 
     chmod +x core nzbhydra2wrapperPy3.py
     echo "$latestversion" > /opt/nzbhydra2/.swizzin_version

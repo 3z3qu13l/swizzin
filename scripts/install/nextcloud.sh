@@ -45,6 +45,9 @@ _nextcloud_db_found() {
     _nextcloud_mysql --batch --skip-column-names <<< "SELECT (SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = 'nextcloud') + (SELECT COUNT(*) FROM mysql.user WHERE User = 'nextcloud' AND Host = 'localhost');"
 }
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 inst=$(which mysql)
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ ! -f /install/.nginx.lock ]]; then
@@ -109,6 +112,7 @@ else
     #a2enmod rewrite > /dev/null 2>&1
     # private to root: in /tmp a local user could create the nextcloud folder or zip first and swap the code
     nc_tmp=$(mktemp -d) || exit 1
+    tmp_cleanup_add "$nc_tmp"
     cd "$nc_tmp"
 
     echo_progress_start "Configuring nginx and php"
@@ -242,13 +246,13 @@ EOF
     zip=latest.zip
     # Nextcloud 35 needs PHP 8.3, bookworm has 8.2: drop this with bookworm
     [[ $(_os_codename) == bookworm ]] && zip=latest-34.zip
-    if ! wget "https://download.nextcloud.com/server/releases/$zip" >> ${log} 2>&1 || ! unzip "$zip" >> ${log} 2>&1; then
+    if ! wget "https://download.nextcloud.com/server/releases/$zip" >> ${log} 2>&1 || ! unzip "$zip" >> ${log} 2>&1 ||
+        [[ -e /srv/nextcloud ]] || ! mv nextcloud /srv; then
         rm -f /etc/nginx/apps/nextcloud.conf
         systemctl reload nginx
-        echo_error "Could not download or extract nextcloud"
+        echo_error "Could not download, extract or move Nextcloud to /srv/nextcloud (left by an earlier install? remove it first), see $log"
         exit 1
     fi
-    mv nextcloud /srv
     cd /tmp
     rm -rf "$nc_tmp"
     echo_progress_done "Nextcloud extracted"
@@ -314,7 +318,7 @@ SQL
         done
     done
     # it holds the master and database passwords: gone whatever happens, a cut session included
-    trap 'rm -f "${ocpath}/config/autoconfig.php"' EXIT
+    tmp_cleanup_add "${ocpath}/config/autoconfig.php"
     (umask 027 && runuser -u www-data -- tee "${ocpath}/config/autoconfig.php" > /dev/null) << EOF
 <?php
 \$AUTOCONFIG = [
@@ -340,7 +344,6 @@ EOF
         sleep 5
     done
     rm -f "${ocpath}/config/autoconfig.php"
-    trap - EXIT
     if ! grep -q "'installed' => true" "${ocpath}/config/config.php" 2> /dev/null; then
         # so that box remove nextcloud can take away the files, the database and its user
         touch /install/.nextcloud.lock

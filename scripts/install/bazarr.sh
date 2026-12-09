@@ -9,6 +9,9 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 _install() {
 
     user=$(cut -d: -f1 < /root/.master.info)
@@ -24,6 +27,7 @@ _install() {
 
     echo_progress_start "Downloading bazarr source"
     archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
     wget https://github.com/morpheus65535/bazarr/releases/latest/download/bazarr.zip -O "$archive" >> $log 2>&1 || {
         echo_error "Failed to download"
         exit 1
@@ -37,7 +41,6 @@ _install() {
         echo_error "Failed to extract zip"
         exit 1
     }
-    rm "$archive"
     echo_progress_done "Zip extracted"
 
     chown -R "${user}": /opt/bazarr

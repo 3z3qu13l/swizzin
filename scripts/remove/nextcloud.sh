@@ -4,7 +4,7 @@
 . /etc/swizzin/sources/functions/utils
 
 rm -rf /srv/nextcloud
-rm -f /etc/nginx/apps/nextcloud.conf
+rm -f /etc/nginx/apps/nextcloud.conf /root/nextcloud.nginx.conf
 nginx_reload
 
 # NEXTCLOUD_REMOVE_MARIADB=yes or no answers without a question

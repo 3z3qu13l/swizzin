@@ -227,9 +227,9 @@ function libtorrent_clone() {
         echo_error "Could not create a build folder for libtorrent"
         exit 1
     }
+    tmp_cleanup_add "$libtorrent_tmp"
     git clone --no-tags --single-branch --branch "${libtorrent_github_tag}" --shallow-submodules --recurse-submodules -j"$(nproc)" --depth 1 "https://github.com/arvidn/libtorrent.git" "$libtorrent_tmp/libtorrent" >> ${log} 2>&1 || {
         echo_error "Libtorrent could not be cloned from git. Setup will not proceed"
-        rm -rf "$libtorrent_tmp"
         exit 1
     }
 }

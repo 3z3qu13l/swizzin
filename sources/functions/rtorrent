@@ -196,10 +196,10 @@ function download_libtorrent_rakshasa() {
         echo_error "Could not create a build folder for libtorrent"
         exit 1
     }
+    tmp_cleanup_add "$libtorrent_tmp"
     curl -sfL ${libtorrentloc} -o "$libtorrent_tmp/libtorrent.tar.gz" &&
         tar -xf "$libtorrent_tmp/libtorrent.tar.gz" -C "$libtorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1 || {
         echo_error "Could not download libtorrent ${libtorrentver}"
-        rm -rf "$libtorrent_tmp"
         exit 1
     }
     cd "$libtorrent_tmp/src"
@@ -256,10 +256,10 @@ function download_rtorrent() {
         echo_error "Could not create a build folder for rtorrent"
         exit 1
     }
+    tmp_cleanup_add "$rtorrent_tmp"
     curl -sfL ${rtorrentloc} -o "$rtorrent_tmp/rtorrent.tar.gz" &&
         tar -xzf "$rtorrent_tmp/rtorrent.tar.gz" -C "$rtorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1 || {
         echo_error "Could not download rtorrent ${rtorrentver}"
-        rm -rf "$rtorrent_tmp"
         exit 1
     }
     cd "$rtorrent_tmp/src"

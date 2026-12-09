@@ -16,6 +16,7 @@ _install_radarr() {
     dlurl=$(servarr_url "https://radarr.servarr.com/v1/update/master/updatefile?os=linux&runtime=netcore") || exit 1
 
     archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
     if ! curl "$dlurl" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
@@ -24,7 +25,6 @@ _install_radarr() {
 
     echo_progress_start "Extracting archive"
     tar -xvf "$archive" -C /opt --no-same-owner >> "$log" 2>&1
-    rm -f "$archive"
     echo_progress_done "Archive extracted"
 
     touch /install/.radarr.lock

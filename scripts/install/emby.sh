@@ -36,6 +36,7 @@ fi
 echo_progress_start "Downloading emby installer"
 current=$(github_latest_version MediaBrowser/Emby.Releases)
 archive=$(mktemp) || exit 1
+tmp_cleanup_add "$archive"
 wget -O "$archive" https://github.com/MediaBrowser/Emby.Releases/releases/download/${current}/emby-server-deb_${current}_$(_os_arch).deb >> $log 2>&1 || {
     echo_error "Failed to download"
     exit 1
@@ -47,7 +48,6 @@ dpkg -i "$archive" >> $log 2>&1 || {
     echo_error "Failed to install package"
     exit 1
 }
-rm "$archive"
 echo_progress_done "Emby package installed"
 
 if [[ -f /install/.nginx.lock ]]; then

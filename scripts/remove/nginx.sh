@@ -2,10 +2,11 @@
 
 systemctl stop -q nginx
 
-# Nextcloud stays, out of reach without nginx, and box install nginx does not write its config again
+# Nextcloud stays, out of reach without nginx, and no script of scripts/nginx writes its config: box install nginx puts
+# this copy back
 if [[ -f /install/.nextcloud.lock && -f /etc/nginx/apps/nextcloud.conf ]]; then
     cp -p /etc/nginx/apps/nextcloud.conf /root/nextcloud.nginx.conf
-    echo_warn "Nextcloud cannot be reached without nginx. Its nginx config is kept in /root/nextcloud.nginx.conf: after box install nginx, move it back to /etc/nginx/apps/ and run systemctl reload nginx. Or remove Nextcloud"
+    echo_warn "Nextcloud cannot be reached without nginx. Its nginx config is kept in /root/nextcloud.nginx.conf, which box install nginx puts back. Or remove Nextcloud"
 fi
 
 # ssl-cert stays: cups and postgresql-common depend on it, vsftpd uses its certificate, and apt would remove

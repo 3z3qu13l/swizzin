@@ -15,6 +15,9 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 # Install fuse
 apt_install fuse
 
@@ -34,14 +37,13 @@ echo_progress_start "Downloading and installing rclone"
 # One-liner to check arch/os type, as well as download latest rclone for relevant system.
 # a fixed /tmp file a local user made first is kept when wget cannot write it, and root would run it
 installer=$(mktemp) || exit 1
+tmp_cleanup_add "$installer"
 
 # Make sure rclone downloads and installs without error before proceeding
 if ! wget -q https://rclone.org/install.sh -O "$installer" >> $log 2>&1 || ! bash "$installer"; then
-    rm -f "$installer"
     echo_error "Rclone installer failed"
     exit 1
 fi
-rm -f "$installer"
 echo_progress_done
 
 allow_other=""

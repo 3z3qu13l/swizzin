@@ -69,9 +69,9 @@ function _install_calibreweb() {
 
     # private to root: a local user could create a fixed /tmp folder first and swap the code before it moves to /opt
     cw_tmp=$(mktemp -d) || exit 1
+    tmp_cleanup_add "$cw_tmp"
     wget -q "https://github.com/janeczku/calibre-web/archive/refs/tags/${tag}.zip" -O "$cw_tmp/calibreweb.zip" >> $log 2>&1 || {
         echo_error "Failed to download source code"
-        rm -rf "$cw_tmp"
         exit 1
     }
 
@@ -81,7 +81,6 @@ function _install_calibreweb() {
     unzip "$cw_tmp/calibreweb.zip" -d "$cw_tmp/src" >> $log 2>&1
     subdir=$(ls "$cw_tmp/src")
     mv "$cw_tmp/src/$subdir" $calibrewebdir
-    rm -rf "$cw_tmp"
     echo_progress_done
 
     echo_progress_start "Creating users and setting permissions"
@@ -109,12 +108,12 @@ _install_kepubify() {
     echo_progress_start "Installing kepubify"
     # a fixed /tmp file a local user made first is kept when wget cannot write it, and would land in /usr/local/bin
     kepubify=$(mktemp) || exit 1
+    tmp_cleanup_add "$kepubify"
     if wget -q "https://github.com/pgaskin/kepubify/releases/download/v3.1.2/kepubify-linux-64bit" -O "$kepubify" >> $log 2>&1; then
         install -o root -g root -m 755 "$kepubify" /usr/local/bin/kepubify
     else
         echo_warn "Could not download kepubify, Kobo conversion is not available"
     fi
-    rm -f "$kepubify"
     #TODO and figure out if it's needed for all cases or not
     echo_progress_done
 }

@@ -10,6 +10,8 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/servarr
 . /etc/swizzin/sources/functions/servarr
 
@@ -25,6 +27,7 @@ _lidarr_install() {
     dlurl=$(servarr_url "$urlbase") || exit 1
 
     archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
     if ! curl "$dlurl" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
@@ -36,7 +39,6 @@ _lidarr_install() {
         echo_error "Failed to extract"
         exit 1
     }
-    rm -rf "$archive"
     chown -R "${user}": /opt/Lidarr
     echo_progress_done "Archive extracted"
 }

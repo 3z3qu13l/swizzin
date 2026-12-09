@@ -11,7 +11,7 @@ function _remove_navidrome() {
     remove_unit navidrome
 
     rm_if_exists /opt/navidrome
-    rm_if_exists "/home/${user}/.config/navidrome"
+    _as_user "$user" rm -rf "/home/${user}/.config/navidrome"
 
     if [[ -f /install/.nginx.lock ]]; then
         rm_if_exists /etc/nginx/apps/navidrome.conf

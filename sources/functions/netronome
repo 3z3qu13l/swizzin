@@ -19,6 +19,7 @@ function netronome_download_latest() {
     }
 
     archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
     if ! curl "$latest" -L -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
@@ -31,6 +32,5 @@ function netronome_download_latest() {
         echo_error "Failed to extract"
         exit 1
     }
-    rm -rf "$archive"
     echo_progress_done "Archive extracted"
 }

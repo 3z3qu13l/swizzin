@@ -10,6 +10,15 @@
 if grep -qs 'nzbget -Q' /etc/systemd/system/nzbget@.service; then
     _service
 fi
+# _nzbget_warn_trusted: tells which download clients lost the free 127.0.0.1 access of the users in trusted[] whose
+# password did not change (those in changed[] get their own warning)
+_nzbget_warn_trusted() {
+    local u kept=()
+    for u in "${trusted[@]}"; do [[ " ${changed[*]} " == *" $u "* ]] || kept+=("$u"); done
+    ((${#kept[@]})) || return 0
+    echo_warn "NZBGet of ${kept[*]} no longer lets 127.0.0.1 in without its login: enter ControlUsername and ControlPassword from /home/<user>/nzbget/nzbget.conf in the NZBGet download client of Sonarr, Radarr, Prowlarr or nzbhydra, which lose their connection to NZBGet until then"
+}
+
 changed=() trusted=()
 for u in $(_get_user_list); do
     # not once only: the login is useless while NZBGet trusts 127.0.0.1, and swizzin never set that address
@@ -30,7 +39,10 @@ if ((${#trusted[@]})) && ! ((${#changed[@]})) && [[ -z $nginx_due ]]; then
     for u in "${trusted[@]}"; do systemctl try-restart "nzbget@${u}" >> "$log" 2>&1; done
     echo_progress_done
 fi
-((${#changed[@]})) || [[ -n $nginx_due ]] || exit 0
+if ! ((${#changed[@]})) && [[ -z $nginx_due ]]; then
+    _nzbget_warn_trusted
+    exit 0
+fi
 
 echo_progress_start "Giving NZBGet a login of its own${changed[*]:+ (${changed[*]})}"
 if [[ -f /install/.nginx.lock ]]; then
@@ -47,4 +59,5 @@ else
 fi
 echo_progress_done
 ((${#changed[@]})) && echo_warn "NZBGet's password of ${changed[*]} is now random: ControlPassword in /home/<user>/nzbget/nzbget.conf. Enter the user's name and it in the NZBGet download client of Sonarr, Radarr, Prowlarr or nzbhydra, which lose their connection to NZBGet until then"
+_nzbget_warn_trusted
 exit 0

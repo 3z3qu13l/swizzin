@@ -234,6 +234,13 @@ for i in "${locks[@]}"; do
     fi
 done
 
+# no script of scripts/nginx writes Nextcloud's config: box remove nginx kept it aside
+if [[ -f /install/.nextcloud.lock && -f /root/nextcloud.nginx.conf ]]; then
+    mv /root/nextcloud.nginx.conf /etc/nginx/apps/nextcloud.conf
+    chown root:root /etc/nginx/apps/nextcloud.conf
+    echo_info "Nextcloud's nginx config, kept by box remove nginx, is back in /etc/nginx/apps/nextcloud.conf"
+fi
+
 echo_progress_start "Restarting nginx"
 nginx_unit_restart
 systemctl restart nginx
