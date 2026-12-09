@@ -13,10 +13,7 @@
 #shellcheck source=sources/functions/servarr
 . /etc/swizzin/sources/functions/servarr
 
-if ! LIDARR_OWNER=$(servarr_owner lidarr "$LIDARR_OWNER"); then
-    echo_info "Setting Lidarr owner = $LIDARR_OWNER"
-    swizdb set "lidarr/owner" "$LIDARR_OWNER"
-fi
+LIDARR_OWNER=$(servarr_install_owner lidarr "$LIDARR_OWNER") || exit 1
 
 _lidarr_install() {
     user="$LIDARR_OWNER"
@@ -46,7 +43,7 @@ _lidarr_install() {
 config() {
 
     echo_progress_start "Creating configuration and service files"
-    _as_user "${user}" mkdir -p "/home/${user}/.config/Lidarr/" "/home/${user}/.tmp"
+    _as_user "${user}" mkdir -p "/home/${user}/.tmp"
     _as_user "${user}" tee "/home/${user}/.config/Lidarr/config.xml" > /dev/null << LID
 <Config>
   <Port>8686</Port>

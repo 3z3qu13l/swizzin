@@ -11,7 +11,6 @@ _install_radarr() {
     apt_install curl mediainfo sqlite3 python3
 
     radarrConfDir="/home/$RADARR_OWNER/.config/Radarr"
-    _as_user "$RADARR_OWNER" mkdir -p "$radarrConfDir"
 
     echo_progress_start "Downloading release archive"
     dlurl=$(servarr_url "https://radarr.servarr.com/v1/update/master/updatefile?os=linux&runtime=netcore") || exit 1
@@ -94,10 +93,7 @@ _nginx_radarr() {
 
 # radarrOwner: the name this variable had before
 RADARR_OWNER=${RADARR_OWNER:-$radarrOwner}
-if ! RADARR_OWNER=$(servarr_owner radarr "$RADARR_OWNER"); then
-    echo_info "Setting Radarr owner = $RADARR_OWNER"
-    swizdb set "radarr/owner" "$RADARR_OWNER"
-fi
+RADARR_OWNER=$(servarr_install_owner radarr "$RADARR_OWNER") || exit 1
 
 _install_radarr
 _nginx_radarr

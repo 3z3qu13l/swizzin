@@ -73,7 +73,7 @@ For the apps marked in the Users column, each user gets their own instance.
 - [ ] Each "own port" app opens on `http://<server>:<port>/` (the port is in the warning) and asks for its login.
 - [ ] Each "removed" app is gone: no lock in `/install`, `box install nginx` does not bring it back, `box install <app>` does.
 - [ ] Each "unreachable" app gets its warning.
-- [ ] No other package goes: `ssl-cert` and what depends on it (cups, PostgreSQL, vsftpd) stay, and PHP stays with a warning when another package needs it (`dpkg -l | grep ^ii` before and after).
+- [ ] No other package goes: `ssl-cert` and what depends on it (cups, PostgreSQL, vsftpd) stay, and PHP stays with a warning when another package needs it or Nextcloud is installed (`dpkg -l | grep ^ii` before and after).
 - [ ] `box install nginx` puts every "own port" app back behind the site.
 
 ## Matrix
@@ -87,10 +87,10 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | App | Web | Install | Upgrade | Remove | Test | chpasswd | Users | Off nginx | Arch | Env | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | autobrr | `/autobrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
-| bazarr | `/bazarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | | Links to Sonarr and Radarr when installed; its own basic login (the master's), which nginx passes on: one prompt; test: 401 without it on port 6767 (at `/bazarr/` behind nginx) |
+| bazarr | `/bazarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | | Links to Sonarr and Radarr when installed; its own basic login (the master's), which nginx passes on: one prompt; test: 401 without it on port 6767, at its `base_url` (`/bazarr/` behind nginx and after `box remove nginx`) |
 | btsync | direct 8888 | ☐ | — | ☐ | ☐ | ☐ | | | | `BTSYNC_PURGE` | Unit `resilio-sync`; web UI on `https://<server address>:8888` (Resilio's self-signed certificate), the master's login set in `/etc/resilio-sync/config.json`; `box remove` asks before deleting `~/.config/resilio-sync` |
 | calibre | | ☐ | ☐ | ☐ | ☐ | | | | | `CALIBRE_LIBRARY_*` | Command-line tools; needed by calibrecs and calibreweb |
-| calibrecs | `/calibrecs/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `CALIBRE_LIBRARY_*` | Needs calibre; its own login (the library user's, `~/.config/calibrecs/server-users.sqlite`), basic behind nginx, which passes it on: one prompt; test: 401 without it on port 8089 (at `/calibrecs/` behind nginx) |
+| calibrecs | `/calibrecs/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `CALIBRE_LIBRARY_*` | Needs calibre; its own login (the library user's, `~/.config/calibrecs/server-users.sqlite`), basic behind nginx, which passes it on: one prompt; test: 401 without it on `ajax/library-info`, port 8089 (under `/calibrecs/` behind nginx): its index page answers without it |
 | calibreweb | `/calibreweb/` | ☐ | — | ☐ | gen. | | | | | `CALIBRE_LIBRARY_*` | Needs calibre |
 | decluttarr | | ☐ | ☐ | ☐ | ☐ | | | | | `DECLUTTARR_PURGE` | No web page; needs Sonarr, Radarr, Lidarr, Readarr or Sportarr; starts in test run (removes nothing); `box remove` asks before deleting `~/.config/decluttarr` |
 | deluge | `/deluge/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `DELUGE_VERSION` | Asks which version; also test `box test delugeweb` |
@@ -114,14 +114,14 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | lounge | `/irc/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | | The Lounge |
 | medusa | `/medusa/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | | Its own login page (the master's) after the site password; `/opt/medusa` mode 700 |
 | mylar | `/mylar/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | Its own basic login (its owner's), which nginx passes on: one prompt |
-| navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Uses ffmpeg when installed; admin is the master; chpasswd only warns |
+| navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Uses ffmpeg when installed; admin is the master; chpasswd only warns. Install exits 1 (lock kept, Navidrome closed) when the master could not be made admin |
 | netdata | `/netdata/` | ☐ | — | ☐ | gen. | | | unreachable | | | No login of its own: behind nginx it listens on 127.0.0.1 only; without nginx, on every address without a password |
 | netronome | `/netronome/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
-| nextcloud | `/nextcloud/` | ☐ | — | ☐ | ☐ | | | | | `NEXTCLOUD_*` | Needs nginx; database; set up by the install, the master as admin; the test reads `status.php` without the site password |
+| nextcloud | `/nextcloud/` | ☐ | — | ☐ | ☐ | | | unreachable | | `NEXTCLOUD_*` | Needs nginx; database; set up by the install, the master as admin; the test reads `status.php` without the site password. Install stops at once on a nextcloud database or user already in MariaDB; remove drops them, even with `NEXTCLOUD_REMOVE_MARIADB=yes`. `box remove nginx` keeps PHP and saves its nginx config in `/root/nextcloud.nginx.conf` |
 | nginx | site | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade nginx` resets its config; see `box remove nginx` above |
 | notifiarr | `/notifiarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | `NOTIFIARR_API_KEY` | Needs a notifiarr.com API key |
 | nzbget | `/nzbget/` | ☐ | ☐ | ☐ | ☐ | | ☐ | own port | | | Each user's NZBGet has a random password (ControlPassword in `~/nzbget/nzbget.conf`), sent by nginx after the site password; test: 401 without it on its port |
-| nzbhydra | `/nzbhydra/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Java; its own basic login (the master's) on every area, which nginx passes on: one prompt; test: 401 without it on port 5076 (at `/nzbhydra/` behind nginx) |
+| nzbhydra | `/nzbhydra/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Java; its own basic login (the master's) on every area, which nginx passes on: one prompt; test: 401 without it on port 5076, at its `urlBase` (`/nzbhydra/` behind nginx and after `box remove nginx`) |
 | ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | ☐ | | own port | amd64, arm64 | `OMBI_PURGE` | Admin is the master; chpasswd only warns |
 | organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it; site password in front until its setup is done |
 | panel | `/` | ☐ | ☐ | ☐ | ☐ | | | removed | | | The swizzin web panel. `box remove nginx` deletes its files but keeps `/install/.panel.lock`, so `box install panel` then answers "already installed" |
@@ -141,7 +141,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | shellinabox | `/shell/` | ☐ | — | ☐ | ☐ | | | own port | | | Web terminal on port 4200 |
 | shinkro | `/shinkro/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | Password written as an argon2id hash into `shinkro.db` (`argon2` package, installed by the install, removed with shinkro when it brought it) |
 | sickchill | `/sickchill/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | | Its own login (the master's), which nginx passes on: one prompt; `/opt/sickchill` mode 700 |
-| sickgear | `/sickgear/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | | Its own login page (the master's) after the site password; `/opt/sickgear` mode 700 |
+| sickgear | `/sickgear/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | | Its own login page (the master's) after the site password, which answers 401: the test checks that `/sickgear/` through nginx answers 2xx/3xx; `/opt/sickgear` mode 700 |
 | sonarr | `/sonarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `SONARR_OWNER`, `SONARR_PURGE` | Upgrades itself from its UI; API and calendar feed with its key, no site password; its own login: the master's behind nginx, after the site password, its owner's without (set once by `box update` on older installs); test: 401 without it |
 | sportarr | `/sportarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | API with its key; IPTV paths keep the site password |
 | superstation | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |

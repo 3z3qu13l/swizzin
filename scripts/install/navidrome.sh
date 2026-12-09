@@ -112,7 +112,13 @@ _systemd
 
 # on 127.0.0.1 until the master is its admin
 systemctl enable -q --now navidrome.service &>> "${log}"
-navidrome_create_admin install
+admin_made=1
+navidrome_create_admin install || admin_made=''
 _nginx
+# even closed: box remove needs it, box update opens it once the master is its admin
 touch "/install/.navidrome.lock"
+if [[ -z $admin_made ]]; then
+    echo_error "Navidrome is installed but stays closed: the master is not its admin (see above)"
+    exit 1
+fi
 echo_success "navidrome installed"

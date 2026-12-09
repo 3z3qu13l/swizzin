@@ -80,6 +80,16 @@ check_port() {
 
 }
 
+# local_url <port> <base>: prints http://127.0.0.1:<port>/<base>/, the base path as read from the app's config (quotes
+# and slashes trimmed; left out unless it is a plain path)
+local_url() {
+    local base=${2//[\'\"]/}
+    base=${base#/}
+    base=${base%/}
+    [[ $base =~ ^[A-Za-z0-9/_-]*$ ]] || base=
+    echo "http://127.0.0.1:${1}/${base:+$base/}"
+}
+
 # check_login_asked <name> <url>: fails unless the app answers 401 at this local URL to a request without its login, as
 # it would to another local account (or the network, off nginx)
 check_login_asked() {

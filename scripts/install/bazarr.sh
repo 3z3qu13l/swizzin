@@ -50,64 +50,45 @@ _install() {
     echo_progress_done "Dependencies installed"
 }
 
-_config() {
-    if [[ -f /install/.sonarr.lock ]]; then
-        echo_progress_start "Configuring bazarr to work with sonarr"
+# _arr_section <app> <section>: appends that section of Bazarr's config.ini (sonarr or radarr), with the app's local
+# port, URL base and API key read as the app's owner (servarr_api). Fails with a warning when they cannot be read
+_arr_section() {
+    local api url port base
+    if ! api=$(servarr_api "$1"); then
+        echo_warn "${1^} configuration was not found, configure api key, port and url base manually in bazarr"
+        return 1
+    fi
+    url=${api% *}
+    url=${url#http://127.0.0.1:}
+    port=${url%%/*}
+    base=${url#"$port"}
+    _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << ARRC
 
-        # TODO: Use owner when the updaters are merged
-        sonarrConfigFile=/home/${user}/.config/Sonarr/config.xml
-
-        if [[ -f "${sonarrConfigFile}" ]]; then
-            sonarrapi=$(grep -oP "ApiKey>\K[^<]+" "${sonarrConfigFile}")
-            sonarrport=$(grep -oP "\<Port>\K[^<]+" "${sonarrConfigFile}")
-            sonarrbase=$(grep -oP "UrlBase>\K[^<]+" "${sonarrConfigFile}")
-            sonarr_config="true"
-        else
-            echo_warn "Sonarr configuration was not found in ${sonarrConfigFile}, configure api key, port and url base manually in bazarr"
-            sonarr_config="false"
-        fi
-
-        _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << SONC
-[sonarr]
-apikey = ${sonarrapi} 
+[$2]
+apikey = ${api#* }
 full_update = Daily
 ip = 127.0.0.1
 only_monitored = False
-base_url = /${sonarrbase}
+base_url = ${base:-/}
 ssl = False
-port = ${sonarrport}
-SONC
+port = ${port}
+ARRC
+}
 
+_config() {
+    #shellcheck source=sources/functions/servarr
+    . /etc/swizzin/sources/functions/servarr
+    sonarr_config=false
+    radarr_config=false
+    if [[ -f /install/.sonarr.lock ]]; then
+        echo_progress_start "Configuring bazarr to work with sonarr"
+        _arr_section sonarr sonarr && sonarr_config=true
         echo_progress_done
     fi
 
     if [[ -f /install/.radarr.lock ]]; then
         echo_progress_start "Configuring bazarr to work with radarr"
-
-        # TODO: Use owner when the updaters are merged
-        radarrConfigFile=/home/${user}/.config/Radarr/config.xml
-
-        if [[ -f "${radarrConfigFile}" ]]; then
-            radarrapi=$(grep -oP "ApiKey>\K[^<]+" "${radarrConfigFile}")
-            radarrport=$(grep -oP "\<Port>\K[^<]+" "${radarrConfigFile}")
-            radarrbase=$(grep -oP "UrlBase>\K[^<]+" "${radarrConfigFile}")
-            radarr_config="true"
-        else
-            echo_warn "Radarr configuration was not found in ${radarrConfigFile}, configure api key, port and url base manually in bazarr"
-            radarr_config="false"
-        fi
-
-        _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << RADC
-
-[radarr]
-apikey = ${radarrapi}
-full_update = Daily
-ip = 127.0.0.1
-only_monitored = False
-base_url = /${radarrbase}
-ssl = False
-port = ${radarrport}
-RADC
+        _arr_section radarr radarr && radarr_config=true
         echo_progress_done
     fi
 

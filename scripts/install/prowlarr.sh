@@ -9,10 +9,7 @@
 . /etc/swizzin/sources/functions/servarr
 
 app_name="prowlarr"
-if ! PROWLARR_OWNER=$(servarr_owner "$app_name" "$PROWLARR_OWNER"); then
-    echo_info "Setting ${app_name^} owner = $PROWLARR_OWNER"
-    swizdb set "$app_name/owner" "$PROWLARR_OWNER"
-fi
+PROWLARR_OWNER=$(servarr_install_owner "$app_name" "$PROWLARR_OWNER") || exit 1
 user="$PROWLARR_OWNER"
 swiz_configdir="/home/$user/.config"
 app_configdir="$swiz_configdir/${app_name^}"
@@ -28,8 +25,6 @@ app_branch="master"
 #ToDo: Update branch
 
 _install_prowlarr() {
-    _as_user "$user" mkdir -p "$app_configdir"
-
     apt_install "${app_reqs[@]}"
 
     echo_progress_start "Downloading release archive"

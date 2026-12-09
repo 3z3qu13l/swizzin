@@ -25,6 +25,23 @@ function servarr_owner() {
     return 1
 }
 
+# servarr_install_owner <app> [<owner>]: for an install: prints the owner (servarr_owner), after creating its
+# ~/.config/<App> as the owner and storing the owner in swizdb. Fails with an error, nothing stored, when the owner
+# cannot create that folder (a link planted there): the install stops before it downloads or writes anything
+function servarr_install_owner() {
+    local owner store=0
+    owner=$(servarr_owner "$1" "$2") || store=1
+    if ! _as_user "$owner" mkdir -p "/home/${owner}/.config/${1^}" >> "$log" 2>&1; then
+        echo_error "${owner} cannot create /home/${owner}/.config/${1^}: ${1^} was not installed" >&2
+        return 1
+    fi
+    if ((store)); then
+        echo_info "Setting ${1^} owner = $owner" >&2
+        swizdb set "$1/owner" "$owner"
+    fi
+    echo "$owner"
+}
+
 # servarr_config <app>: prints the config.xml of an *arr app (lidarr, prowlarr, radarr, readarr, sonarr, sportarr),
 # read as its owner, so that root never follows a link planted there. Fails when it cannot be read
 function servarr_config() {
@@ -54,8 +71,9 @@ function servarr_api() {
 }
 
 # The login of an *arr app in its database (Users table, of which the app reads exactly one row). Arguments: database,
-# user, hash rounds, mode: "check" (exits 0 when the table is there), "set" (makes the user the only login) or "own"
-# (changes the user's password, or adds the user to an empty table, and fails when the login is someone else's).
+# user, hash rounds, mode: "check" (exits 0 when the table is there and, given a user, holds only that user), "set"
+# (makes the user the only login) or "own" (changes the user's password, or adds the user to an empty table, and fails
+# when the login is someone else's).
 # Password on stdin, hashed as the app does (PBKDF2-HMAC-SHA512, 16 byte salt, 32 byte key)
 _servarr_login_py='
 import base64, hashlib, os, sqlite3, sys, uuid
@@ -65,9 +83,9 @@ if not os.path.isfile(db):
 con = sqlite3.connect("file:" + db + ("?mode=ro" if mode == "check" else ""), uri=True)
 if "Salt" not in [c[1] for c in con.execute("PRAGMA table_info(Users)")]:
     sys.exit(db + " has no Users table with a Salt column")
-if mode == "check":
-    sys.exit(0)
 names = [r[0] for r in con.execute("SELECT Username FROM Users")]
+if mode == "check":
+    sys.exit(0 if not user or [n.lower() for n in names] == [user] else 1)
 if mode == "own" and names and names != [user]:
     sys.exit(db + ": its login is " + ", ".join(names) + ", not " + user + ", left as it is")
 salt = os.urandom(16)
@@ -129,6 +147,11 @@ function servarr_login_method() {
 # servarr_login_ready <app>: true when the app's database has its login table (made by the app's first start)
 function servarr_login_ready() {
     _servarr_login "$1" "" check
+}
+
+# servarr_login_is <app> <user>: true when <user> is the only login in the app's database
+function servarr_login_is() {
+    _servarr_login "$1" "$2" check
 }
 
 # servarr_set_login <app> <user> <password> [own]: makes <user> with this password the only login of an *arr app

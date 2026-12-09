@@ -2,6 +2,12 @@
 
 systemctl stop -q nginx
 
+# Nextcloud stays, out of reach without nginx, and box install nginx does not write its config again
+if [[ -f /install/.nextcloud.lock && -f /etc/nginx/apps/nextcloud.conf ]]; then
+    cp -p /etc/nginx/apps/nextcloud.conf /root/nextcloud.nginx.conf
+    echo_warn "Nextcloud cannot be reached without nginx. Its nginx config is kept in /root/nextcloud.nginx.conf: after box install nginx, move it back to /etc/nginx/apps/ and run systemctl reload nginx. Or remove Nextcloud"
+fi
+
 # ssl-cert stays: cups and postgresql-common depend on it, vsftpd uses its certificate, and apt would remove
 # what depends on it
 nginx_dependants=$(apt_dependants nginx libnginx-mod-http-fancyindex | grep -vE '^(nginx|libnginx-mod-|python3-certbot-nginx$)')
@@ -11,7 +17,9 @@ apt_remove --purge 'nginx-*'
 # apt would also remove every package that depends on PHP (php-common is under all of them); pkg-php-tools and
 # dh-php come with php-dev, a recommends of it
 php_dependants=$(apt_dependants php-common | grep -vE '^(php([0-9.]+)?(-|$)|pkg-php-tools$|dh-php$)')
-if [[ -n $php_dependants ]]; then
+if [[ -f /install/.nextcloud.lock ]]; then
+    echo_warn "PHP stays: Nextcloud, still installed, runs on it"
+elif [[ -n $php_dependants ]]; then
     echo_warn "PHP stays, removing it would also remove: ${php_dependants//$'\n'/ }"
 else
     apt_remove php php-cli php-fpm php-dev php-xml php-curl php-xmlrpc php-json php-opcache
@@ -340,9 +348,11 @@ for app in sonarr radarr lidarr prowlarr readarr; do
     [[ -f /install/.${app}.lock ]] || continue
     owner=$(servarr_owner "$app")
     xml=/home/${owner}/.config/${app^}/config.xml
-    # its owner's login, the one it gets without nginx
-    if [[ $app != readarr && $(servarr_login_method "$app") == None ]]; then
-        servarr_login_on "$app" "$owner" "$(_get_user_password "$owner")"
+    # its owner's login, the one it gets without nginx, in place of none or of the master's that nginx asked
+    if [[ $app != readarr ]] && { [[ $(servarr_login_method "$app") == None ]] ||
+        { [[ $owner != "$master" ]] && servarr_login_is "$app" "$master"; }; }; then
+        servarr_login_on "$app" "$owner" "$(_get_user_password "$owner")" ||
+            echo_warn "${app^} could not get the login of ${owner}, its owner (see $log)"
     fi
     if [[ $(servarr_login_method "$app") =~ ^(Forms|Basic)$ ]]; then
         active=$(systemctl is-active "$app")
@@ -391,7 +401,7 @@ for app in medusa sickchill sickgear; do
         active=$(systemctl is-active "$app")
         # it writes its config when it stops
         [[ $active == active ]] && systemctl stop "$app"
-        (cd / && runuser -u "$(stat -c %U "/opt/$app")" -- sed -i 's/^web_host = .*/web_host = 0.0.0.0/' "/opt/$app/config.ini")
+        (cd / && runuser -u "$(stat -c %U "/opt/$app")" -- sed -i 's/^\([[:space:]]*web_host = \).*/\10.0.0.0/' "/opt/$app/config.ini")
         [[ $active == active ]] && systemctl start "$app"
         _now_open "${app^}" "http://<your server>:8081/${app}/"
     else

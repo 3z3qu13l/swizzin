@@ -27,6 +27,24 @@ _nextcloud_no_answer() {
     exit 1
 }
 
+# _nextcloud_mysql_errors: copies to the log only the error codes of the mysql messages on stdin: an error can quote its
+# statement, a password with it
+_nextcloud_mysql_errors() {
+    grep -o '^ERROR [0-9]* ([0-9A-Z]*)' >> "$log"
+}
+
+# _nextcloud_mysql [<mysql option>...]: runs mysql as root on the SQL of stdin, root's password ($password) in the
+# environment, which only root can read, unlike the command line. Errors as _nextcloud_mysql_errors
+_nextcloud_mysql() {
+    MYSQL_PWD=$password mysql --user=root "$@" 2> >(_nextcloud_mysql_errors)
+}
+
+# _nextcloud_db_found: prints how many of the nextcloud database and its user nextcloud@localhost exist (0 to 2).
+# Fails when root cannot log in
+_nextcloud_db_found() {
+    _nextcloud_mysql --batch --skip-column-names <<< "SELECT (SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = 'nextcloud') + (SELECT COUNT(*) FROM mysql.user WHERE User = 'nextcloud' AND Host = 'localhost');"
+}
+
 inst=$(which mysql)
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ ! -f /install/.nginx.lock ]]; then
@@ -75,56 +93,21 @@ else
             systemctl start mysql
         fi
         # on stdin, out of the process list; SET PASSWORD keeps root's login through the socket
-        mysql --user=root <<< "SET PASSWORD FOR root@localhost = PASSWORD('$(_nextcloud_quote "$password")');"
+        mysql --user=root <<< "SET PASSWORD FOR root@localhost = PASSWORD('$(_nextcloud_quote "$password")');" 2> >(_nextcloud_mysql_errors)
         echo_progress_done "Database installed"
+    fi
+    found=$(_nextcloud_db_found) || {
+        echo_error "Could not log in to the database as root (wrong mysql root password?), see $log"
+        exit 1
+    }
+    if [[ $found != 0 ]]; then
+        echo_error "The database already has a nextcloud database or user (left by an earlier install?): drop them (DROP DATABASE nextcloud; DROP USER nextcloud@localhost;), then install Nextcloud again"
+        exit 1
     fi
     #Depends
     apt_install unzip php-mysql php-common php-gd php-json php-curl php-zip php-xml php-mbstring
     #a2enmod rewrite > /dev/null 2>&1
     cd /tmp
-
-    echo_progress_start "Downloading and extracting Nextcloud"
-    zip=latest.zip
-    # Nextcloud 35 needs PHP 8.3, bookworm has 8.2: drop this with bookworm
-    [[ $(_os_codename) == bookworm ]] && zip=latest-34.zip
-    wget "https://download.nextcloud.com/server/releases/$zip" >> ${log} 2>&1 || {
-        echo_error "Could not download nextcloud"
-        exit 1
-    }
-    unzip "$zip" >> ${log} 2>&1
-    mv nextcloud /srv
-    rm -rf "/tmp/$zip"
-    echo_progress_done "Nextcloud extracted"
-
-    #Set permissions as per nextcloud
-    echo_progress_start "Configuring permissions"
-    ocpath='/srv/nextcloud'
-    htuser='www-data'
-    htgroup='www-data'
-    rootuser='root'
-
-    mkdir -p $ocpath/data
-    mkdir -p $ocpath/assets
-    mkdir -p $ocpath/updater
-    find ${ocpath}/ -type f -print0 | xargs -0 chmod 0640
-    find ${ocpath}/ -type d -print0 | xargs -0 chmod 0750
-    chown -R ${rootuser}:${htgroup} ${ocpath}/
-    chown -R ${htuser}:${htgroup} ${ocpath}/apps/
-    chown -R ${htuser}:${htgroup} ${ocpath}/assets/
-    chown -R ${htuser}:${htgroup} ${ocpath}/config/
-    chown -R ${htuser}:${htgroup} ${ocpath}/data/
-    chown -R ${htuser}:${htgroup} ${ocpath}/themes/
-    chown -R ${htuser}:${htgroup} ${ocpath}/updater/
-    chmod +x ${ocpath}/occ
-    if [ -f ${ocpath}/.htaccess ]; then
-        chmod 0644 ${ocpath}/.htaccess
-        chown ${rootuser}:${htgroup} ${ocpath}/.htaccess
-    fi
-    if [ -f ${ocpath}/data/.htaccess ]; then
-        chmod 0644 ${ocpath}/data/.htaccess
-        chown ${rootuser}:${htgroup} ${ocpath}/data/.htaccess
-    fi
-    echo_progress_done "Permissions set"
 
     echo_progress_start "Configuring nginx and php"
     #shellcheck source=sources/functions/php
@@ -248,24 +231,68 @@ location ^~ /nextcloud {
     }
 }
 EOF
-    # now: the autoconfig.php written below must never be served as a plain file, and the setup request needs PHP
+    # before the files are in /srv, which the default site serves: autoconfig.php must never be served as a plain file,
+    # nor index.php before the setup, and the setup request needs PHP
     systemctl reload nginx
     echo_progress_done
 
+    echo_progress_start "Downloading and extracting Nextcloud"
+    zip=latest.zip
+    # Nextcloud 35 needs PHP 8.3, bookworm has 8.2: drop this with bookworm
+    [[ $(_os_codename) == bookworm ]] && zip=latest-34.zip
+    if ! wget "https://download.nextcloud.com/server/releases/$zip" >> ${log} 2>&1 || ! unzip "$zip" >> ${log} 2>&1; then
+        rm -f /etc/nginx/apps/nextcloud.conf
+        systemctl reload nginx
+        echo_error "Could not download or extract nextcloud"
+        exit 1
+    fi
+    mv nextcloud /srv
+    rm -rf "/tmp/$zip"
+    echo_progress_done "Nextcloud extracted"
+
+    #Set permissions as per nextcloud
+    echo_progress_start "Configuring permissions"
+    ocpath='/srv/nextcloud'
+    htuser='www-data'
+    htgroup='www-data'
+    rootuser='root'
+
+    mkdir -p $ocpath/data
+    mkdir -p $ocpath/assets
+    mkdir -p $ocpath/updater
+    find ${ocpath}/ -type f -print0 | xargs -0 chmod 0640
+    find ${ocpath}/ -type d -print0 | xargs -0 chmod 0750
+    chown -R ${rootuser}:${htgroup} ${ocpath}/
+    chown -R ${htuser}:${htgroup} ${ocpath}/apps/
+    chown -R ${htuser}:${htgroup} ${ocpath}/assets/
+    chown -R ${htuser}:${htgroup} ${ocpath}/config/
+    chown -R ${htuser}:${htgroup} ${ocpath}/data/
+    chown -R ${htuser}:${htgroup} ${ocpath}/themes/
+    chown -R ${htuser}:${htgroup} ${ocpath}/updater/
+    chmod +x ${ocpath}/occ
+    if [ -f ${ocpath}/.htaccess ]; then
+        chmod 0644 ${ocpath}/.htaccess
+        chown ${rootuser}:${htgroup} ${ocpath}/.htaccess
+    fi
+    if [ -f ${ocpath}/data/.htaccess ]; then
+        chmod 0644 ${ocpath}/data/.htaccess
+        chown ${rootuser}:${htgroup} ${ocpath}/data/.htaccess
+    fi
+    echo_progress_done "Permissions set"
+
     echo_progress_start "Configuring database"
-    # The root password goes in the environment, which only root can read, unlike the command line.
-    # --force goes on after a failed statement, as the separate commands used to
     db_failed=''
-    MYSQL_PWD=$password mysql --user=root --force >> "$log" 2>&1 << SQL || db_failed=1
+    _nextcloud_mysql > /dev/null << SQL || db_failed=1
 CREATE DATABASE nextcloud;
 CREATE USER nextcloud@localhost IDENTIFIED BY '$(_nextcloud_quote "$nextpass")';
 GRANT ALL PRIVILEGES ON nextcloud.* TO nextcloud@localhost;
 FLUSH PRIVILEGES;
 SQL
+    [[ $(_nextcloud_db_found) == 2 ]] || db_failed=1
     if [[ -n $db_failed ]]; then
         # so that box remove nextcloud can take away the files and what the database got
         touch /install/.nextcloud.lock
-        echo_error "The Nextcloud database or its user could not be created (wrong mysql root password, or left by an earlier install?), see $log. Run box remove nextcloud, then install it again"
+        echo_error "The Nextcloud database or its user could not be created, see $log. Run box remove nextcloud, then install it again"
         exit 1
     fi
     echo_progress_done "Database configured"

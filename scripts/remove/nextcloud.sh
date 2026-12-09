@@ -8,26 +8,29 @@ rm -f /etc/nginx/apps/nextcloud.conf
 nginx_reload
 
 # NEXTCLOUD_REMOVE_MARIADB=yes or no answers without a question
+remove_mariadb=''
 if [[ $NEXTCLOUD_REMOVE_MARIADB == yes ]] || { [[ -z $NEXTCLOUD_REMOVE_MARIADB ]] && ask "Would you like to also remove the mysql/mariadb server?" N; }; then
-    apt_remove mariadb-server --purge
-else
-    # set, even empty (root logs in through the socket), it answers the question
-    if [[ -v NEXTCLOUD_MYSQL_ROOT_PASSWORD ]]; then
-        password=$NEXTCLOUD_MYSQL_ROOT_PASSWORD
-    else
-        echo_query "Please enter mysql root password so that nextcloud database and user can be dropped." "hidden"
-        read -s 'password'
-        echo
-    fi
-    echo_progress_start "Dropping nextcloud tables and user"
-    # the password goes in the environment, which only root can read, unlike the command line
-    export MYSQL_PWD=$password
-    host=$(mysql -u root --execute="select host from mysql.user where user = 'nextcloud';" | grep -E "localhost|127.0.0.1")
-    mysql --user="root" --execute="DROP DATABASE nextcloud;"
-    mysql --user="root" --execute="DROP USER nextcloud@$host;"
-    unset MYSQL_PWD
-    echo_progress_done "Nextcloud dropped from database"
+    remove_mariadb=1
 fi
+# set, even empty (root logs in through the socket), it answers the question. The server removed, root's socket login
+# (which the install keeps) is tried
+if [[ -v NEXTCLOUD_MYSQL_ROOT_PASSWORD || -n $remove_mariadb ]]; then
+    password=$NEXTCLOUD_MYSQL_ROOT_PASSWORD
+else
+    echo_query "Please enter mysql root password so that nextcloud database and user can be dropped." "hidden"
+    read -s 'password'
+    echo
+fi
+# dropped even when the server goes: apt keeps /var/lib/mysql, where a later install would find them
+echo_progress_start "Dropping nextcloud tables and user"
+# the password goes in the environment, which only root can read, unlike the command line
+if MYSQL_PWD=$password mysql --user=root >> "$log" 2>&1 <<< "DROP DATABASE IF EXISTS nextcloud; DROP USER IF EXISTS nextcloud@localhost, nextcloud@'127.0.0.1';"; then
+    echo_progress_done "Nextcloud dropped from database"
+else
+    echo_warn "The nextcloud database and user could not be dropped (see $log): a later install stops on them until you drop them (DROP DATABASE nextcloud; DROP USER nextcloud@localhost;)"
+fi
+unset password
+[[ -n $remove_mariadb ]] && apt_remove mariadb-server --purge
 # Nextcloud is gone: a failed package removal below must not leave it marked installed
 rm -f /install/.nextcloud.lock
 

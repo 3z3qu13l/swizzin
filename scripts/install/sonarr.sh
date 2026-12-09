@@ -8,12 +8,7 @@
 . /etc/swizzin/sources/functions/servarr
 
 app_name="sonarr"
-if [ -n "$SONARR_OWNER" ]; then
-    echo_info "Setting ${app_name^} owner = $SONARR_OWNER"
-fi
-if ! SONARR_OWNER=$(servarr_owner "$app_name" "$SONARR_OWNER"); then
-    swizdb set "$app_name/owner" "$SONARR_OWNER"
-fi
+SONARR_OWNER=$(servarr_install_owner "$app_name" "$SONARR_OWNER") || exit 1
 
 user="$SONARR_OWNER"
 swiz_configdir="/home/$user/.config"
@@ -27,8 +22,6 @@ app_binary="${app_name^}"
 app_lockname="${app_name//-/}"
 
 _install() {
-    _as_user "$user" mkdir -p "$app_configdir"
-
     apt_install "${app_reqs[@]}"
 
     echo_progress_start "Downloading release archive"

@@ -5,10 +5,12 @@
 
 check_service "bazarr" || BAD="true"
 check_port "bazarr" || BAD="true"
-# its own basic login: other local accounts must not get in without it. At /bazarr/ behind nginx
-url=http://127.0.0.1:6767/
-[[ -f /install/.nginx.lock ]] && url+=bazarr/
-check_login_asked "Bazarr" "$url" || BAD="true"
+# its own basic login: other local accounts must not get in without it. At its base_url: /bazarr/ behind nginx, and
+# still after box remove nginx
+#shellcheck source=sources/functions/bazarr
+. /etc/swizzin/sources/functions/bazarr
+base=$(_as_user "$(stat -c %U /opt/bazarr)" sed -n '/^general:$/,/^[^ ]/ s/^  base_url: //p' "$bazarr_config")
+check_login_asked "Bazarr" "$(local_url 6767 "$base")" || BAD="true"
 check_nginx "bazarr" || BAD="true"
 
 evaluate_bad "bazarr"

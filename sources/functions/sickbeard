@@ -25,8 +25,8 @@ function sickbeard_set_login() {
     return $ret
 }
 
-# sickbeard_has_login <app>: true when the app's config.ini has a web password
+# sickbeard_has_login <app>: true when the app's config.ini has a web password (SickChill indents its keys)
 function sickbeard_has_login() {
-    (cd / && runuser -u "$(stat -c %U "/opt/$1")" -- sed -n 's/^web_password = //p' "/opt/$1/config.ini" 2> /dev/null) |
+    (cd / && runuser -u "$(stat -c %U "/opt/$1")" -- sed -n 's/^[[:space:]]*web_password = //p' "/opt/$1/config.ini" 2> /dev/null) |
         grep -qvxE "|\"\"|''"
 }
