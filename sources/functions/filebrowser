@@ -9,8 +9,7 @@ function filebrowser_set_password() {
     db="/home/$user/.config/Filebrowser/filebrowser.db"
     [[ -n $pass ]] || return 1
     # bcrypt, as File Browser hashes them; the password goes through stdin
-    hash=$(htpasswd -niBC 10 x <<< "$pass" 2>> "$log") || return 1
-    hash=${hash#x:}
+    hash=$(_bcrypt <<< "$pass") || return 1
     # The CLI takes passwords on its command line, readable by any local user: a new account gets a throwaway
     # one, then the hash goes in through an export and import of the users
     if ! "${fb[@]}" users find "$user" -d "$db" > /dev/null 2>&1; then

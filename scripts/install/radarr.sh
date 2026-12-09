@@ -86,9 +86,8 @@ _nginx_radarr() {
         echo_progress_done "Nginx configured"
     else
         echo_info "Radarr will be available on port 7878"
-        # on every address without nginx: its own login is the only one
-        master=$(_get_master_username)
-        servarr_login_on radarr "$master" "$(_get_user_password "$master")" ||
+        # on every address without nginx: its own login, its owner's, is the only one
+        servarr_login_on radarr "$RADARR_OWNER" "$(_get_user_password "$RADARR_OWNER")" ||
             echo_warn "Radarr has no login of its own (see $log): anyone reaching port 7878 can use it. Set one in its Settings > General"
     fi
 }

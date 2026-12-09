@@ -2,29 +2,23 @@
 # Transmission: source menu (repo or PPA), install, per-user RPC ports, AppArmor profile
 # Author Flying_sausages for Swizzin 2020
 
+# _get_next_port_from_json <key> <default>: prints the port after the highest <key> found in the swizzin users'
+# settings.json, or <default> when none is higher. Read as each user: the file is theirs, so only a plain number
+# reaches the comparison, where bash would run a command hidden in a value such as x[$(cmd)]
 function _get_next_port_from_json() {
-    key="$1"
-    defaultport="$2"
-    relpath=".config/transmission-daemon/settings.json"
-    highestvalue=$defaultport
-    wasincreased='false'
-
-    for d in /home/*/; do
-        value=""
-        confpath="${d}${relpath}"
-        if [[ -f $confpath ]]; then
-            paramrr=".[\"$key\"]"
-            value=$(jq -r "$paramrr" < "$confpath")
+    local key="$1" highestvalue="$2" wasincreased=false u value
+    local relpath=".config/transmission-daemon/settings.json"
+    while read -r u; do
+        [[ -n $u && -f /home/$u/$relpath ]] || continue
+        value=$(_as_user "$u" jq -r --arg k "$key" '.[$k] // empty' "/home/$u/$relpath" 2> /dev/null)
+        [[ $value =~ ^[0-9]{1,5}$ ]] || continue
+        if ((10#$value >= highestvalue)); then
+            highestvalue=$((10#$value))
+            wasincreased=true
         fi
-        if [[ -n $value ]]; then
-            if [[ $value -ge $highestvalue ]]; then
-                highestvalue=$value
-                wasincreased='true'
-            fi
-        fi
-    done
+    done < <(_get_user_list)
 
-    if [[ $wasincreased = 'true' ]]; then
+    if [[ $wasincreased = true ]]; then
         ((highestvalue++))
     fi
 
@@ -39,19 +33,10 @@ function transmission_rpc_is_local() {
 }
 
 # Sets the address a user's Transmission web interface listens on ($2, 127.0.0.1 by default). The daemon
-# must be stopped: it saves its settings over the file when it stops. Written as the user, whose file it is,
-# to a new file then renamed: a full disk leaves the old settings whole
+# must be stopped: it saves its settings over the file when it stops
 function transmission_rpc_local() {
-    local conf="/home/$1/.config/transmission-daemon/settings.json" addr=${2:-127.0.0.1} new tmp
-    new=$(cd / && runuser -u "$1" -- jq --arg a "$addr" '.["rpc-bind-address"] = $a | if has("rpc_bind_address") then .rpc_bind_address = $a else . end' "$conf") || return 1
-    [[ -n $new ]] || return 1
-    tmp=$(cd / && runuser -u "$1" -- mktemp "${conf%/*}/.settings.json.XXXXXX") || return 1
-    if printf '%s\n' "$new" | (cd / && runuser -u "$1" -- tee "$tmp" > /dev/null) &&
-        (cd / && runuser -u "$1" -- mv -f "$tmp" "$conf"); then
-        return 0
-    fi
-    (cd / && runuser -u "$1" -- rm -f "$tmp")
-    return 1
+    _rewrite_file "$1" "/home/$1/.config/transmission-daemon/settings.json" \
+        jq --arg a "${2:-127.0.0.1}" '.["rpc-bind-address"] = $a | if has("rpc_bind_address") then .rpc_bind_address = $a else . end'
 }
 
 function whiptail_transmission_source() {

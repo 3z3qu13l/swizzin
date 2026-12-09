@@ -53,11 +53,14 @@ if [[ $wasActive == "active" ]]; then
     systemctl stop -q "$app_servicefile"
 fi
 
-apikey=$(grep -oPm1 "(?<=<ApiKey>)[^<]+" "$app_configdir"/config.xml)
+apikey=$(servarr_config "$app_name" | grep -oPm1 '<ApiKey>\K[^<]+')
+# a login the admin set is kept: swizzin gives Readarr none
+auth=$(servarr_login_method "$app_name")
 
 # Set to Debug as this is alpha software
 # ToDo: Logs back to Info
-cat > "$app_configdir"/config.xml << ARRCONFIG
+# as the owner: root would follow a link planted in place of config.xml
+_as_user "$user" tee "$app_configdir"/config.xml > /dev/null << ARRCONFIG
 <Config>
   <LogLevel>trace</LogLevel>
   <UpdateMechanism>BuiltIn</UpdateMechanism>
@@ -67,13 +70,11 @@ cat > "$app_configdir"/config.xml << ARRCONFIG
   <EnableSsl>False</EnableSsl>
   <LaunchBrowser>False</LaunchBrowser>
   <ApiKey>${apikey}</ApiKey>
-  <AuthenticationMethod>None</AuthenticationMethod>
+  <AuthenticationMethod>${auth:-None}</AuthenticationMethod>
   <UrlBase>$app_baseurl</UrlBase>
   <Branch>$app_branch</Branch>
 </Config>
 ARRCONFIG
-
-chown -R "$user":"$user" "$app_configdir"
 
 # Switch app back off if it was dead before; otherwise start it
 if [[ $wasActive == "active" ]]; then

@@ -79,11 +79,6 @@ echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    # Wait for SickChill to generate config.ini on first launch
-    timeout=10
-    while [[ ! -f /opt/sickchill/config.ini ]] && ((timeout-- > 0)); do
-        sleep 1
-    done
     bash /usr/local/bin/swizzin/nginx/sickchill.sh
     systemctl reload nginx
     echo_progress_done

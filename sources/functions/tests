@@ -80,6 +80,20 @@ check_port() {
 
 }
 
+# check_login_asked <name> <url>: fails unless the app answers 401 at this local URL to a request without its login, as
+# it would to another local account (or the network, off nginx)
+check_login_asked() {
+    local code
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$2")
+    [[ $code == 401 ]] && return 0
+    if [[ $code == 000 ]]; then
+        echo_warn "$1 did not answer on $2"
+    else
+        echo_warn "$1 answered $code without a login on $2, 401 expected"
+    fi
+    return 1
+}
+
 # based off the value of $BAD, returns an appropriate message and kills the test with an appropriate exit code.
 evaluate_bad() {
     if [[ $BAD == "true" ]]; then

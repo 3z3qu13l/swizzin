@@ -13,8 +13,9 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
-# _nextcloud_sql_quote <text>: prints the text escaped for a '...' string in MariaDB SQL
-_nextcloud_sql_quote() {
+# _nextcloud_quote <text>: prints the text escaped for a '...' string, in MariaDB SQL as in PHP: only \ and ' are
+# special there. The caller writes the quotes around it
+_nextcloud_quote() {
     local text=${1//\\/\\\\}
     printf '%s' "${text//\'/\\\'}"
 }
@@ -38,11 +39,6 @@ else
         echo_error "No password found for ${master}: Nextcloud would have no admin"
         exit 1
     fi
-    # quoted for PHP: only \ and ' are special between single quotes
-    php_quote() {
-        local s=${1//\\/\\\\}
-        printf "'%s'" "${s//\'/\\\'}"
-    }
     nextpass=$NEXTCLOUD_DB_PASSWORD
     while [[ -z $nextpass ]]; do
         echo_query "Please choose a password for the nextcloud mysql user." "hidden"
@@ -79,7 +75,7 @@ else
             systemctl start mysql
         fi
         # on stdin, out of the process list; SET PASSWORD keeps root's login through the socket
-        mysql --user=root <<< "SET PASSWORD FOR root@localhost = PASSWORD('$(_nextcloud_sql_quote "$password")');"
+        mysql --user=root <<< "SET PASSWORD FOR root@localhost = PASSWORD('$(_nextcloud_quote "$password")');"
         echo_progress_done "Database installed"
     fi
     #Depends
@@ -136,7 +132,11 @@ else
     phpversion=$(php_service_version)
     sock="php${phpversion}-fpm"
 
-    cat > /etc/nginx/apps/nextcloud.conf << EOF
+    # Until the setup is done, only the install's own request reaches Nextcloud: from this server, with this token.
+    # The file stays readable by root only while it holds the token: any local account could send it from 127.0.0.1
+    setup_token=$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 32)
+    rm -f /etc/nginx/apps/nextcloud.conf
+    (umask 077 && cat > /etc/nginx/apps/nextcloud.conf) << EOF
 # The following 2 rules are only needed for the user_webfinger app.
 # Uncomment it if you're planning to use this app.
 #rewrite ^/.well-known/host-meta /nextcloud/public.php?service=host-meta last;
@@ -145,6 +145,10 @@ else
 # The following rule is only needed for the Social app.
 # Uncomment it if you're planning to use this app.
 #rewrite ^/.well-known/webfinger /nextcloud/public.php?service=webfinger last;
+
+# server level: the PHP locations nested in /nextcloud skip its if # swizzin: until the setup is done
+set \$swizzin_nextcloud_setup "\$uri:\$http_x_swizzin_setup"; # swizzin: until the setup is done
+if (\$swizzin_nextcloud_setup ~ "^/nextcloud[^:]*:(?!${setup_token}\$)") { return 403; } # swizzin: until the setup is done
 
 location = /.well-known/carddav {
   return 301 \$scheme://\$host:\$server_port/nextcloud/remote.php/dav;
@@ -251,21 +255,33 @@ EOF
     echo_progress_start "Configuring database"
     # The root password goes in the environment, which only root can read, unlike the command line.
     # --force goes on after a failed statement, as the separate commands used to
-    MYSQL_PWD=$password mysql --user=root --force << SQL
+    db_failed=''
+    MYSQL_PWD=$password mysql --user=root --force >> "$log" 2>&1 << SQL || db_failed=1
 CREATE DATABASE nextcloud;
-CREATE USER nextcloud@localhost IDENTIFIED BY '$(_nextcloud_sql_quote "$nextpass")';
+CREATE USER nextcloud@localhost IDENTIFIED BY '$(_nextcloud_quote "$nextpass")';
 GRANT ALL PRIVILEGES ON nextcloud.* TO nextcloud@localhost;
 FLUSH PRIVILEGES;
 SQL
+    if [[ -n $db_failed ]]; then
+        # so that box remove nextcloud can take away the files and what the database got
+        touch /install/.nextcloud.lock
+        echo_error "The Nextcloud database or its user could not be created (wrong mysql root password, or left by an earlier install?), see $log. Run box remove nextcloud, then install it again"
+        exit 1
+    fi
     echo_progress_done "Database configured"
 
     # The setup page made admin whoever opened it first. With every answer in autoconfig.php, Nextcloud sets itself up on
     # the install's own request, the master as its admin, and deletes the file. The trusted domains are given: Nextcloud
     # would otherwise trust only the host of that request
     echo_progress_start "Setting up Nextcloud"
-    domains="'localhost', $(php_quote "$ip")"
-    for name in $(grep -hoP '^\s*server_name\s+\K[^;]+' /etc/nginx/sites-enabled/default); do
-        [[ $name == _ ]] || domains+=", $(php_quote "$name")"
+    domains="'localhost', '$(_nextcloud_quote "$ip")'"
+    # read -ra splits the names without expanding a * in them (server_name *.example.com)
+    mapfile -t name_lines < <(grep -hoP '^\s*server_name\s+\K[^;]+' /etc/nginx/sites-enabled/default)
+    for line in "${name_lines[@]}"; do
+        read -ra names <<< "$line"
+        for name in "${names[@]}"; do
+            [[ $name == _ ]] || domains+=", '$(_nextcloud_quote "$name")'"
+        done
     done
     # it holds the master and database passwords: gone whatever happens, a cut session included
     trap 'rm -f "${ocpath}/config/autoconfig.php"' EXIT
@@ -275,17 +291,19 @@ SQL
   'dbtype' => 'mysql',
   'dbname' => 'nextcloud',
   'dbuser' => 'nextcloud',
-  'dbpass' => $(php_quote "$nextpass"),
+  'dbpass' => '$(_nextcloud_quote "$nextpass")',
   'dbhost' => 'localhost',
   'dbtableprefix' => 'oc_',
   'directory' => '${ocpath}/data',
-  'adminlogin' => $(php_quote "$master"),
-  'adminpass' => $(php_quote "$masterpass"),
+  'adminlogin' => '$(_nextcloud_quote "$master")',
+  'adminpass' => '$(_nextcloud_quote "$masterpass")',
   'trusted_domains' => [${domains}],
 ];
 EOF
     # a failed setup page shows the autoconfig answers, passwords included: only this request reaches it
-    curl -sk --max-time 600 -H "Host: ${ip}" https://127.0.0.1/nextcloud/index.php -o /dev/null >> "$log" 2>&1
+    # the token on stdin, out of the process list
+    printf 'X-Swizzin-Setup: %s\n' "$setup_token" |
+        curl -sk --max-time 600 -H @- -H "Host: ${ip}" https://127.0.0.1/nextcloud/index.php -o /dev/null >> "$log" 2>&1
     # PHP may still be at it when curl gives up
     for _ in {1..36}; do
         [[ ! -f ${ocpath}/config/autoconfig.php ]] && grep -q "'installed' => true" "${ocpath}/config/config.php" 2> /dev/null && break
@@ -300,6 +318,7 @@ EOF
         exit 1
     fi
     sed -i '/# swizzin: until the setup is done$/d' /etc/nginx/apps/nextcloud.conf
+    chmod 644 /etc/nginx/apps/nextcloud.conf
     systemctl reload nginx
     echo_progress_done "Nextcloud set up"
 

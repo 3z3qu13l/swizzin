@@ -18,7 +18,11 @@ for user in "${users[@]}"; do
     }
 
     confpath="/home/${user}/.config/netronome/config.toml"
-    port=$(grep -e '^port' "$confpath" | cut -d' ' -f3)
+    port=$(_user_conf_port "$user" "$confpath" port) || {
+        echo_warn "No valid netronome port in $confpath"
+        BAD=true
+        continue
+    }
     _curl_user_config "$user" | check_port_curl "$port" "-K -" || BAD=true
 done
 

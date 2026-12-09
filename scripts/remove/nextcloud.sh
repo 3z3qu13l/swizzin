@@ -4,7 +4,7 @@
 . /etc/swizzin/sources/functions/utils
 
 rm -rf /srv/nextcloud
-rm /etc/nginx/apps/nextcloud.conf
+rm -f /etc/nginx/apps/nextcloud.conf
 nginx_reload
 
 # NEXTCLOUD_REMOVE_MARIADB=yes or no answers without a question
@@ -28,11 +28,11 @@ else
     unset MYSQL_PWD
     echo_progress_done "Nextcloud dropped from database"
 fi
+# Nextcloud is gone: a failed package removal below must not leave it marked installed
+rm -f /install/.nextcloud.lock
 
 # the install's packages; php-mysql is also Organizr's, libxml2-dev (no longer installed) also bazarr's and pyenv's
 packages=(php-gd)
 [[ -f /install/.organizr.lock ]] || packages+=(php-mysql)
 [[ -f /install/.bazarr.lock || -d /opt/pyenv || -n $(apt_dependants libxml2-dev) ]] || packages+=(libxml2-dev)
 apt_remove "${packages[@]}"
-
-rm /install/.nextcloud.lock

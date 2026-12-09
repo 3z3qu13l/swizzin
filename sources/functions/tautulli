@@ -6,13 +6,12 @@ tautulli_config=/opt/tautulli/config.ini
 # _tautulli_set <key> <value>: sets that key, added to the [General] section when missing, as the tautulli user. The
 # value goes through the environment, off the command lines
 function _tautulli_set() {
-    local add=1 new
+    local add=1
     grep -q "^$1 = " "$tautulli_config" && add=0
-    new=$(TAUTULLI_VALUE="$2" runuser -u tautulli -- awk -v k="$1" -v add="$add" '
+    TAUTULLI_VALUE="$2" _rewrite_file tautulli "$tautulli_config" awk -v k="$1" -v add="$add" '
         index($0, k " = ") == 1 { print k " = " ENVIRON["TAUTULLI_VALUE"]; next }
         { print }
-        add == 1 && $0 == "[General]" { print k " = " ENVIRON["TAUTULLI_VALUE"] }' "$tautulli_config") || return 1
-    printf '%s\n' "$new" | runuser -u tautulli -- tee "$tautulli_config" > /dev/null
+        add == 1 && $0 == "[General]" { print k " = " ENVIRON["TAUTULLI_VALUE"] }'
 }
 
 # Prints the login Tautulli asks for, nothing when it has none
@@ -33,10 +32,10 @@ function tautulli_set_password() {
 salt = base64.b64encode(os.urandom(16))
 key = hashlib.pbkdf2_hmac("sha256", sys.stdin.buffer.read(), salt, 600000, 24)
 print("PBKDF2$sha256$600000$%s$%s" % (salt.decode(), base64.b64encode(key).decode()))') || return 1
-    _tautulli_set http_username "$1"
-    _tautulli_set http_password "$hash"
-    _tautulli_set http_hash_password 1
-    _tautulli_set http_hashed_password 1
-    # Tautulli shows a notice while the random password of its first start is in use
-    _tautulli_set http_generated_password '""'
+    # http_generated_password: Tautulli shows a notice while the random password of its first start is in use
+    _tautulli_set http_username "$1" &&
+        _tautulli_set http_password "$hash" &&
+        _tautulli_set http_hash_password 1 &&
+        _tautulli_set http_hashed_password 1 &&
+        _tautulli_set http_generated_password '""'
 }

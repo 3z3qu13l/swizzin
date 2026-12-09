@@ -40,9 +40,9 @@ for u in "${users[@]}"; do
             runuser -u "${u}" -- chmod 755 /home/${u}/.sessions 2>> "$log"
         fi
         # ruTorrent's Get .torrent reads the session folder, which rTorrent 0.16.25+ wrote 0600
-        if rtorrent_installed_atleast 0.16.26 && ! grep -qE '^\s*session\.umask\.set\b' "/home/${u}/.rtorrent.rc"; then
+        if rtorrent_installed_atleast 0.16.26 && ! _as_user "${u}" grep -qE '^\s*session\.umask\.set\b' "/home/${u}/.rtorrent.rc"; then
             rtorrent_rc_convert "${u}"
-            grep -qE '^\s*session\.umask\.set\b' "/home/${u}/.rtorrent.rc" && restart=1
+            _as_user "${u}" grep -qE '^\s*session\.umask\.set\b' "/home/${u}/.rtorrent.rc" && restart=1
         fi
         # min_rate did nothing while preload stayed off (type 0): madvise reads ahead what peers are about to get.
         # Read at rTorrent's next start, no restart for it

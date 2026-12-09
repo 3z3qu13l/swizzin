@@ -6,14 +6,10 @@ function jackett_config() {
     echo "/home/$(_get_master_username)/.config/Jackett/ServerConfig.json"
 }
 
-# _jackett_set <jq filter>: rewrites the config with that filter, as the master (runuser keeps the environment the
-# filter reads with $ENV). Jackett is stopped: it writes its config when it stops
+# _jackett_set <jq filter>: rewrites the config with that filter, read and written as the master; the filter reads
+# the environment with $ENV. Jackett is stopped: it writes its config when it stops
 function _jackett_set() {
-    local user config new
-    user=$(_get_master_username)
-    config=$(jackett_config)
-    new=$(runuser -u "$user" -- jq "$1" "$config") || return 1
-    printf '%s\n' "$new" | runuser -u "$user" -- tee "$config" > /dev/null
+    _rewrite_file "$(_get_master_username)" "$(jackett_config)" jq "$1"
 }
 
 # jackett_set_password <password>: makes it Jackett's admin password, stored as Jackett hashes it: the SHA-512 of the

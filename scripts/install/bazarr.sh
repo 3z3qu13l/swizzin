@@ -153,7 +153,6 @@ _nginx() {
 
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
-        sleep 10
         bash /usr/local/bin/swizzin/nginx/bazarr.sh
         systemctl reload nginx
         echo_progress_done "nginx configured"

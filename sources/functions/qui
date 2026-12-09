@@ -1,5 +1,10 @@
 #!/bin/bash
-# qui: download its latest release for this architecture
+# qui: download its latest release for this architecture, password check
+
+# qui_password_ok <password>: true when qui can take it. qui reads the password from stdin as one word and fails on a space
+function qui_password_ok() {
+    [[ ! $1 =~ [[:space:]] ]]
+}
 
 function qui_download_latest() {
     echo_progress_start "Downloading qui release archive"

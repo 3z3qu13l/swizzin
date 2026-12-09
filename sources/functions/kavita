@@ -105,7 +105,8 @@ function _kavita_open() {
     fi
 }
 
-# Makes the master Kavita's admin, while Kavita has no account, then opens it
+# Makes the master Kavita's admin, while Kavita has no account, then opens it. $1 = install: an account already
+# there was not made by swizzin (someone else claimed it first), Kavita stays closed; box upgrade kavita accepts it
 function kavita_create_admin() {
     local api user pw i exists=
     systemctl -q is-active kavita || return 0
@@ -122,10 +123,14 @@ function kavita_create_admin() {
         if [[ -n $pw ]] && printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: .}' |
             curl -sf --max-time 10 -o /dev/null -H 'Content-Type: application/json' --data @- "$api/api/account/register"; then
             echo_info "Kavita's admin is ${user}, with the master password"
-            exists=true
+            exists=created
         fi
     fi
-    if [[ $exists == true ]]; then
+    if [[ $exists == true && $1 == install ]]; then
+        echo_warn "Kavita already has an account that swizzin did not make, so it stays closed: check its users, then run box upgrade kavita to open it"
+        return 1
+    fi
+    if [[ $exists == true || $exists == created ]]; then
         # read by the nginx script, which can run before Kavita is up
         _as_user "$(_get_master_username)" touch "$kavita_dir/config/.swizzin-open"
         _kavita_open

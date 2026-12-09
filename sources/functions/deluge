@@ -292,31 +292,17 @@ function deluge_disable_system_units() {
 # Address a user's Deluge web interface listens on (Deluge's default 0.0.0.0 when empty or unset)
 function deluge_web_interface() {
     local addr
-    addr=$(cd / && runuser -u "$1" -- grep -oP '"interface":\s*"\K[^"]*' "/home/$1/.config/deluge/web.conf" 2> /dev/null)
+    addr=$(_as_user "$1" grep -oP '"interface":\s*"\K[^"]*' "/home/$1/.config/deluge/web.conf" 2> /dev/null)
     echo "${addr:-0.0.0.0}"
-}
-
-# deluge_user_write <user> <file>: writes stdin to <file> as <user>, whose file it is, to a new file then renamed
-# over it: a link planted in the user's directory cannot make root write elsewhere, and a full disk leaves the old
-# file whole
-function deluge_user_write() {
-    local tmp
-    tmp=$(cd / && runuser -u "$1" -- mktemp "${2%/*}/.${2##*/}.XXXXXX") || return 1
-    if (cd / && runuser -u "$1" -- tee "$tmp" > /dev/null) &&
-        (cd / && runuser -u "$1" -- mv -f "$tmp" "$2"); then
-        return 0
-    fi
-    (cd / && runuser -u "$1" -- rm -f "$tmp")
-    return 1
 }
 
 # Sets the address ($2) and https (true/false, $3) of a user's Deluge web interface. deluge-web must be stopped:
 # it saves its config over the file when it stops
 function deluge_web_listen() {
     local conf="/home/$1/.config/deluge/web.conf" new
-    new=$(cd / && runuser -u "$1" -- sed -E "s/(\"interface\":\s*)\"[^\"]*\"/\1\"$2\"/; s/(\"https\":\s*)(true|false)/\1$3/" "$conf") || return 1
+    new=$(_as_user "$1" sed -E "s/(\"interface\":\s*)\"[^\"]*\"/\1\"$2\"/; s/(\"https\":\s*)(true|false)/\1$3/" "$conf") || return 1
     [[ $new =~ \"interface\":[[:space:]]*\""$2"\" ]] || return 1
-    printf '%s\n' "$new" | deluge_user_write "$1" "$conf"
+    printf '%s\n' "$new" | _write_user_file "$1" "$conf"
 }
 
 function dweb_check() {
@@ -331,11 +317,11 @@ function dweb_check() {
         systemctl stop "deluge-web@${u}"
         # read and written as the user: root must not follow links planted in the user's config
         dconf="/home/$u/.config/deluge"
-        localpass=$(cd / && runuser -u "$u" -- grep localclient "$dconf/auth" | cut -d: -f2)
+        localpass=$(_as_user "$u" grep localclient "$dconf/auth" | cut -d: -f2)
         DUDID=$(python3 /usr/local/bin/swizzin/deluge.addHost.py)
-        DPORT=$(cd / && runuser -u "$u" -- grep daemon_port "$dconf/core.conf" | grep -oP '\d+')
+        DPORT=$(_as_user "$u" grep daemon_port "$dconf/core.conf" | grep -oP '\d+')
 
-        deluge_user_write "$u" "$dconf/hostlist.conf" << DHL || echo_warn "Could not write Deluge's host list for $u"
+        _write_user_file "$u" "$dconf/hostlist.conf" << DHL || echo_warn "Could not write Deluge's host list for $u"
 {
   "file": 3,
   "format": 1
@@ -351,8 +337,8 @@ function dweb_check() {
   ]
 }
 DHL
-        if ! new=$(cd / && runuser -u "$u" -- sed "s/\"default_daemon\":.*/\"default_daemon\": \"${DUDID}\",/g" "$dconf/web.conf") ||
-            ! printf '%s\n' "$new" | deluge_user_write "$u" "$dconf/web.conf"; then
+        if ! new=$(_as_user "$u" sed "s/\"default_daemon\":.*/\"default_daemon\": \"${DUDID}\",/g" "$dconf/web.conf") ||
+            ! printf '%s\n' "$new" | _write_user_file "$u" "$dconf/web.conf"; then
             echo_warn "Could not set Deluge's default daemon for $u"
         fi
         if [[ $web_active == active ]]; then
@@ -366,13 +352,13 @@ function ltconfig() {
     ltcver=2.0.0
     # as the user: root must not follow links planted in the user's config
     local plugins="/home/${u}/.config/deluge/plugins" ltconf="/home/${u}/.config/deluge/ltconfig.conf" new
-    (cd / && runuser -u "$u" -- mkdir -p "$plugins")
+    _as_user "$u" mkdir -p "$plugins"
     if [[ ! -f $plugins/ltConfig-${ltcver}.egg ]]; then
-        (cd / && runuser -u "$u" -- wget -q -P "$plugins" "https://github.com/ratanakvlun/deluge-ltconfig/releases/download/v${ltcver}/ltConfig-${ltcver}.egg")
+        _as_user "$u" wget -q -P "$plugins" "https://github.com/ratanakvlun/deluge-ltconfig/releases/download/v${ltcver}/ltConfig-${ltcver}.egg"
     fi
-    if (cd / && runuser -u "$u" -- grep -q user_agent "$ltconf") > /dev/null 2>&1; then
-        new=$(cd / && runuser -u "$u" -- sed "s/Deluge[^\"]*/Deluge ${dver}/g" "$ltconf") &&
-            printf '%s\n' "$new" | deluge_user_write "$u" "$ltconf"
+    if _as_user "$u" grep -q user_agent "$ltconf" > /dev/null 2>&1; then
+        new=$(_as_user "$u" sed "s/Deluge[^\"]*/Deluge ${dver}/g" "$ltconf") &&
+            printf '%s\n' "$new" | _write_user_file "$u" "$ltconf"
     fi
 }
 
@@ -403,7 +389,7 @@ function _dconf() {
         ltconfig
         # written as the user: root must not follow links planted in the user's home
         dconf="/home/${u}/.config/deluge"
-        deluge_user_write "$u" "$dconf/core.conf" << DC || echo_warn "Could not write Deluge's core.conf for $u"
+        _write_user_file "$u" "$dconf/core.conf" << DC || echo_warn "Could not write Deluge's core.conf for $u"
   {
     "file": 1,
     "format": 1
@@ -508,7 +494,7 @@ function _dconf() {
     "listen_interface": "${ip}"
   }
 DC
-        deluge_user_write "$u" "$dconf/web.conf" << DWC || echo_warn "Could not write Deluge's web.conf for $u"
+        _write_user_file "$u" "$dconf/web.conf" << DWC || echo_warn "Could not write Deluge's web.conf for $u"
 {
   "file": 1,
   "format": 1
@@ -533,7 +519,7 @@ DC
   "sidebar_multiple_filters": true
 }
 DWC
-        deluge_user_write "$u" "$dconf/hostlist.conf" << DHL || echo_warn "Could not write Deluge's host list for $u"
+        _write_user_file "$u" "$dconf/hostlist.conf" << DHL || echo_warn "Could not write Deluge's host list for $u"
 {
   "file": 1,
   "format": 1
@@ -551,9 +537,9 @@ DWC
 DHL
 
         # the helper's mktemp makes the file 600
-        printf '%s:%s:10\nlocalclient:%s:10\n' "$u" "$pass" "$localpass" | deluge_user_write "$u" "$dconf/auth" ||
+        printf '%s:%s:10\nlocalclient:%s:10\n' "$u" "$pass" "$localpass" | _write_user_file "$u" "$dconf/auth" ||
             echo_warn "Could not write Deluge's auth file for $u"
-        (cd / && runuser -u "$u" -- mkdir -p "/home/${u}/dwatch" "/home/${u}/torrents/deluge")
+        _as_user "$u" mkdir -p "/home/${u}/dwatch" "/home/${u}/torrents/deluge"
         _www_acl_served "${u}" torrents/deluge >> "$log" 2>&1 || echo_warn "Could not let nginx read /home/${u}/torrents/deluge"
         echo_progress_done "Configured for $u"
     done

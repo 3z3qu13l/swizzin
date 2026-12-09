@@ -80,6 +80,28 @@ if [[ -f /install/.deluge.lock ]]; then
     done
 fi
 
+# Each user's NZBGet back on its own port, open to the network, HTTPS too, as installed without nginx: it has its own
+# password
+if [[ -f /install/.nzbget.lock ]]; then
+    #shellcheck source=sources/functions/nzbget
+    . /etc/swizzin/sources/functions/nzbget
+    for u in $(_get_user_list); do
+        conf=/home/${u}/nzbget/nzbget.conf
+        _as_user "$u" grep -qsx 'ControlIP=127.0.0.1' "$conf" || continue
+        if ! nzbget_password "$u" > /dev/null; then
+            echo_warn "NZBGet of $u has no password, so it stays on 127.0.0.1: set ControlPassword in ${conf}, then ControlIP to 0.0.0.0"
+            continue
+        fi
+        active=$(systemctl is-active nzbget@"$u")
+        if _rewrite_file "$u" "$conf" sed -e 's/^ControlIP=127\.0\.0\.1$/ControlIP=0.0.0.0/' -e 's/^SecureControl=no$/SecureControl=yes/'; then
+            if [[ $active == "active" ]]; then systemctl restart nzbget@"$u"; fi
+            echo_warn "NZBGet of $u is now on http://<your server>:$(_as_user "$u" sed -n 's/^ControlPort=\([0-9]*\)$/\1/p' "$conf"), plain HTTP: passwords cross the network unencrypted"
+        else
+            echo_warn "NZBGet of $u still only listens on 127.0.0.1 (see $log)"
+        fi
+    done
+fi
+
 # Shell in a Box back to its package settings without nginx
 if [[ -f /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf ]]; then
     rm -f /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf
@@ -137,9 +159,10 @@ if [[ -f /install/.kavita.lock ]]; then
     . /etc/swizzin/sources/functions/kavita
     ip=127.0.0.1
     [[ -f $kavita_dir/config/.swizzin-open ]] && ip=""
+    active=$(systemctl is-active kavita)
     systemctl stop kavita
     _kavita_set ".IpAddresses = \"$ip\" | .BaseUrl = \"/\""
-    systemctl start kavita
+    if [[ $active == "active" ]]; then systemctl start kavita; fi
     if [[ -z $ip ]]; then
         echo_warn "Kavita is now on http://<your server>:$(jq -r '.Port' "$kavita_settings"), plain HTTP: passwords cross the network unencrypted"
     else
@@ -152,9 +175,11 @@ if [[ -f /install/.komga.lock ]]; then
     config=$(_komga_config)
     ip=127.0.0.1
     [[ -f $config/.swizzin-open ]] && ip=0.0.0.0
+    active=$(systemctl is-active komga)
     systemctl stop komga
-    _rewrite_file "$(_get_master_username)" "$config/application.yml" sed -e "s|^  address: .*|  address: $ip|" -e 's|^    context-path: .*|    context-path: /|'
-    systemctl start komga
+    _rewrite_file "$(_get_master_username)" "$config/application.yml" sed -e "s|^  address: .*|  address: $ip|" -e 's|^    context-path: .*|    context-path: /|' ||
+        echo_warn "Could not move Komga to its own port (see $log)"
+    if [[ $active == "active" ]]; then systemctl start komga; fi
     if [[ $ip == 0.0.0.0 ]]; then
         echo_warn "Komga is now on http://<your server>:$(cd / && runuser -u "$(_get_master_username)" -- sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config/application.yml"), plain HTTP: passwords cross the network unencrypted"
     else
@@ -168,7 +193,11 @@ if [[ -f /install/.navidrome.lock ]]; then
     [[ -f $(navidrome_dir)/.swizzin-open ]] && ip=0.0.0.0
     runuser -u "$(_get_master_username)" -- sed -ri -e "s|^Address = .*|Address = \"$ip\"|" -e 's|^BaseUrl = .*|BaseUrl = ""|' "$(navidrome_dir)/navidrome.toml"
     systemctl try-restart navidrome
-    [[ $ip == 0.0.0.0 ]] && echo_warn "Navidrome is now on http://<your server>:$(sed -rn 's|^Port = "(.*)"|\1|p' "$(navidrome_dir)/navidrome.toml"), plain HTTP: passwords cross the network unencrypted"
+    if [[ $ip == 0.0.0.0 ]]; then
+        echo_warn "Navidrome is now on http://<your server>:$(_as_user "$(_get_master_username)" sed -rn 's|^Port = "(.*)"|\1|p' "$(navidrome_dir)/navidrome.toml"), plain HTTP: passwords cross the network unencrypted"
+    else
+        echo_warn "Navidrome has no admin yet, so it stays on 127.0.0.1: run box update to make the master its admin and open it"
+    fi
 fi
 if [[ -f /install/.ombi.lock ]]; then
     #shellcheck source=sources/functions/ombi
@@ -176,7 +205,11 @@ if [[ -f /install/.ombi.lock ]]; then
     ip=127.0.0.1
     swizdb get ombi/admin > /dev/null 2>&1 && ip=0.0.0.0
     ombi_listen "$ip"
-    [[ $ip == 0.0.0.0 ]] && echo_warn "Ombi is now on http://<your server>:3000, plain HTTP: passwords cross the network unencrypted"
+    if [[ $ip == 0.0.0.0 ]]; then
+        echo_warn "Ombi is now on http://<your server>:3000, plain HTTP: passwords cross the network unencrypted"
+    else
+        echo_warn "Ombi has no admin yet, so it stays on 127.0.0.1: run box update to make the master its admin and open it"
+    fi
 fi
 
 # Jackett back on every address, once it has its own admin password
@@ -304,10 +337,11 @@ for app in sonarr radarr lidarr prowlarr readarr; do
     [[ -f /install/.${app}.lock ]] || continue
     owner=$(servarr_owner "$app")
     xml=/home/${owner}/.config/${app^}/config.xml
-    if [[ $app != readarr ]] && (cd / && runuser -u "$owner" -- grep -qs '<AuthenticationMethod>None</AuthenticationMethod>' "$xml"); then
-        servarr_login_on "$app" "$master" "$masterpass"
+    # its owner's login, the one it gets without nginx
+    if [[ $app != readarr && $(servarr_login_method "$app") == None ]]; then
+        servarr_login_on "$app" "$owner" "$(_get_user_password "$owner")"
     fi
-    if (cd / && runuser -u "$owner" -- grep -qsE '<AuthenticationMethod>(Forms|Basic)</AuthenticationMethod>' "$xml"); then
+    if [[ $(servarr_login_method "$app") =~ ^(Forms|Basic)$ ]]; then
         active=$(systemctl is-active "$app")
         # it writes config.xml when it stops
         [[ $active == active ]] && systemctl stop "$app"

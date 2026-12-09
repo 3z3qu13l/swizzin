@@ -1,15 +1,21 @@
 #!/bin/bash
 # Installs made before December 2026 left NZBGet without a login behind nginx (any local account reached it on
 # 127.0.0.1), or with its published default login without nginx: each user's NZBGet gets a random login, which nginx
-# sends for them
+# sends for them. Once per user (swizdb nzbget/<user>/login-migrated), so that a login the admin turns off later is
+# left off
 [[ -f /install/.nzbget.lock ]] || exit 0
 #shellcheck source=sources/functions/nzbget
 . /etc/swizzin/sources/functions/nzbget
 changed=()
 for u in $(_get_user_list); do
+    swizdb get "nzbget/${u}/login-migrated" > /dev/null 2>&1 && continue
+    _as_user "$u" test -f "/home/${u}/nzbget/nzbget.conf" || continue
     # read as the user: root would follow a link planted in their home
-    (cd / && runuser -u "$u" -- grep -qsx 'ControlPassword=\(tegbzn6789\)\?' "/home/${u}/nzbget/nzbget.conf") || continue
-    nzbget_new_login "$u" && changed+=("$u")
+    if _as_user "$u" grep -qsx 'ControlPassword=\(tegbzn6789\)\?' "/home/${u}/nzbget/nzbget.conf"; then
+        nzbget_new_login "$u" || continue
+        changed+=("$u")
+    fi
+    swizdb set "nzbget/${u}/login-migrated" 1
 done
 nginx_due=
 [[ -f /install/.nginx.lock ]] && ! grep -qs 'nzbget_auth' /etc/nginx/apps/nzbget.conf && nginx_due=1
@@ -29,5 +35,5 @@ else
     for u in "${changed[@]}"; do systemctl try-restart "nzbget@${u}" >> "$log" 2>&1; done
 fi
 echo_progress_done
-echo_info "NZBGet's password is now random: ControlPassword in ~/nzbget/nzbget.conf. Enter the user's name and it in the NZBGet download client of Sonarr, Radarr, Prowlarr or nzbhydra"
+((${#changed[@]})) && echo_warn "NZBGet's password of ${changed[*]} is now random: ControlPassword in /home/<user>/nzbget/nzbget.conf. Enter the user's name and it in the NZBGet download client of Sonarr, Radarr, Prowlarr or nzbhydra, which lose their connection to NZBGet until then"
 exit 0

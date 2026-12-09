@@ -17,7 +17,10 @@
 
 IP=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 
+# the package starts the core unconfigured on 0.0.0.0, where the first client to connect creates its admin
+systemctl mask -q quasselcore.service >> ${log} 2>&1
 apt_install quassel-core
+systemctl unmask -q quasselcore.service >> ${log} 2>&1
 
 #shellcheck source=sources/functions/quassel
 . /etc/swizzin/sources/functions/quassel

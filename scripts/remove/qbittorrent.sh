@@ -8,7 +8,7 @@ users=($(_get_user_list))
 for user in ${users[@]}; do
     systemctl disable --now -q qbittorrent@${user}
     # as the user: a root rm would follow a ~/.config the user swapped for a link
-    (cd / && runuser -u "${user}" -- rm -rf /home/${user}/.config/qBittorrent)
+    _as_user "${user}" rm -rf "/home/${user}/.config/qBittorrent"
 done
 rm -f /etc/systemd/system/qbittorrent@.service
 systemctl daemon-reload

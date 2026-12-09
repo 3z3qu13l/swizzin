@@ -29,12 +29,19 @@ if dpkg --compare-versions ${localversion:-0.0} lt ${latestversion}; then
         rm -rf "$sab_dir"
         exit 1
     }
-    rm -rf /opt/sabnzbd
-    mkdir -p /opt/sabnzbd
-    tar xzf "$sab_dir/sabnzbd.tar.gz" --strip-components=1 -C /opt/sabnzbd >> "$log" 2>&1
-    chown -R ${user}: /opt/sabnzbd
-    echo_progress_done
+    # extracted next to the current install, which is swapped only once the archive is complete
+    new=$(mktemp -d /opt/sabnzbd.XXXXXX) || exit 1
+    if ! tar xzf "$sab_dir/sabnzbd.tar.gz" --strip-components=1 -C "$new" >> "$log" 2>&1; then
+        echo_error "Failed to extract SABnzbd ${latestversion}, the current version stays"
+        rm -rf "$sab_dir" "$new"
+        exit 1
+    fi
     rm -rf "$sab_dir"
+    chmod 755 "$new"
+    chown -R ${user}: "$new"
+    rm -rf /opt/sabnzbd
+    mv "$new" /opt/sabnzbd
+    echo_progress_done
 
     echo_progress_start "Checking pip requirements"
     python3_venv_run sabnzbd pip install -r /opt/sabnzbd/requirements.txt >> "$log" 2>&1 || echo_warn "SABnzbd's python dependencies failed to install, see $log"

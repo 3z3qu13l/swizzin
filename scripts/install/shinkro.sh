@@ -93,12 +93,14 @@ CFG
 # If `box adduser` is running, only do _add_users and then exit. Otherwise, run the whole installer
 if [ -n "$1" ]; then
     users=("$1")
+    shinkro_deps
     _add_users
     _nginx
     exit 0
 fi
 
 shinkro_download_latest
+shinkro_deps
 _systemd
 
 readarray -t users < <(_get_user_list)

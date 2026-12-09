@@ -479,8 +479,12 @@ function build_qbittorrent() {
     #install qbt-cli
     qbt_cli_version=$(github_latest_version ludviglundgren/qbittorrent-cli)
     cd /tmp/dist/qbittorrent/usr/bin
-    wget -O qbtcli.tar.gz https://github.com/ludviglundgren/qbittorrent-cli/releases/download/${qbt_cli_version}/qbittorrent-cli_${qbt_cli_version//v/}_linux_$(_os_arch).tar.gz >> ${log} 2>&1
-    tar xvf qbtcli.tar.gz --no-same-owner qbt >> ${log} 2>&1
+    # the release archive holds the qbt binary at its root (goreleaser default layout)
+    if ! wget -O qbtcli.tar.gz https://github.com/ludviglundgren/qbittorrent-cli/releases/download/${qbt_cli_version}/qbittorrent-cli_${qbt_cli_version//v/}_linux_$(_os_arch).tar.gz >> ${log} 2>&1 ||
+        ! tar xvf qbtcli.tar.gz --no-same-owner qbt >> ${log} 2>&1; then
+        rm -f qbt
+        echo_warn "Could not add qbittorrent-cli (qbt) ${qbt_cli_version} to the package, qBittorrent is built without it (see $log)"
+    fi
     rm -f qbtcli.tar.gz >> ${log} 2>&1
     mkdir -p /root/dist
     fpm -f -C /tmp/dist/qbittorrent -p /root/dist/qbittorrent-nox_VERSION.deb -s dir -t deb -n qbittorrent-nox --version ${VERSION} --description "qbittorrent-nox compiled by swizzin$tag" >> ${log} 2>&1
@@ -585,7 +589,7 @@ function qbittorrent_chpasswd() {
         /^\[/ {s = $0}
         index($0, "WebUI\\Password") == 1 {print "WebUI\\Password_PBKDF2=" ENVIRON["QBT_HASH"]; next}
         s == "[WebUI]" && /^Password_PBKDF2=/ {print "Password_PBKDF2=" ENVIRON["QBT_HASH"]; next}
-        {print}'
+        {print}' || echo_warn "Could not change the qBittorrent password of ${user} (see $log)"
     if [[ $active == "active" ]]; then
         systemctl start qbittorrent@${user}
     fi

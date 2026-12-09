@@ -39,6 +39,8 @@ function navidrome_dir() {
 
 # Makes the master Navidrome's admin while it has no user (its first visitor would become the admin), then
 # leaves .swizzin-open in its config folder, which the nginx script and remove/nginx.sh read. Navidrome runs.
+# $1 = install: an account already there was not made by swizzin (someone else claimed it first), Navidrome stays
+# closed; box update accepts it
 function navidrome_create_admin() {
     local user pw dir port base code i
     user=$(_get_master_username)
@@ -59,7 +61,12 @@ function navidrome_create_admin() {
     case $code in
         200) echo_info "Navidrome's admin is ${user}, with the master password" ;;
         # it already has a user
-        403) ;;
+        403)
+            if [[ $1 == install ]]; then
+                echo_warn "Navidrome already has an account that swizzin did not make, so it stays closed: check its users, then run box update to open it"
+                return 1
+            fi
+            ;;
         *)
             echo_warn "Could not make ${user} Navidrome's admin (HTTP ${code}), so Navidrome stays closed"
             return 1

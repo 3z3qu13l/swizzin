@@ -51,7 +51,7 @@ create_self_ssl "${username}"
 _as_user "${username}" openssl pkcs12 -export -nodes -out "/home/${username}/.ssl/${username}-self-signed.pfx" -inkey "/home/${username}/.ssl/${username}-self-signed.key" -in "/home/${username}/.ssl/${username}-self-signed.crt" -passout pass:
 # Jellyfin reads the .pfx by ACL below: the master's group (media servers of older installs) gets neither
 # it nor the key. setfacl, not chmod, which on a reinstall would close Jellyfin's ACL instead of the group
-out=$(cd / && runuser -u "${username}" -- setfacl -P -m g::- "/home/${username}/.ssl/${username}-self-signed.key" "/home/${username}/.ssl/${username}-self-signed.pfx" 2>&1) ||
+out=$(_as_user "${username}" setfacl -P -m g::- "/home/${username}/.ssl/${username}-self-signed.key" "/home/${username}/.ssl/${username}-self-signed.pfx" 2>&1) ||
     echo_warn "The private key in /home/${username}/.ssl stays readable by the group ${username}: $out"
 #
 # Create the required directories for this application.

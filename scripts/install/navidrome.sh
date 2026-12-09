@@ -112,7 +112,7 @@ _systemd
 
 # on 127.0.0.1 until the master is its admin
 systemctl enable -q --now navidrome.service &>> "${log}"
-navidrome_create_admin
+navidrome_create_admin install
 _nginx
 touch "/install/.navidrome.lock"
 echo_success "navidrome installed"

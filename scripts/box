@@ -416,18 +416,24 @@ function _adduser() {
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 deluge)
-                    /usr/local/bin/swizzin/install/${app}.sh "${user}"
-                    app="{deluged,deluge-web}"
-                    eval systemctl enable -q ${app}@"${user}"
-                    eval systemctl start ${app}@"${user}"
+                    if /usr/local/bin/swizzin/install/${app}.sh "${user}"; then
+                        systemctl enable -q {deluged,deluge-web}@"${user}"
+                        systemctl start {deluged,deluge-web}@"${user}"
+                    else
+                        echo_warn "Deluge was not set up for ${user} and is not started (see $log)"
+                    fi
                     ;;
                 rutorrent)
                     /usr/local/bin/swizzin/install/${app}.sh
                     ;;
                 *)
-                    /usr/local/bin/swizzin/install/${app}.sh "${user}"
-                    systemctl enable -q ${app}@"${user}"
-                    systemctl start ${app}@"${user}"
+                    # a half-done setup started anyway could listen with no login
+                    if /usr/local/bin/swizzin/install/${app}.sh "${user}"; then
+                        systemctl enable -q ${app}@"${user}"
+                        systemctl start ${app}@"${user}"
+                    else
+                        echo_warn "${app^} was not set up for ${user} and is not started (see $log)"
+                    fi
                     ;;
             esac
         fi
@@ -566,9 +572,10 @@ function _chpasswd() {
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 lidarr | prowlarr | radarr | sonarr)
-                    # the app's login is the master's, the one nginx asks; a login of another name is the admin's
-                    if [[ $user == "$master" ]]; then
-                        . /etc/swizzin/sources/functions/servarr
+                    # the app's login is the master's behind nginx (the one nginx asks), its owner's without; a login of
+                    # another name is the admin's
+                    . /etc/swizzin/sources/functions/servarr
+                    if [[ $user == "$(servarr_login_user "$app")" ]]; then
                         servarr_set_login "$app" "$user" "$pass" own || echo_warn "${app^} keeps its password: its login may be another user's (see $log)"
                     fi
                     ;;
@@ -750,34 +757,40 @@ function _chpasswd() {
                     fi
                     ;;
                 autobrr)
-                    echo -n "$pass" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user"
+                    echo -n "$pass" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user" >> "$log" 2>&1 ||
+                        echo_warn "Could not change the autobrr password (see $log)"
                     ;;
                 shinkro)
                     . /etc/swizzin/sources/functions/shinkro
                     shinkro_set_password "$user" "$pass" || echo_warn "Could not change the shinkro password (see $log)"
                     ;;
                 deluge)
+                    dactive=$(systemctl is-active deluged@${user})
+                    dwactive=$(systemctl is-active deluge-web@${user})
                     systemctl stop deluged@${user} >> $log 2>&1
                     systemctl stop deluge-web@${user} >> $log 2>&1
                     DWSALT=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
                     DWP=$(printf %s "$pass" | python3 /usr/local/bin/swizzin/deluge.Userpass.py "${DWSALT}")
                     SWIZ_PASS="$pass" _rewrite_file "$user" /home/$user/.config/deluge/auth \
-                        awk -F: -v u="$user" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1'
+                        awk -F: -v u="$user" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1' ||
+                        echo_warn "Could not change the Deluge daemon password of $user (see $log)"
                     SWIZ_SALT="$DWSALT" SWIZ_SHA1="$DWP" _rewrite_file "$user" /home/$user/.config/deluge/web.conf \
                         awk '/pwd_salt/ { $0 = "  \"pwd_salt\": \"" ENVIRON["SWIZ_SALT"] "\"," } /pwd_sha1/ { $0 = "  \"pwd_sha1\": \"" ENVIRON["SWIZ_SHA1"] "\"," } 1' ||
                         echo_warn "Could not change the Deluge web password of $user (see $log)"
-                    systemctl start deluged@${user} >> $log 2>&1
-                    systemctl start deluge-web@${user} >> $log 2>&1
+                    [[ $dactive == active ]] && systemctl start deluged@${user} >> $log 2>&1
+                    [[ $dwactive == active ]] && systemctl start deluge-web@${user} >> $log 2>&1
                     ;;
                 lounge)
                     su -s /bin/sh lounge -c "thelounge reset $user " <<< "${pass}" >> $log 2>&1
                     ;;
                 netronome)
-                    echo -n "$pass" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user"
+                    echo -n "$pass" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user" >> "$log" 2>&1 ||
+                        echo_warn "Could not change the netronome password (see $log)"
                     ;;
                 qui)
-                    # qui reads the password from stdin as one word, out of the process list
-                    if [[ $pass =~ [[:space:]] ]]; then
+                    . /etc/swizzin/sources/functions/qui
+                    # stdin keeps the password out of the process list
+                    if ! qui_password_ok "$pass"; then
                         echo_warn "qui cannot take a password with a space from a script: its password is unchanged"
                     else
                         printf '%s\n' "$pass" | _as_user "$user" /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 ||
@@ -793,10 +806,13 @@ function _chpasswd() {
                     qbittorrent_chpasswd "${user}" "${pass}"
                     ;;
                 transmission)
+                    tmactive=$(systemctl is-active transmission@${user})
+                    # it saves its settings over the file when it stops
                     systemctl stop transmission@${user} >> $log 2>&1
                     SWIZ_PASS=$(printf %s "$pass" | jq -Rs .) _rewrite_file "$user" /home/$user/.config/transmission-daemon/settings.json \
-                        awk 'ENVIRON["SWIZ_PASS"] != "" && /"rpc-password"/ { $0 = "  \"rpc-password\": " ENVIRON["SWIZ_PASS"] "," } 1'
-                    systemctl start transmission@${user} >> $log 2>&1
+                        awk 'ENVIRON["SWIZ_PASS"] != "" && /"rpc-password"/ { $0 = "  \"rpc-password\": " ENVIRON["SWIZ_PASS"] "," } 1' ||
+                        echo_warn "Could not change the Transmission password of $user (see $log)"
+                    [[ $tmactive == active ]] && systemctl start transmission@${user} >> $log 2>&1
                     ;;
                 *) ;;
             esac

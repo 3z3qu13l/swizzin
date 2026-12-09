@@ -17,7 +17,12 @@ for user in "${users[@]}"; do
         continue
     }
 
-    port=$(jq -r ".[\"rpc-port\"]" < "/home/$user/.config/transmission-daemon/settings.json")
+    port=$(_as_user "$user" jq -r '.["rpc-port"] // empty' "/home/$user/.config/transmission-daemon/settings.json" 2> /dev/null)
+    [[ $port =~ ^[0-9]{1,5}$ ]] || {
+        echo_warn "No valid Transmission rpc-port for $user"
+        BAD=true
+        continue
+    }
     _curl_user_config "$user" | check_port_curl "$port" "-K -" || BAD=true
 done
 

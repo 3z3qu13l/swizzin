@@ -27,16 +27,8 @@ app_lockname="${app_name//-/}"
 app_branch="master"
 #ToDo: Update branch
 
-if [ ! -d "$swiz_configdir" ]; then
-    mkdir -p "$swiz_configdir"
-fi
-chown "$user":"$user" "$swiz_configdir"
-
 _install_prowlarr() {
-    if [ ! -d "$app_configdir" ]; then
-        mkdir -p "$app_configdir"
-    fi
-    chown -R "$user":"$user" "$app_configdir"
+    _as_user "$user" mkdir -p "$app_configdir"
 
     apt_install "${app_reqs[@]}"
 
@@ -115,9 +107,8 @@ _nginx_prowlarr() {
         echo_progress_done "Nginx configured"
     else
         echo_info "$app_name will run on port $app_port"
-        # on every address without nginx: its own login is the only one
-        master=$(_get_master_username)
-        servarr_login_on "$app_name" "$master" "$(_get_user_password "$master")" ||
+        # on every address without nginx: its own login, its owner's, is the only one
+        servarr_login_on "$app_name" "$user" "$(_get_user_password "$user")" ||
             echo_warn "${app_name^} has no login of its own (see $log): anyone reaching port $app_port can use it. Set one in its Settings > General"
     fi
 }

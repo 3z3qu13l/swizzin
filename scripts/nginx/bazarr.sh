@@ -44,7 +44,8 @@ BAZN
 config=/opt/bazarr/data/config
 if [[ -f $config/config.ini ]]; then
     # Replace only first occurance of base_url to prevent causing issues.
-    _rewrite_file "$user" "$config/config.ini" sed -e 's|ip = 0.0.0.0|ip = 127.0.0.1|' -e '/^\[general\]$/,/^\[/ s/^base_url = .*/base_url = \/bazarr/'
+    _rewrite_file "$user" "$config/config.ini" sed -e 's|ip = 0.0.0.0|ip = 127.0.0.1|' -e '/^\[general\]$/,/^\[/ s/^base_url = .*/base_url = \/bazarr/' ||
+        echo_warn "Could not set Bazarr's address and base URL (see $log)"
 elif [[ -f $config/config.yaml ]]; then
     # sonarr and radarr have their own ip and base_url: only those of the general section
     if ! runuser -u "$user" -- sed -i -e '/^general:$/,/^[^ ]/ s|^  ip: .*|  ip: 127.0.0.1|' \

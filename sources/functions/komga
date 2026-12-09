@@ -114,7 +114,8 @@ function _komga_open() {
         fi
     elif grep -q '^  address: 127.0.0.1$' "$config"; then
         systemctl stop komga
-        _rewrite_file "$(_get_master_username)" "$config" sed 's|^  address: 127.0.0.1$|  address: 0.0.0.0|'
+        _rewrite_file "$(_get_master_username)" "$config" sed 's|^  address: 127.0.0.1$|  address: 0.0.0.0|' ||
+            echo_warn "Could not open Komga on its port, it stays on 127.0.0.1 (see $log)"
         systemctl start komga
     fi
 }

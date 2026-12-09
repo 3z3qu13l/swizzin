@@ -1,6 +1,21 @@
 #!/bin/bash
 
 if [[ -f /install/.calibreweb.lock ]]; then
+    # Installs made before December 2026 could leave calibre-web's admin on its default password, admin123
+    #shellcheck source=sources/functions/calibreweb
+    . /etc/swizzin/sources/functions/calibreweb
+    if [[ -f /opt/calibreweb/app.db ]] && calibreweb_admin_default; then
+        cw_owner=$(swizdb get calibre/library_user 2> /dev/null || _get_master_username)
+        cw_pass=$(_get_user_password "$cw_owner")
+        cw_active=$(systemctl is-active calibreweb)
+        systemctl stop calibreweb
+        if [[ -n $cw_pass ]] && printf '%s' "$cw_pass" | calibreweb_set_admin "" >> "$log" 2>&1; then
+            echo_warn "calibre-web's admin had the default password admin123: log in as admin with the password of $cw_owner"
+        else
+            echo_warn "calibre-web's admin still has the default password admin123 (see $log): change it in calibre-web's settings now"
+        fi
+        [[ $cw_active == active ]] && systemctl start calibreweb
+    fi
     # pip used to run as root here, leaving root's files in the venv of the calibreweb user
     chown -R calibreweb: /opt/.venv/calibreweb
     #shellcheck source=sources/functions/pyenv

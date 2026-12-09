@@ -191,7 +191,8 @@ function remove_peruser_app() {
     shift
     for user in $(_get_user_list); do
         systemctl disable --now -q "${app}@${user}"
-        rm -rf "/home/${user}/.config/${app}"
+        # as the user: a link they put there is never followed as root
+        _as_user "$user" rm -rf "/home/${user}/.config/${app}" 2>> "$log"
     done
     rm -f "/etc/systemd/system/${app}@.service" "/usr/bin/${app}" "$@"
     systemctl daemon-reload -q

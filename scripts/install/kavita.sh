@@ -49,7 +49,7 @@ fi
 
 systemctl enable -q --now kavita >> "$log" 2>&1
 touch /install/.kavita.lock
-kavita_create_admin
+kavita_create_admin install
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_success "Kavita installed, on /kavita/"

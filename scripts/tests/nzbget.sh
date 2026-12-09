@@ -19,14 +19,7 @@ for user in "${users[@]}"; do
     confpath="/home/${user}/nzbget/nzbget.conf"
     port=$(grep 'ControlPort' "$confpath" | cut -d= -f2)
     # NZBGet answers, and asks for its login: other local accounts must not get in without it
-    code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/jsonrpc/version")
-    if [[ $code == 000 ]]; then
-        echo_warn "NZBGet of ${user} did not answer on port ${port}"
-        BAD=true
-    elif [[ $code != 401 ]]; then
-        echo_warn "NZBGet of ${user} answered ${code} without a login, 401 expected"
-        BAD=true
-    fi
+    check_login_asked "NZBGet of ${user}" "http://127.0.0.1:${port}/jsonrpc/version" || BAD=true
 done
 
 if [[ "$atleastonerunning" = "true" ]]; then

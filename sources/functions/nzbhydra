@@ -32,8 +32,7 @@ function nzbhydra_set_login() {
         return 1
     fi
     # the password goes through stdin
-    hash=$(htpasswd -niBC 10 x <<< "$2" 2>> "$log") || return 1
-    hash=${hash#x:}
+    hash=$(_bcrypt <<< "$2") || return 1
     obf=$(_nzbhydra_obf "$user") || return 1
     for ((i = 0; i < 30; i++)); do
         (cd / && runuser -u "$user" -- test -s "$conf") && break

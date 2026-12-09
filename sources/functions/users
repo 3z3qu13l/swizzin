@@ -326,11 +326,38 @@ export -f _as_www_data
 function _rewrite_file() {
     local owner="$1" file="$2" new
     shift 2
-    new=$(cd / && runuser -u "$owner" -- cat -- "$file" 2>> "$log" | "$@") || return 1
+    # timeout: a FIFO in place of the file would block the read forever
+    new=$(cd / && runuser -u "$owner" -- timeout 5 cat -- "$file" 2>> "$log" | "$@") || return 1
     [[ -n $new ]] || return 1
-    printf '%s\n' "$new" | (cd / && runuser -u "$owner" -- tee -- "$file" > /dev/null)
+    printf '%s\n' "$new" | _write_user_file "$owner" "$file"
 }
 export -f _rewrite_file
+
+# _write_user_file <owner> <file>: writes stdin to a file of a user, as that user, to a new file in the same folder
+# then renamed over it: a link they planted is never followed as root, and a full disk leaves the old file whole.
+# The new file keeps the old one's mode
+function _write_user_file() {
+    local tmp
+    tmp=$(cd / && runuser -u "$1" -- mktemp "${2%/*}/.${2##*/}.XXXXXX") || return 1
+    if (cd / && runuser -u "$1" -- tee -- "$tmp" > /dev/null) &&
+        { [[ ! -e $2 ]] || (cd / && runuser -u "$1" -- chmod --reference="$2" -- "$tmp"); } &&
+        (cd / && runuser -u "$1" -- mv -f -- "$tmp" "$2"); then
+        return 0
+    fi
+    (cd / && runuser -u "$1" -- rm -f -- "$tmp")
+    return 1
+}
+export -f _write_user_file
+
+# _bcrypt [<cost>]: prints the bcrypt hash (cost 10 by default) of the password on stdin, its first line. Through
+# htpasswd, which reads it there: it stays out of the process list
+function _bcrypt() {
+    local hash
+    hash=$(htpasswd -niBC "${1:-10}" x 2>> "$log") || return 1
+    [[ $hash == x:* ]] || return 1
+    printf '%s\n' "${hash#x:}"
+}
+export -f _bcrypt
 
 # _as_user <user> <command...>: runs a command as that user from /, e.g. mkdir -p, or tee <file> > /dev/null to write
 # stdin to their file: a link they planted in their home then only reaches what they could already change
@@ -338,6 +365,16 @@ function _as_user() {
     (cd / && runuser -u "$1" -- "${@:2}")
 }
 export -f _as_user
+
+# _user_conf_port <user> <file> <key>: prints the number of the first `<key> = N` line of a user's TOML config, read as
+# that user. Fails unless it is a port number: the user writes the file, and the value goes into nginx or a curl call
+function _user_conf_port() {
+    local port
+    port=$(_as_user "$1" sed -nE "s/^$3[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p" "$2" 2> /dev/null | head -1)
+    [[ $port =~ ^[0-9]{1,5}$ ]] || return 1
+    echo "$port"
+}
+export -f _user_conf_port
 
 # test's arguments, checked as an account ($1) without its groups. The shell's own test asks the kernel:
 # the test of rust-coreutils (Ubuntu 26.04) reads the mode bits only and ignores ACLs

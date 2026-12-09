@@ -33,10 +33,10 @@ function netdata_web_bind_local() {
     return $rc
 }
 
-# Returns 0 once netdata listens on port 19999 on loopback addresses only; waits up to 15 seconds for it to listen.
+# Returns 0 once netdata listens on port 19999 on loopback addresses only; waits up to 60 seconds for it to listen.
 function netdata_listens_local() {
     local addrs
-    for _ in {1..15}; do
+    for _ in {1..60}; do
         addrs=$(ss -Hltn 'sport = :19999' | awk '{print $4}')
         if [[ -n $addrs ]]; then
             ! grep -qvE '^(127\.0\.0\.1|\[::1\]):19999$' <<< "$addrs"

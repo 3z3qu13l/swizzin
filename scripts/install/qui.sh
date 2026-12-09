@@ -43,6 +43,13 @@ _nginx() {
 # This method will perform all logic related to user accounts. For each user when installed, and for only one user when via box adduser
 _add_users() {
     for user in "${users[@]}"; do
+        password=$(_get_user_password "$user")
+        # checked before anything is written: qui would start with no account
+        if ! qui_password_ok "$password"; then
+            echo_warn "qui cannot take a password with a space from a script: qui is not set up for $user. Give $user one without (box chpasswd $user), then run /usr/local/bin/swizzin/install/qui.sh $user"
+            skipped=1
+            continue
+        fi
         echo_progress_start "Enabling qui for $user"
 
         # get random available port
@@ -61,14 +68,7 @@ baseUrl = "/qui/"
 level = "INFO"  # ERROR, DEBUG, INFO, WARN, TRACE
 sessionSecret = "${sessionSecret}"
 CFG
-        # Create user account using qui CLI
-        password=$(_get_user_password "$user")
-        # qui reads the password from stdin as one word and fails on a space
-        if [[ $password =~ [[:space:]] ]]; then
-            echo_error "qui cannot take a password with a space from a script: give $user one without (box chpasswd $user), then retry"
-            exit 1
-        fi
-        # the password goes through stdin, out of the process list
+        # Create user account using qui CLI. The password goes through stdin, out of the process list
         printf '%s\n' "$password" | _as_user "$user" /usr/bin/qui create-user --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 || {
             echo_error "Failed to execute qui command"
             exit 1
@@ -78,6 +78,7 @@ CFG
         echo_progress_done "Started qui for $user"
 
     done
+    [[ -z $skipped ]]
 }
 
 ##############################
@@ -85,7 +86,7 @@ CFG
 # If `box adduser` is running, only do _add_users and then exit. Otherwise, run the whole installer
 if [ -n "$1" ]; then
     users=("$1")
-    _add_users
+    _add_users || exit 1
     _nginx
     exit 0
 fi

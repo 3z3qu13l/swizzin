@@ -9,7 +9,8 @@ readarray -t users < <(_get_user_list)
 
 for user in ${users[@]}; do
     systemctl disable flood@${user} --now -q
-    rm -rf /home/${user}/.config/flood
+    # as the user: a link they put there is never followed as root
+    _as_user "$user" rm -rf "/home/${user}/.config/flood" 2>> "$log"
 done
 
 if [[ -f /install/.flood.lock ]]; then

@@ -90,9 +90,8 @@ _lidarr_nginx() {
         echo_progress_done "Nginx configured"
     else
         echo_info "Lidarr will run on port 8686"
-        # on every address without nginx: its own login is the only one
-        master=$(_get_master_username)
-        servarr_login_on lidarr "$master" "$(_get_user_password "$master")" ||
+        # on every address without nginx: its own login, its owner's, is the only one
+        servarr_login_on lidarr "$LIDARR_OWNER" "$(_get_user_password "$LIDARR_OWNER")" ||
             echo_warn "Lidarr has no login of its own (see $log): anyone reaching port 8686 can use it. Set one in its Settings > General"
     fi
 }

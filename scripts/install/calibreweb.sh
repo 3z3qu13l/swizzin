@@ -7,6 +7,8 @@ clbWebUser="calibreweb" # or make this master user?
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/calibreweb
+. /etc/swizzin/sources/functions/calibreweb
 
 if [ -z "$CALIBRE_LIBRARY_USER" ]; then
     if ! CALIBRE_LIBRARY_USER="$(swizdb get calibre/library_user)"; then
@@ -154,19 +156,8 @@ _setup_calibreweb() {
     if _test_as $clbWebUser -r "$CALIBRE_LIBRARY_PATH/metadata.db"; then
         library=$CALIBRE_LIBRARY_PATH
     fi
-    # The password comes on stdin, out of the process list, hashed as calibre-web does. Its password rules
-    # (8 characters with a digit, a lower and an upper case letter and a special character) only apply to
-    # its own forms and to cps.py -s, so a simpler master password is set too
-    printf '%s' "$calibreweb_pass" | runuser -u $clbWebUser -- /opt/.venv/calibreweb/bin/python3 -I -c '
-import sqlite3, sys
-from werkzeug.security import generate_password_hash
-con = sqlite3.connect(sys.argv[1], timeout=30)
-with con:
-    if con.execute("UPDATE user SET password = ? WHERE name = ?", (generate_password_hash(sys.stdin.read()), "admin")).rowcount != 1:
-        sys.exit("no admin user in " + sys.argv[1])
-    if sys.argv[2]:
-        con.execute("UPDATE settings SET config_calibre_dir = ?", (sys.argv[2],))
-' "$calibrewebdir/app.db" "$library" >> "$log" 2>&1 || {
+    # the password on stdin, out of the process list
+    printf '%s' "$calibreweb_pass" | calibreweb_set_admin "$library" >> "$log" 2>&1 || {
         systemctl disable -q calibreweb
         echo_error "Could not set calibreweb's admin password, see $log. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
         exit 1
