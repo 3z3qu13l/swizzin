@@ -266,7 +266,14 @@ function apt_install_deluge() {
     apt_install deluged deluge-web deluge-console
     deluge_disable_system_units
     update-rc.d deluged remove
-    rm /etc/init.d/deluged
+    rm -f /etc/init.d/deluged
+}
+
+# Removes the ltConfig plugin older installs left in /etc/skel, which useradd -m copied into every new home
+function deluge_skel_cleanup() {
+    rm -f /etc/skel/.config/deluge/plugins/ltConfig-2.0.0.egg
+    rmdir /etc/skel/.config/deluge/plugins /etc/skel/.config/deluge /etc/skel/.config > /dev/null 2>&1
+    return 0
 }
 
 # The distribution's packages start their own instance (user debian-deluged, web interface on 0.0.0.0:8112
@@ -356,12 +363,7 @@ DHL
 
 function ltconfig() {
     dver=$(deluged -v | grep deluged | grep -oP '\d+\.\d+\.\d+')
-    mkdir -p /etc/skel/.config/deluge/plugins
     ltcver=2.0.0
-    if [[ ! -f /etc/skel/.config/deluge/plugins/ltConfig-${ltcver}.egg ]]; then
-        cd /etc/skel/.config/deluge/plugins/
-        wget -q https://github.com/ratanakvlun/deluge-ltconfig/releases/download/v${ltcver}/ltConfig-${ltcver}.egg
-    fi
     # as the user: root must not follow links planted in the user's config
     local plugins="/home/${u}/.config/deluge/plugins" ltconf="/home/${u}/.config/deluge/ltconfig.conf" new
     (cd / && runuser -u "$u" -- mkdir -p "$plugins")
@@ -396,10 +398,12 @@ function _dconf() {
             dweb_interface=127.0.0.1
             dweb_https=false
         fi
+        # ~/.config stays 700: www-data and rutorrent can list the home, other apps keep API keys there
+        _home_private "$u" >> "$log" 2>&1
         ltconfig
-        chmod 755 /home/${u}/.config
-        chmod 755 /home/${u}/.config/deluge
-        cat > /home/${u}/.config/deluge/core.conf << DC
+        # written as the user: root must not follow links planted in the user's home
+        dconf="/home/${u}/.config/deluge"
+        deluge_user_write "$u" "$dconf/core.conf" << DC || echo_warn "Could not write Deluge's core.conf for $u"
   {
     "file": 1,
     "format": 1
@@ -504,7 +508,7 @@ function _dconf() {
     "listen_interface": "${ip}"
   }
 DC
-        cat > /home/${u}/.config/deluge/web.conf << DWC
+        deluge_user_write "$u" "$dconf/web.conf" << DWC || echo_warn "Could not write Deluge's web.conf for $u"
 {
   "file": 1,
   "format": 1
@@ -529,7 +533,7 @@ DC
   "sidebar_multiple_filters": true
 }
 DWC
-        cat > /home/${u}/.config/deluge/hostlist.conf << DHL
+        deluge_user_write "$u" "$dconf/hostlist.conf" << DHL || echo_warn "Could not write Deluge's host list for $u"
 {
   "file": 1,
   "format": 1
@@ -546,15 +550,10 @@ DWC
 }
 DHL
 
-        echo "${u}:${pass}:10" > /home/${u}/.config/deluge/auth
-        echo "localclient:${localpass}:10" >> /home/${u}/.config/deluge/auth
-        chmod 600 /home/${u}/.config/deluge/auth
-        chown -R ${u}:${u} /home/${u}/.config/
-        mkdir /home/${u}/dwatch
-        chown ${u}: /home/${u}/dwatch
-        mkdir -p /home/${u}/torrents/deluge
-        chown ${u}: /home/${u}/torrents
-        chown ${u}: /home/${u}/torrents/deluge
+        # the helper's mktemp makes the file 600
+        printf '%s:%s:10\nlocalclient:%s:10\n' "$u" "$pass" "$localpass" | deluge_user_write "$u" "$dconf/auth" ||
+            echo_warn "Could not write Deluge's auth file for $u"
+        (cd / && runuser -u "$u" -- mkdir -p "/home/${u}/dwatch" "/home/${u}/torrents/deluge")
         _www_acl_served "${u}" torrents/deluge >> "$log" 2>&1 || echo_warn "Could not let nginx read /home/${u}/torrents/deluge"
         echo_progress_done "Configured for $u"
     done

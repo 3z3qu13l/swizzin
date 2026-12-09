@@ -195,7 +195,7 @@ function booststrap() {
             echo_error "No download mirror available."
             exit 1
         fi
-        tar xvf boost_${BOOST_VERSION}.tar.gz >> ${log} 2>&1
+        tar xvf boost_${BOOST_VERSION}.tar.gz --no-same-owner >> ${log} 2>&1
         rm -f boost_${BOOST_VERSION}.tar.gz
         cd ${BOOST_ROOT}
         /opt/boost_${BOOST_VERSION}/bootstrap.sh --with-libraries=system >> ${log} 2>&1

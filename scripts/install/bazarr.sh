@@ -171,6 +171,8 @@ WantedBy=multi-user.target
 BAZ
 
     chown -R ${user}: /opt/bazarr
+    # the Sonarr and Radarr API keys are in there, and Bazarr writes with umask 0002: the master's only (as the owner)
+    runuser -u "$user" -- chmod 700 /opt/bazarr/data/config
 
     systemctl enable -q --now bazarr 2>&1 | tee -a $log
     echo_progress_done "Service started"

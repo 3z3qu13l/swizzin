@@ -16,11 +16,7 @@ curl -sS "http://127.0.0.1:$(listenarr_port)/api/v1/configuration/bootstrap" 2>>
 }
 if [[ -f /install/.nginx.lock ]]; then
     echo_log_only "Checking if listenarr is reachable via nginx"
-    master=$(_get_master_username)
-    password=$(_get_user_password "$master")
-    password=${password//\\/\\\\}
-    # the site password goes to curl on stdin, out of the process list
-    curl -sSfk -K - "https://127.0.0.1:$(listenarr_nginx_port)/" -o /dev/null >> "$log" 2>&1 <<< "user = \"${master}:${password//\"/\\\"}\"" || {
+    _curl_user_config "$(_get_master_username)" | curl -sSfk -K - "https://127.0.0.1:$(listenarr_nginx_port)/" -o /dev/null >> "$log" 2>&1 || {
         echo_warn "Querying https://127.0.0.1:$(listenarr_nginx_port)/ failed"
         BAD=true
     }

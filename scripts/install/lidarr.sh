@@ -20,7 +20,7 @@ fi
 
 _lidarr_install() {
     user="$LIDARR_OWNER"
-    apt_install mediainfo sqlite3 libchromaprint-tools
+    apt_install mediainfo sqlite3 libchromaprint-tools python3
 
     echo_progress_start "Downloading release archive"
 
@@ -34,7 +34,7 @@ _lidarr_install() {
     echo_progress_done "Archive downloaded"
 
     echo_progress_start "Extracting archive"
-    tar xfv /tmp/lidarr.tar.gz --directory /opt/ >> $log 2>&1 || {
+    tar xfv /tmp/lidarr.tar.gz --directory /opt/ --no-same-owner >> $log 2>&1 || {
         echo_error "Failed to extract"
         exit 1
     }
@@ -84,7 +84,10 @@ LID
 _lidarr_nginx() {
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
-        sleep 10
+        # its first start creates the database the nginx script writes the login to
+        if ! timeout 30 bash -c -- "while ! curl -sIL http://127.0.0.1:8686 >> \"$log\" 2>&1; do sleep 2; done"; then
+            echo_warn "Lidarr did not answer within 30 seconds"
+        fi
         bash /usr/local/bin/swizzin/nginx/lidarr.sh
         systemctl reload nginx
         echo_progress_done "Nginx configured"
@@ -96,11 +99,13 @@ _lidarr_nginx() {
 _lidarr_install
 config
 _lidarr_systemd
-_lidarr_nginx
 
+# before nginx: its first start creates the database the login is written to
 echo_progress_start "Enabling auto-start and executing Lidarr"
 systemctl enable -q --now lidarr
 echo_progress_done
+
+_lidarr_nginx
 
 echo_success "Lidarr installed"
 

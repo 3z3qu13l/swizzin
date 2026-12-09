@@ -13,30 +13,38 @@ function _download_latest() {
         echo_error "Failed to grab latest mylar version"
         exit 1
     }
-    curl -sL https://github.com/mylar3/mylar3/archive/refs/tags/${mylar_latest}.tar.gz -o /tmp/mylar.tar.gz || {
+    # not a fixed name in /tmp, where any user could put their own archive first
+    mylar_dir=$(mktemp -d) || exit 1
+    chmod 755 "$mylar_dir"
+    curl -sL https://github.com/mylar3/mylar3/archive/refs/tags/${mylar_latest}.tar.gz -o "$mylar_dir/mylar.tar.gz" || {
         echo_error "Failed to grab latest mylar version"
+        rm -rf "$mylar_dir"
         exit 1
     }
+    # readable by the owner, who extracts it, whatever root's umask
+    chmod 644 "$mylar_dir/mylar.tar.gz"
     echo_progress_done
     echo_progress_start "Extracting mylar"
     mkdir -p /opt/mylar
-    tar xvf /tmp/mylar.tar.gz --directory /opt/mylar --strip-components=1 >> "${log}" 2>&1 || {
+    chown -R "${mylar_owner}": /opt/mylar
+    (cd / && runuser -u "${mylar_owner}" -- tar xvf "$mylar_dir/mylar.tar.gz" --directory /opt/mylar --strip-components=1) >> "${log}" 2>&1 || {
         echo_error "Failed to extract."
+        rm -rf "$mylar_dir"
         exit 1
     }
-    rm -f /tmp/mylar.tar.gz
+    rm -rf "$mylar_dir"
     echo_progress_done
     echo_progress_start "Fixing dependencies"
-    /opt/.venv/mylar/bin/pip install --upgrade pip &>> "${log}"
-    /opt/.venv/mylar/bin/pip install -r /opt/mylar/requirements.txt &>> "${log}"
+    #shellcheck source=sources/functions/pyenv
+    . /etc/swizzin/sources/functions/pyenv
+    python3_venv_run mylar pip install --upgrade pip &>> "${log}"
+    python3_venv_run mylar pip install -r /opt/mylar/requirements.txt &>> "${log}" || echo_warn "Mylar's requirements failed to install, see ${log}"
     # hotfix for urllib3 breaking stuff
-    /opt/.venv/mylar/bin/pip install 'urllib3<2'
+    python3_venv_run mylar pip install 'urllib3<2'
     # Python 3.13+ removed stdlib imghdr; Mylar still imports it.
-    /opt/.venv/mylar/bin/pip install standard-imghdr &>> "${log}"
+    python3_venv_run mylar pip install standard-imghdr &>> "${log}"
     # Mylar puts its own lib/ first, and its old bundled natsort needs distutils (gone in Python 3.12): setuptools brings it back
-    /opt/.venv/mylar/bin/pip install setuptools &>> "${log}"
-    chown -R "${mylar_owner}": /opt/mylar/
-    chown -R "${mylar_owner}": /opt/.venv/mylar/
+    python3_venv_run mylar pip install setuptools &>> "${log}"
 }
 
 function _service() {

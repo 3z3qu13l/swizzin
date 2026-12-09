@@ -73,6 +73,7 @@ For the apps marked in the Users column, each user gets their own instance.
 - [ ] Each "own port" app opens on `http://<server>:<port>/` (the port is in the warning) and asks for its login.
 - [ ] Each "removed" app is gone: no lock in `/install`, `box install nginx` does not bring it back, `box install <app>` does.
 - [ ] Each "unreachable" app gets its warning.
+- [ ] No other package goes: `ssl-cert` and what depends on it (cups, PostgreSQL, vsftpd) stay, and PHP stays with a warning when another package needs it (`dpkg -l | grep ^ii` before and after).
 - [ ] `box install nginx` puts every "own port" app back behind the site.
 
 ## Matrix
@@ -87,50 +88,50 @@ Legend: ☐ to test, — not provided, gen. generic test.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | autobrr | `/autobrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
 | bazarr | `/bazarr/` | ☐ | — | ☐ | gen. | | | | | | Links to Sonarr and Radarr when installed |
-| btsync | direct 8888 | ☐ | — | ☐ | ☐ | | | | | | Unit `resilio-sync`; web UI on the server address |
+| btsync | direct 8888 | ☐ | — | ☐ | ☐ | ☐ | | | | `BTSYNC_PURGE` | Unit `resilio-sync`; web UI on `https://<server address>:8888` (Resilio's self-signed certificate), the master's login set in `/etc/resilio-sync/config.json`; `box remove` asks before deleting `~/.config/resilio-sync` |
 | calibre | | ☐ | ☐ | ☐ | ☐ | | | | | `CALIBRE_LIBRARY_*` | Command-line tools; needed by calibrecs and calibreweb |
 | calibrecs | `/calibrecs/` | ☐ | — | ☐ | gen. | | | | | `CALIBRE_LIBRARY_*` | Needs calibre |
 | calibreweb | `/calibreweb/` | ☐ | — | ☐ | gen. | | | | | `CALIBRE_LIBRARY_*` | Needs calibre |
 | decluttarr | | ☐ | ☐ | ☐ | ☐ | | | | | `DECLUTTARR_PURGE` | No web page; needs Sonarr, Radarr, Lidarr, Readarr or Sportarr; starts in test run (removes nothing); `box remove` asks before deleting `~/.config/decluttarr` |
 | deluge | `/deluge/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `DELUGE_VERSION` | Asks which version; also test `box test delugeweb` |
 | dispatcharr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | unreachable | amd64, arm64 | | Needs nginx; PostgreSQL and Redis; about 1.5 GB of free RAM to build |
-| duckdns | | ☐ | — | ☐ | ☐ | | | | | | Needs a DuckDNS token |
+| duckdns | | ☐ | — | ☐ | ☐ | | | | | `DUCKDNS_*` | Needs a DuckDNS token; a refused token leaves no `/opt/duckdns` and no cron job; the test reads DuckDNS's last answer in `/opt/duckdns/duck.log` |
 | emby | `/emby/` | ☐ | ☐ | ☐ | ☐ | | | | | | Unit `emby-server`; stops Jellyfin |
 | ffmpeg | | ☐ | — | ☐ | ☐ | | | | | | Refuses to be removed while ruTorrent, Navidrome, Dispatcharr, Superstation or Bazarr is installed |
 | filebrowser | `/filebrowser/` | ☐ | ☐ | ☐ | ☐ | ☐ | | | amd64, arm64 | | |
 | filebrowserquantum | `/filebrowserquantum/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | flood | `/flood/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Unit `flood@<user>`; needs a torrent client |
 | gotify | `/gotify/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
-| jackett | `/jackett/` | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | | Unit `jackett@<master>` |
+| jackett | `/jackett/` | ☐ | — | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Unit `jackett@<master>`; admin password the master's; on 127.0.0.1 behind nginx |
 | jellyfin | `/jellyfin/` | ☐ | — | ☐ | ☐ | | | | | | Stops Emby |
-| jfago | `/jfa-go/` | ☐ | — | ☐ | ☐ | | | | | | Needs Jellyfin or Emby |
+| jfago | `/jfa-go/` | ☐ | — | ☐ | ☐ | | | own port | | | Needs Jellyfin or Emby. Its setup page asks no login and only answers at the root: with nginx, jfa-go is on 127.0.0.1 only, the setup through `ssh -L 8056:127.0.0.1:8056`, "Reverse Proxy subfolder" set to `/jfa-go`; without nginx, on port 8056. `box test` skips the nginx check until the setup is done; `box remove nginx` keeps it on 127.0.0.1 until then |
 | kavita | `/kavita/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | komga | `/komga/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | Java |
 | letsencrypt | | ☐ | — | — | gen. | | | | | `LE_*` | Needs a real domain name; no remove script; renews the certificate of dispatcharr, listenarr, seerr, superstation, uptimekuma and swizdash; creates no lock, so `box test` runs only when named, and the generic test fails |
 | librespeed | `/librespeed/` | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; installs the latest release, `box upgrade` also converts an older git copy |
-| lidarr | `/lidarr/` | ☐ | — | ☐ | ☐ | | | | | `LIDARR_OWNER` | Upgrades itself from its UI |
+| lidarr | `/lidarr/` | ☐ | — | ☐ | ☐ | ☐ | | | | `LIDARR_OWNER` | Upgrades itself from its UI; behind nginx, its own login (the master's) after the site password |
 | listenarr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64 only | | Behind the site password; `/api/` with its API key |
 | lounge | `/irc/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | | The Lounge |
 | medusa | `/medusa/` | ☐ | — | ☐ | ☐ | | | | | | |
 | mylar | `/mylar/` | ☐ | ☐ | ☐ | ☐ | | | | | | |
-| navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64 | | Uses ffmpeg when installed |
-| netdata | `/netdata/` | ☐ | — | ☐ | gen. | | | | | | |
+| navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Uses ffmpeg when installed; admin is the master; chpasswd only warns |
+| netdata | `/netdata/` | ☐ | — | ☐ | gen. | | | unreachable | | | No login of its own: behind nginx it listens on 127.0.0.1 only; without nginx, on every address without a password |
 | netronome | `/netronome/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
-| nextcloud | `/nextcloud/` | ☐ | — | ☐ | ☐ | | | | | | Needs nginx; database |
+| nextcloud | `/nextcloud/` | ☐ | — | ☐ | ☐ | | | | | | Needs nginx; database; set up by the install, the master as admin |
 | nginx | site | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade nginx` resets its config; see `box remove nginx` above |
 | notifiarr | `/notifiarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | `NOTIFIARR_API_KEY` | Needs a notifiarr.com API key |
-| nzbget | `/nzbget/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | |
+| nzbget | `/nzbget/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Each user's NZBGet has a random password (ControlPassword in `~/nzbget/nzbget.conf`), sent by nginx after the site password; test: 401 without it on its port |
 | nzbhydra | `/nzbhydra/` | ☐ | ☐ | ☐ | ☐ | | | | amd64, arm64 | | Java |
-| ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | | | | amd64, arm64 | | |
-| organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it |
+| ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | ☐ | | own port | amd64, arm64 | `OMBI_PURGE` | Admin is the master; chpasswd only warns |
+| organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it; site password in front until its setup is done |
 | panel | `/` | ☐ | ☐ | ☐ | ☐ | | | removed | | | The swizzin web panel. `box remove nginx` deletes its files but keeps `/install/.panel.lock`, so `box install panel` then answers "already installed" |
-| plex | direct 32400 | ☐ | ☐ | ☐ | ☐ | | | | | | Claim the server at the first login |
-| prowlarr | `/prowlarr/` | ☐ | — | ☐ | ☐ | | | | | `PROWLARR_OWNER` | Upgrades itself from its UI; API with its key, no site password |
+| plex | direct 32400 | ☐ | ☐ | ☐ | ☐ | | | | | `PLEX_CLAIM` | Claim the server at the first login |
+| prowlarr | `/prowlarr/` | ☐ | — | ☐ | ☐ | ☐ | | | | `PROWLARR_OWNER`, `PROWLARR_PURGE` | Upgrades itself from its UI; API with its key, no site password; behind nginx, its own login (the master's) after the site password |
 | qbittorrent | `/qbittorrent/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | `QBITTORRENT_VERSION` | Asks which version |
-| quassel | direct 4242 | ☐ | — | ☐ | ☐ | | | | | | Unit `quasselcore`; test with a Quassel client |
-| qui | `/qui/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
+| quassel | direct 4242 | ☐ | — | ☐ | ☐ | ☐ | | | | | Unit `quasselcore`; test with a Quassel client; core set up with the master's account |
+| qui | `/qui/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | The user's password has no space (qui reads it from stdin as one word) |
 | quota | | ☐ | — | ☐ | ☐ | | | | | | Disk quotas per user |
-| radarr | `/radarr/` | ☐ | — | ☐ | ☐ | | | | | `RADARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
+| radarr | `/radarr/` | ☐ | — | ☐ | ☐ | ☐ | | | | `RADARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password; behind nginx, its own login (the master's) after the site password |
 | rclone | | ☐ | ☐ | ☐ | ☐ | | | | | `RCLONE_ALLOW_OTHER` | `box upgrade rclone` restarts the running `rclone@<user>` mounts |
 | requestrr | `/requestrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Its own login only, no site password |
 | rtorrent | | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Asks which version; unit `rtorrent@<user>` |
@@ -141,13 +142,13 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | shinkro | `/shinkro/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
 | sickchill | `/sickchill/` | ☐ | — | ☐ | ☐ | | | | | | |
 | sickgear | `/sickgear/` | ☐ | — | ☐ | ☐ | | | | | | |
-| sonarr | `/sonarr/` | ☐ | — | ☐ | ☐ | | | | | `SONARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password |
+| sonarr | `/sonarr/` | ☐ | — | ☐ | ☐ | ☐ | | | | `SONARR_OWNER`, `SONARR_PURGE` | Upgrades itself from its UI; API and calendar feed with its key, no site password; behind nginx, its own login (the master's) after the site password |
 | sportarr | `/sportarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | API with its key; IPTV paths keep the site password |
 | superstation | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
 | swizdash | port 8444 | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; Install buttons come from its catalog |
-| syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade syncthing` migrates to v2; not in `--all` |
+| syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | ☐ | | | | | `box upgrade syncthing` migrates to v2; not in `--all`; its web page asks for the master's login (nginx passes it on) |
 | tailscale | | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | `TAILSCALE_AUTHKEY` | VPN; unit `tailscaled`; apt updates it; without the key, the install starts no login: run `tailscale up --reset --accept-dns=false` over SSH (needed after a dashboard install too); the test fails until the server is logged in and up |
-| tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | | | | | | Needs Plex to be useful |
+| tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | ☐ | | own port | | | Needs Plex to be useful; login is the master's |
 | transfersh | `/transfersh/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | | Needs nginx |
 | transmission | `/transmission/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | own port | | | Unit `transmission@<user>` |
 | uptimekuma | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |

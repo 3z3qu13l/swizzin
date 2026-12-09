@@ -35,19 +35,10 @@ if ($http_referer ~* /ombi/) {
 }
 RAD
 
-status=$(systemctl is-active ombi)
-if [[ $status = "active" ]]; then
-    systemctl stop -q ombi
+#shellcheck source=sources/functions/ombi
+. /etc/swizzin/sources/functions/ombi
+# the master's site password stays in front until Ombi has an admin (ombi_create_admin): its wizard is open to anyone
+if ! swizdb get ombi/admin > /dev/null 2>&1; then
+    sed -i "/^location ^~ \/ombi\/ {$/a \    auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);" /etc/nginx/apps/ombi.conf
 fi
-
-mkdir -p /etc/systemd/system/ombi.service.d
-cat > /etc/systemd/system/ombi.service.d/override.conf << CONF
-[Service]
-ExecStart=
-ExecStart=/opt/Ombi/Ombi --baseurl /ombi --host http://127.0.0.1:3000 --storage /etc/Ombi
-CONF
-systemctl daemon-reload
-
-if [[ $status = "active" ]]; then
-    systemctl start -q ombi
-fi
+ombi_listen 127.0.0.1 /ombi

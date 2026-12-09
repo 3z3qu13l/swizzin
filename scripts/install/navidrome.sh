@@ -71,11 +71,11 @@ _systemd() {
 _nginx() {
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx for navidrome"
-        bash /etc/swizzin/scripts/nginx/navidrome.sh
-        systemctl reload nginx &>> "${log}"
+        navidrome_publish &>> "${log}"
         echo_progress_done "Nginx configured for navidrome"
         echo_info "navidrome is now running on /navidrome"
     else
+        navidrome_publish
         echo_info "navidrome is now running on port ${http_port}"
     fi
 }
@@ -99,7 +99,7 @@ _navidromeconfig() {
     cat > "/home/${user}/.config/navidrome/navidrome.toml" <<- SERV
 		MusicFolder = "/home/$user/music"
 		Port = "${http_port}"
-		Address = "0.0.0.0"
+		Address = "127.0.0.1"
 		BaseUrl = ""
 	SERV
     echo_progress_done "Configuration installed"
@@ -107,7 +107,6 @@ _navidromeconfig() {
 
 _navidromeowner() {
     echo_progress_start "Owning directories to $user"
-    chown -R "$user":"$user" /opt/navidrome
     chown -R "$user":"$user" "/home/${user}/.config/navidrome"
     chown -R "$user":"$user" "/home/$user/music"
     echo_progress_done "Directory Owned."
@@ -118,9 +117,11 @@ _navidrome_download_latest
 _navidromeconfig
 _ffmpegrequired
 _systemd
-_nginx
 _navidromeowner
 
+# on 127.0.0.1 until the master is its admin
 systemctl enable -q --now navidrome.service &>> "${log}"
+navidrome_create_admin
+_nginx
 touch "/install/.navidrome.lock"
 echo_success "navidrome installed"

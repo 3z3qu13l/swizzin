@@ -5,6 +5,8 @@
 user=$(cut -d: -f1 < /root/.master.info)
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/pyenv
+. /etc/swizzin/sources/functions/pyenv
 
 if [[ $(systemctl is-active medusa) == "active" ]]; then
     active=medusa
@@ -28,18 +30,15 @@ if [[ -n $active ]]; then
     fi
 fi
 
-mkdir -p /opt/.venv
-chown ${user}: /opt/.venv
-
 #minver 3.7.2
 apt_install git-core openssl libssl-dev python3 python3-pip python3-dev python3-venv
-echo_progress_start "Setting up venv for Sickgear"
-python3 -m venv /opt/.venv/sickgear
-echo_progress_done
+python3_venv ${user} sickgear
 
 echo_progress_start "Installing python requirements"
-/opt/.venv/sickgear/bin/pip3 install lxml regex scandir soupsieve cheetah3 >> $log 2>&1
-chown -R ${user}: /opt/.venv/sickgear
+python3_venv_run sickgear pip3 install lxml regex scandir soupsieve cheetah3 >> $log 2>&1 || {
+    echo_error "SickGear's python dependencies failed to install, see $log"
+    exit 1
+}
 echo_progress_done
 
 install_rar

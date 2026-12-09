@@ -1,6 +1,6 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
-# nginx reload and compression, unit removal, per-user binary apps, app docs links, exec /tmp for builds
+# nginx reload and compression, unit removal, per-user binary apps, release binaries in /usr/bin, app docs links, exec /tmp for builds
 
 # Handles rar installation for all distros and architectures
 function install_rar() {
@@ -200,6 +200,40 @@ function remove_peruser_app() {
         systemctl reload nginx >> "$log" 2>&1
     fi
     rm "/install/.${app}.lock"
+}
+
+# install_release_bins <archive> <binary>...: extracts only the named binaries of a release archive in a private folder,
+# then installs them in /usr/bin as root:root 755; returns 1 if one is missing.
+# tar run as root keeps the owner recorded in the archive, a UID that can be a user of this server.
+function install_release_bins() {
+    local archive=$1 tmp bin
+    shift
+    tmp=$(mktemp -d) || return 1
+    if ! tar xvf "$archive" -C "$tmp" --no-same-owner "$@" >> "$log" 2>&1; then
+        rm -rf "$tmp"
+        return 1
+    fi
+    for bin in "$@"; do
+        if ! install -o root -g root -m 755 "$tmp/$bin" "/usr/bin/$bin"; then
+            rm -rf "$tmp"
+            return 1
+        fi
+    done
+    rm -rf "$tmp"
+}
+
+# rm_release_docs: deletes the LICENSE, README.md and THIRD_PARTY_NOTICES that the qui, autobrr and netronome archives
+# used to drop in /usr/bin, only when they are plain files no package owns and their first lines are those apps' text
+function rm_release_docs() {
+    local f
+    local -A text=([LICENSE]='GNU GENERAL PUBLIC LICENSE' ["README.md"]='qui|autobrr|netronome' [THIRD_PARTY_NOTICES]='qui')
+    for f in "${!text[@]}"; do
+        [[ -f /usr/bin/$f && ! -L /usr/bin/$f ]] || continue
+        dpkg -S "/usr/bin/$f" > /dev/null 2>&1 && continue
+        if head -n 20 "/usr/bin/$f" | grep -qiwE "${text[$f]}"; then
+            rm -f "/usr/bin/$f"
+        fi
+    done
 }
 
 # app_docs <app>: prints the docs of <app> for echo_docs: its project page when swizzin.ltd has no page for it, else applications/<app>

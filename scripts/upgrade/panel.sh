@@ -27,10 +27,11 @@ if [[ -f /install/.panel.lock ]]; then
         if [[ $PANELRESET == 1 ]]; then
             echo_warn "Working around unclean git repo"
             sudo -u swizzin git -C /opt/swizzin fetch origin master >> ${log} 2>&1
-            cp -a /opt/swizzin/core/custom /opt/swizzin/core/custom.tmp
+            # as swizzin, which owns /opt/swizzin: root would follow a link planted in it
+            (cd / && runuser -u swizzin -- cp -a /opt/swizzin/core/custom /opt/swizzin/core/custom.tmp)
             sudo -u swizzin git -C /opt/swizzin reset --hard origin/master >> ${log} 2>&1
-            mv /opt/swizzin/core/custom.tmp/* /opt/swizzin/core/custom/ >> ${log} 2>&1
-            rm -rf /opt/swizzin/core/custom.tmp
+            (cd / && runuser -u swizzin -- mv /opt/swizzin/core/custom.tmp/* /opt/swizzin/core/custom/) >> ${log} 2>&1
+            (cd / && runuser -u swizzin -- rm -rf /opt/swizzin/core/custom.tmp)
         fi
         echo_progress_done "Commits pulled"
         restart_needed=1
@@ -40,9 +41,8 @@ if [[ -f /install/.panel.lock ]]; then
     . /etc/swizzin/sources/functions/pyenv
     if ! python3_check_reqs swizzin /opt/swizzin/requirements.txt >> ${log} 2>&1; then
         echo_progress_start "Installing updated requirements for panel"
-        /opt/.venv/swizzin/bin/pip install --upgrade pip wheel >> ${log} 2>&1
-        /opt/.venv/swizzin/bin/pip install -r /opt/swizzin/requirements.txt >> ${log} 2>&1
-        chown -R swizzin: /opt/.venv/swizzin
+        python3_venv_run swizzin pip install --upgrade pip wheel >> ${log} 2>&1
+        python3_venv_run swizzin pip install -r /opt/swizzin/requirements.txt >> ${log} 2>&1 || echo_warn "The panel's python dependencies failed to install, see ${log}"
         echo_progress_done
         restart_needed=1
     fi

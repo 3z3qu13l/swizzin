@@ -4,6 +4,7 @@
 . /etc/swizzin/sources/functions/utils
 #
 systemctl -q stop jellyfin.service
+_media_acl_drop jellyfin "/home/$(_get_master_username)/.ssl" >> "$log" 2>&1
 #
 apt_remove --purge jellyfin jellyfin-ffmpeg
 #

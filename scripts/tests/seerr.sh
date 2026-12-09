@@ -19,11 +19,8 @@ if [[ -f /install/.nginx.lock ]]; then
         echo_warn "Seerr's setup is not done and nginx asks no password in front of it: run bash /etc/swizzin/scripts/nginx/seerr.sh, then systemctl reload nginx"
         BAD=true
     fi
-    master=$(_get_master_username)
-    password=$(_get_user_password "$master")
-    password=${password//\\/\\\\}
-    # the site password, asked until the setup is done, goes to curl on stdin, out of the process list
-    curl -sSfk -K - "https://127.0.0.1:$(seerr_nginx_port)/api/v1/status" -o /dev/null >> "$log" 2>&1 <<< "user = \"${master}:${password//\"/\\\"}\"" || {
+    # the site password, asked until the setup is done
+    _curl_user_config "$(_get_master_username)" | curl -sSfk -K - "https://127.0.0.1:$(seerr_nginx_port)/api/v1/status" -o /dev/null >> "$log" 2>&1 || {
         echo_warn "Querying https://127.0.0.1:$(seerr_nginx_port)/api/v1/status failed"
         BAD=true
     }

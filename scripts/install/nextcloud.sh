@@ -13,12 +13,29 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
+# _nextcloud_sql_quote <text>: prints the text escaped for a '...' string in MariaDB SQL
+_nextcloud_sql_quote() {
+    local text=${1//\\/\\\\}
+    printf '%s' "${text//\'/\\\'}"
+}
+
 inst=$(which mysql)
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "Web server not detected. Please install nginx and restart panel install."
     exit 1
 else
+    master=$(_get_master_username)
+    masterpass=$(_get_user_password "$master")
+    if [[ -z $masterpass ]]; then
+        echo_error "No password found for ${master}: Nextcloud would have no admin"
+        exit 1
+    fi
+    # quoted for PHP: only \ and ' are special between single quotes
+    php_quote() {
+        local s=${1//\\/\\\\}
+        printf "'%s'" "${s//\'/\\\'}"
+    }
     echo_query "Please choose a password for the nextcloud mysql user." "hidden"
     read -s 'nextpass'
     echo
@@ -45,7 +62,8 @@ else
         if [[ $(systemctl is-active mysql) != "active" ]]; then
             systemctl start mysql
         fi
-        mysqladmin -u root password ${password}
+        # on stdin, out of the process list; SET PASSWORD keeps root's login through the socket
+        mysql --user=root <<< "SET PASSWORD FOR root@localhost = PASSWORD('$(_nextcloud_sql_quote "$password")');"
         echo_progress_done "Database installed"
     fi
     #Depends
@@ -122,6 +140,7 @@ location = /.well-known/caldav {
 location /.well-known/acme-challenge { }
 
 location ^~ /nextcloud {
+    allow 127.0.0.1; allow ::1; deny all; # swizzin: until the setup is done
 
     # set max upload size
     client_max_body_size 512M;
@@ -165,6 +184,8 @@ location ^~ /nextcloud {
         fastcgi_pass unix:/run/php/$sock.sock;
         fastcgi_intercept_errors on;
         fastcgi_request_buffering off;
+        # the setup the install runs takes longer than nginx's default 60 s
+        fastcgi_read_timeout 600s;
     }
 
     location ~ ^\/nextcloud\/(?:updater|oc[ms]-provider)(?:\$|\/) {
@@ -207,24 +228,68 @@ location ^~ /nextcloud {
     }
 }
 EOF
+    # now: the autoconfig.php written below must never be served as a plain file, and the setup request needs PHP
+    systemctl reload nginx
     echo_progress_done
 
     echo_progress_start "Configuring database"
-    mysql --user="root" --password="$password" --execute="CREATE DATABASE nextcloud;"
-    mysql --user="root" --password="$password" --execute="CREATE USER nextcloud@localhost IDENTIFIED BY '$nextpass';"
-    mysql --user="root" --password="$password" --execute="GRANT ALL PRIVILEGES ON nextcloud.* TO nextcloud@localhost;"
-    mysql --user="root" --password="$password" --execute="FLUSH PRIVILEGES;"
+    # The root password goes in the environment, which only root can read, unlike the command line.
+    # --force goes on after a failed statement, as the separate commands used to
+    MYSQL_PWD=$password mysql --user=root --force << SQL
+CREATE DATABASE nextcloud;
+CREATE USER nextcloud@localhost IDENTIFIED BY '$(_nextcloud_sql_quote "$nextpass")';
+GRANT ALL PRIVILEGES ON nextcloud.* TO nextcloud@localhost;
+FLUSH PRIVILEGES;
+SQL
     echo_progress_done "Database configured"
 
-    echo_progress_start "Restarting nginx"
+    # The setup page made admin whoever opened it first. With every answer in autoconfig.php, Nextcloud sets itself up on
+    # the install's own request, the master as its admin, and deletes the file. The trusted domains are given: Nextcloud
+    # would otherwise trust only the host of that request
+    echo_progress_start "Setting up Nextcloud"
+    domains="'localhost', $(php_quote "$ip")"
+    for name in $(grep -hoP '^\s*server_name\s+\K[^;]+' /etc/nginx/sites-enabled/default); do
+        [[ $name == _ ]] || domains+=", $(php_quote "$name")"
+    done
+    # it holds the master and database passwords: gone whatever happens, a cut session included
+    trap 'rm -f "${ocpath}/config/autoconfig.php"' EXIT
+    (umask 027 && runuser -u www-data -- tee "${ocpath}/config/autoconfig.php" > /dev/null) << EOF
+<?php
+\$AUTOCONFIG = [
+  'dbtype' => 'mysql',
+  'dbname' => 'nextcloud',
+  'dbuser' => 'nextcloud',
+  'dbpass' => $(php_quote "$nextpass"),
+  'dbhost' => 'localhost',
+  'dbtableprefix' => 'oc_',
+  'directory' => '${ocpath}/data',
+  'adminlogin' => $(php_quote "$master"),
+  'adminpass' => $(php_quote "$masterpass"),
+  'trusted_domains' => [${domains}],
+];
+EOF
+    # a failed setup page shows the autoconfig answers, passwords included: only this request reaches it
+    curl -sk --max-time 600 -H "Host: ${ip}" https://127.0.0.1/nextcloud/index.php -o /dev/null >> "$log" 2>&1
+    # PHP may still be at it when curl gives up
+    for _ in {1..36}; do
+        [[ ! -f ${ocpath}/config/autoconfig.php ]] && grep -q "'installed' => true" "${ocpath}/config/config.php" 2> /dev/null && break
+        sleep 5
+    done
+    rm -f "${ocpath}/config/autoconfig.php"
+    trap - EXIT
+    if ! grep -q "'installed' => true" "${ocpath}/config/config.php" 2> /dev/null; then
+        # so that box remove nextcloud can take away the files, the database and its user
+        touch /install/.nextcloud.lock
+        echo_error "Nextcloud could not set itself up (see ${ocpath}/data/nextcloud.log): it stays closed to the network. Run box remove nextcloud, then install it again"
+        exit 1
+    fi
+    sed -i '/# swizzin: until the setup is done$/d' /etc/nginx/apps/nextcloud.conf
     systemctl reload nginx
-    echo_progress_start "nginx restarted"
+    echo_progress_done "Nextcloud set up"
 
     touch /install/.nextcloud.lock
     echo_success "Nextcloud installed"
 
-    echo_info "Visit https://${ip}/nextcloud to finish installation."
-    echo_info "Database user: nextcloud"
-    echo_info "Database password: ${nextpass}"
-    echo_info "Database name: nextcloud"
+    echo_info "Nextcloud is on https://${ip}/nextcloud: log in as ${master}, with your password"
+    echo_info "It answers only on localhost, ${ip} and the site's server names: behind NAT, add your public address with sudo -u www-data php ${ocpath}/occ config:system:set trusted_domains 5 --value=<host>"
 fi

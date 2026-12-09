@@ -36,16 +36,19 @@ python3_venv swizzin swizzin
 
 echo_progress_start "Cloning panel"
 git clone https://github.com/swizzin/swizzin_dashboard.git /opt/swizzin >> ${log} 2>&1
+# before pip, which reads requirements.txt as swizzin
+chown -R swizzin: /opt/swizzin
 echo_progress_done "Panel cloned"
 
 echo_progress_start "Installing python dependencies"
-/opt/.venv/swizzin/bin/pip install --upgrade pip wheel >> ${log} 2>&1
-/opt/.venv/swizzin/bin/pip install -r /opt/swizzin/requirements.txt >> ${log} 2>&1
+python3_venv_run swizzin pip install --upgrade pip wheel >> ${log} 2>&1
+python3_venv_run swizzin pip install -r /opt/swizzin/requirements.txt >> ${log} 2>&1 || {
+    echo_error "The panel's python dependencies failed to install, see ${log}"
+    exit 1
+}
 echo_progress_done
 
 echo_progress_start "Setting permissions"
-chown -R swizzin: /opt/swizzin
-chown -R swizzin: /opt/.venv/swizzin
 for u in $(_get_user_list); do
     _home_acl "$u" >> ${log} 2>&1 || echo_warn "Could not let the panel cross /home/$u, its disk stats may miss mounts inside it"
 done

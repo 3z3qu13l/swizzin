@@ -135,6 +135,7 @@ We have developed our own internal set of functions for handling `apt` packages 
   * `apt_update [options]`
 * Helpers, also exported. Please consult the `sources/functions/apt` file to see what they do and how they work.
   * `apt_key_install <url> <keyring>`
+  * `apt_dependants <package>...`: the packages apt would remove along with these, one per line
   * `get_candidate_version`
   * `_get_last_apt_log`
   * `check_installed`

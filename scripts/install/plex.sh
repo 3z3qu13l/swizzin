@@ -16,9 +16,14 @@
 #   under the GPL along with build & install instructions.
 #
 
-echo_info "Please visit https://www.plex.tv/claim, login, copy your plex claim token to your clipboard and paste it here. This will automatically claim your server! Otherwise, you can leave this blank and to tunnel to the port instead."
-echo_query "Insert your Plex claim token" "e.g. 'claim-...' or blank"
-read 'claim'
+# PLEX_CLAIM answers without a question, empty to leave the server unclaimed
+if [[ -n ${PLEX_CLAIM+set} ]]; then
+    claim=$PLEX_CLAIM
+else
+    echo_info "Please visit https://www.plex.tv/claim, login, copy your plex claim token to your clipboard and paste it here. This will automatically claim your server! Otherwise, you can leave this blank and to tunnel to the port instead."
+    echo_query "Insert your Plex claim token" "e.g. 'claim-...' or blank"
+    read 'claim'
+fi
 
 echo_progress_start "Installing plex keys and sources ... "
 apt_key_install https://downloads.plex.tv/plex-keys/PlexSign.v2.key /usr/share/keyrings/plexmediaserver.v2.gpg || {

@@ -14,7 +14,8 @@ app_configdir="/home/$user/.config/${app_name^}"
 app_dir="/opt/${app_name^}"
 app_lockname="$app_name"
 
-if ask "Would you like to purge the configuration?" Y; then
+# READARR_PURGE=yes or no answers without a question
+if [[ $READARR_PURGE == yes ]] || { [[ -z $READARR_PURGE ]] && ask "Would you like to purge the configuration?" Y; }; then
     purgeapp="True"
 else
     purgeapp="False"

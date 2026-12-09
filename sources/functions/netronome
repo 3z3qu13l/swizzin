@@ -26,7 +26,7 @@ function netronome_download_latest() {
 
     echo_progress_start "Extracting archive"
 
-    tar xfv "/tmp/netronome.tar.gz" --directory /usr/bin/ >> "$log" 2>&1 || {
+    install_release_bins "/tmp/netronome.tar.gz" netronome || {
         echo_error "Failed to extract"
         exit 1
     }

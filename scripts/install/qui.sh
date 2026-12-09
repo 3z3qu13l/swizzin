@@ -65,7 +65,13 @@ sessionSecret = "${sessionSecret}"
 CFG
         # Create user account using qui CLI
         password=$(_get_user_password "$user")
-        /usr/bin/qui create-user --config-dir "/home/$user/.config/qui/" --username "$user" --password "$password" >> "$log" 2>&1 || {
+        # qui reads the password from stdin as one word and fails on a space
+        if [[ $password =~ [[:space:]] ]]; then
+            echo_error "qui cannot take a password with a space from a script: give $user one without (box chpasswd $user), then retry"
+            exit 1
+        fi
+        # the password goes through stdin, out of the process list
+        printf '%s\n' "$password" | /usr/bin/qui create-user --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 || {
             echo_error "Failed to execute qui command"
             exit 1
         }

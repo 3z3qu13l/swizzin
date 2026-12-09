@@ -375,6 +375,13 @@ apt_remove() {
 }
 export -f apt_remove
 
+# Prints, one per line, the packages apt would remove along with the ones named: those that depend on them.
+# Prints nothing when apt fails (lock, unknown package): the caller's apt_remove then stops on it. Usage: apt_dependants package...
+apt_dependants() {
+    LC_ALL=C apt-get -s remove "$@" 2>> "$log" | awk '$1 == "Remv" { print $2 }' | grep -vxF -f <(printf '%s\n' "$@")
+}
+export -f apt_dependants
+
 # Performs an autoremove
 apt_autoremove() {
     _apt_logcheck_mark

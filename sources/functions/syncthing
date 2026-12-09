@@ -1,5 +1,5 @@
 #!/bin/bash
-# Syncthing helpers, shared by its install, update and upgrade scripts
+# Syncthing helpers, shared by its install, update and upgrade scripts and box chpasswd: apt source, unit, web login
 
 syncthing_list=/etc/apt/sources.list.d/syncthing.list
 syncthing_keyring=/usr/share/keyrings/syncthing-archive-keyring.gpg
@@ -42,4 +42,38 @@ RestartForceExitStatus=3 4
 WantedBy=multi-user.target
 SYNC
     systemctl daemon-reload
+}
+
+# syncthing_set_login <user> <password>: makes <user> with this password the login of the user's Syncthing web page,
+# the one nginx passes on (Syncthing stores a bcrypt hash). Stops Syncthing while it writes, starts it again if it
+# ran. Fails on an empty password, or with a Syncthing that cannot read it from stdin
+function syncthing_set_login() {
+    local user=$1 active ret=0
+    # _get_user_password prints nothing without /root/<user>.info: that login would accept no password
+    if [[ -z $2 ]]; then
+        echo "Syncthing: no password for ${user}, login left as it is" >> "$log"
+        return 1
+    fi
+    # generate reads it from stdin since Syncthing 1.20: an older one would take the "-" below as the password itself
+    if ! /usr/bin/syncthing generate --help 2>&1 | grep -q 'standard input'; then
+        echo "Syncthing: this version cannot read its password from stdin, login left as it is" >> "$log"
+        return 1
+    fi
+    active=$(systemctl is-active "syncthing@${user}")
+    # a running Syncthing would write back its own copy of the config
+    [[ $active == active ]] && systemctl stop "syncthing@${user}"
+    # the user's environment, as in its unit: the config folder follows HOME and the XDG variables
+    printf '%s\n' "$2" | (cd / && runuser -u "$user" -- env -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_DATA_HOME \
+        -u STHOMEDIR -u STCONFDIR -u STDATADIR HOME="/home/${user}" /usr/bin/syncthing generate --gui-user="$user" --gui-password=-) >> "$log" 2>&1 || ret=1
+    [[ $active == active ]] && systemctl start "syncthing@${user}"
+    return $ret
+}
+
+# syncthing_has_login <user>: true when the user's Syncthing config names a web page user (v2 and v1 locations)
+function syncthing_has_login() {
+    local f
+    for f in "/home/$1/.local/state/syncthing/config.xml" "/home/$1/.config/syncthing/config.xml"; do
+        (cd / && runuser -u "$1" -- grep -qs '<user>[^<]' "$f") && return 0
+    done
+    return 1
 }

@@ -6,7 +6,8 @@
 if ! user="$(swizdb get sonarr/owner)"; then
     user=$(grep User= /etc/systemd/system/sonarr.service | cut -d= -f2)
 fi
-ask "Would you like to purge the configuration?" Y && purge=true
+# SONARR_PURGE=yes or no answers without a question
+if [[ $SONARR_PURGE == yes ]] || { [[ -z $SONARR_PURGE ]] && ask "Would you like to purge the configuration?" Y; }; then purge=true; fi
 
 remove_unit sonarr
 rm -rf /opt/Sonarr

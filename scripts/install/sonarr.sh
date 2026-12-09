@@ -20,7 +20,7 @@ swiz_configdir="/home/$user/.config"
 app_configdir="$swiz_configdir/${app_name^}"
 app_group="$user"
 app_port="8989"
-app_reqs=("curl" "sqlite3")
+app_reqs=("curl" "sqlite3" "python3")
 app_servicefile="$app_name.service"
 app_dir="/opt/${app_name^}"
 app_binary="${app_name^}"
@@ -51,7 +51,7 @@ _install() {
     echo_progress_done "Archive downloaded"
 
     echo_progress_start "Extracting archive"
-    tar xfv "/tmp/$app_name.tar.gz" --directory /opt/ >> "$log" 2>&1 || {
+    tar xfv "/tmp/$app_name.tar.gz" --directory /opt/ --no-same-owner >> "$log" 2>&1 || {
         echo_error "Failed to extract"
         exit 1
     }

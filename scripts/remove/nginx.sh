@@ -2,14 +2,24 @@
 
 systemctl stop -q nginx
 
-APT="nginx libnginx-mod-http-fancyindex ssl-cert php php-cli php-fpm php-dev php-xml php-curl php-xmlrpc php-json php-opcache"
-apt_remove $APT
-
-LIST='nginx-* php-*'
-apt_remove --purge $LIST
+# ssl-cert stays: cups and postgresql-common depend on it, vsftpd uses its certificate, and apt would remove
+# what depends on it
+nginx_dependants=$(apt_dependants nginx libnginx-mod-http-fancyindex | grep -vE '^(nginx|libnginx-mod-|python3-certbot-nginx$)')
+[[ -n $nginx_dependants ]] && echo_warn "Removing nginx also removes: ${nginx_dependants//$'\n'/ }"
+apt_remove nginx libnginx-mod-http-fancyindex
+apt_remove --purge 'nginx-*'
+# apt would also remove every package that depends on PHP (php-common is under all of them); pkg-php-tools and
+# dh-php come with php-dev, a recommends of it
+php_dependants=$(apt_dependants php-common | grep -vE '^(php([0-9.]+)?(-|$)|pkg-php-tools$|dh-php$)')
+if [[ -n $php_dependants ]]; then
+    echo_warn "PHP stays, removing it would also remove: ${php_dependants//$'\n'/ }"
+else
+    apt_remove php php-cli php-fpm php-dev php-xml php-curl php-xmlrpc php-json php-opcache
+    apt_remove --purge 'php-*'
+    rm -rf /etc/php
+fi
 
 rm -rf /etc/nginx
-rm -rf /etc/php
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
@@ -75,11 +85,21 @@ if [[ -f /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf ]]; then
     rm -f /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf
     systemctl daemon-reload
     if systemctl -q is-active shellinabox; then systemctl restart shellinabox; fi
+    if grep -q '^SHELLINABOX_ARGS=".*--localhost-only' /etc/default/shellinabox 2> /dev/null; then
+        echo_warn "Shell in a Box now only answers this server, on 127.0.0.1:4200"
+    else
+        echo_warn "Shell in a Box is now on port 4200, open to the network: its login prompt no longer has the site password in front"
+    fi
 fi
 
 # transfer.sh stays on 127.0.0.1: without nginx, nothing would ask for the password on uploads
 if [[ -f /install/.transfersh.lock ]]; then
     echo_warn "transfer.sh cannot be reached without nginx: install nginx again, or remove transfer.sh"
+fi
+
+# Netdata stays on 127.0.0.1: it has no login, so on its own port it would show the server's state to anyone
+if [[ -f /install/.netdata.lock ]]; then
+    echo_warn "Netdata cannot be reached without nginx: install nginx again, or remove Netdata"
 fi
 
 # Dispatcharr stays on 127.0.0.1: its interface, WebSockets and static files share one address only through nginx
@@ -98,6 +118,7 @@ if [[ -f /install/.gotify.lock ]]; then
     . /etc/swizzin/sources/functions/gotify
     runuser -u "$(_get_master_username)" -- sed -i '/^GOTIFY_SERVER_\(LISTENADDR\|TRUSTEDPROXIES\|SECURECOOKIE\)=/d' "$(_gotify_dir)/gotify-server.env"
     systemctl try-restart gotify
+    echo_warn "Gotify is now on http://<your server>:$(cd / && runuser -u "$(_get_master_username)" -- sed -n 's/^GOTIFY_SERVER_PORT=\([0-9]*\)$/\1/p' "$(_gotify_dir)/gotify-server.env"), plain HTTP: passwords cross the network unencrypted"
 fi
 
 # FileBrowser Quantum back on its own port at the root, open to the network: it has its own login
@@ -110,7 +131,7 @@ if [[ -f /install/.filebrowserquantum.lock ]]; then
     echo_warn "FileBrowser Quantum is now on http://<your server>:$(sed -n 's/^  port: \([0-9]*\)$/\1/p' "$(_fbq_config)"), plain HTTP: passwords cross the network unencrypted"
 fi
 
-# Kavita and Komga back on their own port at the root, open to the network once they have an admin
+# Kavita, Komga, Navidrome and Ombi back on their own port at the root, open to the network once they have an admin
 if [[ -f /install/.kavita.lock ]]; then
     #shellcheck source=sources/functions/kavita
     . /etc/swizzin/sources/functions/kavita
@@ -119,6 +140,11 @@ if [[ -f /install/.kavita.lock ]]; then
     systemctl stop kavita
     _kavita_set ".IpAddresses = \"$ip\" | .BaseUrl = \"/\""
     systemctl start kavita
+    if [[ -z $ip ]]; then
+        echo_warn "Kavita is now on http://<your server>:$(jq -r '.Port' "$kavita_settings"), plain HTTP: passwords cross the network unencrypted"
+    else
+        echo_warn "Kavita has no admin yet, so it stays on 127.0.0.1: run box upgrade kavita to make the master its admin and open it"
+    fi
 fi
 if [[ -f /install/.komga.lock ]]; then
     #shellcheck source=sources/functions/komga
@@ -129,6 +155,62 @@ if [[ -f /install/.komga.lock ]]; then
     systemctl stop komga
     sed -i -e "s|^  address: .*|  address: $ip|" -e 's|^    context-path: .*|    context-path: /|' "$config/application.yml"
     systemctl start komga
+    if [[ $ip == 0.0.0.0 ]]; then
+        echo_warn "Komga is now on http://<your server>:$(cd / && runuser -u "$(_get_master_username)" -- sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config/application.yml"), plain HTTP: passwords cross the network unencrypted"
+    else
+        echo_warn "Komga is not claimed yet, so it stays on 127.0.0.1: run box upgrade komga to claim it for the master and open it"
+    fi
+fi
+if [[ -f /install/.navidrome.lock ]]; then
+    #shellcheck source=sources/functions/navidrome
+    . /etc/swizzin/sources/functions/navidrome
+    ip=127.0.0.1
+    [[ -f $(navidrome_dir)/.swizzin-open ]] && ip=0.0.0.0
+    runuser -u "$(_get_master_username)" -- sed -ri -e "s|^Address = .*|Address = \"$ip\"|" -e 's|^BaseUrl = .*|BaseUrl = ""|' "$(navidrome_dir)/navidrome.toml"
+    systemctl try-restart navidrome
+    [[ $ip == 0.0.0.0 ]] && echo_warn "Navidrome is now on http://<your server>:$(sed -rn 's|^Port = "(.*)"|\1|p' "$(navidrome_dir)/navidrome.toml"), plain HTTP: passwords cross the network unencrypted"
+fi
+if [[ -f /install/.ombi.lock ]]; then
+    #shellcheck source=sources/functions/ombi
+    . /etc/swizzin/sources/functions/ombi
+    ip=127.0.0.1
+    swizdb get ombi/admin > /dev/null 2>&1 && ip=0.0.0.0
+    ombi_listen "$ip"
+    [[ $ip == 0.0.0.0 ]] && echo_warn "Ombi is now on http://<your server>:3000, plain HTTP: passwords cross the network unencrypted"
+fi
+
+# Jackett back on every address, once it has its own admin password
+if [[ -f /install/.jackett.lock ]]; then
+    #shellcheck source=sources/functions/jackett
+    . /etc/swizzin/sources/functions/jackett
+    master=$(_get_master_username)
+    if runuser -u "$master" -- jq -e '(.AdminPassword // "") != ""' "$(jackett_config)" > /dev/null; then
+        active=$(systemctl is-active jackett@"$master")
+        # it writes its config when it stops
+        systemctl stop jackett@"$master"
+        _jackett_set '.AllowExternal = true'
+        if [[ $active == "active" ]]; then systemctl start jackett@"$master"; fi
+        echo_warn "Jackett is now on http://<your server>:9117/jackett/, plain HTTP: passwords cross the network unencrypted"
+    else
+        echo_warn "Jackett has no admin password, so it stays on 127.0.0.1: run box update to give it the master's"
+    fi
+fi
+
+# Tautulli back on its own port at the root, open to the network once it has its own login
+if [[ -f /install/.tautulli.lock ]]; then
+    #shellcheck source=sources/functions/tautulli
+    . /etc/swizzin/sources/functions/tautulli
+    if [[ -n $(tautulli_username) ]]; then
+        active=$(systemctl is-active tautulli)
+        # it writes its config when it stops
+        systemctl stop tautulli
+        _tautulli_set http_host 0.0.0.0
+        _tautulli_set http_root '""'
+        if [[ $active == "active" ]]; then systemctl start tautulli; fi
+        echo_warn "Tautulli is now on http://<your server>:8181, plain HTTP: passwords cross the network unencrypted"
+    else
+        echo_warn "Tautulli has no login, so it stays on 127.0.0.1: run box update to give it the master's"
+    fi
 fi
 
 # Requestrr back on its own port at the root, open to the network: it has its own login
@@ -190,6 +272,21 @@ if [[ -f /install/.sportarr.lock ]]; then
     . /etc/swizzin/sources/functions/sportarr
     sportarr_listen '*' ''
     sportarr_warn_no_nginx
+fi
+
+# jfa-go back on its own port, open to the network, once its setup is done: its setup page asks no login
+if [[ -f /install/.jfago.lock ]]; then
+    #shellcheck source=sources/functions/jfago
+    . /etc/swizzin/sources/functions/jfago
+    if jfago_setup_done; then
+        rm -f "$jfago_nginx_dropin"
+        rmdir --ignore-fail-on-non-empty "${jfago_nginx_dropin%/*}" 2> /dev/null
+        systemctl daemon-reload
+        systemctl try-restart jfago
+        echo_warn "jfa-go is now on http://<your server>:8056/jfa-go/, plain HTTP: passwords cross the network unencrypted"
+    else
+        echo_warn "jfa-go stays on 127.0.0.1: finish its setup on http://localhost:8056 through an SSH tunnel (ssh -L 8056:127.0.0.1:8056 <user>@<your server>), then open it to the network with rm ${jfago_nginx_dropin} && systemctl daemon-reload && systemctl restart jfago"
+    fi
 fi
 
 rm /install/.nginx.lock

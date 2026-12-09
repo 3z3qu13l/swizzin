@@ -17,11 +17,12 @@
 . /etc/swizzin/sources/functions/utils
 
 function _install() {
-    cd /tmp
     for u in "${users[@]}"; do
         echo_progress_start "Installing nzbget for $u"
-        sh nzbget-latest-bin-linux.run --destdir /home/$u/nzbget >> $log 2>&1
-        chown -R $u:$u /home/$u/nzbget
+        if ! (cd / && runuser -u "$u" -- sh "$nzbget_installer" --destdir /home/$u/nzbget) >> $log 2>&1; then
+            echo_error "The nzbget installer failed for $u, see $log"
+            continue
+        fi
         if [[ $u == $master ]]; then
             :
         else
@@ -37,7 +38,10 @@ function _install() {
         . /etc/swizzin/sources/functions/ssl
         create_self_ssl $u
         (cd / && runuser -u "$u" -- sed -i -e "s/SecureControl=no/SecureControl=yes/g" -e "s/SecureCert=/SecureCert=\/home\/$u\/.ssl\/$u-self-signed.crt/g" -e "s/SecureKey=/SecureKey=\/home\/$u\/.ssl\/$u-self-signed.key/g" /home/$u/nzbget/nzbget.conf)
+        # the home private first: nzbget.conf keeps the password in clear
         _home_private "$u" >> "$log" 2>&1
+        # a random login instead of NZBGet's published default (nzbget/tegbzn6789)
+        nzbget_new_login "$u"
         echo_progress_done "Nzbget installed for $u"
     done
 
@@ -49,6 +53,7 @@ function _install() {
     else
         echo_info "Nzbget will run on port $port"
     fi
+    echo_info "NZBGet's login is the user's name and a random password, ControlPassword in ~/nzbget/nzbget.conf (readable by that user and root only): enter both in the NZBGet download client of Sonarr, Radarr, Prowlarr or nzbhydra. Do not change it in NZBGet's Settings > Security: nginx would keep sending the old one (if done, run bash /etc/swizzin/scripts/nginx/nzbget.sh && systemctl reload nginx)"
 
     echo_progress_start "Enabling nzbget for all users"
     for u in "${users[@]}"; do
@@ -59,8 +64,7 @@ function _install() {
 }
 
 function _cleanup() {
-    cd /tmp
-    rm -rf nzbget-latest-bin-linux.run
+    rm -rf "$nzbget_dir"
 }
 
 mapfile -t users < <(_get_user_list)

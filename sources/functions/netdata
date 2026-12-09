@@ -1,0 +1,48 @@
+#!/bin/bash
+# Netdata helpers: where its netdata.conf is, and the address its web server binds to
+
+# Prints the path of netdata.conf (it may not exist yet); returns 1 when no netdata config directory exists.
+# A static install (no package for the distribution) keeps its configuration under /opt/netdata.
+function netdata_conf() {
+    local dir=/etc/netdata
+    [[ -d $dir || ! -d /opt/netdata/etc/netdata ]] || dir=/opt/netdata/etc/netdata
+    [[ -d $dir ]] || return 1
+    echo "$dir/netdata.conf"
+}
+
+# Prints the "bind to" value of the [web] section of netdata.conf $1, empty when unset.
+# Other sections ([statsd]...) have their own "bind to"; mawk has no \s, hence [ \t].
+function netdata_web_bind() {
+    awk '/^[ \t]*\[/ { web = ($0 ~ /^[ \t]*\[web\][ \t]*$/) }
+        web && /^[ \t]*bind to[ \t]*=/ { sub(/^[^=]*=[ \t]*/, ""); sub(/[ \t]*$/, ""); print; exit }' "$1" 2> /dev/null
+}
+
+# Sets "bind to = 127.0.0.1" in the [web] section of netdata.conf $1, creating the section or the file when missing.
+function netdata_web_bind_local() {
+    local tmp
+    tmp=$(mktemp) || return 1
+    touch "$1" || return 1
+    awk 'function bind() { if (!done) print "    bind to = 127.0.0.1"; done = 1 }
+        /^[ \t]*\[/ { if (web) bind(); web = ($0 ~ /^[ \t]*\[web\][ \t]*$/) }
+        web && /^[ \t]*bind to[ \t]*=/ { bind(); next }
+        { print }
+        END { if (web) bind(); else if (!done) printf "\n[web]\n    bind to = 127.0.0.1\n" }' "$1" > "$tmp" &&
+        cat "$tmp" > "$1" # cat keeps the file's owner and mode
+    local rc=$?
+    rm -f "$tmp"
+    return $rc
+}
+
+# Returns 0 once netdata listens on port 19999 on loopback addresses only; waits up to 15 seconds for it to listen.
+function netdata_listens_local() {
+    local addrs
+    for _ in {1..15}; do
+        addrs=$(ss -Hltn 'sport = :19999' | awk '{print $4}')
+        if [[ -n $addrs ]]; then
+            ! grep -qvE '^(127\.0\.0\.1|\[::1\]):19999$' <<< "$addrs"
+            return
+        fi
+        sleep 1
+    done
+    return 1
+}

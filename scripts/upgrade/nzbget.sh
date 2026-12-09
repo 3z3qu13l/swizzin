@@ -7,29 +7,27 @@
 . /etc/swizzin/sources/functions/utils
 
 if [[ -f /install/.nzbget.lock ]]; then
-    if dpkg --compare-versions "$(/home/$(_get_master_username)/nzbget/nzbget --version | cut -d: -f2 | tr -d ' ')" le 21.1; then
+    master=$(_get_master_username)
+    if dpkg --compare-versions "$(cd / && runuser -u "$master" -- /home/$master/nzbget/nzbget --version | cut -d: -f2 | tr -d ' ')" le 21.1; then
         echo_progress_start "Upgrading nzbget to latest."
 
         users=$(_get_user_list)
         tmp_exec
 
-        cd /tmp || {
-            echo_error "Failed to change directory to /tmp"
-            exit 1
-        }
-
         _download
 
         for u in ${users}; do
             echo_progress_start "Upgrading nzbget for $u"
-            sh nzbget-latest-bin-linux.run --destdir /home/$u/nzbget >> $log 2>&1
-            chown -R $u:$u /home/$u/nzbget
+            if ! (cd / && runuser -u "$u" -- sh "$nzbget_installer" --destdir /home/$u/nzbget) >> $log 2>&1; then
+                echo_warn "The nzbget installer failed for $u, see $log"
+                continue
+            fi
             systemctl try-restart nzbget@${u} >> $log 2>&1
             echo_progress_done "Nzbget upgraded for $u"
         done
 
         echo_progress_start "Cleaning up"
-        rm_if_exists /tmp/nzbget-latest-bin-linux.run
+        rm -rf "$nzbget_dir"
 
         echo_progress_done
     fi

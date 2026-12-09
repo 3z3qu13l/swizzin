@@ -32,11 +32,8 @@ fi
 
 LIST='git python3-dev python3-venv python3-pip'
 apt_install $LIST
-echo_progress_start "Installing venv for sickchill"
-python3 -m venv /opt/.venv/sickchill >> ${log} 2>&1
-echo_progress_done
+python3_venv ${user} sickchill
 
-chown -R ${user}: /opt/.venv/sickchill
 echo_progress_start "Cloning SickChill"
 git clone https://github.com/SickChill/SickChill.git /opt/sickchill >> ${log} 2>&1
 chown -R $user: /opt/sickchill

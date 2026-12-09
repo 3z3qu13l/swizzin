@@ -57,7 +57,15 @@ fi
 
 apikey=$(grep -oPm1 "(?<=<ApiKey>)[^<]+" "$app_configdir"/config.xml)
 
-cat > "$app_configdir"/config.xml << ARRCONFIG
+# the master's login in the app too: other local accounts reach 127.0.0.1 without going through nginx
+auth=Forms
+if ! servarr_set_login "$app_name" "$master" "$(_get_user_password "$master")"; then
+    auth=None
+    echo_warn "${app_name^} has no login of its own (see $log): any local account can open it on 127.0.0.1. Set one in its Settings > General"
+fi
+
+# as the owner: root would follow a link planted in place of config.xml
+runuser -u "$user" -- tee "$app_configdir"/config.xml > /dev/null << ARRCONFIG
 <Config>
   <LogLevel>info</LogLevel>
   <UpdateMechanism>BuiltIn</UpdateMechanism>
@@ -67,7 +75,8 @@ cat > "$app_configdir"/config.xml << ARRCONFIG
   <EnableSsl>False</EnableSsl>
   <LaunchBrowser>False</LaunchBrowser>
   <ApiKey>${apikey}</ApiKey>
-  <AuthenticationMethod>None</AuthenticationMethod>
+  <AuthenticationMethod>${auth}</AuthenticationMethod>
+  <AuthenticationRequired>Enabled</AuthenticationRequired>
   <UrlBase>$app_baseurl</UrlBase>
   <Branch>$app_branch</Branch>
 </Config>

@@ -21,11 +21,6 @@ python3_venv "${mylar_owner}" mylar
 _download_latest
 echo_progress_done
 
-echo_progress_start "Setting permissions"
-chown -R "${mylar_owner}": /opt/mylar
-chown -R "${mylar_owner}": /opt/.venv/mylar
-echo_progress_done
-
 echo_progress_start "Configuring Mylar"
 mkdir -p "/home/${mylar_owner}/.config/mylar/"
 cat > "/home/${mylar_owner}/.config/mylar/config.ini" << EOF
@@ -40,7 +35,7 @@ echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    bash /usr/local/bin/swizzin/nginx/mylar.sh
+    bash /usr/local/bin/swizzin/nginx/mylar.sh || exit 1
     systemctl reload -q nginx
     echo_progress_done
     echo_info "Mylar is now running on /mylar"

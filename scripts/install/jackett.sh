@@ -32,7 +32,11 @@ case "$(_os_arch)" in
 esac
 
 version=$(github_latest_version "Jackett/Jackett")
-password=$(cut -d: -f2- < /root/.master.info)
+password=$(_get_user_password "$username")
+if [[ -z $password ]]; then
+    echo_error "No password found for ${username}: Jackett would have no admin password"
+    exit 1
+fi
 
 echo_progress_start "Installing Jackett dependencies..."
 apt_install_icu
@@ -41,7 +45,7 @@ echo_progress_done
 echo_progress_start "Downloading and extracting jackett"
 cd /home/$username
 wget "https://github.com/Jackett/Jackett/releases/download/${version}/Jackett.Binaries.Linux${arch}.tar.gz" >> "$log" 2>&1
-tar -xvzf Jackett.Binaries.*.tar.gz > /dev/null 2>&1
+tar -xvzf Jackett.Binaries.*.tar.gz --no-same-owner > /dev/null 2>&1
 rm -f Jackett.Binaries.*.tar.gz
 chown ${username}:${username} -R Jackett
 echo_progress_done
@@ -107,6 +111,13 @@ cat > /home/${username}/.config/Jackett/ServerConfig.json << JSC
 JSC
 
 chown ${username}:${username} -R /home/${username}/.config
+#shellcheck source=sources/functions/jackett
+. /etc/swizzin/sources/functions/jackett
+# before its first start: until then anyone reaching its port could set the admin password
+if ! jackett_set_password "$password"; then
+    echo_error "Could not set Jackett's admin password (see $log)"
+    exit 1
+fi
 
 echo_progress_done "Jackett configured"
 
@@ -120,13 +131,6 @@ else
 fi
 
 systemctl enable -q --now jackett@${username} 2>&1 | tee -a $log
-
-sleep 10
-
-echo_progress_start "Setting admin password"
-cookie=$(curl -v 127.0.0.1:9117/jackett/UI/Dashboard -L 2>&1 | grep -m1 Set-Cookie | awk '{printf $3}' | sed 's/;//g')
-printf %s "$password" | jq -Rs . | curl http://127.0.0.1:9117/jackett/api/v2.0/server/adminpassword -H 'Content-Type: application/json' -H 'Cookie: '${cookie}'' --data-binary @- >> $log 2>&1
-echo_progress_done
 
 touch /install/.jackett.lock
 

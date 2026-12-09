@@ -1,0 +1,42 @@
+#!/bin/bash
+# Tautulli helpers: its login, kept in its config.ini as Tautulli's own PBKDF2 hash
+
+tautulli_config=/opt/tautulli/config.ini
+
+# _tautulli_set <key> <value>: sets that key, added to the [General] section when missing, as the tautulli user. The
+# value goes through the environment, off the command lines
+function _tautulli_set() {
+    local add=1 new
+    grep -q "^$1 = " "$tautulli_config" && add=0
+    new=$(TAUTULLI_VALUE="$2" runuser -u tautulli -- awk -v k="$1" -v add="$add" '
+        index($0, k " = ") == 1 { print k " = " ENVIRON["TAUTULLI_VALUE"]; next }
+        { print }
+        add == 1 && $0 == "[General]" { print k " = " ENVIRON["TAUTULLI_VALUE"] }' "$tautulli_config") || return 1
+    printf '%s\n' "$new" | runuser -u tautulli -- tee "$tautulli_config" > /dev/null
+}
+
+# Prints the login Tautulli asks for, nothing when it has none
+function tautulli_username() {
+    sed -n 's/^http_username = "\?\([^"]*\)"\?$/\1/p' "$tautulli_config" 2> /dev/null
+}
+
+# tautulli_set_password <user> <password>: makes them Tautulli's login. Tautulli is stopped: it writes its config
+# when it stops
+function tautulli_set_password() {
+    local hash
+    if [[ -z $2 ]]; then
+        echo_warn "No password found for $1, so Tautulli's login was not set"
+        return 1
+    fi
+    # the same hash as Tautulli's make_hash; -I: a module planted in the current folder is not imported
+    hash=$(printf '%s' "$2" | python3 -I -c 'import base64, hashlib, os, sys
+salt = base64.b64encode(os.urandom(16))
+key = hashlib.pbkdf2_hmac("sha256", sys.stdin.buffer.read(), salt, 600000, 24)
+print("PBKDF2$sha256$600000$%s$%s" % (salt.decode(), base64.b64encode(key).decode()))') || return 1
+    _tautulli_set http_username "$1"
+    _tautulli_set http_password "$hash"
+    _tautulli_set http_hash_password 1
+    _tautulli_set http_hashed_password 1
+    # Tautulli shows a notice while the random password of its first start is in use
+    _tautulli_set http_generated_password '""'
+}

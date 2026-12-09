@@ -25,6 +25,11 @@ if [[ -z $LE_HOSTNAME ]]; then
 else
     hostname=$LE_HOSTNAME
 fi
+# written into nginx's server_name and the certificate's folder name
+if [[ ! $hostname =~ ^[A-Za-z0-9*.-]+$ ]]; then
+    echo_error "Invalid domain name: $hostname"
+    exit 1
+fi
 
 if [[ -z $LE_DEFAULTCONF ]]; then
     if ask "Do you want to apply this certificate to your swizzin default conf?"; then
@@ -34,10 +39,6 @@ if [[ -z $LE_DEFAULTCONF ]]; then
     fi
 else
     main=$LE_DEFAULTCONF
-fi
-
-if [[ $main == yes ]]; then
-    sed -i "s/server_name .*;/server_name $hostname;/g" /etc/nginx/sites-enabled/default
 fi
 
 if [[ -n $LE_CF_API ]] || [[ -n $LE_CF_EMAIL ]] || [[ -n $LE_CF_ZONE ]]; then
@@ -148,7 +149,7 @@ if [[ ! -f /root/.acme.sh/acme.sh ]]; then
     echo_progress_done
 fi
 
-mkdir -p /etc/nginx/ssl/${hostname}
+mkdir -p "/etc/nginx/ssl/${hostname}"
 chmod 700 /etc/nginx/ssl
 
 /root/.acme.sh/acme.sh --set-default-ca --server letsencrypt >> $log 2>&1 || {
@@ -164,21 +165,30 @@ chmod 700 /etc/nginx/ssl
     echo_info "acme.sh has been upgraded successfully."
 }
 
+if [[ $main == yes ]]; then
+    # acme.sh --nginx finds the server block by its server_name: the main site gets the old one back if no certificate is installed
+    defaultconf_backup=$(mktemp)
+    cp /etc/nginx/sites-enabled/default "$defaultconf_backup"
+    trap 'cat "$defaultconf_backup" > /etc/nginx/sites-enabled/default; rm -f "$defaultconf_backup"; systemctl reload nginx >> "$log" 2>&1' EXIT
+    sed -i "s/server_name .*;/server_name $hostname;/g" /etc/nginx/sites-enabled/default
+fi
+
 echo_progress_start "Registering certificates"
 if [[ ${cf} == yes ]]; then
-    /root/.acme.sh/acme.sh --force --issue --dns dns_cf -d ${hostname} >> $log 2>&1 || {
+    /root/.acme.sh/acme.sh --force --issue --dns dns_cf -d "${hostname}" >> $log 2>&1 || {
         echo_error "Certificate could not be issued."
         exit 1
     }
 else
     if [[ $main = yes ]]; then
-        /root/.acme.sh/acme.sh --force --issue --nginx -d ${hostname} >> $log 2>&1 || {
+        /root/.acme.sh/acme.sh --force --issue --nginx -d "${hostname}" >> $log 2>&1 || {
             echo_error "Certificate could not be issued."
             exit 1
         }
     else
         systemctl stop nginx
-        /root/.acme.sh/acme.sh --force --issue --standalone -d ${hostname} --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx" >> $log 2>&1 || {
+        /root/.acme.sh/acme.sh --force --issue --standalone -d "${hostname}" --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx" >> $log 2>&1 || {
+            systemctl start nginx
             echo_error "Certificate could not be issued. Please check your info and try again"
             exit 1
         }
@@ -189,13 +199,15 @@ fi
 echo_progress_done "Certificate acquired"
 
 echo_progress_start "Installing certificate"
-/root/.acme.sh/acme.sh --force --install-cert -d ${hostname} --key-file /etc/nginx/ssl/${hostname}/key.pem --fullchain-file /etc/nginx/ssl/${hostname}/fullchain.pem --ca-file /etc/nginx/ssl/${hostname}/chain.pem --reloadcmd "systemctl reload nginx" >> $log 2>&1
+/root/.acme.sh/acme.sh --force --install-cert -d "${hostname}" --key-file "/etc/nginx/ssl/${hostname}/key.pem" --fullchain-file "/etc/nginx/ssl/${hostname}/fullchain.pem" --ca-file "/etc/nginx/ssl/${hostname}/chain.pem" --reloadcmd "systemctl reload nginx" >> $log 2>&1
 # acme.sh also fails when only the reload does: check the files instead
 le_cert_ready "$hostname" || {
     echo_error "Certificate could not be installed. Please check your info and try again"
     exit 1
 }
 if [[ $main == yes ]]; then
+    trap - EXIT
+    rm -f "$defaultconf_backup"
     sed -i "s/ssl_certificate .*/ssl_certificate \/etc\/nginx\/ssl\/${hostname}\/fullchain.pem;/g" /etc/nginx/sites-enabled/default
     sed -i "s/ssl_certificate_key .*/ssl_certificate_key \/etc\/nginx\/ssl\/${hostname}\/key.pem;/g" /etc/nginx/sites-enabled/default
     # the apps on their own HTTPS port copy the main site's certificate when their server block is written

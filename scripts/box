@@ -405,8 +405,6 @@ function _adduser() {
         bash /etc/swizzin/scripts/setdisk "$user"
     fi
 
-    mkdir /home/"$user"/.config
-    chown "$user": /home/"$user"/.config
     chmod 750 /home/"${user}"
 
     _home_acl "$user" >> $log 2>&1 || echo_warn "Could not set an ACL on /home/${user}, its web download listings will be refused"
@@ -543,17 +541,6 @@ function _deluser() {
     echo_success "User $user removed"
 }
 
-# Rewrites a file of a user through a filter. The file is read and written as that user, so a link they
-# planted to a system file is never followed as root. Passwords reach awk through the environment, which
-# it reads as-is: a / & \ or " in them is written as typed, and they stay out of the process list
-function _rewrite_file() {
-    local owner="$1" file="$2" new
-    shift 2
-    new=$(runuser -u "$owner" -- cat -- "$file" | "$@")
-    [[ -n $new ]] || return 1
-    printf '%s\n' "$new" | runuser -u "$owner" -- tee -- "$file" > /dev/null
-}
-
 function _chpasswd() {
     user="$2"
     if ! id "$user"; then
@@ -575,11 +562,56 @@ function _chpasswd() {
     mkdir -p /etc/htpasswd.d/
     (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr shinkro deluge dispatcharr filebrowser filebrowserquantum gotify kavita komga listenarr lounge netronome notifiarr organizr qbittorrent qui requestrr sportarr superstation transmission uptimekuma; do
+    for app in autobrr btsync shinkro deluge dispatcharr filebrowser filebrowserquantum gotify jackett kavita komga lidarr listenarr lounge navidrome netronome notifiarr ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sonarr sportarr superstation syncthing tautulli transmission uptimekuma; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
-                kavita | komga)
+                lidarr | prowlarr | radarr | sonarr)
+                    # behind nginx, the app's login is the master's, the one nginx asks; a login of another name is the admin's
+                    if [[ $user == "$master" && -f /install/.nginx.lock ]]; then
+                        . /etc/swizzin/sources/functions/servarr
+                        servarr_set_login "$app" "$user" "$pass" own || echo_warn "${app^} keeps its password: its login may be another user's (see $log)"
+                    fi
+                    ;;
+                syncthing)
+                    # only the master has a Syncthing
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/syncthing
+                        syncthing_set_login "$user" "$pass" || echo_warn "Could not change the Syncthing password (see $log)"
+                    fi
+                    ;;
+                kavita | komga | navidrome | ombi)
                     [[ $user == "$master" ]] && echo_warn "Change the ${app^} password in ${app^}'s settings too"
+                    ;;
+                jackett)
+                    # only the master has Jackett
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/jackett
+                        jkactive=$(systemctl is-active jackett@"$user")
+                        systemctl stop jackett@"$user" >> $log 2>&1
+                        jackett_set_password "$pass" || echo_warn "Could not change the Jackett password (see $log)"
+                        [[ $jkactive == active ]] && systemctl start jackett@"$user" >> $log 2>&1
+                    fi
+                    ;;
+                quassel)
+                    # only the master's core account is swizzin's
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/quassel
+                        qactive=$(systemctl is-active quasselcore)
+                        systemctl stop quasselcore >> $log 2>&1
+                        quassel_set_password "$user" "$pass" || echo_warn "Could not change the Quassel password: does the core have an account named $user? (see $log)"
+                        [[ $qactive == active ]] && systemctl start quasselcore >> $log 2>&1
+                    fi
+                    ;;
+                tautulli)
+                    # one login, changed only while it is the master's
+                    . /etc/swizzin/sources/functions/tautulli
+                    if [[ $user == "$master" && $(tautulli_username) == "$user" ]]; then
+                        tactive=$(systemctl is-active tautulli)
+                        # it writes its config when it stops
+                        systemctl stop tautulli >> $log 2>&1
+                        tautulli_set_password "$user" "$pass" || echo_warn "Could not change the Tautulli password (see $log)"
+                        [[ $tactive == active ]] && systemctl start tautulli >> $log 2>&1
+                    fi
                     ;;
                 dispatcharr)
                     # only the master's admin account is swizzin's
@@ -587,6 +619,17 @@ function _chpasswd() {
                         . /etc/swizzin/sources/functions/dispatcharr
                         dispatcharr_set_password "$user" "$pass" || echo_warn "Could not change the Dispatcharr password (see $log)"
                         echo_info "Dispatcharr keeps its open sessions and API keys: revoke them in Dispatcharr's settings if needed"
+                    fi
+                    ;;
+                btsync)
+                    # only the master has a login, in Resilio Sync's config
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/btsync
+                        if btsync_set_login "$user" "$pass"; then
+                            systemctl try-restart resilio-sync >> $log 2>&1
+                        else
+                            echo_warn "Could not change the Resilio Sync password (see $log)"
+                        fi
                     fi
                     ;;
                 gotify)
@@ -651,20 +694,11 @@ function _chpasswd() {
                 filebrowser)
                     # Only the master has File Browser. Other users may run this through sudo and own their
                     # home, so nothing under it is trusted, and the CLI never runs as root.
-                    fbdb="/home/$master/.config/Filebrowser/filebrowser.db"
-                    if [[ $user == "$master" && -f $fbdb ]]; then
-                        fb=(runuser -u "$master" -- "/home/$master/bin/filebrowser")
-                        # the server locks its database
+                    if [[ $user == "$master" && -f /home/$master/.config/Filebrowser/filebrowser.db ]]; then
+                        . /etc/swizzin/sources/functions/filebrowser
                         fbactive=$(systemctl is-active filebrowser)
                         systemctl stop filebrowser >> $log 2>&1
-                        "${fb[@]}" config set --minimumPasswordLength 1 -d "$fbdb" >> $log 2>&1
-                        # the account is missing when the install failed to create it
-                        if "${fb[@]}" users find "$user" -d "$fbdb" > /dev/null 2>&1; then
-                            fbout=$("${fb[@]}" users update "$user" --password="$pass" -d "$fbdb" 2>&1)
-                        else
-                            fbout=$("${fb[@]}" users add --perm.admin -d "$fbdb" -- "$user" "$pass" 2>&1)
-                        fi || echo_warn "File Browser refused the password: ${fbout##*$'\n'}"
-                        echo "$fbout" >> $log
+                        filebrowser_set_password "$user" "$pass" || echo_warn "Could not change the File Browser password (see $log)"
                         [[ $fbactive == active ]] && systemctl start filebrowser >> $log 2>&1
                     fi
                     ;;
@@ -681,8 +715,9 @@ function _chpasswd() {
                     DWP=$(printf %s "$pass" | python3 /usr/local/bin/swizzin/deluge.Userpass.py "${DWSALT}")
                     SWIZ_PASS="$pass" _rewrite_file "$user" /home/$user/.config/deluge/auth \
                         awk -F: -v u="$user" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1'
-                    sed -i "s/.*pwd_salt.*/  \"pwd_salt\": \"${DWSALT}\",/" /home/$user/.config/deluge/web.conf
-                    sed -i "s/.*pwd_sha1.*/  \"pwd_sha1\": \"${DWP}\",/" /home/$user/.config/deluge/web.conf
+                    SWIZ_SALT="$DWSALT" SWIZ_SHA1="$DWP" _rewrite_file "$user" /home/$user/.config/deluge/web.conf \
+                        awk '/pwd_salt/ { $0 = "  \"pwd_salt\": \"" ENVIRON["SWIZ_SALT"] "\"," } /pwd_sha1/ { $0 = "  \"pwd_sha1\": \"" ENVIRON["SWIZ_SHA1"] "\"," } 1' ||
+                        echo_warn "Could not change the Deluge web password of $user (see $log)"
                     systemctl start deluged@${user} >> $log 2>&1
                     systemctl start deluge-web@${user} >> $log 2>&1
                     ;;

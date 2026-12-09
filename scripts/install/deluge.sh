@@ -66,3 +66,4 @@ _dservice
 
 touch /install/.deluge.lock
 touch /install/.delugeweb.lock
+echo_success "Deluge installed"

@@ -23,6 +23,6 @@ done
 
 rm /etc/systemd/system/nzbget@.service
 systemctl daemon-reload
-rm -f /etc/nginx/apps/nzbget.conf
+rm -f /etc/nginx/apps/nzbget.conf /etc/nginx/conf.d/0-nzbget-auth.conf
 nginx_reload
 rm /install/.nzbget.lock
