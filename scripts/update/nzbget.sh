@@ -6,8 +6,10 @@
 [[ -f /install/.nzbget.lock ]] || exit 0
 #shellcheck source=sources/functions/nzbget
 . /etc/swizzin/sources/functions/nzbget
-changed=()
+changed=() trusted=()
 for u in $(_get_user_list); do
+    # not once only: the login is useless while NZBGet trusts 127.0.0.1, and swizzin never set that address
+    nzbget_drop_local_trust "$u" && trusted+=("$u")
     swizdb get "nzbget/${u}/login-migrated" > /dev/null 2>&1 && continue
     _as_user "$u" test -f "/home/${u}/nzbget/nzbget.conf" || continue
     # read as the user: root would follow a link planted in their home
@@ -19,6 +21,11 @@ for u in $(_get_user_list); do
 done
 nginx_due=
 [[ -f /install/.nginx.lock ]] && ! grep -qs 'nzbget_auth' /etc/nginx/apps/nzbget.conf && nginx_due=1
+if ((${#trusted[@]})) && ! ((${#changed[@]})) && [[ -z $nginx_due ]]; then
+    echo_progress_start "Closing NZBGet to other local accounts (${trusted[*]})"
+    for u in "${trusted[@]}"; do systemctl try-restart "nzbget@${u}" >> "$log" 2>&1; done
+    echo_progress_done
+fi
 ((${#changed[@]})) || [[ -n $nginx_due ]] || exit 0
 
 echo_progress_start "Giving NZBGet a login of its own${changed[*]:+ (${changed[*]})}"
@@ -32,7 +39,7 @@ if [[ -f /install/.nginx.lock ]]; then
         exit 1
     fi
 else
-    for u in "${changed[@]}"; do systemctl try-restart "nzbget@${u}" >> "$log" 2>&1; done
+    for u in "${changed[@]}" "${trusted[@]}"; do systemctl try-restart "nzbget@${u}" >> "$log" 2>&1; done
 fi
 echo_progress_done
 ((${#changed[@]})) && echo_warn "NZBGet's password of ${changed[*]} is now random: ControlPassword in /home/<user>/nzbget/nzbget.conf. Enter the user's name and it in the NZBGet download client of Sonarr, Radarr, Prowlarr or nzbhydra, which lose their connection to NZBGet until then"
