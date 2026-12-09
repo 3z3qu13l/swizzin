@@ -51,8 +51,7 @@ python3_venv_run sabnzbd pip install -r /opt/sabnzbd/requirements.txt >> "${log}
 }
 echo_progress_done
 
-mkdir -p /home/${user}/.config/sabnzbd
-mkdir -p /home/${user}/Downloads/{complete,incomplete}
+_as_user "${user}" mkdir -p /home/${user}/.config/sabnzbd /home/${user}/Downloads/{complete,incomplete}
 
 echo_progress_start "Installing systemd service"
 cat > /etc/systemd/system/sabnzbd.service << SABSD
@@ -72,7 +71,7 @@ WantedBy=multi-user.target
 SABSD
 
 echo_progress_start "Configuring SABnzbd"
-cat > /home/${user}/.config/sabnzbd/sabnzbd.ini << SAB_INI
+_as_user "${user}" tee /home/${user}/.config/sabnzbd/sabnzbd.ini > /dev/null << SAB_INI
 [misc]
 host_whitelist = $(hostname -f), $(hostname)
 host = 0.0.0.0
@@ -88,10 +87,6 @@ direct_unpack_threads = 1
 username = "${user}"
 url_base = "sabnzbd"
 SAB_INI
-chown -h ${user}: /home/${user}/.config
-chown -R ${user}: /home/${user}/.config/sabnzbd
-chown ${user}: /home/${user}/Downloads
-chown ${user}: /home/${user}/Downloads/{complete,incomplete}
 # Without it SABnzbd would run with no password, so the install stops
 python3_configobj_login sabnzbd "/home/${user}/.config/sabnzbd/sabnzbd.ini" misc username password "${user}" "${password}" || {
     echo_error "Could not set the SABnzbd password"

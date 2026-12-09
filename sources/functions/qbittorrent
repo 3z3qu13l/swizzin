@@ -523,15 +523,9 @@ EOQBS
 function qbittorrent_user_config() {
     user=$1
     local_packages=/usr/local/bin/swizzin
-    qbtv=$(qbittorrent-nox --version | grep -oP '\d+\.\d+\.\d+')
     password=$(_get_user_password ${user})
-    if dpkg --compare-versions ${qbtv} lt 4.2.0; then
-        hashed=$(echo -n "$password" | md5sum | awk '{print $1}')
-        QBTWP="WebUI\Password_ha1=@ByteArray($hashed)"
-    else
-        hashed=$(printf %s "$password" | python3 ${local_packages}/qbittorrent.Userpass.py)
-        QBTWP="WebUI\Password_PBKDF2=\"@ByteArray($hashed)\""
-    fi
+    hashed=$(printf %s "$password" | python3 ${local_packages}/qbittorrent.Userpass.py)
+    QBTWP="WebUI\Password_PBKDF2=\"@ByteArray($hashed)\""
 
     port=$(port 10000 11000)
     # folders and config are made by the user, never by root: a symlink the user put in their home
@@ -583,17 +577,15 @@ function qbittorrent_chpasswd() {
     user=$1
     password=$2
     local_packages=/usr/local/bin/swizzin
-    qbtv=$(qbittorrent-nox --version 2> /dev/null | grep -oP '\d+\.\d+\.\d+' || echo '0.0.0.0')
     active=$(systemctl is-active qbittorrent@${user})
-    if dpkg --compare-versions ${qbtv} lt 4.2.0; then
-        hashed=$(echo -n "$password" | md5sum | awk '{print $1}')
-        QBTWP="WebUI\\\Password_ha1=@ByteArray($hashed)"
-    else
-        hashed=$(printf %s "$password" | python3 ${local_packages}/qbittorrent.Userpass.py)
-        QBTWP="WebUI\\\Password_PBKDF2=\"@ByteArray($hashed)\""
-    fi
+    hashed=$(printf %s "$password" | python3 ${local_packages}/qbittorrent.Userpass.py)
     systemctl stop qbittorrent@${user}
-    runuser -u "${user}" -- sed -i -e "s|WebUI\\\Password.*|$QBTWP|g" -e "/^\[WebUI\]/,/^\[/ s|^Password_PBKDF2=.*|${QBTWP#WebUI\\\\}|" /home/${user}/.config/qBittorrent/qBittorrent.conf
+    # the hash through the environment, out of the process list; 5.3 keeps it as Password_PBKDF2 in [WebUI]
+    QBT_HASH="\"@ByteArray($hashed)\"" _rewrite_file "${user}" /home/${user}/.config/qBittorrent/qBittorrent.conf awk '
+        /^\[/ {s = $0}
+        index($0, "WebUI\\Password") == 1 {print "WebUI\\Password_PBKDF2=" ENVIRON["QBT_HASH"]; next}
+        s == "[WebUI]" && /^Password_PBKDF2=/ {print "Password_PBKDF2=" ENVIRON["QBT_HASH"]; next}
+        {print}'
     if [[ $active == "active" ]]; then
         systemctl start qbittorrent@${user}
     fi

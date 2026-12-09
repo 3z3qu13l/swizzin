@@ -11,8 +11,7 @@ _install_radarr() {
     apt_install curl mediainfo sqlite3 python3
 
     radarrConfDir="/home/$RADARR_OWNER/.config/Radarr"
-    mkdir -p "$radarrConfDir"
-    chown -R "$RADARR_OWNER":"$RADARR_OWNER" /home/"$RADARR_OWNER"/.config
+    _as_user "$RADARR_OWNER" mkdir -p "$radarrConfDir"
 
     echo_progress_start "Downloading release archive"
     dlurl=$(servarr_url "https://radarr.servarr.com/v1/update/master/updatefile?os=linux&runtime=netcore") || exit 1

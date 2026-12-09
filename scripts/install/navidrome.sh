@@ -89,14 +89,13 @@ _ffmpegrequired() {
 _navidromedirectories() {
     echo_progress_start "Making data directory"
     mkdir -p "/opt/navidrome"
-    mkdir -p "/home/${user}/.config/navidrome"
-    mkdir -p "/home/$user/music"
+    _as_user "$user" mkdir -p "/home/${user}/.config/navidrome" "/home/$user/music"
     echo_progress_done "Data Directory created."
 }
 
 _navidromeconfig() {
     echo_progress_start "Installing configuration file"
-    cat > "/home/${user}/.config/navidrome/navidrome.toml" <<- SERV
+    _as_user "$user" tee "/home/${user}/.config/navidrome/navidrome.toml" > /dev/null <<- SERV
 		MusicFolder = "/home/$user/music"
 		Port = "${http_port}"
 		Address = "127.0.0.1"
@@ -105,19 +104,11 @@ _navidromeconfig() {
     echo_progress_done "Configuration installed"
 }
 
-_navidromeowner() {
-    echo_progress_start "Owning directories to $user"
-    chown -R "$user":"$user" "/home/${user}/.config/navidrome"
-    chown -R "$user":"$user" "/home/$user/music"
-    echo_progress_done "Directory Owned."
-}
-
 _navidromedirectories
 _navidrome_download_latest
 _navidromeconfig
 _ffmpegrequired
 _systemd
-_navidromeowner
 
 # on 127.0.0.1 until the master is its admin
 systemctl enable -q --now navidrome.service &>> "${log}"

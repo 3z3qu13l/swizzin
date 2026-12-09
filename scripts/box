@@ -750,7 +750,7 @@ function _chpasswd() {
                     fi
                     ;;
                 autobrr)
-                    echo -n "$pass" | /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user"
+                    echo -n "$pass" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user"
                     ;;
                 shinkro)
                     . /etc/swizzin/sources/functions/shinkro
@@ -773,14 +773,14 @@ function _chpasswd() {
                     su -s /bin/sh lounge -c "thelounge reset $user " <<< "${pass}" >> $log 2>&1
                     ;;
                 netronome)
-                    echo -n "$pass" | /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user"
+                    echo -n "$pass" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user"
                     ;;
                 qui)
                     # qui reads the password from stdin as one word, out of the process list
                     if [[ $pass =~ [[:space:]] ]]; then
                         echo_warn "qui cannot take a password with a space from a script: its password is unchanged"
                     else
-                        printf '%s\n' "$pass" | /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 ||
+                        printf '%s\n' "$pass" | _as_user "$user" /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 ||
                             echo_warn "Could not change the qui password (see $log)"
                     fi
                     ;;

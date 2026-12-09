@@ -13,10 +13,8 @@ confdir="/home/${user}/.config/filebrowserquantum"
 fbq_download_latest
 
 echo_progress_start "Configuring FileBrowser Quantum"
-# a ~/.config made here by root would lock the master out of it
-[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
-mkdir -p "$confdir"
-cat > "$confdir/config.yaml" <<- YAML
+_as_user "$user" mkdir -p -m 700 "$confdir"
+_as_user "$user" tee "$confdir/config.yaml" > /dev/null <<- YAML
 	http:
 	  port: ${port}
 	  listen: 0.0.0.0
@@ -36,8 +34,7 @@ cat > "$confdir/config.yaml" <<- YAML
 	      # swizzin checks the password strength already
 	      minLength: 1
 YAML
-chown -R "$user:" "$confdir"
-chmod 700 "$confdir"
+_as_user "$user" chmod 700 "$confdir"
 
 if ! fbq_set_password "$user" "$(_get_user_password "$user")"; then
     echo_warn "Could not create the FileBrowser Quantum user (see $log), run box chpasswd ${user} to retry"

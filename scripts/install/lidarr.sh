@@ -46,8 +46,8 @@ _lidarr_install() {
 config() {
 
     echo_progress_start "Creating configuration and service files"
-    if [[ ! -d /home/${user}/.config/Lidarr/ ]]; then mkdir -p "/home/${user}/.config/Lidarr/"; fi
-    cat > "/home/${user}/.config/Lidarr/config.xml" << LID
+    _as_user "${user}" mkdir -p "/home/${user}/.config/Lidarr/" "/home/${user}/.tmp"
+    _as_user "${user}" tee "/home/${user}/.config/Lidarr/config.xml" > /dev/null << LID
 <Config>
   <Port>8686</Port>
   <UrlBase>lidarr</UrlBase>
@@ -57,9 +57,6 @@ config() {
   <LaunchBrowser>False</LaunchBrowser>
 </Config>
 LID
-    mkdir -p /home/"${user}"/.tmp
-    chown -R "${user}": "/home/${user}/.tmp"
-    chown -R "${user}": "/home/${user}/.config"
 }
 _lidarr_systemd() {
     cat > /etc/systemd/system/lidarr.service << LID

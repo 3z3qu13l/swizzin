@@ -58,7 +58,7 @@ The nginx lifecycle, which the reviews keep finding missing:
 Security rules for every app:
 
 - Refuse an empty password before creating the admin: `_get_user_password` prints nothing when the master's info file is missing.
-- Root never writes in the master's home with `cat >` or `chown`: a planted link would point it at a system file. Write as the master: `runuser -u "$user" -- tee "$file" > /dev/null` (without the redirect, tee prints what it writes, passwords included). FileBrowser Quantum's install still writes its config as root: follow `scripts/install/uptimekuma.sh` for that part.
+- Root never writes in the master's home with `cat >`, `sed -i`, `mkdir`, `chmod` or `chown`, and never runs the app's CLI there: a planted link would point it at a system file. Do it as the master with `_as_user` (`sources/functions/users`): `_as_user "$user" mkdir -p "$dir"`, `_as_user "$user" tee "$file" > /dev/null` (without the redirect, tee prints what it writes, passwords included); edit a file with `_rewrite_file "$user" "$file" sed ...`.
 - Never put a password on a command line, which every local user can read. Pass it on stdin; if the app's CLI only takes arguments, write a hash to its database instead.
 - An upgrade that swaps code or migrates a database backs up the database first, keeps the old version until the new one answers, and puts both back if it does not.
 

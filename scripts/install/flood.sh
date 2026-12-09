@@ -41,9 +41,8 @@ _nginx() {
 
 _flood_port() {
     flood_port=$(port 3300 3400)
-    mkdir -p /home/${user}/.config/flood
-    echo "FLOOD_PORT=${flood_port}" > /home/${user}/.config/flood/env
-    chown -R ${user}: /home/${user}/.config/flood
+    _as_user "${user}" mkdir -p /home/${user}/.config/flood
+    echo "FLOOD_PORT=${flood_port}" | _as_user "${user}" tee /home/${user}/.config/flood/env > /dev/null
 }
 
 #shellcheck source=sources/functions/utils

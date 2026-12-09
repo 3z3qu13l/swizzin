@@ -51,11 +51,9 @@ _add_users() {
         # generate a sessionSecret
         sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
 
-        mkdir -p "/home/$user/.config/qui/"
-        chown "$user": "/home/$user/.config"
-        chown -R "$user": "/home/$user/.config/qui"
+        _as_user "$user" mkdir -p "/home/$user/.config/qui/"
 
-        cat > "/home/$user/.config/qui/config.toml" << CFG
+        _as_user "$user" tee "/home/$user/.config/qui/config.toml" > /dev/null << CFG
 # qui Configuration
 host = "0.0.0.0"
 port = ${port}
@@ -71,12 +69,10 @@ CFG
             exit 1
         fi
         # the password goes through stdin, out of the process list
-        printf '%s\n' "$password" | /usr/bin/qui create-user --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 || {
+        printf '%s\n' "$password" | _as_user "$user" /usr/bin/qui create-user --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 || {
             echo_error "Failed to execute qui command"
             exit 1
         }
-
-        chown -R "$user": "/home/$user/.config/qui"
 
         systemctl enable -q --now qui@"${user}" 2>&1 | tee -a $log
         echo_progress_done "Started qui for $user"

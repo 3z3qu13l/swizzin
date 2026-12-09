@@ -36,14 +36,12 @@ function _installBTSync1() {
 }
 
 function _installBTSync3() {
-    cd && mkdir -p /home/"${MASTER}"/.config/resilio-sync/storage/
+    _as_user "${MASTER}" mkdir -p /home/"${MASTER}"/.config/resilio-sync/storage/
     apt_install resilio-sync
 }
 function _installBTSync4() {
-    cd && mkdir -p /home/"${MASTER}"/sync_folder
-    chown ${MASTER}: /home/${MASTER}/sync_folder
-    chmod 2775 /home/${MASTER}/sync_folder
-    chown ${MASTER}: -R /home/${MASTER}/.config
+    _as_user "${MASTER}" mkdir -p /home/"${MASTER}"/sync_folder
+    _as_user "${MASTER}" chmod 2775 /home/${MASTER}/sync_folder
 }
 function _installBTSync5() {
     cat > /etc/resilio-sync/config.json << RSCONF

@@ -43,11 +43,10 @@ apt_install_icu
 echo_progress_done
 
 echo_progress_start "Downloading and extracting jackett"
-cd /home/$username
-wget "https://github.com/Jackett/Jackett/releases/download/${version}/Jackett.Binaries.Linux${arch}.tar.gz" >> "$log" 2>&1
-tar -xvzf Jackett.Binaries.*.tar.gz --no-same-owner > /dev/null 2>&1
-rm -f Jackett.Binaries.*.tar.gz
-chown ${username}:${username} -R Jackett
+jackett_dir=$(mktemp -d) || exit 1
+wget -O "$jackett_dir/jackett.tar.gz" "https://github.com/Jackett/Jackett/releases/download/${version}/Jackett.Binaries.Linux${arch}.tar.gz" >> "$log" 2>&1
+_as_user "$username" tar -xzf - -C "/home/$username" < "$jackett_dir/jackett.tar.gz" > /dev/null 2>&1
+rm -rf "$jackett_dir"
 echo_progress_done
 
 echo_progress_start "Installing systemd service"
@@ -70,7 +69,7 @@ WantedBy=multi-user.target
 JAK
 
 if [[ ! -f /home/${username}/Jackett/jackett_launcher.sh ]]; then
-    cat > /home/${username}/Jackett/jackett_launcher.sh << 'JL'
+    _as_user "$username" tee /home/${username}/Jackett/jackett_launcher.sh > /dev/null << 'JL'
 #!/bin/bash
 user=$(whoami)
 
@@ -82,13 +81,13 @@ done
 
 echo "Jackett update complete"
 JL
-    chmod +x /home/${username}/Jackett/jackett_launcher.sh
+    _as_user "$username" chmod +x /home/${username}/Jackett/jackett_launcher.sh
 fi
 echo_progress_done "Service file installed"
 
 echo_progress_start "Configuring jackett"
-mkdir -p /home/${username}/.config/Jackett
-cat > /home/${username}/.config/Jackett/ServerConfig.json << JSC
+_as_user "$username" mkdir -p /home/${username}/.config/Jackett
+_as_user "$username" tee /home/${username}/.config/Jackett/ServerConfig.json > /dev/null << JSC
 {
   "Port": 9117,
   "AllowExternal": true,
@@ -110,7 +109,6 @@ cat > /home/${username}/.config/Jackett/ServerConfig.json << JSC
 }
 JSC
 
-chown ${username}:${username} -R /home/${username}/.config
 #shellcheck source=sources/functions/jackett
 . /etc/swizzin/sources/functions/jackett
 # before its first start: until then anyone reaching its port could set the admin password

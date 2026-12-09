@@ -15,8 +15,7 @@ app_port_http="$(port 10001 32001)"
 
 _install() {
     # Create the required directories for this application.
-    mkdir -p "/home/${username}/bin"
-    mkdir -p "/home/${username}/.config/Filebrowser"
+    _as_user "${username}" mkdir -p "/home/${username}/bin" "/home/${username}/.config/Filebrowser"
     #
     # Download and extract the files to the desired location.
     echo_progress_start "Downloading and extracting source code"
@@ -35,16 +34,18 @@ _install() {
         echo_error "Could not find the latest File Browser release for ${fb_arch}"
         exit 1
     }
-    wget -O "/home/${username}/filebrowser.tar.gz" "$dlurl" >> $log 2>&1 || {
+    fb_dir=$(mktemp -d) || exit 1
+    wget -O "$fb_dir/filebrowser.tar.gz" "$dlurl" >> $log 2>&1 || {
         echo_error "Failed to download archive"
+        rm -rf "$fb_dir"
         exit 1
     }
-    tar -xvzf "/home/${username}/filebrowser.tar.gz" --exclude LICENSE --exclude README.md -C "/home/${username}/bin" >> $log 2>&1 || {
+    _as_user "${username}" tar -xvzf - --exclude LICENSE --exclude README.md -C "/home/${username}/bin" < "$fb_dir/filebrowser.tar.gz" >> $log 2>&1 || {
         echo_error "Failed to extract downloaded file"
+        rm -rf "$fb_dir"
         exit 1
     }
-    # Removes the archive as we no longer need it.
-    rm -f "/home/${username}/filebrowser.tar.gz" >> "$log" 2>&1
+    rm -rf "$fb_dir"
     echo_progress_done
 }
 
@@ -58,18 +59,15 @@ _config() {
     # This command initialise our database.
     echo_progress_start "Initialising database and configuring Filebrowser"
     {
-        "/home/${username}/bin/filebrowser" config init -d "/home/${username}/.config/Filebrowser/filebrowser.db"
+        _as_user "${username}" "/home/${username}/bin/filebrowser" config init -d "/home/${username}/.config/Filebrowser/filebrowser.db"
         # These commands configure some options in the database.
-        "/home/${username}/bin/filebrowser" config set -t "/home/${username}/.ssl/${username}-self-signed.crt" -k "/home/${username}/.ssl/${username}-self-signed.key" -d "/home/${username}/.config/Filebrowser/filebrowser.db"
-        "/home/${username}/bin/filebrowser" config set -a 0.0.0.0 -p "${app_port_http}" -l "/home/${username}/.config/Filebrowser/filebrowser.log" -d "/home/${username}/.config/Filebrowser/filebrowser.db"
+        _as_user "${username}" "/home/${username}/bin/filebrowser" config set -t "/home/${username}/.ssl/${username}-self-signed.crt" -k "/home/${username}/.ssl/${username}-self-signed.key" -d "/home/${username}/.config/Filebrowser/filebrowser.db"
+        _as_user "${username}" "/home/${username}/bin/filebrowser" config set -a 0.0.0.0 -p "${app_port_http}" -l "/home/${username}/.config/Filebrowser/filebrowser.log" -d "/home/${username}/.config/Filebrowser/filebrowser.db"
     } >> "$log" 2>&1
 
     # Set the permissions after we are finsished configuring filebrowser.
-    chown "${username}:" -R "/home/${username}/bin"
-    chown "${username}:" "/home/${username}/.config"
-    chown "${username}:" -R "/home/${username}/.config/Filebrowser"
-    chmod 700 "/home/${username}/bin/filebrowser"
-    chmod 700 -R "/home/${username}/.config/Filebrowser"
+    _as_user "${username}" chmod 700 "/home/${username}/bin/filebrowser"
+    _as_user "${username}" chmod 700 -R "/home/${username}/.config/Filebrowser"
 
     #shellcheck source=sources/functions/filebrowser
     . /etc/swizzin/sources/functions/filebrowser

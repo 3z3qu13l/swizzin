@@ -127,7 +127,7 @@ function kavita_create_admin() {
     fi
     if [[ $exists == true ]]; then
         # read by the nginx script, which can run before Kavita is up
-        touch "$kavita_dir/config/.swizzin-open"
+        _as_user "$(_get_master_username)" touch "$kavita_dir/config/.swizzin-open"
         _kavita_open
         return 0
     fi

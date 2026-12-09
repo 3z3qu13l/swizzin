@@ -42,8 +42,6 @@ host=0.0.0.0
 notifiarr_download_latest
 
 echo_progress_start "Configuring Notifiarr"
-# a ~/.config made here by root would lock the master out of it
-[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
 runuser -u "$user" -- mkdir -p -m 700 "${conf%/*}"
 settings=(DN_UI_PASSWORD="$hash" DN_BIND_ADDR="${host}:${port}" DN_URLBASE=/notifiarr DN_API_KEY="$NOTIFIARR_API_KEY")
 # a config kept from an earlier install keeps the apps it lists

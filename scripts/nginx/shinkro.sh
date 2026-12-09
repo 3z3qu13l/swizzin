@@ -30,7 +30,7 @@ upstream ${user}.shinkro {
 SHINKROUC
 
     # change listening addr to 127.0.0.1
-    sed -i 's|Host = "0.0.0.0"|Host = "127.0.0.1"|g' "/home/${user}/.config/shinkro/config.toml"
+    _rewrite_file "$user" "/home/${user}/.config/shinkro/config.toml" sed 's|Host = "0.0.0.0"|Host = "127.0.0.1"|g'
 
     # Restart shinkro for all user after changing port
     echo_log_only "Restarting shinkro for ${user}"

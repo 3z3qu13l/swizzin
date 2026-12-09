@@ -153,7 +153,7 @@ if [[ -f /install/.komga.lock ]]; then
     ip=127.0.0.1
     [[ -f $config/.swizzin-open ]] && ip=0.0.0.0
     systemctl stop komga
-    sed -i -e "s|^  address: .*|  address: $ip|" -e 's|^    context-path: .*|    context-path: /|' "$config/application.yml"
+    _rewrite_file "$(_get_master_username)" "$config/application.yml" sed -e "s|^  address: .*|  address: $ip|" -e 's|^    context-path: .*|    context-path: /|'
     systemctl start komga
     if [[ $ip == 0.0.0.0 ]]; then
         echo_warn "Komga is now on http://<your server>:$(cd / && runuser -u "$(_get_master_username)" -- sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config/application.yml"), plain HTTP: passwords cross the network unencrypted"

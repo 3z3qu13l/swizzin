@@ -35,7 +35,7 @@ upstream ${user}.qui {
 quiUC
 
     # change listening addr to 127.0.0.1
-    sed -i 's|host = "0.0.0.0"|host = "127.0.0.1"|g' "/home/${user}/.config/qui/config.toml"
+    _rewrite_file "$user" "/home/${user}/.config/qui/config.toml" sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g'
 
     # Restart qui for all user after changing port
     echo_log_only "Restarting qui for ${user}"

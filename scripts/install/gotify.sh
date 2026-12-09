@@ -14,9 +14,7 @@ apt_install unzip sqlite3
 gotify_download_latest
 
 echo_progress_start "Configuring Gotify"
-# a ~/.config made here by root would lock the master out of it
-[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
-install -d -m 700 -o "$user" -g "$user" "$confdir"
+_as_user "$user" mkdir -p -m 700 "$confdir"
 # written as the master: root never follows a link planted in their home
 # shellcheck disable=SC2016 # $1 expands in that shell
 runuser -u "$user" -- sh -c 'umask 077 && cat > "$1"' sh "$confdir/gotify-server.env" <<- ENV

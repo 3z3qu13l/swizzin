@@ -82,7 +82,7 @@ remove_xmlrpc_c
 tmp_exec_restore
 
 for u in "${users[@]}"; do
-    rtorrent_rc_convert /home/$u/.rtorrent.rc
+    rtorrent_rc_convert "$u"
     rtorrent_session_acl "$u" >> "$log" 2>&1
     systemctl try-restart rtorrent@${u}
 done

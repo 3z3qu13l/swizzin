@@ -28,8 +28,6 @@ apt_install python3-venv
 decluttarr_download_latest
 
 echo_progress_start "Configuring Decluttarr"
-# a ~/.config made here by root would lock the master out of it
-[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
 runuser -u "$user" -- mkdir -p -m 700 "$datadir" "${conf%/*}"
 if [[ -n $instances ]] && ! decluttarr_write_config "$conf" "$instances"; then
     echo_error "Could not write ${conf}"

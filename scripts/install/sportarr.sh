@@ -21,8 +21,6 @@ apt_install_icu
 sportarr_download_latest
 
 echo_progress_start "Configuring Sportarr"
-# a ~/.config made here by root would lock the master out of it
-[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
 runuser -u "$user" -- mkdir -p -m 700 "$datadir"
 # Sportarr fills in the other settings on its first start. Basic: the master's login, which nginx passes on.
 # Its updates only check GitHub, box upgrade sportarr installs them

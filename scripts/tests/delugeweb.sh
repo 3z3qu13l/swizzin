@@ -12,7 +12,7 @@ for user in "${users[@]}"; do
 
     atleastonerunning=true
 
-    web_port=$(jq -r '.["port"]' < /home/"$user"/.config/deluge/web.conf | grep -e '^[0-9]*$')
+    web_port=$(_as_user "$user" jq -r '.["port"]' /home/"$user"/.config/deluge/web.conf | grep -e '^[0-9]*$')
     _curl_user_config "$user" | check_port_curl "$web_port" "-K -" || BAD=true
 done
 

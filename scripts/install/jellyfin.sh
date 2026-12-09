@@ -48,8 +48,7 @@ fi
 create_self_ssl "${username}"
 #
 # Generate our NET core ssl format cert from the default certs created using the ssl function.
-openssl pkcs12 -export -nodes -out "/home/${username}/.ssl/${username}-self-signed.pfx" -inkey "/home/${username}/.ssl/${username}-self-signed.key" -in "/home/${username}/.ssl/${username}-self-signed.crt" -passout pass:
-chown "${username}:${username}" -R "/home/${username}/.ssl"
+_as_user "${username}" openssl pkcs12 -export -nodes -out "/home/${username}/.ssl/${username}-self-signed.pfx" -inkey "/home/${username}/.ssl/${username}-self-signed.key" -in "/home/${username}/.ssl/${username}-self-signed.crt" -passout pass:
 # Jellyfin reads the .pfx by ACL below: the master's group (media servers of older installs) gets neither
 # it nor the key. setfacl, not chmod, which on a reinstall would close Jellyfin's ACL instead of the group
 out=$(cd / && runuser -u "${username}" -- setfacl -P -m g::- "/home/${username}/.ssl/${username}-self-signed.key" "/home/${username}/.ssl/${username}-self-signed.pfx" 2>&1) ||

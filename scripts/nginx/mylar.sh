@@ -13,8 +13,7 @@ if ! port=$(mylar_port "$mylar_owner"); then
 fi
 
 [[ -f /install/.mylar.lock ]] && systemctl stop -q mylar
-sed -r 's|http_host = (.*)|http_host = 127.0.0.1|g' -i "/home/${mylar_owner}/.config/mylar/config.ini"
-sed -r 's|http_root = (.*)|http_root = /mylar|g' -i "/home/${mylar_owner}/.config/mylar/config.ini"
+_rewrite_file "${mylar_owner}" "/home/${mylar_owner}/.config/mylar/config.ini" sed -r -e 's|http_host = (.*)|http_host = 127.0.0.1|g' -e 's|http_root = (.*)|http_root = /mylar|g'
 [[ -f /install/.mylar.lock ]] && systemctl -q start mylar
 
 cat > /etc/nginx/apps/mylar.conf << EON

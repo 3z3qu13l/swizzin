@@ -73,32 +73,33 @@ function rtorrent_installed_atleast() {
     dpkg --compare-versions "${version:-0}" ge "$1"
 }
 
+# rtorrent_rc_convert <user>: adapts the commands of the user's ~/.rtorrent.rc to the installed rTorrent, as the user
 function rtorrent_rc_convert() {
-    local rc=$1
+    local u=$1 rc=/home/$1/.rtorrent.rc e
     [[ -f $rc ]] || return 0
     # schedule and execute behave like schedule2 and execute2 on every version
-    sed -i -E 's/\b(schedule|execute)2(\s*=)/\1\2/g' "$rc"
+    e=(-e 's/\b(schedule|execute)2(\s*=)/\1\2/g')
     if rtorrent_installed_atleast 0.16.18; then
         # rtorrent itself maps the swizzin legacy encryption options to allow
-        sed -i -E -e 's/\bnetwork\.port_(range|random)\.set\b/network.listen.port.\1.set/g' \
-            -e 's/^(\s*)port_random\b/\1network.listen.port.random.set/' \
-            -e 's/^(\s*)encryption\s*=\s*allow_incoming,try_outgoing,enable_retry\s*$/\1protocol.encryption.set = allow/' "$rc"
+        e+=(-e 's/\bnetwork\.port_(range|random)\.set\b/network.listen.port.\1.set/g'
+            -e 's/^(\s*)port_random\b/\1network.listen.port.random.set/'
+            -e 's/^(\s*)encryption\s*=\s*allow_incoming,try_outgoing,enable_retry\s*$/\1protocol.encryption.set = allow/')
     else
-        sed -i -E -e 's/\bnetwork\.listen\.port\.(range|random)\.set\b/network.port_\1.set/g' \
-            -e 's/^(\s*)protocol\.encryption\.set\s*=\s*allow\s*$/\1encryption = allow_incoming,try_outgoing,enable_retry/' "$rc"
+        e+=(-e 's/\bnetwork\.listen\.port\.(range|random)\.set\b/network.port_\1.set/g'
+            -e 's/^(\s*)protocol\.encryption\.set\s*=\s*allow\s*$/\1encryption = allow_incoming,try_outgoing,enable_retry/')
     fi
     if rtorrent_installed_atleast 0.16; then
-        sed -i -E -e 's/\bschedule_remove2\b/schedule.remove/g' \
-            -e '/^\s*(encoding\.add|trackers\.use_udp\.set)\b/d' "$rc"
+        e+=(-e 's/\bschedule_remove2\b/schedule.remove/g' -e '/^\s*(encoding\.add|trackers\.use_udp\.set)\b/d')
     else
-        sed -i -E 's/\bschedule\.remove\b/schedule_remove2/g' "$rc"
+        e+=(-e 's/\bschedule\.remove\b/schedule_remove2/g')
     fi
     # from 0.16.25 the session files are written 0600, a mask no ACL entry gets past (rtorrent_session_acl)
     if rtorrent_installed_atleast 0.16.26; then
-        grep -qE '^\s*session\.umask\.set\b' "$rc" || sed -i -E '/^\s*session(\.path\.set)?\s*=/a session.umask.set = 0027' "$rc"
+        _as_user "$u" grep -qE '^\s*session\.umask\.set\b' "$rc" || e+=(-e '/^\s*session(\.path\.set)?\s*=/a session.umask.set = 0027')
     else
-        sed -i -E '/^\s*session\.umask\.set\b/d' "$rc"
+        e+=(-e '/^\s*session\.umask\.set\b/d')
     fi
+    _rewrite_file "$u" "$rc" sed -E "${e[@]}"
 }
 
 # Prints the ExecStop of rtorrent@.service: SIGINT is rTorrent's clean shutdown on every version (stopped

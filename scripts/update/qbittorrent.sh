@@ -13,7 +13,7 @@ if [[ -f /install/.qbittorrent.lock ]]; then
         active=$(systemctl is-active qbittorrent@"$u")
         # read as the user, never as root: the user can symlink this file or its folder anywhere.
         # A config the user cannot read is one qBittorrent cannot read either: it is written again.
-        [[ -z $(qbittorrent_webui_setting "$u" Username) && -z $(qbittorrent_webui_setting "$u" Password_PBKDF2) && -z $(qbittorrent_webui_setting "$u" Password_ha1) ]] || continue
+        [[ -z $(qbittorrent_webui_setting "$u" Username) && -z $(qbittorrent_webui_setting "$u" Password_PBKDF2) ]] || continue
         echo_progress_start "Restoring the qBittorrent config of $u"
         systemctl stop qbittorrent@"$u"
         nginxport=$(grep -oP '127\.0\.0\.1:\K[0-9]+' "/etc/nginx/conf.d/${u}.qbittorrent.conf" 2> /dev/null)

@@ -11,8 +11,8 @@ port=$(sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config")
 
 _rewrite_config() {
     # the forwarded headers are trusted from nginx only
-    sed -i -e 's|^  listen: .*|  listen: 127.0.0.1|' \
-        -e 's|^  baseURL: .*|  baseURL: /filebrowserquantum/\n  trustProxyHeaders: true\n  trustedProxies:\n    - 127.0.0.1|' "$config"
+    _rewrite_file "$(_get_master_username)" "$config" sed -e 's|^  listen: .*|  listen: 127.0.0.1|' \
+        -e 's|^  baseURL: .*|  baseURL: /filebrowserquantum/\n  trustProxyHeaders: true\n  trustedProxies:\n    - 127.0.0.1|'
 }
 
 if ! grep -q '^  trustProxyHeaders:' "$config"; then

@@ -332,6 +332,13 @@ function _rewrite_file() {
 }
 export -f _rewrite_file
 
+# _as_user <user> <command...>: runs a command as that user from /, e.g. mkdir -p, or tee <file> > /dev/null to write
+# stdin to their file: a link they planted in their home then only reaches what they could already change
+function _as_user() {
+    (cd / && runuser -u "$1" -- "${@:2}")
+}
+export -f _as_user
+
 # test's arguments, checked as an account ($1) without its groups. The shell's own test asks the kernel:
 # the test of rust-coreutils (Ubuntu 26.04) reads the mode bits only and ignores ACLs
 function _test_as() {

@@ -30,8 +30,6 @@ apt_install ffmpeg
 superstation_download_latest
 
 echo_progress_start "Configuring Superstation"
-# a ~/.config made here by root would lock the master out of it
-[[ -d /home/${user}/.config ]] || install -d -o "$user" -g "$user" "/home/${user}/.config"
 runuser -u "$user" -- mkdir -p -m 700 "$datadir"
 
 # the setup page would let whoever opens it first choose the site password

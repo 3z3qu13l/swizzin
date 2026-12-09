@@ -85,22 +85,14 @@ _unsetenv_transmission() {
 
 _mkdir_transmission() {
     echo_progress_start "Creating directories for ${bold}$user"
-    mkdir -p /home/${user}/${download_dir}
-    chown ${user}:${user} -R /home/${user}/${download_dir%%/*}
-    mkdir -p /home/${user}/.config/transmission-daemon
-    mkdir -p /home/${user}/.config/transmission-daemon/blocklists
-    mkdir -p /home/${user}/.config/transmission-daemon/resume
-    mkdir -p /home/${user}/.config/transmission-daemon/torrents
-    chown ${user}:${user} -R /home/${user}/.config
+    _as_user "${user}" mkdir -p /home/${user}/${download_dir} /home/${user}/.config/transmission-daemon/{blocklists,resume,torrents}
 
     if [[ $incomplete_dir_enabled = "true" ]]; then
-        mkdir -p /home/${user}/${incomplete_dir}
-        chown ${user}:${user} -R /home/${user}/${incomplete_dir%%/*}
+        _as_user "${user}" mkdir -p /home/${user}/${incomplete_dir}
     fi
 
     if [[ $watch_dir_enabled = "true" ]]; then
-        mkdir -p /home/${user}/${watch_dir}
-        chown ${user}:${user} -R /home/${user}/${watch_dir%%/*}
+        _as_user "${user}" mkdir -p /home/${user}/${watch_dir}
     fi
     # the folder nginx serves, whatever download_dir is
     _www_acl_served "${user}" transmission/downloads >> $log 2>&1 || echo_warn "Could not let nginx read /home/${user}/transmission/downloads"
@@ -112,7 +104,7 @@ _mkconf_transmission() {
     echo_progress_start "Creating config for ${bold}$user"
     # removed and written as the user: Transmission can read it under any umask, and a symlink placed there only reaches the user's own files
     runuser -u ${user} -- rm -f /home/${user}/.config/transmission-daemon/settings.json
-    runuser -u ${user} -- tee /home/${user}/.config/transmission-daemon/settings.json > /dev/null << EOF
+    _as_user "${user}" tee /home/${user}/.config/transmission-daemon/settings.json > /dev/null << EOF
 {
     "alt-speed-down": 50,
     "alt-speed-enabled": false,
