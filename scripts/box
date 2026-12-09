@@ -490,6 +490,11 @@ function _deluser() {
                 lounge)
                     su -s /bin/sh lounge -c "thelounge remove ${user}" > /dev/null
                     ;;
+                nzbget)
+                    systemctl disable -q --now nzbget@"${user}" >> "$log" 2>&1
+                    # the login nginx sent for them (root's file); its line is `  \<user> "Basic ..."`, . matches the \
+                    sed -i "/^  .${user} \"/d" /etc/nginx/conf.d/0-nzbget-auth.conf 2> /dev/null
+                    ;;
                 organizr)
                     #TODO automate removal steps
                     echo_info "Remember to manually remove the organizr account!"

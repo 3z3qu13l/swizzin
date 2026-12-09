@@ -6,6 +6,10 @@
 [[ -f /install/.nzbget.lock ]] || exit 0
 #shellcheck source=sources/functions/nzbget
 . /etc/swizzin/sources/functions/nzbget
+# the unit stopped and reloaded NZBGet through its client (-Q/-O), which cannot log in with the random login
+if grep -qs 'nzbget -Q' /etc/systemd/system/nzbget@.service; then
+    _service
+fi
 changed=() trusted=()
 for u in $(_get_user_list); do
     # not once only: the login is useless while NZBGet trusts 127.0.0.1, and swizzin never set that address

@@ -31,8 +31,7 @@ User=%i
 Group=%i
 Type=forking
 ExecStart=/bin/sh -c "/home/%i/nzbget/nzbget -D"
-ExecStop=/bin/sh -c "/home/%i/nzbget/nzbget -Q"
-ExecReload=/bin/sh -c "/home/%i/nzbget/nzbget -O"
+# no -Q/-O: those log in to the daemon as a client and fail with its random login; SIGTERM shuts it down cleanly
 Restart=on-failure
 
 [Install]
