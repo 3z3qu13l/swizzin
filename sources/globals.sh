@@ -34,3 +34,7 @@ export log="/root/logs/swizzin.log"
 # Tool to manage key-value pairs on filesystem in persistent storage
 #shellcheck source=sources/functions/swizdb
 . /etc/swizzin/sources/functions/swizdb
+
+# Python helpers: password hashes and app logins, XML values
+#shellcheck source=sources/functions/swizpy
+. /etc/swizzin/sources/functions/swizpy

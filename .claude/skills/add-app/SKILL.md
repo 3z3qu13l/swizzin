@@ -49,6 +49,14 @@ Defaults:
 - `127.0.0.1` behind nginx, `0.0.0.0` without it;
 - `auth_basic off` only when the app has its own login.
 
+Bash or Python: bash runs the commands (apt, systemctl, runuser, curl, nginx confs). Move a step to Python as soon as the shell would parse a structured format or do the work of a library, where `grep`, `sed`, `awk` and `cut` break silently (CONTRIBUTING, "Python helpers"):
+
+- an app's hash or login written to its database or config: a command in `sources/python/swizlogin.py`, never a new `python3 -c '...'` string;
+- a value read from XML: `xml_value <tag>|@<attribute> < file`; from JSON: `jq` (`github_release_asset` for a GitHub release), never `grep | cut`;
+- anything else with a parser in the standard library (TOML, INI, SQLite) or more logic than a few lines: a function in a module of `sources/python`, with its tests in `tests/python`.
+
+Run as root with `swizpy`; as the app's account with `code=$(swizpy_code swizlogin) || return 1` then `runuser -u "$user" -- python3 -I -c "$code" ...`, since it cannot read `/etc/swizzin`. Standard library only, Python 3.7 syntax, type hints. Check with `python3 -m unittest discover -s tests/python` and `ruff check sources/python tests/python`.
+
 The nginx lifecycle, which the reviews keep finding missing:
 
 - An nginx script that moves the app to `127.0.0.1` (or makes its cookie HTTPS only) needs the reverse in `scripts/remove/nginx.sh`, like its Transmission, Deluge and Uptime Kuma blocks (Gotify's for an HTTPS-only cookie): back on its own port, restarted only if it was running. Otherwise `box remove nginx` leaves it unreachable.

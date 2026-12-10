@@ -323,7 +323,7 @@ function dweb_check() {
         # read and written as the user: root must not follow links planted in the user's config
         dconf="/home/$u/.config/deluge"
         localpass=$(_as_user "$u" grep localclient "$dconf/auth" | cut -d: -f2)
-        DUDID=$(python3 /usr/local/bin/swizzin/deluge.addHost.py)
+        DUDID=$(swizpy swizlogin deluge-host-id)
         DPORT=$(_as_user "$u" grep daemon_port "$dconf/core.conf" | grep -oP '\d+')
 
         _write_user_file "$u" "$dconf/hostlist.conf" << DHL || echo_warn "Could not write Deluge's host list for $u"
@@ -382,8 +382,8 @@ function _dconf() {
         DPORT=$((n % 59000 + 10024))
         DWSALT=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
         localpass=$(tr -dc 'a-f0-9' < /dev/urandom | fold -w 40 | head -n 1)
-        DWP=$(printf %s "$pass" | python3 ${local_packages}/deluge.Userpass.py "${DWSALT}")
-        DUDID=$(python3 ${local_packages}/deluge.addHost.py)
+        DWP=$(printf %s "$pass" | swizpy swizlogin deluge-web "${DWSALT}")
+        DUDID=$(swizpy swizlogin deluge-host-id)
         DWPORT=$(shuf -i 10001-11000 -n 1)
         # Behind nginx the web interface is only reached through it, without nginx its port is the only way in
         dweb_interface=0.0.0.0

@@ -62,51 +62,25 @@ function servarr_api() {
     local app=$1 xml key port base
     [[ -f /install/.${app}.lock ]] || return 1
     xml=$(servarr_config "$app") || return 1
-    key=$(grep -oPm1 '<ApiKey>\K[0-9a-f]{32}(?=</ApiKey>)' <<< "$xml")
-    port=$(grep -oPm1 '<Port>\K[0-9]+(?=</Port>)' <<< "$xml")
-    base=$(grep -oPm1 '<UrlBase>\K[A-Za-z0-9_/-]*(?=</UrlBase>)' <<< "$xml")
-    [[ -n $key && -n $port ]] || return 1
+    key=$(xml_value ApiKey <<< "$xml")
+    port=$(xml_value Port <<< "$xml")
+    base=$(xml_value UrlBase <<< "$xml")
+    # the values go into a URL and a header: anything but what the app writes is refused, a URL base ignored
+    [[ $base =~ ^[A-Za-z0-9_/-]*$ ]] || base=
+    [[ $key =~ ^[0-9a-f]{32}$ && $port =~ ^[0-9]+$ ]] || return 1
     base=${base#/}
     echo "http://127.0.0.1:${port}${base:+/$base} ${key}"
 }
 
-# The login of an *arr app in its database (Users table, of which the app reads exactly one row). Arguments: database,
-# user, hash rounds, mode: "check" (exits 0 when the table is there and, given a user, holds only that user), "set"
-# (makes the user the only login) or "own" (changes the user's password, or adds the user to an empty table, and fails
-# when the login is someone else's).
-# Password on stdin, hashed as the app does (PBKDF2-HMAC-SHA512, 16 byte salt, 32 byte key)
-_servarr_login_py='
-import base64, hashlib, os, sqlite3, sys, uuid
-db, user, rounds, mode = sys.argv[1], sys.argv[2].lower(), int(sys.argv[3]), sys.argv[4]
-if not os.path.isfile(db):
-    sys.exit(db + " does not exist yet")
-con = sqlite3.connect("file:" + db + ("?mode=ro" if mode == "check" else ""), uri=True)
-if "Salt" not in [c[1] for c in con.execute("PRAGMA table_info(Users)")]:
-    sys.exit(db + " has no Users table with a Salt column")
-names = [r[0] for r in con.execute("SELECT Username FROM Users")]
-if mode == "check":
-    sys.exit(0 if not user or [n.lower() for n in names] == [user] else 1)
-if mode == "own" and names and names != [user]:
-    sys.exit(db + ": its login is " + ", ".join(names) + ", not " + user + ", left as it is")
-salt = os.urandom(16)
-row = (base64.b64encode(hashlib.pbkdf2_hmac("sha512", sys.stdin.buffer.read(), salt, rounds, 32)).decode(),
-       base64.b64encode(salt).decode(), rounds)
-with con:
-    if mode == "own" and names:
-        con.execute("UPDATE Users SET Password = ?, Salt = ?, Iterations = ? WHERE Username = ?", row + (user,))
-    else:
-        con.execute("DELETE FROM Users")
-        con.execute("INSERT INTO Users (Password, Salt, Iterations, Identifier, Username) VALUES (?, ?, ?, ?, ?)",
-                    row + (str(uuid.uuid4()), user))
-con.close()'
-
-# _servarr_login <app> <user> <mode> [<password>]: runs the code above on the app's database, as the app's owner
+# _servarr_login <app> <user> <mode> [<password>]: the login of an *arr app in its database, as the app's owner, mode
+# "check", "set" or "own" (swizlogin.py servarr_login)
 function _servarr_login() {
-    local owner
+    local owner code
     owner=$(servarr_owner "$1")
+    code=$(swizpy_code swizlogin) || return 1
     # 10000 rounds, as the releases swizzin installs (Sonarr main among them); a release that wants more hashes again
     # at the next login
-    printf '%s' "$4" | (cd / && runuser -u "$owner" -- python3 -I -c "$_servarr_login_py" \
+    printf '%s' "$4" | (cd / && runuser -u "$owner" -- python3 -I -c "$code" servarr \
         "/home/${owner}/.config/${1^}/${1}.db" "$2" 10000 "$3") >> "$log" 2>&1
 }
 
@@ -141,7 +115,10 @@ function servarr_login_user() {
 
 # servarr_login_method <app>: prints the login its config.xml names (Forms, Basic, None...), empty when none
 function servarr_login_method() {
-    servarr_config "$1" | grep -oPm1 '<AuthenticationMethod>\K[A-Za-z]+(?=</AuthenticationMethod>)'
+    local method
+    method=$(servarr_config "$1" | xml_value AuthenticationMethod) || return 1
+    [[ $method =~ ^[A-Za-z]+$ ]] || return 1
+    echo "$method"
 }
 
 # servarr_login_ready <app>: true when the app's database has its login table (made by the app's first start)

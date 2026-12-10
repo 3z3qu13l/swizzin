@@ -1,0 +1,9 @@
+# Python helpers (sources/python) and their tests (tests/python). Python 3.7: calibre-web and the ConfigObj apps run
+# swizlogin.py with the Python of their own venv; "from __future__ import annotations" lets it read list[str] and
+# str | None in annotations
+target-version = "py37"
+line-length = 120
+
+[lint]
+# pyflakes, pycodestyle, isort, bugbear, pyupgrade
+select = ["F", "E", "W", "I", "B", "UP"]

@@ -108,36 +108,18 @@ function requestrr_download_latest() {
 # settings.json from the release's template when missing, so the registration page never opens. A new private
 # key salts the hash and signs the logins: every session is logged out. Stops the server while it writes
 function requestrr_set_password() {
-    local user=$1 pass=$2 active ret=0
+    local user=$1 pass=$2 active code ret=0
     # _get_user_password prints nothing without /root/<user>.info: that admin would open with no password
     if [[ -z $pass ]]; then
         echo "Requestrr: no password for ${user}, account left as it is" >> "$log"
         return 1
     fi
+    code=$(swizpy_code swizlogin) || return 1
     active=$(systemctl is-active requestrr 2> /dev/null)
     systemctl stop requestrr >> "$log" 2>&1
     # the password comes on stdin, out of the process list; the hash is Requestrr's (PBKDF2-HMAC-SHA1, the key as salt)
-    printf '%s' "$pass" | runuser -u "$user" -- python3 -I -c '
-import base64, hashlib, json, os, sys, tempfile, uuid
-conf, template, username = sys.argv[1:4]
-password = sys.stdin.buffer.read()
-try:
-    with open(conf, encoding="utf-8-sig") as f:
-        settings = json.load(f)
-except FileNotFoundError:
-    with open(template, encoding="utf-8-sig") as f:
-        settings = json.load(f)
-key = str(uuid.uuid4())
-settings["Authentication"].update(
-    Username=username,
-    PrivateKey=key,
-    Password=base64.b64encode(hashlib.pbkdf2_hmac("sha1", password, key.encode(), 10000, 32)).decode(),
-)
-fd, tmp = tempfile.mkstemp(dir=os.path.dirname(conf))
-with os.fdopen(fd, "w", encoding="utf-8") as f:
-    json.dump(settings, f, ensure_ascii=False, indent=2)
-os.replace(tmp, conf)
-' "$(_requestrr_confdir)/settings.json" "$requestrr_dir/SettingsTemplate.json" "$user" >> "$log" 2>&1 || ret=1
+    printf '%s' "$pass" | runuser -u "$user" -- python3 -I -c "$code" requestrr \
+        "$(_requestrr_confdir)/settings.json" "$requestrr_dir/SettingsTemplate.json" "$user" >> "$log" 2>&1 || ret=1
     [[ $active == active ]] && systemctl start requestrr >> "$log" 2>&1
     return $ret
 }

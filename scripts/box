@@ -779,7 +779,7 @@ function _chpasswd() {
                     systemctl stop deluged@${user} >> $log 2>&1
                     systemctl stop deluge-web@${user} >> $log 2>&1
                     DWSALT=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
-                    DWP=$(printf %s "$pass" | python3 /usr/local/bin/swizzin/deluge.Userpass.py "${DWSALT}")
+                    DWP=$(printf %s "$pass" | swizpy swizlogin deluge-web "${DWSALT}")
                     SWIZ_PASS="$pass" _rewrite_file "$user" /home/$user/.config/deluge/auth \
                         awk -F: -v u="$user" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1' ||
                         echo_warn "Could not change the Deluge daemon password of $user (see $log)"

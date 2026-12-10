@@ -13,7 +13,7 @@ function netronome_download_latest() {
             ;;
     esac
 
-    latest=$(curl -sL https://api.github.com/repos/autobrr/netronome/releases/latest | grep browser_download_url | grep "linux_${arch}\.tar\.gz" | cut -d \" -f4) || {
+    latest=$(github_release_asset autobrr/netronome "linux_${arch}\.tar\.gz$") || {
         echo_error "Failed to query GitHub for latest version"
         exit 1
     }

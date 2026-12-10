@@ -32,6 +32,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
   - dead code the change leaves behind is removed, other dead code found on the way is pointed out;
   - a block that exists elsewhere is reused or extracted into `sources/functions/<file>`;
   - each helper file has a header line, each shared function one line on its arguments and effect;
+  - a step the shell does badly goes to Python (CONTRIBUTING, "Python helpers"): hashes and app logins in `sources/python/swizlogin.py`, XML through `xml_value`, JSON through `jq`, other structured formats or long logic in a tested module of `sources/python`. A new `python3 -c '...'` string, or `grep`/`sed`/`cut` on XML or JSON, is a finding that names the helper to use;
   - `README`, `CONTRIBUTING` and `box help` stay in line with the code;
   - an app added, removed or renamed also changes the dashboard catalog (`catalog/apps.json` in `3z3qu13l/swizzin-dashboard`);
   - `docs/test-matrix.md` matches the change, for every trigger listed under "Test matrix" in `CLAUDE.md`.
@@ -40,7 +41,8 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 
 ## CI and tests
 
-- `lint` runs `pre-commit` on the files the PR changes only (`.pre-commit-config.yaml`, `.shellcheckrc`): `shellcheck --severity=error`, `shfmt`, and `check-executables-have-shebangs`. Warnings below `error` do not fail the CI, so read them yourself.
+- `lint` runs `pre-commit` on the files the PR changes only (`.pre-commit-config.yaml`, `.shellcheckrc`, `ruff.toml`): `shellcheck --severity=error`, `shfmt`, `ruff check` on Python, and `check-executables-have-shebangs`. Warnings below `error` do not fail the CI, so read them yourself.
+- Its `python` job runs `python3 -m unittest discover -s tests/python` on Python 3.11 and the latest, over the whole tree: the tests of the modules in `sources/python`.
 - `check-permissions` runs on every push, over the whole tree: every file and folder under `scripts/` at 755, every file under `sources/` at 644 and its folders at 755. Commits made from Windows record new files as 644: check `git ls-files -s` for new scripts, fixed with `git update-index --chmod=+x <file>`. A new file under `scripts/` also needs a shebang (`#!/bin/bash`).
 - Manual tests run on one Debian 13 VM, from a fresh install that succeeds. Debian 12, Ubuntu and arm64 are rarely tested. Your review is worth most on what that VM does not see:
   - failure paths;
@@ -83,6 +85,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
    - Each supported codename and architecture, packages missing or renamed depending on the distribution, apt keys refused (SHA1 on Debian 13), Rust coreutils on recent Ubuntu.
    - Tools assumed present on a fresh server (`jq`, `lsof`, `gpg`, `curl`, `iostat`).
 5. **Bugs and consistency**: logic, edge cases, departures from the conventions of neighbouring scripts and existing shared functions.
+   - Shell parsing a structured format (`grep -oP '<Tag>…'`, `grep "key":`, `cut -d '"'`) or computing a hash: it breaks silently on a comment, an entity, a reordered key or an empty answer. Point to the Python or `jq` helper that replaces it. For a module of `sources/python`: standard library only, Python 3.7 syntax (app venvs run it), a test in `tests/python` for each command, and run through `swizpy` / `swizpy_code`, never with the path of the file under another account (it cannot read `/etc/swizzin`).
 6. **Docs**: commands in `README`, `docs/` or `CHANGELOG` that would fail or hurt a server if copied as written, and claims the code does not back.
 7. **Maintainability**: only if it really hurts readability or duplicates a function from `sources/functions`.
 

@@ -16,7 +16,7 @@ function shinkro_download_latest() {
             ;;
     esac
 
-    latest=$(curl -sL https://api.github.com/repos/shinkro/shinkro/releases/latest | grep "linux_$arch" | grep browser_download_url | grep ".tar.gz" | cut -d \" -f4) || {
+    latest=$(github_release_asset shinkro/shinkro "linux_${arch}.*\.tar\.gz$") || {
         echo_error "Failed to query GitHub for latest version"
         exit 1
     }
@@ -51,7 +51,7 @@ function shinkro_deps() {
 # against goes into its database instead. Fails on an empty password, without argon2 (shinkro_deps), or when the user
 # has no shinkro login yet
 function shinkro_set_password() {
-    local hash
+    local hash code
     [[ -n $2 ]] || return 1
     if ! command -v argon2 > /dev/null; then
         echo_log_only "argon2 is missing: apt install argon2, then set the shinkro password again"
@@ -60,12 +60,6 @@ function shinkro_set_password() {
     # shinkro (alexedwards/argon2id) reads the parameters from the hash; the salt is no secret
     hash=$(printf '%s' "$2" | argon2 "$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 16)" -id -t 1 -k 65536 -p 2 -l 32 -e)
     [[ $hash == '$argon2id$'* ]] || return 1
-    printf '%s' "$hash" | (cd / && runuser -u "$1" -- python3 -I -c '
-import sqlite3, sys
-db, user = sys.argv[1], sys.argv[2]
-con = sqlite3.connect("file:" + db + "?mode=rw", uri=True, timeout=30)
-with con:
-    n = con.execute("UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE username = ?",
-                    (sys.stdin.read(), user)).rowcount
-sys.exit(0 if n == 1 else db + ": no shinkro login " + user)' "/home/$1/.config/shinkro/shinkro.db" "$1") >> "$log" 2>&1
+    code=$(swizpy_code swizlogin) || return 1
+    printf '%s' "$hash" | (cd / && runuser -u "$1" -- python3 -I -c "$code" shinkro "/home/$1/.config/shinkro/shinkro.db" "$1") >> "$log" 2>&1
 }

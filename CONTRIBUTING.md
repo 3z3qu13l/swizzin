@@ -218,6 +218,14 @@ Due to how Python is being versioned, please see the python functions available 
 
 Please use virtual environments only for applications that require a specific or an outdated version of Python.
 
+## Python helpers
+Bash calls the programs; whatever has to parse a structured file or compute a hash goes to Python, in a module of `sources/python` rather than in a `python3 -c '...'` string or a `grep`/`sed` on XML or JSON:
+
+- `swizlogin.py`: the password hashes and logins of the apps (Deluge, qBittorrent, the *arr apps, Sportarr, Tautulli, Listenarr, Requestrr, shinkro, calibre-web, the ConfigObj apps), each written as the app does. The password comes on stdin, never on a command line.
+- `swizxml.py`: one value of an XML document (`config.xml`, Plex's `Preferences.xml`), through `xml_value <tag>|@<attribute> < file`. JSON stays with `jq`.
+
+`sources/functions/swizpy` (sourced by `globals.sh`) runs them: `swizpy <module> [args]` as root, and as an app's account `code=$(swizpy_code swizlogin) || return 1` then `runuser -u <user> -- python3 -I -c "$code" ...`, since that account cannot read `/etc/swizzin`. Modules use the standard library only and run on Python 3.7 or newer (an app's venv may run them), with type hints and `from __future__ import annotations`. Each module has tests in `tests/python` (`python3 -m unittest discover -s tests/python`, run by the CI), and `ruff check` runs in pre-commit (`ruff.toml`).
+
 ## Service files
 Please include service files for application management. Use the `%i` feature for multi-user applications, avoid for single-instance applications.
 

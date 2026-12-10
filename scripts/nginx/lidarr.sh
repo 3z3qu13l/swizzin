@@ -55,7 +55,9 @@ if [[ $wasActive == "active" ]]; then
     systemctl stop -q "$app_servicefile"
 fi
 
-apikey=$(servarr_config "$app_name" | grep -oPm1 '<ApiKey>\K[^<]+')
+apikey=$(servarr_config "$app_name" | xml_value ApiKey)
+# written back into config.xml: only the 32 hex characters the app makes, else the app makes a new key
+[[ $apikey =~ ^[0-9a-f]{32}$ ]] || apikey=
 
 # the master's login in the app too: other local accounts reach 127.0.0.1 without going through nginx. A login already
 # on (swizzin's or the admin's) is kept
