@@ -115,8 +115,9 @@ function github_latest_version() {
     # Prints the tag releases/latest redirects to. Nothing, and a failure, when GitHub cannot be reached
     # (curl then gives back the address it was asked, ending in "latest") or the repository has no release
     # (it redirects to the release list).
+    # Time limits: a GitHub that never answers would otherwise hold box upgrade forever
     local url
-    url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${1}/releases/latest") || return 1
+    url=$(curl -fsSLI --connect-timeout 10 --max-time 30 -o /dev/null -w '%{url_effective}' "https://github.com/${1}/releases/latest") || return 1
     [[ $url == */releases/tag/* ]] || return 1
     echo "${url##*/}"
 }
@@ -124,7 +125,7 @@ function github_latest_version() {
 # github_release_asset <owner/repo> <regex>: prints the first download URL of the latest release matching the regex (grep -E). Nothing, and a failure, when there is none
 function github_release_asset() {
     local url
-    url=$(curl -fsSL "https://api.github.com/repos/${1}/releases/latest" | jq -r '.assets[]?.browser_download_url' | grep -E -- "$2" | head -n 1)
+    url=$(curl -fsSL --connect-timeout 10 --max-time 30 "https://api.github.com/repos/${1}/releases/latest" | jq -r '.assets[]?.browser_download_url' | grep -E -- "$2" | head -n 1)
     [[ -n $url ]] || return 1
     echo "$url"
 }

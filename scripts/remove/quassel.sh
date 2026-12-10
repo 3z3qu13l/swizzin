@@ -20,6 +20,8 @@
 #shellcheck source=sources/functions/quassel
 . /etc/swizzin/sources/functions/quassel
 
+# the install enabled it: neither apt remove nor purge deletes that start link
+systemctl disable -q --now quasselcore >> "$log" 2>&1
 # the accounts, networks and logs stay for a later install unless the master asks; QUASSEL_PURGE=yes answers without a question
 if [[ $QUASSEL_PURGE == yes ]] || { [[ -z $QUASSEL_PURGE ]] && ask "Delete the Quassel core's accounts, networks and chat logs in ${quassel_dir}?" N; }; then
     apt_remove --purge quassel-core
@@ -27,6 +29,9 @@ if [[ $QUASSEL_PURGE == yes ]] || { [[ -z $QUASSEL_PURGE ]] && ask "Delete the Q
 else
     apt_remove quassel-core
 fi
-# older installs moved the init script aside
-rm -f /etc/init.d/quasselcore.BAK
+# older installs moved the init script aside; systemd made a unit of it
+if [[ -f /etc/init.d/quasselcore.BAK ]]; then
+    rm -f /etc/init.d/quasselcore.BAK
+    systemctl daemon-reload
+fi
 rm /install/.quassel.lock

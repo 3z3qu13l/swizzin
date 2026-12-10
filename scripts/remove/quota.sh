@@ -37,6 +37,6 @@ if [[ -f /srv/rutorrent/plugins/diskspace/action.php ]]; then
         echo_warn "ruTorrent's diskspace plugin keeps swizzin's quota version (it shows the whole disk once quotas are off)"
 fi
 
-apt_remove quota
+apt_remove --purge quota
 rm /etc/sudoers.d/quota
 rm /install/.quota.lock

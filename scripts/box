@@ -823,8 +823,16 @@ function _chpasswd() {
                     fi
                     ;;
                 organizr)
-                    #TODO fix when API allows to
-                    echo_warn "Remember to manually change the organizr account's password!"
+                    # only the master's account is swizzin's: a login of another name is the admin's
+                    . /etc/swizzin/sources/functions/organizr
+                    if [[ $user == "$master" ]] && organizr_setup_done; then
+                        organizr_set_password "$user" "$pass" >> "$log" 2>&1
+                        case $? in
+                            0) ;;
+                            2) echo_log_only "Organizr has no account $user" ;;
+                            *) echo_warn "Could not change the Organizr password of $user (see $log)" ;;
+                        esac
+                    fi
                     ;;
                 qbittorrent)
                     . /etc/swizzin/sources/functions/qbittorrent

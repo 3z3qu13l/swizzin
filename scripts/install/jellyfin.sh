@@ -99,7 +99,9 @@ else
     echo_info "Jellyfin will run on port 8920"
 fi
 #
-# Restart the jellyfin service to make sure our changes take effect
+# Restart the jellyfin service to make sure our changes take effect. Enabled too: after a box remove that kept the
+# library, the package would leave it disabled
+systemctl -q enable "jellyfin.service"
 systemctl -q restart "jellyfin.service"
 #shellcheck source=sources/functions/jellyfin
 . /etc/swizzin/sources/functions/jellyfin

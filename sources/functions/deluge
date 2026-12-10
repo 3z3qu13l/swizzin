@@ -107,7 +107,7 @@ function deluge_version_info() {
             pythonver=python3
             pythonmajor=$(get_candidate_version python3 | cut -d. -f1-2)
             python=python3
-            deluge_git_branch="$(git ls-remote -q -t --refs https://github.com/deluge-torrent/deluge.git | awk '{sub("refs/tags/", ""); print $2 }' | awk '!/^$/' | sort -rV | grep "deluge-2.1." | grep -v "dev" | head -n 1)"
+            deluge_git_branch="$(timeout 60 git ls-remote -q -t --refs https://github.com/deluge-torrent/deluge.git | awk '{sub("refs/tags/", ""); print $2 }' | awk '!/^$/' | sort -rV | grep "deluge-2.1." | grep -v "dev" | head -n 1)"
             ;;
         2.2.x)
             cryptography=openssl
@@ -132,7 +132,7 @@ function deluge_version_info() {
             pythonver=python3
             pythonmajor=$(get_candidate_version python3 | cut -d. -f1-2)
             python=python3
-            deluge_git_branch="$(git ls-remote -q -t --refs https://github.com/deluge-torrent/deluge.git | awk '{sub("refs/tags/", ""); print $2 }' | awk '!/^$/' | sort -rV | grep "deluge-2.2." | grep -v "dev" | grep -v "post" | head -n 1)"
+            deluge_git_branch="$(timeout 60 git ls-remote -q -t --refs https://github.com/deluge-torrent/deluge.git | awk '{sub("refs/tags/", ""); print $2 }' | awk '!/^$/' | sort -rV | grep "deluge-2.2." | grep -v "dev" | grep -v "post" | head -n 1)"
             ;;
         *)
             echo_error "Deluge version should be 2.0.x, 2.1.x, or 2.2.x. Setup will not proceed."
