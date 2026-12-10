@@ -6,6 +6,8 @@ In this repository the review agent is the **`review`** subagent (`.claude/agent
 
 ## Pull requests
 
+Before every `git push` (first push, fix commits, review fixes), run `python -m pre_commit run --from-ref origin/master --to-ref HEAD` after committing, and push only when it passes (plus `python -m unittest discover -s tests/python` when Python changed): it is the CI's own check on the whole branch (CONTRIBUTING, "Before pushing"). A brief given to an agent that writes code asks for the same command, not `bash -n` and `shfmt` alone.
+
 PR title **and description** in **English**, like commit messages. The title follows the commit format (`fix(app): …`, `feat: …`).
 
 ## Adding or removing an application
