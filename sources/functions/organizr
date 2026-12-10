@@ -12,6 +12,7 @@ function organizr_setup_done() {
 # no such account, 1 when it fails
 function organizr_set_password() {
     [[ -n $2 ]] || return 1
+    # PHP, not swizlogin.py or _bcrypt: the database path is in config.php, PHP code
     # shellcheck disable=SC2016 # PHP code
     printf '%s' "$2" | (cd / && runuser -u www-data -- php -r '
         $f = is_file($argv[1]) ? $argv[1] : $argv[2];

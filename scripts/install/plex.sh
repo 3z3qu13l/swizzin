@@ -56,6 +56,8 @@ if [[ -n $claim ]]; then
     claimPlex ${claim}
 fi
 
+# enabled too: after a box remove that kept the library, the package would leave it disabled
+systemctl -q enable plexmediaserver >> $log 2>&1
 systemctl restart plexmediaserver >> $log 2>&1
 
 touch /install/.plex.lock
