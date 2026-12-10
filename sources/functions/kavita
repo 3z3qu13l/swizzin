@@ -4,12 +4,14 @@
 kavita_dir=/opt/kavita
 kavita_settings=$kavita_dir/config/appsettings.json
 
-# Puts the old release back, with its config folder, after a failed swap. Nothing is deleted.
+# Puts the old release back, with its config folder, after a failed swap; then deletes the new download, kept when
+# the old release could not be put back
 function _kavita_rollback() {
     local tmp=$1 active=$2
     [[ -d $tmp/Kavita/config && ! -e $tmp/old/config && ! -L $tmp/old/config ]] && mv "$tmp/Kavita/config" "$tmp/old/config"
     if [[ ! -e $kavita_dir ]] && mv "$tmp/old" "$kavita_dir"; then
         [[ -n $active ]] && systemctl start kavita
+        rm -rf "$tmp"
         echo_error "Could not install the new Kavita: the old one is back"
     else
         echo_error "Could not install the new Kavita: the old one and its data are in $tmp/old"
