@@ -92,7 +92,6 @@ function libtorrent_resolve_shared_conflict() {
         build_qbittorrent
         unset QBITTORRENT_VERSION
     fi
-    rm_if_exists /install/.libtorrent.lock
 }
 
 function check_shared_libtorrent_rasterbar() {

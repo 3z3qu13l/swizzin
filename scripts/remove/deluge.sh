@@ -37,9 +37,13 @@ if [[ ! -f /install/.qbittorrent.lock ]]; then
 fi
 
 rm -f /etc/nginx/apps/deluge.conf > /dev/null 2>&1
+served=$(_served_rel /etc/nginx/apps/dindex.conf torrents/deluge)
 rm -f /etc/nginx/apps/dindex.conf > /dev/null 2>&1
 rm -f /etc/nginx/conf.d/*.deluge.conf > /dev/null 2>&1
 nginx_reload
+for u in "${users[@]}"; do
+    _www_acl_drop "$u" "$served" >> "$log" 2>&1
+done
 
 rm /install/.deluge.lock
 rm /install/.delugeweb.lock

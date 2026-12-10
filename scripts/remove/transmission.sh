@@ -16,6 +16,7 @@ apt_remove --purge transmission-common transmission-cli transmission-daemon
 echo_log_only "Removing service file and nginx configs"
 rm /etc/systemd/system/transmission@.service
 rm /etc/nginx/apps/transmission.conf >> "$log" 2>&1
+served=$(_served_rel /etc/nginx/apps/tmsindex.conf transmission/downloads)
 rm -f /etc/nginx/apps/tmsindex.conf
 rm /etc/nginx/conf.d/*.transmission.conf >> "$log" 2>&1
 if [[ -f /etc/apparmor.d/local/transmission-daemon ]]; then
@@ -25,6 +26,9 @@ if [[ -f /etc/apparmor.d/local/transmission-daemon ]]; then
     fi
 fi
 nginx_reload
+for u in "${users[@]}"; do
+    _www_acl_drop "$u" "$served" >> "$log" 2>&1
+done
 systemctl daemon-reload
 
 rm /install/.transmission.lock

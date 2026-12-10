@@ -27,7 +27,11 @@ for swizz_dep in qtbase5-swizzin qttools5-swizzin qt6-swizzin cmake-swizzin; do
 done
 
 rm -f /etc/nginx/apps/qbittorrent.conf
+served=$(_served_rel /etc/nginx/apps/qbtindex.conf torrents/qbittorrent)
 rm -f /etc/nginx/apps/qbtindex.conf
 rm -f /etc/nginx/conf.d/*.qbittorrent.conf
 nginx_reload
+for user in "${users[@]}"; do
+    _www_acl_drop "$user" "$served" >> "$log" 2>&1
+done
 rm /install/.qbittorrent.lock

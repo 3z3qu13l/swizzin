@@ -65,7 +65,7 @@ function le_posthook_drop() {
 function le_vsftpd_hook() {
     local conf hook
     # Check for LE cert, and copy it if available.
-    chkhost="$(find /etc/nginx/ssl/* -maxdepth 1 -type d | cut -f 5 -d '/')"
+    chkhost="$(find /etc/nginx/ssl/* -maxdepth 1 -type d 2> /dev/null | cut -f 5 -d '/')"
     if [[ -n "$chkhost" ]]; then
         echo_progress_start "Installing certificate into vsftpd"
         defaulthost=$(grep -m1 "server_name" /etc/nginx/sites-enabled/default | awk '{print $2}' | sed 's/;//g')
@@ -93,7 +93,7 @@ function le_vsftpd_hook() {
 function le_znc_hook() {
     local conf hook ssl copy rest kept
     echo_progress_start "Installing certificate into ZNC"
-    chkhost="$(find /etc/nginx/ssl/* -maxdepth 1 -type d | cut -f 5 -d '/')"
+    chkhost="$(find /etc/nginx/ssl/* -maxdepth 1 -type d 2> /dev/null | cut -f 5 -d '/')"
     if [[ -n ${chkhost} ]]; then
         defaulthost=$(grep -m1 "server_name" /etc/nginx/sites-enabled/default | awk '{print $2}' | sed 's/;//g')
         if [[ ! $defaulthost == "_" ]] && le_cert_ready "${defaulthost}"; then

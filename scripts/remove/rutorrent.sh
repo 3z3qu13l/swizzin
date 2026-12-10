@@ -23,6 +23,10 @@ rutorrent_geoip_remove
 rm -rf /srv/rutorrent
 
 # the download listing: only ruTorrent's nginx script writes it
+served=$(_served_rel /etc/nginx/apps/rindex.conf torrents/rtorrent)
 rm -f /etc/nginx/apps/rindex.conf
+for u in $(_get_user_list); do
+    _www_acl_drop "$u" "$served" >> "$log" 2>&1
+done
 rm -rf /install/.rutorrent.lock
 nginx_reload

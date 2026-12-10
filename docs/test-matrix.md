@@ -74,6 +74,7 @@ For the apps marked in the Users column, each user gets their own instance.
 - [ ] Each "own port" app opens on `http://<server>:<port>/` (the port is in the warning) and asks for its login.
 - [ ] Each "removed" app is gone: no lock in `/install`, `box install nginx` does not bring it back, `box install <app>` does.
 - [ ] Each "unreachable" app gets its warning.
+- [ ] Each "snakeoil" app still starts and serves TLS (vsftpd: `openssl s_client -starttls ftp -connect 127.0.0.1:21`).
 - [ ] No other package goes: `ssl-cert` and what depends on it (cups, PostgreSQL, vsftpd) stay, and PHP stays with a warning when another package needs it or Nextcloud is installed (`dpkg -l | grep ^ii` before and after).
 - [ ] `box install nginx` puts every "own port" app back behind the site.
 - [ ] The apps with their own HTTPS port (Web "port") come back on the same port as before `box remove nginx`.
@@ -84,7 +85,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 
 - **Web**: `/<app>/` is a page under the main site, behind nginx. "port" is its own HTTPS port, shown at the end of the install. "direct" is a port of its own without nginx. Blank means no web page.
 - **Users**: one instance per user, set up by `box adduser` and removed by `box deluser`.
-- **Off nginx**: what `box remove nginx` does to the app. "own port": back on its own port, open to the network, with a warning that passwords then cross it unencrypted. "removed": removed with nginx (Organizr keeps its files in `/srv/organizr`). "unreachable": keeps running on 127.0.0.1 and says it cannot be reached without nginx. Blank: nothing specific, the app is no longer reachable through the site.
+- **Off nginx**: what `box remove nginx` does to the app. "own port": back on its own port, open to the network, with a warning that passwords then cross it unencrypted. "removed": removed with nginx (Organizr keeps its files in `/srv/organizr`). "unreachable": keeps running on 127.0.0.1 and says it cannot be reached without nginx. "snakeoil": back on the self-signed certificate of `ssl-cert`, with a warning, when it used the Let's Encrypt one. Blank: nothing specific, the app is no longer reachable through the site.
 
 | App | Web | Install | Upgrade | Remove | Test | chpasswd | Users | Off nginx | Arch | Env | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -155,11 +156,11 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | transfersh | `/transfersh/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | `TRANSFERSH_PURGE` | Needs nginx |
 | transmission | `/transmission/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | own port | | | Unit `transmission@<user>`; test: fails when a user with `~/.config/transmission-daemon/settings.json` has `transmission@<user>` not enabled |
 | uptimekuma | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
-| vsftpd | FTP 21 | ☐ | — | ☐ | ☐ | | | | | | Test with an FTP client and the user's login; box remove drops its acme.sh post-hook |
+| vsftpd | FTP 21 | ☐ | — | ☐ | ☐ | | | snakeoil | | | Test with an FTP client and the user's login; box remove drops its acme.sh post-hook; with a Let's Encrypt certificate, `box remove nginx` puts it back on the snakeoil certificate (FTPS still works, with a warning) and drops the post-hook, `box install letsencrypt` gives the certificate back |
 | webmin | `/webmin/` | ☐ | — | ☐ | gen. | | | own port | | | off nginx https on port 10000, login: any account with sudo |
 | wireguard | | ☐ | — | ☐ | ☐ | | ☐ | | | `WIREGUARD_INTERFACE` | VPN; one config per user, unit `wg-quick@wg<uid>`; test: fails when a user with `/etc/wireguard/wg<uid>.conf` has `wg-quick@wg<uid>` not enabled; a failed install takes back only what it added (packages, tunnels, IP forwarding) |
 | x2go | | ☐ | — | ☐ | ☐ | | | | | | Remote desktop over SSH; test with an X2Go client; unit `x2goserver` |
-| znc | direct | ☐ | — | ☐ | ☐ | | | | | `ZNC_PORT` | IRC bouncer; test with an IRC client |
+| znc | direct | ☐ | — | ☐ | ☐ | | | | | `ZNC_PORT` | IRC bouncer; test with an IRC client; keeps its copy of the Let's Encrypt certificate after `box remove nginx`, which warns it is no longer renewed |
 
 ## Removed applications
 
