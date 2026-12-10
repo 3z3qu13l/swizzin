@@ -13,6 +13,7 @@ if [ -f /install/.calibrecs.lock ]; then
 fi
 
 rm /install/.calibre.lock
+swizdb clear calibre/library_skip
 
 if [ ! -f /install/.calibreweb.lock ] && [ ! -f /install/.calibrecs.lock ]; then
     echo_log_only "Clearing calibre swizdb"

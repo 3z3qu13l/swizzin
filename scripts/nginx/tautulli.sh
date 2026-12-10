@@ -24,7 +24,8 @@ location /tautulli {
 RAD
 fi
 conf=/opt/tautulli/config.ini
-edit=(sed -e "s/http_root.*/http_root = \"tautulli\"/g" -e "s/http_host.*/http_host = 127.0.0.1/g")
+# Tautulli writes it back unquoted, maybe with slashes: those forms are right as they are
+edit=(sed -e '/http_root = "\?\/\?tautulli\/\?"\?$/!s/http_root.*/http_root = "tautulli"/g' -e "s/http_host.*/http_host = 127.0.0.1/g")
 # it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
 if nginx_filter_changes tautulli "$conf" "${edit[@]}"; then
     isactive=$(systemctl is-active tautulli)

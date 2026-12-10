@@ -30,20 +30,42 @@ function _flood_api() {
 }
 
 # flood_register <user>: unless it has one, gives the user's Flood its account, their swizzin login (admin, rTorrent on
-# their socket): before it, any local account could make it and drive their rTorrent. Starts their Flood; fails if the
-# account could not be made
+# their socket): before it, any local account could make it and drive their rTorrent. Starts their Flood, on 127.0.0.1
+# until the account is made; fails, with their Flood stopped, if the account could not be made
 function flood_register() {
-    local u=$1 pass port
+    local u=$1 pass port local_dir=/etc/systemd/system/flood@${1}.service.d rc=0
     flood_has_account "$u" && return 0
     pass=$(_get_user_password "$u")
-    [[ -n $pass ]] && port=$(flood_port "$u") && systemctl start flood@"$u" || return 1
-    for _ in {1..30}; do
-        curl -s -o /dev/null "http://127.0.0.1:${port}/" && break
-        sleep 1
-    done
-    printf '%s' "$pass" | jq -Rcj --arg u "$u" --arg s "/var/run/${u}/.rtorrent.sock" \
-        '{username: $u, password: ., client: {client: "rTorrent", type: "socket", version: 1, socket: $s}, level: 10}' |
-        _flood_api "$u" 'register?cookie=false' >> "$log" 2>&1 || return 1
+    if [[ -z $pass ]] || ! port=$(flood_port "$u"); then
+        systemctl stop flood@"$u"
+        return 1
+    fi
+    if grep -q -- '--host=0\.0\.0\.0' "$flood_unit"; then
+        mkdir -p "$local_dir"
+        printf '[Service]\nExecStart=\nExecStart=%s\n' "$(sed -n '/^ExecStart=/ {s///; s/ --host=0\.0\.0\.0//g; p}' "$flood_unit")" > "$local_dir/swizzin-local.conf"
+        systemctl daemon-reload
+    fi
+    if systemctl start flood@"$u"; then
+        for _ in {1..30}; do
+            curl -s -o /dev/null "http://127.0.0.1:${port}/" && break
+            sleep 1
+        done
+        printf '%s' "$pass" | jq -Rcj --arg u "$u" --arg s "/var/run/${u}/.rtorrent.sock" \
+            '{username: $u, password: ., client: {client: "rTorrent", type: "socket", version: 1, socket: $s}, level: 10}' |
+            _flood_api "$u" 'register?cookie=false' >> "$log" 2>&1 || rc=1
+    else
+        rc=1
+    fi
+    if [[ -f $local_dir/swizzin-local.conf ]]; then
+        rm -f "$local_dir/swizzin-local.conf"
+        rmdir "$local_dir" 2> /dev/null
+        systemctl daemon-reload
+        ((rc)) || systemctl restart flood@"$u"
+    fi
+    if ((rc)); then
+        systemctl stop flood@"$u"
+        return 1
+    fi
     [[ -f /install/.rtorrent.lock ]] || echo_info "Flood of $u is set for rTorrent, not installed: pick the torrent client in Flood's settings"
 }
 

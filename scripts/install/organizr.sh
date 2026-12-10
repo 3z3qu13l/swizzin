@@ -68,8 +68,6 @@ EOF
             printf 'data-urlencode = "%s"\n' "$(_curl_quote "$field")"
         done | curl -K - -sk https://127.0.0.1/organizr/api/v2/wizard >> "$log" 2>&1
 
-        # sleep 10
-        curl -sk https://127.0.0.1/organizr/api/functions.php >> "$log" 2>&1
         #shellcheck source=sources/functions/php
         . /etc/swizzin/sources/functions/php
         reload_php_opcache

@@ -51,8 +51,8 @@ _library() {
     fi
 
     if [ "$CALIBRE_LIBRARY_SKIP" = "true" ]; then
-        chmod 0770 -R "$CALIBRE_LIBRARY_PATH"
-        chown -R "$CALIBRE_LIBRARY_USER":"$CALIBRE_LIBRARY_USER" "$CALIBRE_LIBRARY_PATH"
+        # box test calibre then does not look for it
+        swizdb set calibre/library_skip true
         echo_info "Library creation skipped."
         return 0
     fi

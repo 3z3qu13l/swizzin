@@ -183,14 +183,14 @@ function rm_as_user() {
 }
 
 # remove_unit <unit>...: stops and disables each service, clears its failed state, deletes
-# /etc/systemd/system/<unit>.service and its swizzin-restart.conf drop-in, then reloads systemd once
+# /etc/systemd/system/<unit>.service and its 10-swizzin-restart.conf drop-in, then reloads systemd once
 function remove_unit() {
     local unit
     for unit in "$@"; do
         systemctl disable --now -q "$unit" >> "$log" 2>&1
         # a unit that failed, or exited non-zero when stopped, would stay listed in systemctl --failed
         systemctl reset-failed "$unit" >> "$log" 2>&1
-        rm -f /etc/systemd/system/"$unit".service /etc/systemd/system/"$unit".service.d/swizzin-restart.conf
+        rm -f /etc/systemd/system/"$unit".service /etc/systemd/system/"$unit".service.d/10-swizzin-restart.conf
         rmdir /etc/systemd/system/"$unit".service.d 2> /dev/null
     done
     systemctl daemon-reload

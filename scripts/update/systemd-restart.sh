@@ -4,10 +4,12 @@
 # shinkro and jfa-go also started before the network was up, and Bazarr's stop counted as a failure. A drop-in adds
 # what the unit file lacks; it goes once the unit is gone, or has it all (a reinstall writes it)
 
-dropin=swizzin-restart.conf
+# sorts before systemctl edit's override.conf, in the unit's folder or an instance's (flood@bob.service.d): the admin's
+# settings take precedence
+dropin=10-swizzin-restart.conf
 changed=
 
-# unit_dropin <unit> <Key=Value>...: writes /etc/systemd/system/<unit>.d/swizzin-restart.conf with the settings neither
+# unit_dropin <unit> <Key=Value>...: writes /etc/systemd/system/<unit>.d/10-swizzin-restart.conf with the settings neither
 # the unit nor its other drop-ins have (After= and Wants= in [Unit], the rest in [Service]); deletes it when none is
 # missing or the unit is gone. Sets changed when it wrote or deleted it
 unit_dropin() {

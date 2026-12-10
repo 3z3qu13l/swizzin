@@ -25,11 +25,12 @@ fi
 
 if [[ ! -f /install/.rutorrent.lock ]]; then
     rutorrent_install
+    # the PHP modules it installed. Later runs leave it alone: rutorrent_setup restarts it when ruTorrent's pool changes
+    restart_php_fpm
 fi
 rutorrent_nginx_config
 rutorrent_user_config
 
-restart_php_fpm
 rutorrent_setup
 # ruTorrent as www-data (an account named rutorrent swizzin did not create) gets the sockets here
 rtorrent_socket_acl_sync

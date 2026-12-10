@@ -32,7 +32,10 @@ cat > /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf << 'SIAB'
 ExecStart=
 ExecStart=/usr/bin/shellinaboxd -q --background=/var/run/shellinaboxd.pid -c /var/lib/shellinabox -p 4200 -u shellinabox -g shellinabox $SHELLINABOX_ARGS --localhost-only --disable-ssl
 SIAB
-[[ $(nginx_sum root /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf) == "$before" ]] && exit 0
+if [[ $(nginx_sum root /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf) == "$before" ]] &&
+    ! { [[ $isactive == "active" ]] && nginx_listens_public 4200; }; then
+    exit 0
+fi
 systemctl daemon-reload
 
 function _in_shellinabox() {

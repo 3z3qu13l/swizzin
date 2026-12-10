@@ -12,7 +12,7 @@ if [[ -f /install/.flood.lock ]]; then
         if flood_register "$u"; then
             echo_progress_done
         else
-            echo_progress_done "Not made (see $log): make it on Flood's page before anyone else"
+            echo_progress_done "Not made (see $log): Flood of $u is stopped, start it and make its account on Flood's page before anyone else"
         fi
         [[ $active == active ]] || systemctl stop flood@"$u"
     done

@@ -1,6 +1,6 @@
 #!/bin/bash
 # *arr apps (Sonarr, Radarr, Lidarr, Prowlarr, Readarr): download URL for this architecture, owner of the install,
-# config.xml, local URL and API key (also Sportarr's), the login in the app
+# config.xml, local URL and API key (also Sportarr's), the login in the app, the settings swizzin enforces behind nginx
 
 # servarr_url <urlbase>: prints the download URL with &arch= for this architecture. Fails with a message on another architecture
 function servarr_url() {
@@ -169,4 +169,59 @@ function servarr_login_on() {
     fi
     [[ $active == active ]] && systemctl start "$app"
     return $ret
+}
+
+# servarr_nginx_config <app> <port> <ssl port> <branch> <log level> [nologin]: behind nginx, makes an *arr app swizzin
+# installed (lidarr, prowlarr, radarr, readarr, sonarr) answer on 127.0.0.1:<port> under /<app>, with an API key and a
+# login: the master's (Forms) unless one is already on; with nologin, only one the admin set. config.xml is rewritten
+# from these values only when one of them is wrong (UrlBase with or without slashes), the app restarted once if it ran
+function servarr_nginx_config() {
+    local app=$1 port=$2 master owner xml apikey base auth active pass stopped="" config
+    master=$(_get_master_username)
+    owner=$(servarr_owner "$app")
+    xml=$(servarr_config "$app")
+    apikey=$(xml_value ApiKey <<< "$xml")
+    # written back into config.xml: only the 32 hex characters the app makes, else the app makes a new key
+    [[ $apikey =~ ^[0-9a-f]{32}$ ]] || apikey=
+    base=$(xml_value UrlBase <<< "$xml")
+    base=${base#/}
+    base=${base%/}
+    auth=$(servarr_login_method "$app")
+    active=$(systemctl is-active "$app")
+    if [[ $6 == nologin ]]; then
+        auth=${auth:-None}
+    elif [[ $auth != Forms && $auth != Basic ]]; then
+        # the master's login in the app too: other local accounts reach 127.0.0.1 without going through nginx. Stopped
+        # here for config.xml too, which the app writes when it stops; not without a password, which is refused
+        pass=$(_get_user_password "$master")
+        if [[ -n $pass && $active == active ]]; then
+            systemctl stop -q "$app"
+            stopped=1
+        fi
+        auth=Forms
+        if ! servarr_set_login "$app" "$master" "$pass"; then
+            auth=None
+            echo_warn "${app^} has no login of its own (see $log): any local account can open it on 127.0.0.1. Set one in its Settings > General"
+        fi
+    fi
+    if [[ -z $stopped && -n $apikey && $base == "$app" ]] && [[ $(xml_value BindAddress <<< "$xml") == 127.0.0.1 ]] &&
+        [[ $(xml_value Port <<< "$xml") == "$port" && $(xml_value AuthenticationMethod <<< "$xml") == "$auth" ]] &&
+        { [[ $6 == nologin ]] || [[ $(xml_value AuthenticationRequired <<< "$xml") == Enabled ]]; }; then
+        return 0
+    fi
+    config=("<Config>" "  <LogLevel>$5</LogLevel>" "  <UpdateMechanism>BuiltIn</UpdateMechanism>"
+        "  <BindAddress>127.0.0.1</BindAddress>" "  <Port>$port</Port>" "  <SslPort>$3</SslPort>"
+        "  <EnableSsl>False</EnableSsl>" "  <LaunchBrowser>False</LaunchBrowser>" "  <ApiKey>${apikey}</ApiKey>"
+        "  <AuthenticationMethod>${auth}</AuthenticationMethod>")
+    [[ $6 == nologin ]] || config+=("  <AuthenticationRequired>Enabled</AuthenticationRequired>")
+    config+=("  <UrlBase>$app</UrlBase>" "  <Branch>$4</Branch>" "</Config>")
+    if [[ -z $stopped && $active == active ]]; then
+        echo_log_only "Stopping $app"
+        systemctl stop -q "$app"
+    fi
+    # as the owner: root would follow a link planted in place of config.xml
+    printf '%s\n' "${config[@]}" | _as_user "$owner" tee "/home/${owner}/.config/${app^}/config.xml" > /dev/null
+    if [[ $active == active ]]; then
+        systemctl start -q "$app"
+    fi
 }

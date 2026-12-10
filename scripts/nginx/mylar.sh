@@ -15,7 +15,8 @@ if ! port=$(mylar_port "$mylar_owner"); then
 fi
 
 conf=/home/${mylar_owner}/.config/mylar/config.ini
-edit=(sed -r -e 's|http_host = (.*)|http_host = 127.0.0.1|g' -e 's|http_root = (.*)|http_root = /mylar|g')
+# Mylar may write it back with a trailing slash, or quoted: right as it is
+edit=(sed -r -e 's|http_host = (.*)|http_host = 127.0.0.1|g' -e '/http_root = "?\/mylar\/?"?$/!s|http_root = (.*)|http_root = /mylar|g')
 # it writes its config when it stops: stopped only when there is something to change
 if nginx_filter_changes "$mylar_owner" "$conf" "${edit[@]}"; then
     active=$(systemctl is-active mylar)

@@ -17,25 +17,29 @@
 #
 
 function _removePlex() {
-    # first: the package's purge may delete the account, and its entries would stay under its uid, for the next account
-    # to get it
-    _media_access_drop plex >> "$log" 2>&1
-    dpkg -r plexmediaserver > /dev/null 2>&1
-    apt_remove --purge plexmediaserver
+    apt_remove plexmediaserver
     if [[ $(dpkg-query -W -f='${db:Status-Status}' plexmediaserver 2> /dev/null) == installed ]]; then
         echo_error "plexmediaserver could not be removed, see $log"
         exit 1
     fi
+    # before the purge: it may delete the account, and its entries would stay under its uid, for the next account to
+    # get it
+    _media_access_drop plex >> "$log" 2>&1
     # plexmediaserver.list and .sources: the older names install/plex.sh also clears
     rm -f /etc/apt/sources.list.d/plex.list /etc/apt/sources.list.d/plexmediaserver.list /etc/apt/sources.list.d/plexmediaserver.sources /usr/share/keyrings/plexmediaserver.v2.gpg
     rm -f /etc/systemd/system/plexmediaserver.service
     systemctl daemon-reload -q
-    rm -rf /var/lib/plexmediaserver
     rm -rf /usr/lib/plexmediaserver
     rm /etc/init/plexmediaserver.conf > /dev/null 2>&1
     rm /etc/default/plexmediaserver > /dev/null 2>&1
+    # its library database, metadata and settings stay, with the account that owns them, unless the master asks;
+    # PLEX_PURGE=yes answers without a question
+    if [[ $PLEX_PURGE == yes ]] || { [[ -z $PLEX_PURGE ]] && ask "Delete Plex's library database, metadata and settings in /var/lib/plexmediaserver?" N; }; then
+        dpkg --purge plexmediaserver >> "$log" 2>&1
+        rm -rf /var/lib/plexmediaserver
+        userdel plex > /dev/null 2>&1
+    fi
     rm /install/.plex.lock
-    userdel plex > /dev/null 2>&1
 }
 
 _removePlex

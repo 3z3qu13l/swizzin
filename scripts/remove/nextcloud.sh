@@ -3,18 +3,20 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
+# NEXTCLOUD_MYSQL_ROOT_PASSWORD set, even empty (root logs in through the socket), answers the password question. Without
+# it or NEXTCLOUD_REMOVE_MARIADB=yes, the password must be typed: checked before any question
+if [[ ! -v NEXTCLOUD_MYSQL_ROOT_PASSWORD && $NEXTCLOUD_REMOVE_MARIADB != yes ]] && ! { : < /dev/tty; } 2> /dev/null; then
+    echo_error "No terminal to type the MariaDB root password: set NEXTCLOUD_MYSQL_ROOT_PASSWORD (empty when root logs in through the socket). Nextcloud was not removed"
+    exit 1
+fi
 # NEXTCLOUD_REMOVE_MARIADB=yes or no answers without a question
 remove_mariadb=''
 if [[ $NEXTCLOUD_REMOVE_MARIADB == yes ]] || { [[ -z $NEXTCLOUD_REMOVE_MARIADB ]] && ask "Would you like to also remove the mysql/mariadb server?" N; }; then
     remove_mariadb=1
 fi
-# set, even empty (root logs in through the socket), it answers the question. The server removed, root's socket login
-# (which the install keeps) is tried
+# the server removed, root's socket login (which the install keeps) is tried
 if [[ -v NEXTCLOUD_MYSQL_ROOT_PASSWORD || -n $remove_mariadb ]]; then
     password=$NEXTCLOUD_MYSQL_ROOT_PASSWORD
-elif ! { : < /dev/tty; } 2> /dev/null; then
-    echo_error "No terminal to type the MariaDB root password: set NEXTCLOUD_MYSQL_ROOT_PASSWORD (empty when root logs in through the socket). Nextcloud was not removed"
-    exit 1
 else
     echo_query "Please enter mysql root password so that nextcloud database and user can be dropped." "hidden"
     read -rs 'password' < /dev/tty

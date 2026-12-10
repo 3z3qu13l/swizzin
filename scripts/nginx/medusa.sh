@@ -36,7 +36,8 @@ location /medusa {
 SRC
 fi
 conf=/opt/medusa/config.ini
-edit=(sed -e "s/web_root.*/web_root = \"medusa\"/g" -e "s/web_host.*/web_host = 127.0.0.1/g")
+# Medusa writes it back as /medusa, unquoted: the forms with or without quotes and slashes are right as they are
+edit=(sed -e '/web_root = "\?\/\?medusa\/\?"\?$/!s/web_root.*/web_root = "medusa"/g' -e "s/web_host.*/web_host = 127.0.0.1/g")
 # it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
 if nginx_filter_changes "$user" "$conf" "${edit[@]}"; then
     isactive=$(systemctl is-active medusa)
