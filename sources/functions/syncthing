@@ -77,3 +77,22 @@ function syncthing_has_login() {
     done
     return 1
 }
+
+# syncthing_gui_address <user> <from> <to>: moves the web page of the user's Syncthing from address <from> (127.0.0.1 or
+# 0.0.0.0) to <to>, same port, in the <gui> block of its config, as the user. A running Syncthing would write back its
+# own copy: it is stopped meanwhile. Returns 0 when it moved, 1 when the rewrite failed, 2 when it was not on <from>
+function syncthing_gui_address() {
+    local f active ret=2 from=${2//./\\.}
+    for f in "/home/$1/.local/state/syncthing/config.xml" "/home/$1/.config/syncthing/config.xml"; do
+        _as_user "$1" grep -qs "<address>${from}:[0-9]*</address>" "$f" || continue
+        active=$(systemctl is-active "syncthing@$1")
+        [[ $active == active ]] && systemctl stop "syncthing@$1"
+        if _rewrite_file "$1" "$f" sed "/<gui /,/<\/gui>/ s|<address>${from}:\([0-9]*\)</address>|<address>$3:\1</address>|"; then
+            [[ $ret == 2 ]] && ret=0
+        else
+            ret=1
+        fi
+        [[ $active == active ]] && systemctl start "syncthing@$1"
+    done
+    return $ret
+}

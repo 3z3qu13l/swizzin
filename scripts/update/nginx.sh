@@ -318,6 +318,9 @@ DIN
 
     #shellcheck source=sources/functions/nginx
     . /etc/swizzin/sources/functions/nginx
+    # nginx no longer knows http2_push_preload, which the jfa-go and qBittorrent confs set: nginx -t warned
+    grep -l 'http2_push_preload' /etc/nginx/apps/*.conf 2> /dev/null | xargs -r sed -i '/http2_push_preload/d'
+
     if [[ ! -f $nginx_restart_dropin ]]; then
         echo_progress_start "Letting systemd restart nginx after a crash"
         nginx_unit_restart

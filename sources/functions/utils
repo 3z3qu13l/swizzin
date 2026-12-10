@@ -1,7 +1,7 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
-# nginx reload and compression, unit removal, per-user binary apps, release binaries in /usr/bin, app docs links,
-# exec /tmp for builds, temporary paths removed on exit
+# nginx reload and compression, root-owned build trees, deletion as a user, unit removal, per-user binary apps,
+# release binaries in /usr/bin, app docs links, exec /tmp for builds, temporary paths removed on exit
 
 # Handles rar installation for all distros and architectures
 function install_rar() {
@@ -158,13 +158,28 @@ GZIP
 }
 
 # root_own_tree <dir>: gives a tree a user built back to root:root, files 644/755, the folder 755. The user loses
-# access to it first, so nothing changes there while root walks it; find never follows links, whichever coreutils the
-# server has (Rust ones on Ubuntu 26.04), where chown -R and chmod -R depend on their implementation
+# access to the top folder first, so no new process can reach the tree while root walks it, and find never follows
+# links, whichever coreutils the server has (Rust ones on Ubuntu 26.04), where chown -R and chmod -R depend on their
+# implementation. A process already inside (working folder or open folder) can still change a folder it can write to
+# until it is root's and 755, and swap a file for a link that chmod then follows: call it once the user's build exited
 function root_own_tree() {
     chown root:root "$1" && chmod 700 "$1" &&
         find "$1" -mindepth 1 -exec chown -h root:root {} + &&
         find "$1" -mindepth 1 ! -type l -exec chmod u=rwX,go=rX {} + &&
         chmod 755 "$1"
+}
+
+# rm_as_user <user> <path>...: deletes the paths (rm -rf) as that user, so a link they planted is never followed as
+# root; warns for each one still there afterwards, such as a folder holding another account's files
+function rm_as_user() {
+    local user=$1 path
+    shift
+    _as_user "$user" rm -rf "$@" 2>> "$log"
+    for path in "$@"; do
+        if [[ -e $path || -L $path ]]; then
+            echo_warn "Could not fully remove ${path} (see $log)"
+        fi
+    done
 }
 
 # remove_unit <unit>...: stops and disables each service, clears its failed state, deletes /etc/systemd/system/<unit>.service,
@@ -211,8 +226,7 @@ function remove_peruser_app() {
     shift
     for user in $(_get_user_list); do
         systemctl disable --now -q "${app}@${user}"
-        # as the user: a link they put there is never followed as root
-        _as_user "$user" rm -rf "/home/${user}/.config/${app}" 2>> "$log"
+        rm_as_user "$user" "/home/${user}/.config/${app}"
     done
     rm -f "/etc/systemd/system/${app}@.service" "/usr/bin/${app}" "/install/.${app}.tag" "$@"
     systemctl daemon-reload -q

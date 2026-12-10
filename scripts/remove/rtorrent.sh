@@ -1,4 +1,6 @@
 #!/bin/bash
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 users=($(cut -d: -f1 < /etc/htpasswd))
 
 if [[ -f /install/.rutorrent.lock || -f /install/.flood.lock ]]; then
@@ -9,7 +11,7 @@ fi
 for u in "${users[@]}"; do
     systemctl disable -q rtorrent@${u}
     systemctl stop -q rtorrent@${u}
-    _as_user "$u" rm -f "/home/${u}/.rtorrent.rc" 2>> "$log"
+    rm_as_user "$u" "/home/${u}/.rtorrent.rc"
 done
 
 #shellcheck source=sources/functions/rtorrent

@@ -13,7 +13,7 @@ _install() {
 }
 
 _systemd() {
-    cat > /etc/systemd/system/flood@.service << EOF
+    cat > "$flood_unit" << EOF
 [Unit]
 Description=Flood Web UI
 After=network.target
@@ -35,7 +35,7 @@ _nginx() {
         systemctl reload nginx
         echo_progress_done "nginx configured"
     else
-        sed -i '/ExecStart=/ s/$/ --host=0.0.0.0/' /etc/systemd/system/flood@.service
+        flood_listen_no_nginx "$1"
     fi
 }
 
@@ -50,12 +50,14 @@ _flood_port() {
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/flood
+. /etc/swizzin/sources/functions/flood
 
 if [[ -n $1 ]]; then
     user=$1
     echo_progress_start "Assigning flood port to $user"
     _flood_port || exit 1
-    _nginx
+    _nginx "$user"
     echo_progress_done "Done"
     exit 0
 fi

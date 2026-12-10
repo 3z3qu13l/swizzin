@@ -1,5 +1,5 @@
 #!/bin/bash
-# Let's Encrypt helpers: certificate check, Cloudflare API calls, renewal hooks giving the new certificate to vsftpd and ZNC
+# Let's Encrypt helpers: certificate check, Cloudflare API calls, renewal hooks giving the new certificate to vsftpd and ZNC, and taking ZNC's away
 
 # le_cert_ready <host>: true when /etc/nginx/ssl/<host>/ holds a non-empty fullchain.pem and key.pem
 function le_cert_ready() {
@@ -32,13 +32,24 @@ function le_posthook() {
 # le_set_posthook <acme.sh domain conf> <command>: stores the command as the certificate's post-hook, in base64 as
 # acme.sh does. acme.sh runs it with sh (dash): no bash syntax such as {a,b}
 function le_set_posthook() {
-    local line
-    line="Le_PostHook='__ACME_BASE64__START_$(printf '%s' "$2" | base64 -w 0)__ACME_BASE64__END_'"
+    local line="Le_PostHook=''"
+    [[ -n $2 ]] && line="Le_PostHook='__ACME_BASE64__START_$(printf '%s' "$2" | base64 -w 0)__ACME_BASE64__END_'"
     if grep -q '^Le_PostHook=' "$1"; then
         sed -i "s|^Le_PostHook=.*|${line}|" "$1"
     else
         echo "$line" >> "$1"
     fi
+}
+
+# le_posthook_without <acme.sh domain conf> <text>: prints the post-hook without its commands (joined by "; ") that
+# contain the text
+function le_posthook_without() {
+    local hook part kept=''
+    hook=$(le_posthook "$1") || return 1
+    while IFS= read -r part; do
+        [[ -n $part && $part != *"$2"* ]] && kept+="${kept:+; }$part"
+    done <<< "${hook//; /$'\n'}"
+    printf '%s' "$kept"
 }
 
 function le_vsftpd_hook() {
@@ -70,7 +81,7 @@ function le_vsftpd_hook() {
 # le_znc_hook: copies the main site's certificate into ZNC's znc.pem now, and puts that copy first in the
 # certificate's post-hook, in place of any earlier one (an older host name, or the root write of older versions)
 function le_znc_hook() {
-    local conf hook ssl copy part kept
+    local conf hook ssl copy rest kept
     echo_progress_start "Installing certificate into ZNC"
     chkhost="$(find /etc/nginx/ssl/* -maxdepth 1 -type d | cut -f 5 -d '/')"
     if [[ -n ${chkhost} ]]; then
@@ -90,10 +101,8 @@ function le_znc_hook() {
             # written by znc, whose home it is: as root, a link znc put in place of znc.pem would be followed. The files
             # are checked first: the write empties znc.pem even when cat fails. Full path: cron's PATH lacks /usr/sbin
             copy="([ -s $ssl/key.pem ] && [ -s $ssl/fullchain.pem ] && umask 077 && cat $ssl/key.pem $ssl/fullchain.pem | /usr/sbin/runuser -u znc -- tee /home/znc/.znc/znc.pem > /dev/null)"
-            kept=$copy
-            while IFS= read -r part; do
-                [[ -n $part && $part != *" /home/znc/.znc/znc.pem"* ]] && kept+="; $part"
-            done <<< "${hook//; /$'\n'}"
+            rest=$(le_posthook_without "$conf" " /home/znc/.znc/znc.pem")
+            kept=$copy${rest:+; $rest}
             [[ $kept == "$hook" ]] || le_set_posthook "$conf" "$kept"
             # run as acme.sh runs it
             (cd / && sh -c "$copy") ||

@@ -7,7 +7,7 @@ kavita_settings=$kavita_dir/config/appsettings.json
 # Puts the old release back, with its config folder, after a failed swap. Nothing is deleted.
 function _kavita_rollback() {
     local tmp=$1 active=$2
-    [[ -d $tmp/Kavita/config && ! -d $tmp/old/config ]] && mv "$tmp/Kavita/config" "$tmp/old/config"
+    [[ -d $tmp/Kavita/config && ! -e $tmp/old/config && ! -L $tmp/old/config ]] && mv "$tmp/Kavita/config" "$tmp/old/config"
     if [[ ! -e $kavita_dir ]] && mv "$tmp/old" "$kavita_dir"; then
         [[ -n $active ]] && systemctl start kavita
         echo_error "Could not install the new Kavita: the old one is back"
@@ -62,26 +62,48 @@ function kavita_download_latest() {
             exit 1
         fi
     fi
-    # the database, covers and settings of the old release move over
+    # root would follow it into any folder the master points it to
+    if [[ -n $old && -L $old/config ]]; then
+        echo_error "${kavita_dir}/config is a link, which swizzin does not follow: make it a folder again"
+        _kavita_rollback "$tmp" "$active"
+    fi
+    # the database, covers and settings of the old release move over, by renames only
     if [[ -n $old && -d $old/config ]]; then
-        # a rename: a link the master left there is replaced, never followed
-        mv -n "$tmp/Kavita/config/appsettings-init.json" "$old/config/" 2> /dev/null
+        mv "$tmp/Kavita/config/appsettings-init.json" "$tmp/Kavita/.appsettings-init.json" 2> /dev/null
         rm -rf "$tmp/Kavita/config"
         mv "$old/config" "$tmp/Kavita/config" || _kavita_rollback "$tmp" "$active"
     fi
     mv "$tmp/Kavita" "$kavita_dir" || _kavita_rollback "$tmp" "$active"
     rm -rf "$tmp"
+    # as the master: a process of theirs still inside the old folder could have swapped config for a link since
+    if [[ -f $kavita_dir/.appsettings-init.json ]]; then
+        _as_user "$(_get_master_username)" mv -n "$kavita_dir/.appsettings-init.json" "$kavita_dir/config/" 2>> "$log"
+        _as_user "$(_get_master_username)" rm -f "$kavita_dir/.appsettings-init.json"
+    fi
     # its database holds the accounts; the archive ships this folder open to all
     _as_user "$(_get_master_username)" chmod 700 "$kavita_dir/config"
     [[ -n $active ]] && systemctl start kavita
     return 0
 }
 
+# _kavita_get <jq filter>: prints a value of appsettings.json, read as the master: the folder is theirs
+function _kavita_get() {
+    _as_user "$(_get_master_username)" timeout 5 jq -r "$1" "$kavita_settings" 2> /dev/null
+}
+
+# kavita_port: prints Kavita's port; fails unless it is a port number, which then goes into nginx or a URL
+function kavita_port() {
+    local port
+    port=$(_kavita_get '.Port')
+    _valid_port "$port" || return 1
+    echo "$port"
+}
+
 # The base of Kavita's API on this server
 function _kavita_api() {
     local port base
-    port=$(jq -r '.Port' "$kavita_settings" 2> /dev/null)
-    base=$(jq -r '.BaseUrl' "$kavita_settings" 2> /dev/null)
+    port=$(kavita_port)
+    base=$(_kavita_get '.BaseUrl')
     echo "http://127.0.0.1:${port}${base%/}"
 }
 
@@ -98,7 +120,7 @@ function _kavita_open() {
             sed -i 's|auth_basic "[^"]*"; auth_basic_user_file [^;]*;|auth_basic off;|' /etc/nginx/apps/kavita.conf
             systemctl reload nginx
         fi
-    elif [[ $(jq -r '.IpAddresses' "$kavita_settings") == 127.0.0.1 ]]; then
+    elif [[ $(_kavita_get '.IpAddresses') == 127.0.0.1 ]]; then
         systemctl stop kavita
         _kavita_set '.IpAddresses = ""'
         systemctl start kavita

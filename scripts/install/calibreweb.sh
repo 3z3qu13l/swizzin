@@ -10,6 +10,12 @@ clbWebUser="calibreweb" # or make this master user?
 #shellcheck source=sources/functions/calibreweb
 . /etc/swizzin/sources/functions/calibreweb
 
+# the code would go inside a folder left by an earlier install
+if [[ -e $calibrewebdir ]]; then
+    echo_error "$calibrewebdir already exists. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
+    exit 1
+fi
+
 if [ -z "$CALIBRE_LIBRARY_USER" ]; then
     if ! CALIBRE_LIBRARY_USER="$(swizdb get calibre/library_user)"; then
         CALIBRE_LIBRARY_USER=$(_get_master_username)
@@ -83,11 +89,6 @@ function _install_calibreweb() {
         exit 1
     }
     subdir=$(ls "$cw_tmp/src")
-    # mv would put the code inside a folder left by an earlier install
-    if [[ -e $calibrewebdir ]]; then
-        echo_error "$calibrewebdir already exists. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
-        exit 1
-    fi
     mv "$cw_tmp/src/$subdir" "$calibrewebdir" || {
         echo_error "Could not move calibreweb to $calibrewebdir"
         exit 1

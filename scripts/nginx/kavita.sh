@@ -6,7 +6,10 @@
 #shellcheck source=sources/functions/kavita
 . /etc/swizzin/sources/functions/kavita
 
-port=$(jq -r '.Port' "$kavita_settings")
+port=$(kavita_port) || {
+    echo_error "Could not read Kavita's port from $kavita_settings"
+    exit 1
+}
 
 if [[ -f /install/.kavita.lock ]]; then
     systemctl stop kavita

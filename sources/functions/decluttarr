@@ -49,13 +49,14 @@ function _decluttarr_build() {
         echo_progress_done
         return 1
     fi
-    rm -rf "$dir/.build"
     # root owns the code: the service must not be able to change what it runs
     if ! root_own_tree "$dir"; then
         rm -rf "$dir"
         echo_progress_done
         return 1
     fi
+    # only once root owns the tree: no link of the master's in the path
+    rm -rf "$dir/.build"
     echo_progress_done
 }
 

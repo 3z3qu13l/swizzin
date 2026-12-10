@@ -14,3 +14,10 @@ echo_progress_done
 for user in "${users[@]}"; do
     systemctl try-restart "flood@${user}"
 done
+if [[ ! -f /install/.nginx.lock ]]; then
+    #shellcheck source=sources/functions/flood
+    . /etc/swizzin/sources/functions/flood
+    # opens Flood once every user has made their account
+    flood_listen_no_nginx
+fi
+echo_success "Flood upgraded"

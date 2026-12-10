@@ -13,7 +13,7 @@ rm_if_exists /opt/mylar
 rm_if_exists /opt/.venv/mylar
 rm_if_exists /install/.mylar.lock
 mylar_owner=$(swizdb get mylar/owner)
-[[ -n $mylar_owner ]] && _as_user "$mylar_owner" rm -rf "/home/${mylar_owner}/.config/mylar" 2>> "$log"
+[[ -n $mylar_owner ]] && rm_as_user "$mylar_owner" "/home/${mylar_owner}/.config/mylar"
 
 swizdb clear mylar/owner
 

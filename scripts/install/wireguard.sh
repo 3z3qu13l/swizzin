@@ -69,8 +69,6 @@ Please consult the swizzin log for further info if required."
     # its own file so box remove can drop it, and trixie no longer reads /etc/sysctl.conf at boot
     echo "net.ipv4.ip_forward = 1" > /etc/sysctl.d/60-swizzin-wireguard.conf
     sysctl -q -p /etc/sysctl.d/60-swizzin-wireguard.conf >> "$log" 2>&1
-    echo "$wgiface" > /install/.wireguard.lock
-    touch /install/.wireguard.lock
 }
 
 function _mkconf_wg() {
@@ -166,6 +164,11 @@ if [[ -z $wgiface ]]; then
     defiface=$(route | grep '^default' | grep -o '[^ ]*$')
     IFACES=($(ip link show | grep -i broadcast | grep UP | grep qlen | cut -d: -f 2 | cut -d@ -f 1 | sed -e 's/ //g'))
     _defiface_confirm
+    # no terminal: select reads nothing and leaves it empty
+    if [[ -z $wgiface ]]; then
+        echo_error "No network interface was chosen for WireGuard: without a terminal, set WIREGUARD_INTERFACE to one of: ${IFACES[*]}"
+        exit 1
+    fi
     if [[ -f /install/.wireguard.lock ]]; then echo $wgiface > /install/.wireguard.lock; fi
 fi
 
@@ -179,8 +182,14 @@ fi
 _install_wg
 
 users=($(_get_user_list))
+started=
 for u in ${users[@]}; do
-    _mkconf_wg
+    _mkconf_wg && started=1
 done
+if [[ -z $started ]]; then
+    echo_error "No user's WireGuard tunnel started: WireGuard is not installed (see $log)"
+    exit 1
+fi
+echo "$wgiface" > /install/.wireguard.lock
 masteruser=$(_get_master_username)
 echo_info "Configuration QR code can be generated with the following command:\n${bold}qrencode -t ansiutf8 < /home/$masteruser/.wireguard/$masteruser.conf"

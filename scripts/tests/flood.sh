@@ -2,6 +2,8 @@
 
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
+#shellcheck source=sources/functions/flood
+. /etc/swizzin/sources/functions/flood
 
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
@@ -10,8 +12,7 @@ for user in "${users[@]}"; do
         continue
     }
     check_service "flood@$user" || BAD=true
-    port=$(_as_user "$user" sed -n 's/^FLOOD_PORT=//p' "/home/$user/.config/flood/env" 2> /dev/null | head -1)
-    _valid_port "$port" || {
+    port=$(flood_port "$user") || {
         echo_warn "No valid FLOOD_PORT for $user"
         BAD=true
         continue

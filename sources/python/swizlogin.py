@@ -213,7 +213,7 @@ COMMANDS: dict[str, tuple[int, Callable[[list[str]], None]]] = {
     'requestrr': (3, lambda a: requestrr_login(a[0], a[1], a[2], _stdin())),
     'shinkro': (2, lambda a: shinkro_login(a[0], a[1], _stdin().decode('utf-8'))),
     'calibreweb-set-admin': (2, lambda a: calibreweb_set_admin(a[0], a[1], _stdin().decode('utf-8'))),
-    'calibreweb-admin-default': (1, lambda a: sys.exit(0 if calibreweb_admin_default(a[0]) else 1)),
+    'calibreweb-admin-state': (1, lambda a: print('default' if calibreweb_admin_default(a[0]) else 'changed')),
     'configobj': (6, lambda a: configobj_login(*a[:6], _stdin().decode('utf-8'))),
 }
 

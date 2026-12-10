@@ -5,7 +5,7 @@ user=$(_get_master_username)
 remove_unit nzbhydra
 
 rm_if_exists /opt/nzbhydra2
-_as_user "$user" rm -rf "/home/${user}/.config/nzbhydra2" 2>> "$log"
+rm_as_user "$user" "/home/${user}/.config/nzbhydra2"
 
 rm -f /etc/nginx/apps/nzbhydra.conf
 rm /install/.nzbhydra.lock

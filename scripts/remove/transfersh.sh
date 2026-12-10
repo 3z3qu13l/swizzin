@@ -13,6 +13,6 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx
 fi
 if ask "Delete the shared files in /home/${user}/transfersh?" N; then
-    _as_user "$user" rm -rf "/home/${user}/transfersh" 2>> "$log"
+    rm_as_user "$user" "/home/${user}/transfersh"
 fi
 rm_if_exists /install/.transfersh.lock

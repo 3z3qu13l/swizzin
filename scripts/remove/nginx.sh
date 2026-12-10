@@ -48,6 +48,7 @@ rtorrent_socket_acl_sync
 rm_if_exists "/install/.rutorrent.nosymfollow.failed"
 rm_if_exists "/install/.rutorrent.nginx-deny.failed"
 rm -f /install/.rutorrent.nginx-php.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign
+[[ -f /install/.rutorrent.lock ]] && echo_warn "ruTorrent needs nginx and was removed with it, its users' settings included: run box install rutorrent after box install nginx to get it back"
 # rm would empty the profiles through the mount
 if rutorrent_profiles_unmount; then rm_if_exists "/srv/rutorrent"; else echo_warn "/srv/rutorrent/share/users is still mounted, /srv/rutorrent was kept"; fi
 rm_if_exists "/install/.rutorrent.lock"
@@ -56,8 +57,6 @@ rm_if_exists "/install/.rutorrent.lock"
 rm_if_exists "/srv/fancyindex/flat-theme"
 rm -f /srv/fancyindex/share.php
 rmdir --ignore-fail-on-non-empty /srv/fancyindex 2> /dev/null
-rm_if_exists "/srv/panel"
-rm_if_exists "/etc/cron.d/set_interface"
 
 # Organizr needs nginx and goes with it; its files (config and database included) stay out of /srv, which a later
 # box install nginx serves to anyone without a password
@@ -203,7 +202,7 @@ if [[ -f /install/.kavita.lock ]]; then
     _kavita_set ".IpAddresses = \"$ip\" | .BaseUrl = \"/\""
     if [[ $active == "active" ]]; then systemctl start kavita; fi
     if [[ -z $ip ]]; then
-        echo_warn "Kavita is now on http://<your server>:$(jq -r '.Port' "$kavita_settings"), plain HTTP: passwords cross the network unencrypted"
+        echo_warn "Kavita is now on http://<your server>:$(kavita_port), plain HTTP: passwords cross the network unencrypted"
     else
         echo_warn "Kavita has no admin yet, so it stays on 127.0.0.1: run box upgrade kavita to make the master its admin and open it"
     fi
@@ -485,14 +484,17 @@ fi
 if [[ -f /install/.calibreweb.lock ]] && grep -q '^ExecStart=.* -i 127\.0\.0\.1' /etc/systemd/system/calibreweb.service; then
     #shellcheck source=sources/functions/calibreweb
     . /etc/swizzin/sources/functions/calibreweb
-    # calibre-web creates app.db with admin123 when it starts without one
-    if [[ ! -f /opt/calibreweb/app.db ]] || calibreweb_admin_default; then
-        echo_warn "calibre-web's admin still has the default password admin123, so it stays on 127.0.0.1: run box update to give it one"
-    else
+    # only on a sure answer: calibre-web creates app.db with admin123 when it starts without one
+    cw_state=$(calibreweb_admin_state)
+    if [[ $cw_state == changed ]]; then
         sed -i '/^ExecStart=/ s/ -i 127\.0\.0\.1//g' /etc/systemd/system/calibreweb.service
         systemctl daemon-reload
         systemctl try-restart calibreweb
         _now_open calibre-web "http://<your server>:8083/"
+    elif [[ $cw_state == default ]]; then
+        echo_warn "calibre-web's admin still has the default password admin123, so it stays on 127.0.0.1: run box update to give it one"
+    else
+        echo_warn "Could not check calibre-web's admin password (see $log), so it stays on 127.0.0.1: once admin123 no longer logs in, remove -i 127.0.0.1 from ExecStart in /etc/systemd/system/calibreweb.service, then run systemctl daemon-reload && systemctl restart calibreweb"
     fi
 fi
 
@@ -570,7 +572,8 @@ if [[ -f /install/.jellyfin.lock ]] && grep -q '<string>127\.0\.0\.1</string>' /
         systemctl -q stop jellyfin
         sed -z -i 's|<LocalNetworkAddresses>\s*<string>127\.0\.0\.1</string>\s*</LocalNetworkAddresses>|<LocalNetworkAddresses />|' /etc/jellyfin/network.xml
         systemctl -q start jellyfin
-        echo_warn "Jellyfin is now on https://<your server>:8920$(xml_value BaseUrl 2> /dev/null < /etc/jellyfin/network.xml)/, open to the network with a self-signed certificate and its own login"
+        base=$(xml_value BaseUrl 2> /dev/null < /etc/jellyfin/network.xml)
+        echo_warn "Jellyfin is now on https://<your server>:8920${base}/, open to the network with a self-signed certificate and its own login. It also answers on http://<your server>:8096${base}/, plain HTTP: a password sent there crosses the network unencrypted, use the HTTPS address"
     else
         echo_warn "Jellyfin stays on 127.0.0.1: it is stopped or its first-run wizard is not done. Start it, finish the wizard through an SSH tunnel (ssh -L 8920:127.0.0.1:8920 <user>@<your server>), then put <LocalNetworkAddresses /> back in /etc/jellyfin/network.xml and restart it"
     fi
@@ -584,25 +587,27 @@ if [[ -f /install/.webmin.lock ]] && grep -qx 'bind=127.0.0.1' /etc/webmin/minis
     echo_warn "Webmin is now on https://<your server>:10000/, open to the network with a self-signed certificate and its own login (any account with sudo)"
 fi
 
-# Flood back at the root of its own port, once each user made their account: the first visitor creates it. One unit
-# for every user, so all or none
-if [[ -f /install/.flood.lock ]] && ! grep -q -- ' --host=0\.0\.0\.0' /etc/systemd/system/flood@.service; then
-    flood_users=() noaccount=()
-    for u in $(_get_user_list); do
-        systemctl -q is-enabled flood@"$u" 2> /dev/null || continue
-        flood_users+=("$u")
-        _as_user "$u" grep -qs '"username"' "/home/${u}/.config/flood/db/users.db" || noaccount+=("$u")
-    done
-    if ((${#noaccount[@]})); then
-        echo_warn "Flood of ${noaccount[*]} has no account yet, and the first visitor would create it: Flood stays on 127.0.0.1 for every user. Once each has one (through an SSH tunnel), replace --baseuri=/flood with --host=0.0.0.0 in /etc/systemd/system/flood@.service"
+# Syncthing back on its own port, open to the network, once its web page has a login: the master's, since its install.
+# A running Syncthing would write back its own copy of the config
+if [[ -f /install/.syncthing.lock ]]; then
+    #shellcheck source=sources/functions/syncthing
+    . /etc/swizzin/sources/functions/syncthing
+    if syncthing_has_login "$master"; then
+        syncthing_gui_address "$master" 127.0.0.1 0.0.0.0
+        case $? in
+            0) _now_open Syncthing "http://<your server>:8384/" ;;
+            1) echo_warn "Syncthing still only listens on 127.0.0.1 (see $log)" ;;
+        esac
     else
-        sed -i -e '/ExecStart=/ s/ --baseuri=\/flood//g' -e '/ExecStart=/ s/$/ --host=0.0.0.0/' /etc/systemd/system/flood@.service
-        systemctl daemon-reload
-        for u in "${flood_users[@]}"; do
-            systemctl try-restart flood@"$u"
-            _now_open "Flood of $u" "http://<your server>:$(_as_user "$u" timeout 5 sed -n 's/^FLOOD_PORT=//p' "/home/${u}/.config/flood/env" 2> /dev/null | head -1)/"
-        done
+        echo_warn "Syncthing's web page has no login, so it stays on 127.0.0.1: set one in its Settings > GUI through an SSH tunnel (ssh -L 8384:127.0.0.1:8384 <user>@<your server>), then its GUI listen address to 0.0.0.0:8384"
     fi
+fi
+
+# Flood back at the root of its own port, once each user made their account: the first visitor creates it
+if [[ -f /install/.flood.lock ]]; then
+    #shellcheck source=sources/functions/flood
+    . /etc/swizzin/sources/functions/flood
+    flood_listen_no_nginx
 fi
 unset masterpass
 

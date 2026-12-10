@@ -9,6 +9,8 @@
 if [[ -f /install/.nginx.lock && ! -f $jfago_nginx_dropin ]]; then
     echo_progress_start "Restricting jfa-go to nginx (127.0.0.1)"
     bash /usr/local/bin/swizzin/nginx/jfago.sh || echo_warn "Could not restrict jfa-go to 127.0.0.1 (see $log)"
+    # update/nginx.sh only reloads for the confs that change during its own run
+    systemctl reload nginx >> "$log" 2>&1
     echo_progress_done
 fi
 

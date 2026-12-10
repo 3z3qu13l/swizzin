@@ -93,7 +93,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | btsync | direct 8888 | ☐ | — | ☐ | ☐ | ☐ | | | | `BTSYNC_PURGE` | Unit `resilio-sync`; web UI on `https://<server address>:8888` (Resilio's self-signed certificate), the master's login set in `/etc/resilio-sync/config.json`; `box remove` asks before deleting `~/.config/resilio-sync` |
 | calibre | | ☐ | ☐ | ☐ | ☐ | | | | | `CALIBRE_LIBRARY_*` | Command-line tools; needed by calibrecs and calibreweb |
 | calibrecs | `/calibrecs/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `CALIBRE_LIBRARY_*` | Needs calibre; its own login (the library user's, `~/.config/calibrecs/server-users.sqlite`), basic behind nginx, which passes it on: one prompt; test: 401 without it on `ajax/library-info`, port 8089 (under `/calibrecs/` behind nginx): its index page answers without it |
-| calibreweb | `/calibreweb/` | ☐ | — | ☐ | gen. | | | own port | | `CALIBRE_LIBRARY_*` | Needs calibre; off nginx stays on 127.0.0.1 while its admin has admin123 |
+| calibreweb | `/calibreweb/` | ☐ | — | ☐ | gen. | | | own port | | `CALIBRE_LIBRARY_*` | Needs calibre; off nginx stays on 127.0.0.1 while its admin has admin123 or the check fails |
 | decluttarr | | ☐ | ☐ | ☐ | ☐ | | | | | `DECLUTTARR_PURGE` | No web page; needs Sonarr, Radarr, Lidarr, Readarr or Sportarr; starts in test run (removes nothing); `box remove` asks before deleting `~/.config/decluttarr` |
 | deluge | `/deluge/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `DELUGE_VERSION`, `LIBTORRENT_REBUILD` | Asks which version; also test `box test delugeweb`; off nginx its own port is HTTPS with a self-signed certificate |
 | dispatcharr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | unreachable | amd64, arm64 | | Needs nginx; PostgreSQL and Redis; about 1.5 GB of free RAM to build |
@@ -102,10 +102,10 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | ffmpeg | | ☐ | — | ☐ | ☐ | | | | | | Refuses to be removed while ruTorrent, Navidrome, Dispatcharr, Superstation or Bazarr is installed |
 | filebrowser | `/filebrowser/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | off nginx https on its port at `/filebrowser`, once the master has an account |
 | filebrowserquantum | `/filebrowserquantum/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
-| flood | `/flood/` | ☐ | ☐ | ☐ | ☐ | | ☐ | own port | | | Unit `flood@<user>`; needs a torrent client; off nginx at the root of each user's port only once every user made their Flood account, else stays on 127.0.0.1 with a warning |
+| flood | `/flood/` | ☐ | ☐ | ☐ | ☐ | | ☐ | own port | | | Unit `flood@<user>`; needs a torrent client; without nginx (install, `box adduser`, `box upgrade`, `box remove nginx`) at the root of each user's port, on every address only once every user made their Flood account, else all stay on 127.0.0.1 with a warning |
 | gotify | `/gotify/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | jackett | `/jackett/` | ☐ | — | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Unit `jackett@<master>`; admin password the master's; on 127.0.0.1 behind nginx |
-| jellyfin | `/jellyfin/` | ☐ | — | ☐ | ☐ | | | own port | | | Stops Emby; off nginx `https://<server>:8920/jellyfin/` once the wizard is done, else stays on 127.0.0.1 |
+| jellyfin | `/jellyfin/` | ☐ | — | ☐ | ☐ | | | own port | | | Stops Emby; off nginx `https://<server>:8920/jellyfin/` (and plain `http://<server>:8096/jellyfin/`) once the wizard is done, else stays on 127.0.0.1 |
 | jfago | `/jfa-go/` | ☐ | — | ☐ | ☐ | | | own port | | | Needs Jellyfin or Emby. Its setup page asks no login and only answers at the root: with nginx, jfa-go is on 127.0.0.1 only, the setup through `ssh -L 8056:127.0.0.1:8056`, "Reverse Proxy subfolder" set to `/jfa-go`; without nginx, on port 8056. `box test` skips the nginx check until the setup is done; `box remove nginx` keeps it on 127.0.0.1 until then |
 | kavita | `/kavita/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | komga | `/komga/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | Java |
@@ -148,7 +148,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | sportarr | `/sportarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | API with its key; IPTV paths keep the site password |
 | superstation | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
 | swizdash | port 8444 | ☐ | ☐ | ☐ | ☐ | | | unreachable | | | Needs nginx; Install buttons come from its catalog |
-| syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | ☐ | | | | | `box upgrade syncthing` migrates to v2; not in `--all`; its web page asks for the master's login (nginx passes it on) |
+| syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | `box upgrade syncthing` migrates to v2; not in `--all`; its web page asks for the master's login (nginx passes it on); off nginx on `http://<server>:8384/` with its own login, stays on 127.0.0.1 while it has none |
 | tailscale | | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | `TAILSCALE_AUTHKEY` | VPN; unit `tailscaled`; apt updates it; without the key, the install starts no login: run `tailscale up --reset --accept-dns=false` over SSH (needed after a dashboard install too); the test fails until the server is logged in and up |
 | tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | ☐ | | own port | | | Needs Plex to be useful; login is the master's |
 | transfersh | `/transfersh/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | | Needs nginx |

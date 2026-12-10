@@ -19,10 +19,8 @@ if [[ -n $1 ]]; then
     . /etc/swizzin/sources/functions/utils
     #shellcheck source=sources/functions/rutorrent
     . /etc/swizzin/sources/functions/rutorrent
-    rutorrent_user_config
-    rutorrent_setup
-    rtorrent_socket_acl_sync
-    exit 0
+    rutorrent_user_config && rutorrent_setup && rtorrent_socket_acl_sync
+    exit
 fi
 
 bash /usr/local/bin/swizzin/nginx/rutorrent.sh || {
