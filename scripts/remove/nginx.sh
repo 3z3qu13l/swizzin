@@ -162,6 +162,11 @@ if [[ -f /install/.panel.lock ]]; then
     echo_warn "The panel cannot be reached without nginx: install nginx again, or remove the panel"
 fi
 
+# Maintainerr stays on its socket, for nginx only: it has no login, so on a port anyone could delete media through it
+if [[ -f /install/.maintainerr.lock ]]; then
+    echo_warn "Maintainerr cannot be reached without nginx: install nginx again, or remove Maintainerr"
+fi
+
 # Seerr stays on 127.0.0.1: without nginx, nothing would guard its setup page, and Plex tokens and passwords would cross the network unencrypted
 if [[ -f /install/.seerr.lock ]]; then
     echo_warn "Seerr cannot be reached without nginx: install nginx again, or remove Seerr"

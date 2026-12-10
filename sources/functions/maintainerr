@@ -1,0 +1,131 @@
+#!/bin/bash
+# Maintainerr helpers: build a release in /opt/maintainerr, wait for it to answer on its socket
+# https://github.com/maintainerr/Maintainerr
+
+#shellcheck source=sources/functions/npm
+. /etc/swizzin/sources/functions/npm
+
+maintainerr_dir=/opt/maintainerr
+maintainerr_unit=/etc/systemd/system/maintainerr.service
+# creates the socket's folder at boot
+maintainerr_tmpfiles=/etc/tmpfiles.d/maintainerr.conf
+# The Node.js npm_install puts in /usr/bin, never an nvm one in root's PATH (see swizdash)
+maintainerr_node=/usr/bin/node
+# its UI is built for this path: it cannot move without a new build
+maintainerr_base=/maintainerr
+# It has no login: a socket only the master and nginx (www-data) can reach, never a port every local account can.
+# Node listens on a path when UI_PORT is not a number
+maintainerr_socket=/run/maintainerr/http.sock
+
+function _maintainerr_datadir() {
+    echo "/home/$(_get_master_username)/.config/maintainerr"
+}
+
+# Prints the installed Maintainerr version, nothing when there is none
+function maintainerr_installed_version() {
+    node_package_field "${maintainerr_dir}/package.json" version
+}
+
+# Maintainerr asks for Node.js 26 or newer
+function _maintainerr_node_ok() {
+    "$maintainerr_node" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 26 ? 0 : 1)' 2> /dev/null
+}
+
+# Waits up to 3 minutes, its database migrations included, for Maintainerr to answer on its socket
+function _maintainerr_answers() {
+    for _ in {1..36}; do
+        sleep 5
+        curl -fsS --max-time 10 -o /dev/null --unix-socket "$maintainerr_socket" "http://localhost${maintainerr_base}/api/health/ready" >> "$log" 2>&1 && return 0
+    done
+    return 1
+}
+
+# Builds the latest release, as the master, then swaps it in place of $maintainerr_dir (release_swap): the service, if
+# it runs, stops for the swap only. Exits on failure, the current version left in place, or put back with its database
+# when the new one does not answer after starting
+function maintainerr_download_latest() {
+    local user datadir version yarn tmp orm new="${maintainerr_dir}.new"
+    user=$(_get_master_username)
+    datadir=$(_maintainerr_datadir)
+    _maintainerr_node_ok || npm_install
+    if ! _maintainerr_node_ok; then
+        echo_error "Maintainerr needs Node.js 26 or newer in ${maintainerr_node}, found: $("$maintainerr_node" -v 2> /dev/null || echo none)"
+        exit 1
+    fi
+    # better-sqlite3 has no ready-made module for this Node.js: it is compiled
+    apt_install build-essential python3
+    version=$(github_latest_version maintainerr/Maintainerr)
+    if [[ -z $version ]]; then
+        echo_error "Could not find the latest Maintainerr release"
+        exit 1
+    fi
+    # about 2.2 GB of RAM at its peak, and 2.1 GB in /opt next to the running release
+    build_check_resources Maintainerr 2560 2560
+
+    echo_progress_start "Downloading Maintainerr ${version}"
+    tmp=$(mktemp)
+    tmp_cleanup_add "$tmp"
+    if ! curl -fsSL --retry 2 -o "$tmp" "https://github.com/maintainerr/Maintainerr/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
+        echo_error "Could not download Maintainerr"
+        exit 1
+    fi
+    rm -rf "$new"
+    mkdir -p "$new"
+    if ! tar -xzf "$tmp" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1; then
+        rm -rf "$new"
+        echo_error "The Maintainerr archive is damaged"
+        exit 1
+    fi
+    echo_progress_done
+
+    echo_progress_start "Building Maintainerr, this takes a few minutes"
+    # the Yarn the release ships, named by its packageManager field
+    yarn=".yarn/releases/yarn-$(node_package_field "${new}/package.json" packageManager | sed -n 's/^yarn@\([0-9.]*\).*/\1/p').cjs"
+    # upstream's image builds a placeholder its start script rewrites in a copy of the UI: built for its path instead
+    # root appends to it: never through a link
+    [[ ! -L $new/apps/ui/.env ]] || rm -f "$new/apps/ui/.env"
+    printf '\nVITE_BASE_PATH=%s\n' "$maintainerr_base" >> "$new/apps/ui/.env"
+    # the packages' install scripts run as the master, not root; Yarn's cache and the caches go away with the build.
+    # The last step leaves out the build tools
+    chown -R "$user:" "$new"
+    if [[ ! -f $new/$yarn ]] ||
+        ! (cd "$new" && runuser -u "$user" -- env HOME="$new" CI=true TURBO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 SCARF_ANALYTICS=false \
+            YARN="$yarn" sh -c '"$0" "$YARN" install --immutable && "$0" "$YARN" build &&
+                "$0" "$YARN" workspaces focus --all --production' "$maintainerr_node") >> "$log" 2>&1 ||
+        [[ ! -f $new/apps/server/dist/main.js || ! -f $new/apps/ui/dist/index.html ]] ||
+        ! (cd "$new/apps/server" && runuser -u "$user" -- "$maintainerr_node" -e 'require("better-sqlite3"); require("canvas"); require("sharp")') >> "$log" 2>&1; then
+        rm -rf "$new"
+        echo_error "Could not build Maintainerr (see $log)"
+        exit 1
+    fi
+    # the UI where upstream's image puts it; its sources and Yarn's caches are not needed to run. As the master, who owns
+    # them until root_own_tree: a link planted there would point root elsewhere
+    if ! _as_user "$user" mv "$new/apps/ui/dist" "$new/apps/server/dist/ui"; then
+        rm -rf "$new"
+        echo_error "Could not build Maintainerr (see $log)"
+        exit 1
+    fi
+    _as_user "$user" rm -rf "$new/apps/ui" "$new/.yarn/berry" "$new/.yarn/cache" "$new/.cache" "$new/.npm" "$new/.turbo" "$new/node_modules/.cache"
+    # root owns the code: the service must not be able to change what it runs
+    if ! root_own_tree "$new"; then
+        rm -rf "$new"
+        echo_error "Could not give the Maintainerr build to root"
+        exit 1
+    fi
+    # upstream's image runs from /opt/app, where Maintainerr looks for its database migrations: without them it does not start
+    orm="$new/apps/server/dist/app/config/typeOrmConfig.js"
+    if [[ ! -f $orm || -L $orm ]] || ! sed -i "s|'/opt/app/apps/server/dist/database/migrations/|'${maintainerr_dir}/apps/server/dist/database/migrations/|" "$orm" ||
+        ! grep -q "'${maintainerr_dir}/apps/server/dist/database/migrations/" "$orm"; then
+        rm -rf "$new"
+        echo_error "Could not point Maintainerr to its database migrations in ${orm#"$new"/}"
+        exit 1
+    fi
+    # the version it reports, and the release channel its update check follows (upstream's release image sets them).
+    # Removed first: the master could have left a link there
+    rm -f "$new/build.env"
+    printf 'npm_package_version=%s\nVERSION_TAG=latest\n' "${version#v}" > "$new/build.env"
+    echo_progress_done
+
+    release_swap Maintainerr maintainerr "$maintainerr_dir" "$version" "$(maintainerr_installed_version)" _maintainerr_answers "$user" "$datadir" \
+        maintainerr.sqlite maintainerr.sqlite-wal maintainerr.sqlite-shm
+}

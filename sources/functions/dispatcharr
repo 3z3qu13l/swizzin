@@ -186,7 +186,8 @@ function dispatcharr_download_latest() {
         return 0
     fi
 
-    _dispatcharr_check_resources
+    # npm, vite and uv need about 1.5 GB of RAM, and a release built next to the running one about 2 GB in /opt
+    build_check_resources Dispatcharr 1536 2048
     if ! _dispatcharr_build "$dir" "$version"; then
         echo_error "Could not build Dispatcharr ${version} (see $log)"
         exit 1
@@ -241,20 +242,6 @@ function _dispatcharr_restore() {
     runuser -u postgres -- dropdb --if-exists --force "$dispatcharr_db" >> "$log" 2>&1 &&
         runuser -u postgres -- createdb -E UTF8 -T template0 --locale=C.UTF-8 -O "$user" "$dispatcharr_db" >> "$log" 2>&1 &&
         runuser -u "$user" -- pg_restore -h /var/run/postgresql --exit-on-error -d "$dispatcharr_db" "$1" >> "$log" 2>&1
-}
-
-# Warns when the build is likely to run out of memory or disk: npm, vite and uv need about 1.5 GB of RAM, and a
-# release built next to the running one about 2 GB in /opt
-function _dispatcharr_check_resources() {
-    local ram disk
-    ram=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
-    disk=$(df -Pm /opt | awk 'NR == 2 { print $4 }')
-    if ((ram < 1536)); then
-        echo_warn "Only ${ram} MB of memory is available, the Dispatcharr build needs about 1.5 GB: it may fail or be killed"
-    fi
-    if ((disk < 2048)); then
-        echo_warn "Only ${disk} MB is free in /opt, the Dispatcharr build needs about 2 GB"
-    fi
 }
 
 # dispatcharr_set_password <user> <password>: creates the user as a Dispatcharr admin with this password, or changes

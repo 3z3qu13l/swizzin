@@ -1,7 +1,8 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
-# nginx reload and compression, root-owned build trees, deletion as a user, unit removal, rival apps, per-user binary apps,
-# release binaries in /usr/bin, app docs links, exec /tmp for builds, temporary paths removed on exit
+# nginx reload and compression, root-owned build trees, build resources, release swap with rollback, deletion as a
+# user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin, app docs links, exec /tmp for
+# builds, temporary paths removed on exit
 
 # Handles rar installation for all distros and architectures
 function install_rar() {
@@ -172,6 +173,92 @@ function root_own_tree() {
         chmod 755 "$1"
 }
 
+# build_check_resources <name> <RAM MB> <disk MB>: warns when less memory is available, or less space is free in /opt,
+# than the build of <name> needs
+function build_check_resources() {
+    local ram disk
+    ram=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
+    disk=$(df -Pm /opt | awk 'NR == 2 { print $4 }')
+    if ((ram < $2)); then
+        echo_warn "Only ${ram} MB of memory is available, the $1 build needs about $(awk -v m="$2" 'BEGIN { printf "%g", m / 1024 }') GB: it may fail, or the kernel may kill another app (a download client, Plex) to free memory"
+    fi
+    if ((disk < $3)); then
+        echo_warn "Only ${disk} MB is free in /opt, the $1 build needs about $(awk -v m="$3" 'BEGIN { printf "%g", m / 1024 }') GB"
+    fi
+}
+
+# release_swap <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...: puts the build in
+# <dir>.new in place of <dir>; the unit, if it runs, stops for the swap only. When the first <file> (relative to the
+# data dir) exists, each one is first copied as the owner to <file>.<old version>.bak, the last copies replaced. The
+# unit then starts again and must pass the function <answers>, else the previous build and the copies are put back.
+# Exits on failure, the previous build left in place or put back
+function release_swap() {
+    local name=$1 unit=$2 dir=$3 version=$4 old_version=$5 answers=$6 user=$7 datadir=$8 backup='' f failed active=''
+    shift 8
+    systemctl -q is-active "$unit" && active=1 && systemctl stop "$unit"
+    # the new version migrates the data on its first start: the last version's copy stays next to it
+    if [[ -f $datadir/$1 ]]; then
+        backup="${old_version:-old}.bak"
+        for f in "$@"; do
+            _as_user "$user" rm -f -- "$datadir/$f".*.bak
+        done
+        for f in "$@"; do
+            [[ -f $datadir/$f ]] || continue
+            if ! _as_user "$user" cp -p "$datadir/$f" "$datadir/$f.$backup"; then
+                rm -rf "${dir}.new"
+                [[ -n $active ]] && systemctl start "$unit"
+                echo_error "Could not back up the ${name} data, nothing changed"
+                exit 1
+            fi
+        done
+    fi
+    rm -rf "${dir}.old"
+    if [[ -d $dir ]] && ! mv "$dir" "${dir}.old"; then
+        rm -rf "${dir}.new"
+        [[ -n $active ]] && systemctl start "$unit"
+        echo_error "Could not move the current ${name} aside"
+        exit 1
+    fi
+    if ! mv "${dir}.new" "$dir"; then
+        [[ -d ${dir}.old ]] && mv "${dir}.old" "$dir" && [[ -n $active ]] && systemctl start "$unit"
+        echo_error "Could not install ${name} in ${dir}"
+        exit 1
+    fi
+    if [[ -n $active ]]; then
+        systemctl start "$unit"
+        if ! "$answers"; then
+            # without a copy of the data the old version would open data the new one may have migrated
+            if [[ ! -d ${dir}.old || -z $backup ]]; then
+                echo_error "${name} ${version} did not start (journalctl -u ${unit}), and there is no copy of its data to go back with: the previous version stays in ${dir}.old"
+                exit 1
+            fi
+            systemctl stop "$unit"
+            rm -rf "$dir"
+            if ! mv "${dir}.old" "$dir"; then
+                echo_error "${name} ${version} did not start, and the previous version could not be put back: it is in ${dir}.old"
+                exit 1
+            fi
+            # a file without a copy (an SQLite -wal or -shm) was made by the new version
+            failed=''
+            for f in "$@"; do
+                if [[ -f $datadir/$f.$backup ]]; then
+                    _as_user "$user" cp -p "$datadir/$f.$backup" "$datadir/$f" || failed+=" $f"
+                else
+                    _as_user "$user" rm -f "$datadir/$f" || failed+=" $f"
+                fi
+            done
+            if [[ -n $failed ]]; then
+                echo_error "${name} ${version} did not start; ${old_version} is back, stopped, but these files could not be restored:${failed}. Copy each ${datadir}/<file>.${backup} over it as ${user}, then systemctl start ${unit}"
+                exit 1
+            fi
+            systemctl start "$unit"
+            echo_error "${name} ${version} did not start (journalctl -u ${unit}): ${old_version} and its data are back"
+            exit 1
+        fi
+    fi
+    rm -rf "${dir}.old"
+}
+
 # rm_as_user <user> <path>...: deletes the paths (rm -rf) as that user, so a link they planted is never followed as
 # root; warns for each one still there afterwards, such as a folder holding another account's files
 function rm_as_user() {
@@ -307,6 +394,7 @@ function app_docs() {
         kavita) echo https://github.com/Kareadita/Kavita ;;
         komga) echo https://github.com/gotson/komga ;;
         listenarr) echo https://github.com/Listenarrs/Listenarr ;;
+        maintainerr) echo https://github.com/maintainerr/Maintainerr ;;
         netronome) echo https://github.com/autobrr/netronome ;;
         notifiarr) echo https://github.com/Notifiarr/notifiarr ;;
         qui) echo https://github.com/autobrr/qui ;;

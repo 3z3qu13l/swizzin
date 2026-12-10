@@ -1,6 +1,12 @@
 #!/bin/bash
 #npm related functions
 
+# node_package_field <package.json> <key>: prints that key, nothing when it is missing. Parsed as data: a require()
+# would run a package.json.js, or a folder's index.js, as root
+function node_package_field() {
+    /usr/bin/node -e 'const p = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(p[process.argv[2]] ?? "")' "$1" "$2" 2> /dev/null
+}
+
 function npm_install() {
     if [[ ! -f /etc/apt/sources.list.d/nodesource.list ]]; then
         apt_update
