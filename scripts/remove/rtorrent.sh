@@ -1,6 +1,7 @@
 #!/bin/bash
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+# sources utils (rm_as_user) too
+#shellcheck source=sources/functions/rtorrent
+. /etc/swizzin/sources/functions/rtorrent
 users=($(cut -d: -f1 < /etc/htpasswd))
 
 if [[ -f /install/.rutorrent.lock || -f /install/.flood.lock ]]; then
@@ -14,8 +15,6 @@ for u in "${users[@]}"; do
     rm_as_user "$u" "/home/${u}/.rtorrent.rc"
 done
 
-#shellcheck source=sources/functions/rtorrent
-. /etc/swizzin/sources/functions/rtorrent
 echo_progress_start "Removing old rTorrent binaries and libraries ... "
 remove_rtorrent
 remove_xmlrpc_c
