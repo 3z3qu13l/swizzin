@@ -49,6 +49,8 @@ if [[ $wasActive == "active" ]]; then
 fi
 
 apikey=$(servarr_config "$app_name" | xml_value ApiKey)
+# written back into config.xml: only the 32 hex characters the app makes, else the app makes a new key
+[[ $apikey =~ ^[0-9a-f]{32}$ ]] || apikey=
 
 # Set to Debug as this is alpha software
 # ToDo: Logs back to Info

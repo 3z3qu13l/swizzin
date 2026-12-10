@@ -9,10 +9,11 @@ function _sportarr_datadir() {
     echo "/home/$(_get_master_username)/.config/sportarr"
 }
 
-# sportarr_port: prints the port in config.xml
+# sportarr_port: prints the port in config.xml, read as the master: root must not follow a link planted there
 function sportarr_port() {
-    local port
-    port=$(xml_value Port < "$(_sportarr_datadir)/config.xml") || return 1
+    local port master
+    master=$(_get_master_username)
+    port=$(_as_user "$master" cat "$(_sportarr_datadir)/config.xml" 2> /dev/null | xml_value Port) || return 1
     [[ $port =~ ^[0-9]+$ ]] || return 1
     echo "$port"
 }
