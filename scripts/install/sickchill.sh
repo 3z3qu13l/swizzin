@@ -8,27 +8,7 @@ user=$(cut -d: -f1 < /root/.master.info)
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-if [[ $(systemctl is-active medusa) == "active" ]]; then
-    active=medusa
-fi
-
-if [[ $(systemctl is-active sickgear) == "active" ]]; then
-    active=sickgear
-fi
-
-if [[ -n $active ]]; then
-    echo_info "SickChill and Medusa and Sickgear cannot be active at the same time.\nDo you want to disable $active and continue with the installation?\nDon't worry, your install will remain at /opt/$active"
-    if ask "Do you want to disable $active?" Y; then
-        disable=yes
-    fi
-    if [[ $disable == "yes" ]]; then
-        echo_progress_start "Disabling service"
-        systemctl disable -q --now ${active}
-        echo_progress_done
-    else
-        exit 1
-    fi
-fi
+disable_rival_apps sickchill medusa sickgear
 
 LIST='git python3-dev python3-venv python3-pip'
 apt_install $LIST
