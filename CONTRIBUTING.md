@@ -6,6 +6,7 @@
     - If your PR doesn't meet the criteria, mark it as "Draft PR" and optionally prepend the title with `WIP:`.
 1. Follow the 4-space indentation style in bash code, use `shellcheck` to catch errors, and add helpful comments for reusable code.
     - Use recommended VSCode extensions, and install required plugins/tools using `pre-commit install`.
+    - Before every `git push`, run the CI's own check on the whole branch: `pre-commit run --from-ref origin/master --to-ref HEAD` (see "Before pushing").
 1. Place new software installations in `/opt`, configurations in `~/.config/`, and logs in `/root/logs`.
 1. Ensure scripts are compatible with unattended installations through environment variables.
 1. Use the provided `apt` handling functions and override default behaviors using available options.
@@ -28,7 +29,7 @@ This fork works on `master`: branch from it and target it with your PR. `box upd
 ## Requirements for consideration
 We expect the following criteria from a PR. You're more than welcome to ask us how to achieve any of these that you are not familiar with, and we'll be happy to help.
 - A completed checklist
-- No `shellcheck`/`shfmt` errors or warnings.
+- No `shellcheck`/`shfmt` errors or warnings: `pre-commit run --from-ref origin/master --to-ref HEAD` passes.
 - A proof of the changes being tested
 
 You are welcome to submit PRs that do not fit this spec, but they are required to be marked as Draft PRs and preferrably pre-pended with `WIP: ` at the beginning of the PR title. If that is the case, please mention what your outstanding TODOs for the PR are.
@@ -66,6 +67,14 @@ These are just some super useful ones we really like that you should give a shot
 
 ### Formatting
 We are a 4-space gang. Please make sure to run your code through `shfmt` with the right flags specified. Check the first chapter here.
+
+### Before pushing
+Run `pre-commit run --from-ref origin/master --to-ref HEAD` before every `git push`, not only before opening the PR, and after every fix commit.
+
+- It is the command the `lint` workflow runs, with the versions pinned in `.pre-commit-config.yaml`: shfmt, shellcheck with `-x` (it follows the files a script sources), ruff and the shebang check.
+- It checks every file the branch changed since `master`, not only the last commit: a fix in one file can break the check of another that sources it (a function defined twice, a helper sourced after its first use).
+- `bash -n` and `shfmt` alone do not replace it: they miss what shellcheck reports.
+- On Windows, `pip install pre-commit` and run it as `python -m pre_commit ...`; the hooks install their own shellcheck and shfmt.
 
 ### Shellcheck
 Please use `shellcheck` and its IDE plugins and resolve any warnings for the code you have contributed.
