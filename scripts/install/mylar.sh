@@ -18,8 +18,16 @@ swizdb set "mylar/owner" "${mylar_owner}"
 apt_install python3-pip python3-venv libsqlite3-dev
 python3_venv "${mylar_owner}" mylar
 
+_mylar_latest
 _download_latest
-echo_progress_done
+# a leftover of an earlier install holds only code: Mylar's data is in its owner's home
+rm -rf /opt/mylar
+mv "$mylar_tmp/new" /opt/mylar || {
+    rm -rf "$mylar_tmp"
+    echo_error "Could not move Mylar to /opt/mylar"
+    exit 1
+}
+rm -rf "$mylar_tmp"
 
 echo_progress_start "Configuring Mylar"
 _as_user "${mylar_owner}" mkdir -p "/home/${mylar_owner}/.config/mylar/" || {

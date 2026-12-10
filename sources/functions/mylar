@@ -4,47 +4,48 @@
 # Author: Brett
 # Copyright (C) 2022 Swizzin
 
-function _download_latest() {
+# _mylar_latest: sets mylar_owner, and mylar_latest to the tag of Mylar's latest release. Exits when GitHub cannot tell
+function _mylar_latest() {
     #shellcheck source=sources/functions/utils
     . /etc/swizzin/sources/functions/utils
-    echo_progress_start "Grabbing the latest Mylar"
     mylar_owner="$(swizdb get mylar/owner)"
-    mylar_latest=$(github_latest_version mylar3/mylar3) || {
+    mylar_latest=$(github_latest_version MylarComics/mylar3) || {
         echo_error "Failed to grab latest mylar version"
         exit 1
     }
-    # not a fixed name in /tmp, where any user could put their own archive first
-    mylar_dir=$(mktemp -d) || exit 1
-    chmod 755 "$mylar_dir"
-    curl -sL https://github.com/mylar3/mylar3/archive/refs/tags/${mylar_latest}.tar.gz -o "$mylar_dir/mylar.tar.gz" || {
-        echo_error "Failed to grab latest mylar version"
-        rm -rf "$mylar_dir"
-        exit 1
-    }
-    # readable by the owner, who extracts it, whatever root's umask
-    chmod 644 "$mylar_dir/mylar.tar.gz"
-    echo_progress_done
-    echo_progress_start "Extracting mylar"
-    mkdir -p /opt/mylar
-    chown -R "${mylar_owner}": /opt/mylar
-    (cd / && runuser -u "${mylar_owner}" -- tar xvf "$mylar_dir/mylar.tar.gz" --directory /opt/mylar --strip-components=1) >> "${log}" 2>&1 || {
-        echo_error "Failed to extract."
-        rm -rf "$mylar_dir"
-        exit 1
-    }
-    rm -rf "$mylar_dir"
-    echo_progress_done
-    echo_progress_start "Fixing dependencies"
+}
+
+# _download_latest: after _mylar_latest, unpacks that release into $mylar_tmp/new, a folder next to /opt/mylar, with
+# its version in .swizzin-version, and installs its requirements into Mylar's venv. Sets mylar_tmp. Exits on a failed
+# download, /opt/mylar untouched
+function _download_latest() {
     #shellcheck source=sources/functions/pyenv
     . /etc/swizzin/sources/functions/pyenv
+    echo_progress_start "Grabbing Mylar ${mylar_latest}"
+    # next to /opt/mylar: the swap renames. Root's 700 until the new tree is the owner's
+    mylar_tmp=$(mktemp -d /opt/mylar.XXXXXX) || exit 1
+    mkdir "$mylar_tmp/new"
+    if ! curl -fsSL "https://github.com/MylarComics/mylar3/archive/refs/tags/${mylar_latest}.tar.gz" -o "$mylar_tmp/mylar.tar.gz" >> "$log" 2>&1 ||
+        ! tar xzf "$mylar_tmp/mylar.tar.gz" -C "$mylar_tmp/new" --strip-components=1 --no-same-owner --no-same-permissions >> "$log" 2>&1 ||
+        [[ ! -f $mylar_tmp/new/Mylar.py ]]; then
+        rm -rf "$mylar_tmp"
+        echo_error "Failed to grab latest mylar version"
+        exit 1
+    fi
+    rm -f "$mylar_tmp/mylar.tar.gz"
+    # read by the dashboard: a release archive has no .git
+    echo "${mylar_latest#v}" > "$mylar_tmp/new/.swizzin-version"
+    # the group named: Ubuntu 26.04's chown (uutils) leaves it root on "user:"
+    chown -R "${mylar_owner}:$(id -gn "$mylar_owner")" "$mylar_tmp/new"
+    # pip runs as the owner and reads requirements.txt there
+    chmod 755 "$mylar_tmp"
+    echo_progress_done
+    echo_progress_start "Fixing dependencies"
     python3_venv_run mylar pip install --upgrade pip &>> "${log}"
-    python3_venv_run mylar pip install -r /opt/mylar/requirements.txt &>> "${log}" || echo_warn "Mylar's requirements failed to install, see ${log}"
-    # hotfix for urllib3 breaking stuff
-    python3_venv_run mylar pip install 'urllib3<2' &>> "${log}"
-    # Python 3.13+ removed stdlib imghdr; Mylar still imports it.
-    python3_venv_run mylar pip install standard-imghdr &>> "${log}"
+    python3_venv_run mylar pip install -r "$mylar_tmp/new/requirements.txt" &>> "${log}" || echo_warn "Mylar's requirements failed to install, see ${log}"
     # Mylar puts its own lib/ first, and its old bundled natsort needs distutils (gone in Python 3.12): setuptools brings it back
     python3_venv_run mylar pip install setuptools &>> "${log}"
+    echo_progress_done
 }
 
 function _service() {
