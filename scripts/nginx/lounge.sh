@@ -1,7 +1,8 @@
 #!/bin/bash
 # Nginx configuration for The Lounge
 
-isactive=$(systemctl is-active lounge)
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 cat > /etc/nginx/apps/lounge.conf << EOF
 location /irc/ {
@@ -14,9 +15,10 @@ proxy_set_header X-Forwarded-For \$remote_addr;
 proxy_read_timeout 1d;
 }
 EOF
+before=$(nginx_sum lounge /opt/lounge/.thelounge/config.js)
 _rewrite_file lounge /opt/lounge/.thelounge/config.js sed -e 's/host: undefined,/host: "127.0.0.1",/g' -e 's/reverseProxy: false,/reverseProxy: true,/g' ||
     echo_warn "Could not move The Lounge to 127.0.0.1, it may still answer on port 9000 (see $log)"
 
-if [[ $isactive == "active" ]]; then
-    systemctl restart lounge
+if [[ $(nginx_sum lounge /opt/lounge/.thelounge/config.js) != "$before" ]]; then
+    systemctl try-restart lounge
 fi

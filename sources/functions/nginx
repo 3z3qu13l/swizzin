@@ -1,5 +1,6 @@
 #!/bin/bash
-# nginx helpers: HTTPS listen lines with HTTP/2 in the form the installed nginx expects, and its systemd restart policy
+# nginx helpers: HTTPS listen lines with HTTP/2 in the form the installed nginx expects, its systemd restart policy,
+# whether a script changed the config of an app behind it
 
 # read before systemctl edit's override.conf, which keeps the admin's own settings on top
 nginx_restart_dropin=/etc/systemd/system/nginx.service.d/10-swizzin-restart.conf
@@ -46,4 +47,22 @@ function nginx_ssl_listen() {
     else
         printf '  listen %s ssl http2%s;\n  listen [::]:%s ssl http2%s;\n' "$port" "$options" "$port" "$options"
     fi
+}
+
+# nginx_sum <owner> <file>...: prints one checksum of the files, read as the owner (a missing one counts as empty).
+# Taken before and after a script writes an app's config or unit: the app is restarted only when it differs
+function nginx_sum() {
+    local owner=$1
+    shift
+    (cd / && runuser -u "$owner" -- timeout 5 cat -- "$@" 2> /dev/null) | sha256sum
+}
+
+# nginx_filter_changes <owner> <file> <filter...>: succeeds when the filter, as _rewrite_file runs it, would change the
+# file (read as the owner), or the file cannot be read. For an app that writes its config when it stops: it is
+# stopped only when there is something to write
+function nginx_filter_changes() {
+    local owner=$1 file=$2 old
+    shift 2
+    old=$(cd / && runuser -u "$owner" -- timeout 5 cat -- "$file" 2> /dev/null) || return 0
+    [[ $(printf '%s\n' "$old" | "$@") != "$old" ]]
 }

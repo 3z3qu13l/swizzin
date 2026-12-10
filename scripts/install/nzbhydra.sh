@@ -43,12 +43,6 @@ echo "$latestversion" > /opt/nzbhydra2/.swizzin_version
 chown -R ${username}: /opt/nzbhydra2
 echo_progress_done
 
-if [[ $active == "active" ]]; then
-    echo_progress_start "Restarting nzbhydra"
-    systemctl restart nzbhydra
-    echo_progress_done
-fi
-
 _as_user "${username}" mkdir -p /home/${username}/.config/nzbhydra2 || {
     echo_error "Could not create NZBHydra2's config folder for ${username}"
     exit 1

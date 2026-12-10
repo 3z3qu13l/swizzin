@@ -23,12 +23,16 @@ fi
 # Behind nginx, shellinabox must only answer on 127.0.0.1, or its login prompt is open to the network without
 # nginx's password. Set in a drop-in of ours: /etc/default/shellinabox belongs to the package (Ubuntu 26.04's has
 # no SHELLINABOX_ARGS line, and a package upgrade can replace it). Keep ExecStart in step with install/shellinabox.sh
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+before=$(nginx_sum root /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf)
 mkdir -p /etc/systemd/system/shellinabox.service.d
 cat > /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf << 'SIAB'
 [Service]
 ExecStart=
 ExecStart=/usr/bin/shellinaboxd -q --background=/var/run/shellinaboxd.pid -c /var/lib/shellinabox -p 4200 -u shellinabox -g shellinabox $SHELLINABOX_ARGS --localhost-only --disable-ssl
 SIAB
+[[ $(nginx_sum root /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf) == "$before" ]] && exit 0
 systemctl daemon-reload
 
 function _in_shellinabox() {

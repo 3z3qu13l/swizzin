@@ -54,7 +54,6 @@ function organizr_setup() {
         api_key="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
         hash_key="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
         reg_pass="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
-        form_key="$(printf %s "$hash_key" | php -r 'echo password_hash(substr(stream_get_contents(STDIN), 2, 10), PASSWORD_BCRYPT);')"
 
         (umask 077 && cat > /root/.organizr) << EOF
 api_key = $api_key
@@ -65,17 +64,12 @@ EOF
 
         # the fields go to curl on stdin: the password and keys stay out of the process list
         for field in "license=personal" "username=${user}" "email=${user}@localhost" "password=${pass}" "hashKey=${hash_key}" \
-            "registrationPassword=${reg_pass}" "api=${api_key}" "dbName=orgdb" "dbPath=${organizr_dir}_db" "formKey=${form_key}_db"; do
+            "registrationPassword=${reg_pass}" "api=${api_key}" "dbName=orgdb" "dbPath=${organizr_dir}_db"; do
             printf 'data-urlencode = "%s"\n' "$(_curl_quote "$field")"
-        done | curl --location --request POST 'https://127.0.0.1/organizr/api/v2/wizard' \
-            --header 'content-type: application/x-www-form-urlencoded' \
-            --header 'charset: UTF-8' \
-            --header 'Content-Encoding: gzip' \
-            --header 'Content-Type: application/x-www-form-urlencoded' \
-            -K - -sk >> "$log" 2>&1
+        done | curl -K - -sk https://127.0.0.1/organizr/api/v2/wizard >> "$log" 2>&1
 
         # sleep 10
-        curl -k https://127.0.0.1/organizr/api/functions.php
+        curl -sk https://127.0.0.1/organizr/api/functions.php >> "$log" 2>&1
         #shellcheck source=sources/functions/php
         . /etc/swizzin/sources/functions/php
         reload_php_opcache
@@ -88,6 +82,10 @@ EOF
     fi
 }
 function organizr_f2b() {
+    if ! command -v fail2ban-client > /dev/null; then
+        echo_info "Fail2Ban is not installed: Organizr's failed logins are not banned"
+        return
+    fi
     echo_progress_start "Setting up Fail2Ban for organizr"
 
     touch /srv/organizr_db/organizrLoginLog.json

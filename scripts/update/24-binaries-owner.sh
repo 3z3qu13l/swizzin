@@ -22,7 +22,7 @@ rm_release_docs
 f=/opt/navidrome/navidrome
 if [[ -f /install/.navidrome.lock && -d /opt/navidrome && -f $f && ! -L $f ]] && [[ $(stat -c %u:%g "$f") != 0:0 ]]; then
     owner=$(stat -c '%U (UID %u):%G' "$f")
-    chown -R root:root /opt/navidrome
+    root_own_tree /opt/navidrome
     # the master owned it by design until now; any other account could have replaced it
     if [[ ${owner%% *} == "$(_get_master_username)" ]]; then
         echo_log_only "$f belonged to ${owner}, now root"

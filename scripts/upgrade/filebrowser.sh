@@ -42,10 +42,11 @@ _as_user "$username" tar -xvzf - --exclude LICENSE --exclude README.md -C "/home
 
 rm -rf "$fb_dir"
 _as_user "$username" chmod 700 "/home/${username}/bin/filebrowser"
-if [[ -f /home/${username}/bin/filebrowser ]]; then
-    _as_user "$username" rm /home/${username}/bin/filebrowser.bak
-else
+if [[ ! -f /home/${username}/bin/filebrowser ]]; then
     echo_error "Something went wrong during the upgrade, reverting changes"
     _as_user "$username" mv /home/${username}/bin/filebrowser.bak /home/${username}/bin/filebrowser
+    exit 1
 fi
+_as_user "$username" rm /home/${username}/bin/filebrowser.bak
 systemctl try-restart filebrowser
+echo_success "File Browser upgraded"

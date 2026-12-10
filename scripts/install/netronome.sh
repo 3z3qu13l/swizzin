@@ -26,6 +26,8 @@ Group=%i
 ExecStart=/usr/bin/netronome --config=/home/%i/.config/netronome/config.toml serve
 AmbientCapabilities=CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_RAW
+Restart=on-failure
+RestartSec=10
 
 [Install]
 WantedBy=multi-user.target

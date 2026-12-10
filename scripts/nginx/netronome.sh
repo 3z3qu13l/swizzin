@@ -4,6 +4,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 users=($(_get_user_list))
 
 cat > /etc/nginx/apps/netronome.conf << 'netronome'
@@ -29,11 +31,13 @@ upstream ${user}.netronome {
 netronomeUC
 
     # change listening addr to 127.0.0.1
+    before=$(nginx_sum "$user" "/home/${user}/.config/netronome/config.toml")
     _rewrite_file "$user" "/home/${user}/.config/netronome/config.toml" sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g' ||
         echo_warn "Could not move netronome of ${user} to 127.0.0.1, it may still answer on its own port (see $log)"
 
-    # Restart netronome for all user after changing port
-    echo_log_only "Restarting netronome for ${user}"
-    systemctl try-restart netronome@${user}
+    if [[ $(nginx_sum "$user" "/home/${user}/.config/netronome/config.toml") != "$before" ]]; then
+        echo_log_only "Restarting netronome for ${user}"
+        systemctl try-restart netronome@${user}
+    fi
 
 done

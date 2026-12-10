@@ -4,6 +4,8 @@
 
 #shellcheck source=sources/functions/nzbget
 . /etc/swizzin/sources/functions/nzbget
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 users=($(cut -d: -f1 < /etc/htpasswd))
 # Each user's NZBGet keeps its own random login (nzbget_new_login): other local accounts reach 127.0.0.1 directly.
@@ -30,7 +32,7 @@ map_lines=()
 for u in "${users[@]}"; do
     # a site user who has no NZBGet
     [[ -e /home/$u/nzbget/nzbget.conf ]] || continue
-    isactive=$(systemctl is-active nzbget@$u)
+    before=$(nginx_sum "$u" "/home/$u/nzbget/nzbget.conf")
     # as the user: the config is in their home, a root sed or grep would follow a link they put there
     (cd / && runuser -u "$u" -- sed -i -e "s/SecureControl=yes/SecureControl=no/g" -e "s/ControlIP=0.0.0.0/ControlIP=127.0.0.1/g" /home/$u/nzbget/nzbget.conf)
 
@@ -55,8 +57,8 @@ upstream $u.nzbget {
 NZBUPS
     fi
 
-    if [[ $isactive == "active" ]]; then
-        systemctl restart nzbget@$u
+    if [[ $(nginx_sum "$u" "/home/$u/nzbget/nzbget.conf") != "$before" ]]; then
+        systemctl try-restart nzbget@$u
     fi
 done
 pass=''

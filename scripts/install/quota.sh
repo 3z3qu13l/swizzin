@@ -120,4 +120,5 @@ quota_sudoers || exit 1
 touch /install/.quota.lock
 echo "${primaryroot}" > /install/.quota.lock
 
-echo "Quotas have been installed. Use the command setdisk to set quotas per user."
+echo_success "Quotas installed"
+echo_info "Use the command setdisk to set quotas per user"

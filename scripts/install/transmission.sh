@@ -18,7 +18,9 @@ User=%i
 Group=%i
 Type=simple
 ExecStart=/usr/bin/transmission-daemon -f --log-error --logfile /home/%i/.config/transmission-daemon/transmission.log
-ExecReload=/bin/kill -s HUP $MAINPID
+ExecReload=/bin/kill -s HUP \$MAINPID
+Restart=on-failure
+RestartSec=10
 
 [Install]
 WantedBy=multi-user.target
@@ -225,10 +227,7 @@ if [[ -n $1 ]]; then
     _mkdir_transmission || exit 1
     _mkconf_transmission || exit 1
     _apparmor_transmission "/home/${user}/${download_dir}" "/home/${user}/${incomplete_dir}" "/home/${user}/${watch_dir}"
-    # an existing upstream is kept as is, the nginx script would restart every user's Transmission
-    if [[ ! -f /etc/nginx/conf.d/${user}.transmission.conf ]]; then
-        _nginx_transmission
-    fi
+    _nginx_transmission
     _unsetenv_transmission
     _start_transmission
     exit 0

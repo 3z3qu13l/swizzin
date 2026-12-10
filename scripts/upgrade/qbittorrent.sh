@@ -51,3 +51,4 @@ esac
 for user in "${users[@]}"; do
     systemctl try-restart qbittorrent@${user}
 done
+echo_success "qBittorrent upgraded"

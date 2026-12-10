@@ -26,7 +26,8 @@ master=$(_get_master_username)
 # is missing or damaged, and from its settings. Its login is a cookie: the browser's Authorization header for the
 # site password does not get in its way. The API takes Listenarr's API key instead of the site password, except
 # its routes open without a key (login, session, status), matched case-insensitively as ASP.NET routes them.
-# X-Forwarded-For is required: Listenarr lets callers from 127.0.0.1 skip its login on a few debug routes
+# X-Forwarded-For is required: Listenarr trusts callers from 127.0.0.1 more (its [LocalOrAdmin] diagnostics,
+# secrets left unredacted), though its login or API key still applies to them while AuthenticationRequired is on
 cat > "$listenarr_nginx_conf" << NGINX
 server {
 $(nginx_ssl_listen "${listen_port}")

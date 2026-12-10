@@ -8,11 +8,8 @@
 #   changes/dates in source files. Any modifications to our software
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
-MASTER=$(cut -d: -f1 < /root/.master.info)
-isactive=$(systemctl is-active tautulli)
-if [[ $isactive == "active" ]]; then
-    systemctl stop tautulli
-fi
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 if [[ ! -f /etc/nginx/apps/tautulli.conf ]]; then
     cat > /etc/nginx/apps/tautulli.conf << RAD
 location /plexpy {
@@ -26,8 +23,14 @@ location /tautulli {
 }
 RAD
 fi
-sed -i "s/http_root.*/http_root = \"tautulli\"/g" /opt/tautulli/config.ini
-sed -i "s/http_host.*/http_host = 127.0.0.1/g" /opt/tautulli/config.ini
-if [[ $isactive == "active" ]]; then
-    systemctl start tautulli
+conf=/opt/tautulli/config.ini
+edit=(sed -e "s/http_root.*/http_root = \"tautulli\"/g" -e "s/http_host.*/http_host = 127.0.0.1/g")
+# it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
+if nginx_filter_changes tautulli "$conf" "${edit[@]}"; then
+    isactive=$(systemctl is-active tautulli)
+    [[ $isactive == "active" ]] && systemctl stop tautulli
+    _rewrite_file tautulli "$conf" "${edit[@]}" || echo_warn "Could not set Tautulli's address and base URL (see $log)"
+    if [[ $isactive == "active" ]]; then
+        systemctl start tautulli
+    fi
 fi

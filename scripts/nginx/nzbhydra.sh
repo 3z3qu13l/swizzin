@@ -10,11 +10,9 @@
 #   under the GPL along with build & install instructions.
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
-active=$(systemctl is-active nzbhydra)
-if [[ $active == "active" ]]; then
-    systemctl stop nzbhydra
-fi
 
 if [[ ! -f /etc/nginx/apps/nzbhydra.conf ]]; then
     cat > /etc/nginx/apps/nzbhydra.conf << RAD
@@ -26,8 +24,14 @@ location /nzbhydra {
 }
 RAD
 fi
-_rewrite_file "${user}" /home/${user}/.config/nzbhydra2/nzbhydra.yml sed -e "s/urlBase.*/urlBase: \"\/nzbhydra\"/g" -e "s/host: \"0.0.0.0\"/host: \"127.0.0.1\"/g" ||
-    echo_warn "Could not set NZBHydra's address and base URL (see $log)"
-if [[ $active == "active" ]]; then
-    systemctl start nzbhydra
+conf=/home/${user}/.config/nzbhydra2/nzbhydra.yml
+edit=(sed -e "s/urlBase.*/urlBase: \"\/nzbhydra\"/g" -e "s/host: \"0.0.0.0\"/host: \"127.0.0.1\"/g")
+# stopped only when there is something to change
+if nginx_filter_changes "$user" "$conf" "${edit[@]}"; then
+    active=$(systemctl is-active nzbhydra)
+    [[ $active == "active" ]] && systemctl stop nzbhydra
+    _rewrite_file "$user" "$conf" "${edit[@]}" || echo_warn "Could not set NZBHydra's address and base URL (see $log)"
+    if [[ $active == "active" ]]; then
+        systemctl start nzbhydra
+    fi
 fi

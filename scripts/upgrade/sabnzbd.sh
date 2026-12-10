@@ -47,7 +47,7 @@ if dpkg --compare-versions ${localversion:-0.0} lt ${latestversion}; then
     python3_venv_run sabnzbd pip install -r /opt/sabnzbd/requirements.txt >> "$log" 2>&1 || echo_warn "SABnzbd's python dependencies failed to install, see $log"
     echo_progress_done
     systemctl try-restart sabnzbd
-    echo_info "SABnzbd has been upgraded to version ${latestversion}!"
+    echo_success "SABnzbd upgraded to ${latestversion}"
 else
     echo_info "Nothing to do! Current version (${localversion}) matches the remote version (${latestversion})"
     exit 0

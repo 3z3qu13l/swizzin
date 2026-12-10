@@ -1,5 +1,6 @@
 #!/bin/bash
-# Flood helpers, shared by its install, its nginx setup and box remove nginx: one unit, flood@.service, for every user
+# Flood helpers, shared by its install, update, nginx setup, box chpasswd and box remove nginx: one unit,
+# flood@.service, for every user
 
 flood_unit=/etc/systemd/system/flood@.service
 
@@ -12,6 +13,52 @@ function flood_port() {
     echo "$port"
 }
 
+# flood_has_account <user>: true when the user's Flood has its account, read as the user
+function flood_has_account() {
+    _as_user "$1" grep -qs '"username"' "/home/${1}/.config/flood/db/users.db"
+}
+
+# _flood_api <user> <path under /api/auth/> [curl option...]: sends the JSON on stdin to the user's Flood, through a
+# curl config on stdin as it may hold a password (a command line is readable by every local account)
+function _flood_api() {
+    local u=$1 path=$2 port base=''
+    shift 2
+    port=$(flood_port "$u") || return 1
+    grep -q -- '--baseuri=/flood' "$flood_unit" && base=/flood
+    printf 'data = "%s"\n' "$(_curl_quote "$(cat)")" |
+        curl -fsS -K - -H 'Content-Type: application/json' "$@" "http://127.0.0.1:${port}${base}/api/auth/${path}"
+}
+
+# flood_register <user>: unless it has one, gives the user's Flood its account, their swizzin login (admin, rTorrent on
+# their socket): before it, any local account could make it and drive their rTorrent. Starts their Flood; fails if the
+# account could not be made
+function flood_register() {
+    local u=$1 pass port
+    flood_has_account "$u" && return 0
+    pass=$(_get_user_password "$u")
+    [[ -n $pass ]] && port=$(flood_port "$u") && systemctl start flood@"$u" || return 1
+    for _ in {1..30}; do
+        curl -s -o /dev/null "http://127.0.0.1:${port}/" && break
+        sleep 1
+    done
+    printf '%s' "$pass" | jq -Rcj --arg u "$u" --arg s "/var/run/${u}/.rtorrent.sock" \
+        '{username: $u, password: ., client: {client: "rTorrent", type: "socket", version: 1, socket: $s}, level: 10}' |
+        _flood_api "$u" 'register?cookie=false' >> "$log" 2>&1 || return 1
+    [[ -f /install/.rtorrent.lock ]] || echo_info "Flood of $u is set for rTorrent, not installed: pick the torrent client in Flood's settings"
+}
+
+# flood_set_password <user> <old password> <new password>: changes the password of the user's Flood account named
+# after them, logged in with the old one. Needs their Flood running
+function flood_set_password() {
+    local u=$1 jar rc
+    jar=$(mktemp) || return 1
+    printf '%s' "$2" | jq -Rcj --arg u "$u" '{username: $u, password: .}' | _flood_api "$u" authenticate -c "$jar" >> "$log" 2>&1 &&
+        printf '%s' "$3" | jq -Rcj '{password: .}' | _flood_api "$u" "users/${u}" -X PATCH -b "$jar" >> "$log" 2>&1
+    rc=$?
+    rm -f "$jar"
+    return $rc
+}
+
 # flood_listen_no_nginx [user]: without nginx, puts Flood at the root of each user's port, on every address once each
 # user with Flood ([user], being added, included) has made their Flood account, else on 127.0.0.1 with a warning: the
 # first visitor would make it. All or none, the unit is shared. Restarts the running ones when the unit changes
@@ -19,7 +66,7 @@ function flood_listen_no_nginx() {
     local u noaccount=() before
     for u in $(_get_user_list); do
         systemctl -q is-enabled flood@"$u" 2> /dev/null || [[ $u == "$1" ]] || continue
-        _as_user "$u" grep -qs '"username"' "/home/${u}/.config/flood/db/users.db" || noaccount+=("$u")
+        flood_has_account "$u" || noaccount+=("$u")
     done
     before=$(cat "$flood_unit")
     sed -i -e '/ExecStart=/ s/ --baseuri=\/flood//g' -e '/ExecStart=/ s/ --host=0\.0\.0\.0//g' "$flood_unit"

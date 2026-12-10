@@ -17,13 +17,16 @@ _systemd() {
     cat > /etc/systemd/system/shinkro@.service << EOF
 [Unit]
 Description=shinkro service for %i
-After=syslog.target network.target
+Wants=network-online.target
+After=syslog.target network-online.target
 
 [Service]
 Type=$type
 User=%i
 Group=%i
 ExecStart=/usr/bin/shinkro --config=/home/%i/.config/shinkro/
+Restart=on-failure
+RestartSec=10
 
 [Install]
 WantedBy=multi-user.target

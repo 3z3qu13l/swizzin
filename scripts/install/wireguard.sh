@@ -61,7 +61,7 @@ $(dpkg -l | awk '{print $2}' | grep headers | grep amd64 | grep -v linux-headers
 
 You may be able to resolve this error with \`apt install linux-headers-$(uname -r)\` or a system reboot. If you are using a custom kernel, your package names may differ.
 Please consult the swizzin log for further info if required."
-        exit 1
+        return 1
     fi
     systemctl daemon-reload -q
     echo_progress_done
@@ -179,7 +179,12 @@ if [[ -n $1 ]]; then
     exit 0
 fi
 
-_install_wg
+# undone on failure as box remove wireguard does: packages, IP forwarding, the users' tunnels
+_install_wg || {
+    bash /usr/local/bin/swizzin/remove/wireguard.sh 2>> "$log"
+    exit 1
+}
+echo "$wgiface" > /install/.wireguard.lock
 
 users=($(_get_user_list))
 started=
@@ -188,8 +193,9 @@ for u in ${users[@]}; do
 done
 if [[ -z $started ]]; then
     echo_error "No user's WireGuard tunnel started: WireGuard is not installed (see $log)"
+    bash /usr/local/bin/swizzin/remove/wireguard.sh 2>> "$log"
     exit 1
 fi
-echo "$wgiface" > /install/.wireguard.lock
 masteruser=$(_get_master_username)
+echo_success "Wireguard installed"
 echo_info "Configuration QR code can be generated with the following command:\n${bold}qrencode -t ansiutf8 < /home/$masteruser/.wireguard/$masteruser.conf"

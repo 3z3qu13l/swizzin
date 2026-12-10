@@ -22,6 +22,8 @@ After=network.target
 EnvironmentFile=/home/%i/.config/flood/env
 ExecStart=/usr/bin/env flood -p \${FLOOD_PORT} -d /home/%i/.config/flood --allowedpath=/home/%i
 User=%i
+Restart=on-failure
+RestartSec=10
 
 [Install]
 WantedBy=multi-user.target
@@ -57,6 +59,7 @@ if [[ -n $1 ]]; then
     user=$1
     echo_progress_start "Assigning flood port to $user"
     _flood_port || exit 1
+    flood_register "$user" || echo_warn "Could not make the Flood account of ${user} (see $log): make it on Flood's page before anyone else"
     _nginx "$user"
     echo_progress_done "Done"
     exit 0
@@ -68,7 +71,9 @@ _systemd
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
     echo_progress_start "Assigning flood port to $user and starting service"
-    _flood_port && systemctl enable --now flood@${user} >> ${log} 2>&1
+    if _flood_port && systemctl enable --now flood@${user} >> ${log} 2>&1; then
+        flood_register "$user" || echo_warn "Could not make the Flood account of ${user} (see $log): make it on Flood's page before anyone else"
+    fi
     echo_progress_done "Done"
 done
 

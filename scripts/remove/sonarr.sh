@@ -6,12 +6,12 @@
 if ! user="$(swizdb get sonarr/owner)"; then
     user=$(grep User= /etc/systemd/system/sonarr.service | cut -d= -f2)
 fi
-# SONARR_PURGE=yes or no answers without a question
-if [[ $SONARR_PURGE == yes ]] || { [[ -z $SONARR_PURGE ]] && ask "Would you like to purge the configuration?" Y; }; then purge=true; fi
+# its series database and settings stay unless the master asks; SONARR_PURGE=yes answers without a question
+if [[ $SONARR_PURGE == yes ]] || { [[ -z $SONARR_PURGE ]] && ask "Delete Sonarr's database and settings in /home/${user}/.config/Sonarr?" N; }; then purge=true; fi
 
 remove_unit sonarr
 rm -rf /opt/Sonarr
-[[ $purge == true ]] && _as_user "$user" rm -rf "/home/${user}/.config/Sonarr"
+[[ $purge == true ]] && rm_as_user "$user" "/home/${user}/.config/Sonarr"
 # left by Sonarr v3 installs on mono; box's apt_autoremove removes them once marked auto
 mono=(mono-runtime ca-certificates-mono libmono-system-net-http4.0-cil libmono-corlib4.5-cil
     libmono-microsoft-csharp4.0-cil libmono-posix4.0-cil libmono-system-componentmodel-dataannotations4.0-cil

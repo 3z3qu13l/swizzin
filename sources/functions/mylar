@@ -40,7 +40,7 @@ function _download_latest() {
     python3_venv_run mylar pip install --upgrade pip &>> "${log}"
     python3_venv_run mylar pip install -r /opt/mylar/requirements.txt &>> "${log}" || echo_warn "Mylar's requirements failed to install, see ${log}"
     # hotfix for urllib3 breaking stuff
-    python3_venv_run mylar pip install 'urllib3<2'
+    python3_venv_run mylar pip install 'urllib3<2' &>> "${log}"
     # Python 3.13+ removed stdlib imghdr; Mylar still imports it.
     python3_venv_run mylar pip install standard-imghdr &>> "${log}"
     # Mylar puts its own lib/ first, and its old bundled natsort needs distutils (gone in Python 3.12): setuptools brings it back

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 if [[ ! -f /install/.lounge.lock ]]; then
-    echo "lounge does not appear to be installed!"
+    echo_error "lounge does not appear to be installed!"
     exit 1
 fi
 
@@ -28,3 +28,4 @@ if [[ $wasActive = "true" ]]; then
     systemctl start lounge
     echo_progress_done
 fi
+echo_success "The Lounge upgraded"

@@ -13,7 +13,10 @@ DUCKDNS_TOKEN=${DUCKDNS_TOKEN:-$duck_token}
 if [[ -z $DUCKDNS_SUBDOMAIN ]] || [[ -z $DUCKDNS_TOKEN ]]; then
     echo_info "This script requires an account at duckdns.org. You can always refer to the swizzin documentation for guidance.\n https://swizzin.ltd/applications/duckdns"
     echo_query "Would you like to continue?" "y/N"
-    read -r yn
+    read -r yn || [[ -n $yn ]] || {
+        echo_error "No terminal to answer: set DUCKDNS_SUBDOMAIN and DUCKDNS_TOKEN (unattended.example.env)"
+        exit 1
+    }
     case $yn in
         [Yy]*) : ;;
         *) exit 0 ;;

@@ -57,9 +57,9 @@ if [[ $bind != "127.0.0.1" ]]; then
         echo_error "Could not write \"bind to = 127.0.0.1\" in [web] of $conf: netdata still answers the network on port 19999"
         exit 1
     fi
+    [[ $isactive == "active" ]] && systemctl restart netdata
 fi
 if [[ $isactive == "active" ]]; then
-    systemctl restart netdata
     # two config directories, or a setting netdata ignores, would leave it on every address
     if ! netdata_listens_local; then
         echo_error "Netdata does not listen on 127.0.0.1 only (ss -ltnp 'sport = :19999'): it may answer the network without a password"

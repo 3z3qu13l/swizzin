@@ -54,27 +54,32 @@ TCONF
 fi
 
 for u in ${users[@]}; do
-    active=$(systemctl is-active transmission@$u)
-    echo_log_only "Service for $u was $active"
-    if [[ $active == "active" ]]; then
-        systemctl stop transmission@${u}
-    fi
-
-    timeout=0
-    while systemctl is-active transmission@"$u" > /dev/null; do
-        # echo "is active"
-        timeout+=0.3
-        if [[ $timeout -ge 20 ]]; then
-            echo_error "The service transmission@$u took too long to shut down. Aborting."
-            exit 1
-        fi
-        sleep 0.3
-    done
-
     confpath="/home/${u}/.config/transmission-daemon/settings.json"
-    # nginx is now the way in: the web interface no longer answers on every address
-    if [[ -f $confpath ]] && ! transmission_rpc_is_local "$u" && ! transmission_rpc_local "$u"; then
-        echo_warn "Could not make the Transmission web interface of $u listen on 127.0.0.1 only"
+    # nginx is now the way in: the web interface no longer answers on every address. It saves its settings when it
+    # stops: stopped only for a change
+    if [[ -f $confpath ]] && ! transmission_rpc_is_local "$u"; then
+        active=$(systemctl is-active transmission@$u)
+        echo_log_only "Service for $u was $active"
+        if [[ $active == "active" ]]; then
+            systemctl stop transmission@${u}
+        fi
+
+        # 0.3 s per turn: about 20 s
+        tries=0
+        while systemctl is-active transmission@"$u" > /dev/null; do
+            ((++tries))
+            if ((tries >= 67)); then
+                echo_error "The service transmission@$u took too long to shut down. Aborting."
+                exit 1
+            fi
+            sleep 0.3
+        done
+
+        transmission_rpc_local "$u" || echo_warn "Could not make the Transmission web interface of $u listen on 127.0.0.1 only"
+        if [[ $active == "active" ]]; then
+            systemctl start transmission@${u}
+            echo_log_only "Activating service"
+        fi
     fi
     if [[ ! -f /etc/nginx/conf.d/${u}.transmission.conf ]]; then
         # read as the user, who writes this file: a link must not reach what only root reads, and
@@ -89,9 +94,5 @@ upstream ${u}.transmission {
 }
 TDCONF
         fi
-    fi
-    if [[ $active == "active" ]]; then
-        systemctl start transmission@${u}
-        echo_log_only "Activating service"
     fi
 done

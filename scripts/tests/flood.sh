@@ -7,11 +7,8 @@
 
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
-    systemctl -q is-enabled "flood@$user" 2> /dev/null || {
-        echo_log_only "flood@$user is not enabled, skipping"
-        continue
-    }
-    check_service "flood@$user" || BAD=true
+    set_up_for Flood "$user" "/home/$user/.config/flood/env" || continue
+    check_enabled_service "flood@$user" || BAD=true
     port=$(flood_port "$user") || {
         echo_warn "No valid FLOOD_PORT for $user"
         BAD=true

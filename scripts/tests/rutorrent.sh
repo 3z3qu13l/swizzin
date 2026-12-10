@@ -8,10 +8,7 @@ check_nginx "rutorrent" || BAD="true"
 if [[ -f /install/.nginx.lock ]]; then
     readarray -t users < <(_get_user_list)
     for user in "${users[@]}"; do
-        systemctl -q is-enabled "rtorrent@$user" || {
-            echo_log_only "rtorrent@$user is not enabled, skipping"
-            continue
-        }
+        set_up_for rTorrent "$user" "/home/$user/.rtorrent.rc" || continue
         echo_log_only "Checking that ruTorrent reaches the rTorrent of $user"
         password=$(_get_user_password "$user")
         password=${password//\\/\\\\}

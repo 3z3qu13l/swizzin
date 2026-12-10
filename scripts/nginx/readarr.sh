@@ -46,13 +46,6 @@ location ^~ /$app_baseurl/feed/v1/calendar/ {
 }
 ARRNGINX
 
-wasActive=$(systemctl is-active $app_servicefile)
-
-if [[ $wasActive == "active" ]]; then
-    echo_log_only "Stopping $app_name"
-    systemctl stop -q "$app_servicefile"
-fi
-
 apikey=$(servarr_config "$app_name" | xml_value ApiKey)
 # written back into config.xml: only the 32 hex characters the app makes, else the app makes a new key
 [[ $apikey =~ ^[0-9a-f]{32}$ ]] || apikey=
@@ -61,8 +54,8 @@ auth=$(servarr_login_method "$app_name")
 
 # Set to Debug as this is alpha software
 # ToDo: Logs back to Info
-# as the owner: root would follow a link planted in place of config.xml
-_as_user "$user" tee "$app_configdir"/config.xml > /dev/null << ARRCONFIG
+config=$(
+    cat << ARRCONFIG
 <Config>
   <LogLevel>trace</LogLevel>
   <UpdateMechanism>BuiltIn</UpdateMechanism>
@@ -77,8 +70,19 @@ _as_user "$user" tee "$app_configdir"/config.xml > /dev/null << ARRCONFIG
   <Branch>$app_branch</Branch>
 </Config>
 ARRCONFIG
+)
 
-# Switch app back off if it was dead before; otherwise start it
-if [[ $wasActive == "active" ]]; then
-    systemctl start "$app_servicefile" -q
+# written only when one of these lines is missing from config.xml (the settings the app adds itself call for no
+# restart). The app writes config.xml when it stops: stopped only then
+if grep -qvxF -f <(servarr_config "$app_name") <<< "$config"; then
+    wasActive=$(systemctl is-active $app_servicefile)
+    if [[ $wasActive == "active" ]]; then
+        echo_log_only "Stopping $app_name"
+        systemctl stop -q "$app_servicefile"
+    fi
+    # as the owner: root would follow a link planted in place of config.xml
+    printf '%s\n' "$config" | _as_user "$user" tee "$app_configdir"/config.xml > /dev/null
+    if [[ $wasActive == "active" ]]; then
+        systemctl start "$app_servicefile" -q
+    fi
 fi

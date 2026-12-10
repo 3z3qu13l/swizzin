@@ -514,3 +514,15 @@ function _media_acl_drop() {
     )
 }
 export -f _media_acl_drop
+
+# _media_access_drop <account>: takes back the folders box media-access gave the account, recorded in swizdb
+# (media-access/<account>), with _media_acl_drop, then forgets them. Run before the account is deleted
+function _media_access_drop() {
+    local dirs dir
+    dirs=$(swizdb get "media-access/$1" 2> /dev/null) || return 0
+    while IFS= read -r dir; do
+        if [[ -n $dir ]]; then _media_acl_drop "$1" "$dir" < /dev/null; fi
+    done <<< "$dirs"
+    swizdb clear "media-access/$1"
+}
+export -f _media_access_drop

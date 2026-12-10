@@ -5,15 +5,16 @@
 
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
-    systemctl -q is-enabled "wg-quick@wg$(id -u "$user")" || {
-        echo_log_only "wg-quick@wg$(id -u "$user") is not enabled, skipping"
+    iface="wg$(id -u "$user")"
+    [[ -f /etc/wireguard/$iface.conf ]] || {
+        echo_log_only "WireGuard is not set up for $user, skipping"
         continue
     }
     atleastonerunning=true
 
-    check_service "wg-quick@wg$(id -u "$user")" || BAD=true
+    check_enabled_service "wg-quick@$iface" || BAD=true
 
-    wg show wg"$(id -u "$user")" >> $log 2>&1 || {
+    wg show "$iface" >> "$log" 2>&1 || {
         BAD=true
         echo_warn "wg Interface for $user is down"
     }

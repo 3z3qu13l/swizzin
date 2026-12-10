@@ -1,23 +1,17 @@
 #!/usr/bin/env bash
 #
-# A functions for reused commands.
-function reused_commands() {
-    sed -i 's|<LocalNetworkAddresses />|<LocalNetworkAddresses>\n    <string>127.0.0.1</string>\n  </LocalNetworkAddresses>|g' -i /etc/jellyfin/network.xml
-    sed -r 's#<BaseUrl />#<BaseUrl>/jellyfin</BaseUrl>#g' -i /etc/jellyfin/network.xml
-}
-#
-# Do this for jellyfin if is not already installed
-if [[ ! -f /install/.jellyfin.lock ]]; then
-    reused_commands
-fi
-#
-# Do this for jellyfin if is already installed
-if [[ -f /install/.jellyfin.lock ]]; then
-    systemctl -q stop jellyfin.service
-    #
-    reused_commands
-    #
-    systemctl -q start jellyfin.service
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+# as the folder's owner (jellyfin since the install chowns it): root would follow a link planted there
+owner=$(stat -c %U /etc/jellyfin)
+edit=(sed -e 's|<LocalNetworkAddresses />|<LocalNetworkAddresses>\n    <string>127.0.0.1</string>\n  </LocalNetworkAddresses>|g' -e 's#<BaseUrl />#<BaseUrl>/jellyfin</BaseUrl>#g')
+if nginx_filter_changes "$owner" /etc/jellyfin/network.xml "${edit[@]}"; then
+    active=$(systemctl is-active jellyfin)
+    [[ $active == "active" ]] && systemctl -q stop jellyfin.service
+    _rewrite_file "$owner" /etc/jellyfin/network.xml "${edit[@]}" || echo_warn "Could not set Jellyfin's address and base URL (see $log)"
+    if [[ $active == "active" ]]; then
+        systemctl -q start jellyfin.service
+    fi
 fi
 #
 # Create our nginx application conf for jellyfin

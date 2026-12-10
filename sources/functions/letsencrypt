@@ -1,5 +1,5 @@
 #!/bin/bash
-# Let's Encrypt helpers: certificate check, Cloudflare API calls, renewal hooks giving the new certificate to vsftpd and ZNC, and taking ZNC's away
+# Let's Encrypt helpers: certificate check, Cloudflare API calls, renewal hooks giving the new certificate to vsftpd and ZNC, and taking them away
 
 # le_cert_ready <host>: true when /etc/nginx/ssl/<host>/ holds a non-empty fullchain.pem and key.pem
 function le_cert_ready() {
@@ -50,6 +50,16 @@ function le_posthook_without() {
         [[ -n $part && $part != *"$2"* ]] && kept+="${kept:+; }$part"
     done <<< "${hook//; /$'\n'}"
     printf '%s' "$kept"
+}
+
+# le_posthook_drop <text>: takes the commands that contain the text out of every certificate's post-hook, for an app
+# removed: acme.sh would go on running them at each renewal
+function le_posthook_drop() {
+    local conf hook
+    grep -ls '^Le_PostHook=' /root/.acme.sh/*/*.conf | while IFS= read -r conf; do
+        [[ $(le_posthook "$conf") == *"$1"* ]] || continue
+        hook=$(le_posthook_without "$conf" "$1") && le_set_posthook "$conf" "$hook"
+    done
 }
 
 function le_vsftpd_hook() {

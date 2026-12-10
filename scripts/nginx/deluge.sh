@@ -44,19 +44,19 @@ for u in "${users[@]}"; do
     if [[ -f /etc/nginx/apps/${u}.dindex.conf ]]; then rm -f /etc/nginx/apps/${u}.dindex.conf; fi
     [[ -f /home/$u/.config/deluge/web.conf ]] || continue
 
-    isactive=$(systemctl is-active deluge-web@$u)
-    if [[ $isactive == "active" ]]; then
-        systemctl stop deluge-web@$u
-    fi
-
-    # nginx proxies over http to 127.0.0.1; any other address than all interfaces is an admin's choice, kept as is
+    # nginx proxies over http to 127.0.0.1; any other address than all interfaces is an admin's choice, kept as is.
+    # deluge-web saves its config when it stops: stopped only for a change
     addr=$(deluge_web_interface "$u")
-    if [[ $addr == 0.0.0.0 || $addr == :: || $addr == 127.0.0.1 ]]; then
+    if [[ $addr == 0.0.0.0 || $addr == :: ]] ||
+        { [[ $addr == 127.0.0.1 ]] && _as_user "$u" grep -qP '"https":\s*true' "/home/$u/.config/deluge/web.conf"; }; then
+        isactive=$(systemctl is-active deluge-web@$u)
+        if [[ $isactive == "active" ]]; then
+            systemctl stop deluge-web@$u
+        fi
         deluge_web_listen "$u" 127.0.0.1 false || echo_warn "Could not make the Deluge web interface of $u listen on 127.0.0.1 over http"
-    fi
-
-    if [[ $isactive == "active" ]]; then
-        systemctl start deluge-web@$u
+        if [[ $isactive == "active" ]]; then
+            systemctl start deluge-web@$u
+        fi
     fi
 
     if [[ ! -f /etc/nginx/conf.d/${u}.deluge.conf ]]; then

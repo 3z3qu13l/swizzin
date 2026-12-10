@@ -4,6 +4,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 readarray -t users < <(_get_user_list)
 
 cat > /etc/nginx/apps/shinkro.conf << 'SHINKRO'
@@ -33,11 +35,13 @@ upstream ${user}.shinkro {
 SHINKROUC
 
     # change listening addr to 127.0.0.1
+    before=$(nginx_sum "$user" "/home/${user}/.config/shinkro/config.toml")
     _rewrite_file "$user" "/home/${user}/.config/shinkro/config.toml" sed 's|Host = "0.0.0.0"|Host = "127.0.0.1"|g' ||
         echo_warn "Could not move shinkro of ${user} to 127.0.0.1, it may still answer on its own port (see $log)"
 
-    # Restart shinkro for all user after changing port
-    echo_log_only "Restarting shinkro for ${user}"
-    systemctl try-restart "shinkro@${user}"
+    if [[ $(nginx_sum "$user" "/home/${user}/.config/shinkro/config.toml") != "$before" ]]; then
+        echo_log_only "Restarting shinkro for ${user}"
+        systemctl try-restart "shinkro@${user}"
+    fi
 
 done

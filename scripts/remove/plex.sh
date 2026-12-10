@@ -17,6 +17,9 @@
 #
 
 function _removePlex() {
+    # first: the package's purge may delete the account, and its entries would stay under its uid, for the next account
+    # to get it
+    _media_access_drop plex >> "$log" 2>&1
     dpkg -r plexmediaserver > /dev/null 2>&1
     apt_remove --purge plexmediaserver
     if [[ $(dpkg-query -W -f='${db:Status-Status}' plexmediaserver 2> /dev/null) == installed ]]; then

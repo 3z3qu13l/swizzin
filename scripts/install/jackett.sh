@@ -44,9 +44,15 @@ echo_progress_done
 
 echo_progress_start "Downloading and extracting jackett"
 jackett_dir=$(mktemp -d) || exit 1
-wget -O "$jackett_dir/jackett.tar.gz" "https://github.com/Jackett/Jackett/releases/download/${version}/Jackett.Binaries.Linux${arch}.tar.gz" >> "$log" 2>&1
-_as_user "$username" tar -xzf - -C "/home/$username" < "$jackett_dir/jackett.tar.gz" > /dev/null 2>&1
-rm -rf "$jackett_dir"
+tmp_cleanup_add "$jackett_dir"
+if ! wget -O "$jackett_dir/jackett.tar.gz" "https://github.com/Jackett/Jackett/releases/download/${version}/Jackett.Binaries.Linux${arch}.tar.gz" >> "$log" 2>&1; then
+    echo_error "Could not download Jackett ${version} (see $log)"
+    exit 1
+fi
+if ! _as_user "$username" tar -xzf - -C "/home/$username" < "$jackett_dir/jackett.tar.gz" >> "$log" 2>&1; then
+    echo_error "Could not extract Jackett into /home/$username (see $log)"
+    exit 1
+fi
 echo_progress_done
 
 echo_progress_start "Installing systemd service"

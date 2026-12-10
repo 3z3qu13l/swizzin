@@ -59,3 +59,4 @@ fi
 apt_install x2goserver x2goserver-xsession pulseaudio
 
 touch /install/.x2go.lock
+echo_success "x2go installed"

@@ -5,32 +5,22 @@
 
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
-    systemctl -q is-enabled "qui@$user" || {
-        echo_log_only "qui@$user is not enabled, skipping"
-        continue
-    }
+    confpath="/home/${user}/.config/qui/config.toml"
+    set_up_for qui "$user" "$confpath" || continue
 
     atleastonerunning=true
 
-    check_service "qui@$user" || {
+    check_enabled_service "qui@$user" || {
         BAD=true
         continue
     }
 
-    confpath="/home/${user}/.config/qui/config.toml"
     port=$(_user_conf_port "$user" "$confpath" port) || {
         echo_warn "No valid qui port in $confpath"
         BAD=true
         continue
     }
-    # qui answers 404 off its baseUrl (/qui/ as installed)
-    base=$(_as_user "$user" timeout 5 sed -nE 's/^baseUrl[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$confpath" 2> /dev/null | head -1)
-    url=$(local_url "$port" "$base")
-    echo_log_only "Checking if $url is reachable via curl"
-    _curl_user_config "$user" | curl -sSfLk -K - "$url" -o /dev/null >> "$log" 2>&1 || {
-        echo_warn "Querying $url failed"
-        BAD=true
-    }
+    check_user_url "$user" "$port" "$confpath" baseUrl || BAD=true
 done
 
 if [[ "$atleastonerunning" = "true" ]]; then
