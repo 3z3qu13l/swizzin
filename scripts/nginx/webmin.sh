@@ -23,7 +23,6 @@ fi
 cat >> /etc/webmin/config << EOF
 webprefix=/webmin
 webprefixnoredir=1
-referers=${referers}
 EOF
 
 cat >> /etc/webmin/miniserv.conf << EOF

@@ -40,6 +40,9 @@ location ~ /netdata/(?<ndpath>.*) {
   gzip_types *;
 }
 NET
+    #shellcheck source=sources/functions/utils
+    . /etc/swizzin/sources/functions/utils
+    nginx_reload
 fi
 # Behind nginx netdata only answers on 127.0.0.1, or it shows the server's state to the network without a password.
 # Netdata 2.x ships no netdata.conf: it runs on built-in defaults and reads only the settings a netdata.conf overrides

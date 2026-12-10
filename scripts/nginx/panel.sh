@@ -29,3 +29,10 @@ location / {
   proxy_set_header Connection "Upgrade";
 }
 EON
+
+# box remove nginx deleted them on older versions, though the panel kept running
+if [[ ! -f /etc/sudoers.d/panel ]]; then
+    #shellcheck source=sources/functions/panel
+    . /etc/swizzin/sources/functions/panel
+    panel_sudoers
+fi

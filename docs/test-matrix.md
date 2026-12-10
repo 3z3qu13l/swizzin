@@ -95,7 +95,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | calibrecs | `/calibrecs/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `CALIBRE_LIBRARY_*` | Needs calibre; its own login (the library user's, `~/.config/calibrecs/server-users.sqlite`), basic behind nginx, which passes it on: one prompt; test: 401 without it on `ajax/library-info`, port 8089 (under `/calibrecs/` behind nginx): its index page answers without it |
 | calibreweb | `/calibreweb/` | ☐ | — | ☐ | gen. | | | | | `CALIBRE_LIBRARY_*` | Needs calibre |
 | decluttarr | | ☐ | ☐ | ☐ | ☐ | | | | | `DECLUTTARR_PURGE` | No web page; needs Sonarr, Radarr, Lidarr, Readarr or Sportarr; starts in test run (removes nothing); `box remove` asks before deleting `~/.config/decluttarr` |
-| deluge | `/deluge/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `DELUGE_VERSION` | Asks which version; also test `box test delugeweb` |
+| deluge | `/deluge/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `DELUGE_VERSION` | Asks which version; also test `box test delugeweb`; off nginx its own port is HTTPS with a self-signed certificate |
 | dispatcharr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | unreachable | amd64, arm64 | | Needs nginx; PostgreSQL and Redis; about 1.5 GB of free RAM to build |
 | duckdns | | ☐ | — | ☐ | ☐ | | | | | `DUCKDNS_*` | Needs a DuckDNS token; a refused token leaves no `/opt/duckdns` and no cron job; the test reads DuckDNS's last answer in `/opt/duckdns/duck.log` |
 | emby | `/emby/` | ☐ | ☐ | ☐ | ☐ | | | | | | Unit `emby-server`; stops Jellyfin |
@@ -126,7 +126,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | nzbhydra | `/nzbhydra/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Java; its own basic login (the master's) on every area, which nginx passes on: one prompt; test: 401 without it on port 5076, at its `urlBase` (`/nzbhydra/` behind nginx and after `box remove nginx`) |
 | ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | ☐ | | own port | amd64, arm64 | `OMBI_PURGE` | Admin is the master; chpasswd only warns |
 | organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it; site password in front until its setup is done; `box remove nginx` moves its files to `/root/organizr-saved` |
-| panel | `/` | ☐ | ☐ | ☐ | ☐ | | | removed | | | The swizzin web panel. `box remove nginx` deletes its files but keeps `/install/.panel.lock`, so `box install panel` then answers "already installed" |
+| panel | `/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | | | The swizzin web panel; needs nginx. Runs as the `swizzin` system account, which `box remove panel` deletes with its unit. After `box remove nginx` it keeps running on 127.0.0.1; `box install nginx` brings it back, its sudo rules included |
 | plex | direct 32400 | ☐ | ☐ | ☐ | ☐ | | | | | `PLEX_CLAIM` | Claim the server at the first login |
 | prowlarr | `/prowlarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `PROWLARR_OWNER`, `PROWLARR_PURGE` | Upgrades itself from its UI; API with its key, no site password; its own login: the master's behind nginx, after the site password, its owner's without (set once by `box update` on older installs); test: 401 without it |
 | qbittorrent | `/qbittorrent/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | `QBITTORRENT_VERSION` | Asks which version |
@@ -136,8 +136,8 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | radarr | `/radarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `RADARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password; its own login: the master's behind nginx, after the site password, its owner's without (set once by `box update` on older installs); test: 401 without it |
 | rclone | | ☐ | ☐ | ☐ | ☐ | | | | | `RCLONE_ALLOW_OTHER` | `box upgrade rclone` restarts the running `rclone@<user>` mounts |
 | requestrr | `/requestrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Its own login only, no site password |
-| rtorrent | | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Asks which version; unit `rtorrent@<user>` |
-| rutorrent | `/rutorrent/` | ☐ | ☐ | ☐ | ☐ | | ☐ | removed | | | Needs nginx and rtorrent; also `box rtx` |
+| rtorrent | | ☐ | ☐ | ☐ | ☐ | | ☐ | | | `RTORRENT_VERSION` | Asks which version; unit `rtorrent@<user>` |
+| rutorrent | `/rutorrent/` | ☐ | ☐ | ☐ | ☐ | | ☐ | removed | | | Needs nginx and rtorrent; also `box rtx`; `box test` fails when ruTorrent cannot reach the rTorrent of a user (rtorrent or php-fpm stopped) |
 | sabnzbd | `/sabnzbd/` | ☐ | ☐ | ☐ | gen. | ☐ | | own port | | | Its own login (the master's) after the site password |
 | seerr | port | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | | Needs nginx; the site password until its setup is done (local accounts reach 127.0.0.1 directly), then its own login only (Plex, Jellyfin or Emby accounts); about 2.5 GB of free RAM to build |
 | shellinabox | `/shell/` | ☐ | — | ☐ | ☐ | | | own port | | | Web terminal on port 4200 |
@@ -147,7 +147,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | sonarr | `/sonarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `SONARR_OWNER`, `SONARR_PURGE` | Upgrades itself from its UI; API and calendar feed with its key, no site password; its own login: the master's behind nginx, after the site password, its owner's without (set once by `box update` on older installs); test: 401 without it |
 | sportarr | `/sportarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | API with its key; IPTV paths keep the site password |
 | superstation | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
-| swizdash | port 8444 | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; Install buttons come from its catalog |
+| swizdash | port 8444 | ☐ | ☐ | ☐ | ☐ | | | unreachable | | | Needs nginx; Install buttons come from its catalog |
 | syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | ☐ | | | | | `box upgrade syncthing` migrates to v2; not in `--all`; its web page asks for the master's login (nginx passes it on) |
 | tailscale | | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | `TAILSCALE_AUTHKEY` | VPN; unit `tailscaled`; apt updates it; without the key, the install starts no login: run `tailscale up --reset --accept-dns=false` over SSH (needed after a dashboard install too); the test fails until the server is logged in and up |
 | tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | ☐ | | own port | | | Needs Plex to be useful; login is the master's |

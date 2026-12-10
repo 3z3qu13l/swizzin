@@ -70,7 +70,15 @@ function _nginx_http2_on() {
     echo_progress_done
 }
 
+# One checksum of every file and link under the given folders, to tell whether this update changed them
+function _nginx_conf_sum() {
+    find "$@" \( -type f -o -type l \) -printf '%p %l\n' -exec sha256sum {} + 2> /dev/null | sort | sha256sum
+}
+
 function update_nginx() {
+    local php_before nginx_before
+    php_before=$(_nginx_conf_sum /etc/php)
+    nginx_before=$(_nginx_conf_sum /etc/nginx)
     # Install missing nginx packages
     LIST="php-fpm php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring php-xml php-zip"
     apt_install $LIST
@@ -86,21 +94,25 @@ function update_nginx() {
     cd /etc/php
     phpv=$(ls -d */ | cut -d/ -f1)
     # Reconfigure php.ini for php-fpm, enable opcache php module, set environment PATH var for php
+    local php_ini_edits=(-e "s/post_max_size = 8M/post_max_size = 64M/"
+        -e "s/upload_max_filesize = 2M/upload_max_filesize = 92M/"
+        -e "s/expose_php = On/expose_php = Off/"
+        -e "s/128M/768M/"
+        -e "s/;cgi.fix_pathinfo=1/cgi.fix_pathinfo=0/"
+        -e "s/;opcache.enable=0/opcache.enable=1/"
+        -e "s/;opcache.memory_consumption=64/opcache.memory_consumption=128/"
+        -e "s/;opcache.max_accelerated_files=2000/opcache.max_accelerated_files=4000/"
+        -e "s/;opcache.revalidate_freq=2/opcache.revalidate_freq=240/")
     for version in $phpv; do
         if [[ -f /etc/php/$version/fpm/php.ini ]]; then
-            echo_progress_start "Updating config for PHP $version"
-            sed -i -e "s/post_max_size = 8M/post_max_size = 64M/" \
-                -e "s/upload_max_filesize = 2M/upload_max_filesize = 92M/" \
-                -e "s/expose_php = On/expose_php = Off/" \
-                -e "s/128M/768M/" \
-                -e "s/;cgi.fix_pathinfo=1/cgi.fix_pathinfo=0/" \
-                -e "s/;opcache.enable=0/opcache.enable=1/" \
-                -e "s/;opcache.memory_consumption=64/opcache.memory_consumption=128/" \
-                -e "s/;opcache.max_accelerated_files=2000/opcache.max_accelerated_files=4000/" \
-                -e "s/;opcache.revalidate_freq=2/opcache.revalidate_freq=240/" /etc/php/$version/fpm/php.ini
+            if ! sed "${php_ini_edits[@]}" /etc/php/$version/fpm/php.ini | cmp -s - /etc/php/$version/fpm/php.ini ||
+                grep -qs ';env\[PATH\]' /etc/php/$version/fpm/pool.d/www.conf; then
+                echo_progress_start "Updating config for PHP $version"
+                sed -i "${php_ini_edits[@]}" /etc/php/$version/fpm/php.ini
+                sed -i 's/;env\[PATH\]/env[PATH]/g' /etc/php/$version/fpm/pool.d/www.conf
+                echo_progress_done
+            fi
             [[ -f /etc/php/$version/mods-available/opcache.ini ]] && phpenmod -v $version opcache
-            sed -i 's/;env\[PATH\]/env[PATH]/g' /etc/php/$version/fpm/pool.d/www.conf
-            echo_progress_done
         fi
     done
 
@@ -319,13 +331,16 @@ DIN
         [[ -n $p ]] && ! swizdb get "$app/nginx-port" > /dev/null 2>&1 && swizdb set "$app/nginx-port" "$p"
     done
 
-    #TODO: This needs an if statement
-    echo_progress_start "Restarting php-fpm and nginx"
-    #shellcheck source=sources/functions/php
-    . /etc/swizzin/sources/functions/php
-    restart_php_fpm
-    systemctl reload nginx
-    echo_progress_done
+    if [[ $(_nginx_conf_sum /etc/php) != "$php_before" ]]; then
+        echo_progress_start "Restarting php-fpm"
+        restart_php_fpm
+        echo_progress_done
+    fi
+    if [[ $(_nginx_conf_sum /etc/nginx) != "$nginx_before" ]]; then
+        echo_progress_start "Reloading nginx"
+        systemctl reload nginx
+        echo_progress_done
+    fi
 }
 
 if [[ -f /install/.nginx.lock ]]; then update_nginx; fi
