@@ -48,7 +48,7 @@ if [[ $wasActive == "active" ]]; then
     systemctl stop -q "$app_servicefile"
 fi
 
-apikey=$(servarr_config "$app_name" | grep -oPm1 '<ApiKey>\K[^<]+')
+apikey=$(servarr_config "$app_name" | xml_value ApiKey)
 
 # Set to Debug as this is alpha software
 # ToDo: Logs back to Info

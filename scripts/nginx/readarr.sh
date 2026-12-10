@@ -53,7 +53,7 @@ if [[ $wasActive == "active" ]]; then
     systemctl stop -q "$app_servicefile"
 fi
 
-apikey=$(servarr_config "$app_name" | grep -oPm1 '<ApiKey>\K[^<]+')
+apikey=$(servarr_config "$app_name" | xml_value ApiKey)
 # a login the admin set is kept: swizzin gives Readarr none
 auth=$(servarr_login_method "$app_name")
 

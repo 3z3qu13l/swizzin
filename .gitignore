@@ -11,3 +11,4 @@ dev.env
 
 # Local notes for Claude skills: hosts and accounts, never published
 .claude/skills/*/*.local.md
+__pycache__/

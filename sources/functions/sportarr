@@ -11,7 +11,10 @@ function _sportarr_datadir() {
 
 # sportarr_port: prints the port in config.xml
 function sportarr_port() {
-    grep -oPm1 '<Port>\K[0-9]+' "$(_sportarr_datadir)/config.xml"
+    local port
+    port=$(xml_value Port < "$(_sportarr_datadir)/config.xml") || return 1
+    [[ $port =~ ^[0-9]+$ ]] || return 1
+    echo "$port"
 }
 
 # Downloads the latest stable release for this architecture and swaps it in place of $sportarr_dir: the service,
@@ -155,13 +158,9 @@ function sportarr_set_password() {
         echo "Sportarr: no password for ${user}, login left as it is" >> "$log"
         return 1
     fi
-    # Sportarr's own hash (SimpleAuthService): PBKDF2-HMAC-SHA512, 210000 rounds, 16 byte salt, 32 byte key.
-    # The password comes on stdin, out of the process list; a plain <Password> would stay in config.xml.backup
-    hash=$(printf '%s' "$pass" | python3 -c '
-import base64, hashlib, os, sys
-salt = os.urandom(16)
-key = hashlib.pbkdf2_hmac("sha512", sys.stdin.buffer.read(), salt, 210000, 32)
-print(base64.b64encode(key).decode(), base64.b64encode(salt).decode())') || return 1
+    # Sportarr's own hash, "<key> <salt>". The password comes on stdin, out of the process list; a plain <Password>
+    # would stay in config.xml.backup
+    hash=$(printf '%s' "$pass" | swizpy swizlogin sportarr) || return 1
     active=$(systemctl is-active sportarr)
     [[ $active == active ]] && systemctl stop sportarr
     if body=$(runuser -u "$user" -- sed -e '/<\/Config>/d' \

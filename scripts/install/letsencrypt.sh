@@ -96,7 +96,7 @@ if [[ ${cf} == yes ]]; then
     export CF_Email="${email}"
 
     valid=$(le_cf_api "$email" "$api" GET user)
-    if [[ $valid != *"\"success\":true"* ]]; then
+    if ! jq -e '.success == true' <<< "$valid" > /dev/null 2>&1; then
         message="API CALL FAILED. DUMPING RESULTS:\n$valid"
         echo_error "$message"
         exit 1
@@ -115,21 +115,22 @@ if [[ ${cf} == yes ]]; then
             exit 1
         fi
 
-        zoneid=$(le_cf_api "$email" "$api" GET "zones?name=$zone" | grep -Po '(?<="id":")[^"]*' | head -1)
+        zoneid=$(le_cf_api "$email" "$api" GET "zones?name=$zone" | jq -r '.result[0].id // empty')
         if [[ -z $zoneid ]]; then
             echo_error "Cloudflare has no zone named $zone on this account"
             exit 1
         fi
         records=$(le_cf_api "$email" "$api" GET "zones/$zoneid/dns_records?type=A&name=$hostname")
-        if [[ $records != *"\"success\":true"* ]]; then
+        if ! jq -e '.success == true' <<< "$records" > /dev/null 2>&1; then
             echo_error "API CALL FAILED. DUMPING RESULTS:\n$records"
             exit 1
-        elif [[ $records == *"\"name\":\"$hostname\""* ]]; then
+        elif jq -e --arg name "$hostname" 'any(.result[]?; .name == $name)' <<< "$records" > /dev/null 2>&1; then
             echo_info "DNS record for $hostname already exists, left unchanged"
         else
             # not proxied: Cloudflare's proxy only passes a few HTTP ports, and would cut SSH, FTP and the apps on their own port
-            addrecord=$(le_cf_api "$email" "$api" POST "zones/$zoneid/dns_records" "{\"type\":\"A\",\"name\":\"$hostname\",\"content\":\"$ip\",\"proxied\":false}")
-            if [[ $addrecord != *"\"success\":true"* ]]; then
+            addrecord=$(le_cf_api "$email" "$api" POST "zones/$zoneid/dns_records" \
+                "$(jq -nc --arg name "$hostname" --arg ip "$ip" '{type: "A", name: $name, content: $ip, proxied: false}')")
+            if ! jq -e '.success == true' <<< "$addrecord" > /dev/null 2>&1; then
                 message="API UPDATE FAILED. DUMPING RESULTS:\n$addrecord"
                 echo_error "$message"
                 exit 1

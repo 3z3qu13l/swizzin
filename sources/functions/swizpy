@@ -1,0 +1,24 @@
+#!/bin/bash
+# swizpy: runs swizzin's Python helpers (sources/python): password hashes and app logins (swizlogin), XML values (swizxml)
+
+# swizpy <module> [args]: runs sources/python/<module>.py as root, isolated (-I: no module from the current folder,
+# no PYTHON* variable). Its stdin, output and exit code are the script's
+function swizpy() {
+    python3 -I "/etc/swizzin/sources/python/${1}.py" "${@:2}"
+}
+export -f swizpy
+
+# swizpy_code <module>: prints the code of sources/python/<module>.py, for python3 -I -c "$code" run as an app's
+# account, which cannot read /etc/swizzin (root's only, 04-setpermissions). Fails when the file is missing: read it
+# into a variable first, python3 -c "" would do nothing and succeed
+function swizpy_code() {
+    cat "/etc/swizzin/sources/python/${1}.py"
+}
+export -f swizpy_code
+
+# xml_value <tag>|@<attribute>: prints the text of the first <tag> element, or an attribute of the root element, of
+# the XML document on stdin, entities decoded. Nothing, and a failure, when there is none
+function xml_value() {
+    swizpy swizxml "$1"
+}
+export -f xml_value

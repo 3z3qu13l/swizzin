@@ -533,9 +533,8 @@ EOQBS
 
 function qbittorrent_user_config() {
     user=$1
-    local_packages=/usr/local/bin/swizzin
     password=$(_get_user_password ${user})
-    hashed=$(printf %s "$password" | python3 ${local_packages}/qbittorrent.Userpass.py)
+    hashed=$(printf %s "$password" | swizpy swizlogin qbittorrent)
     QBTWP="WebUI\Password_PBKDF2=\"@ByteArray($hashed)\""
 
     port=$(port 10000 11000)
@@ -587,9 +586,8 @@ function qbittorrent_webui_setting() {
 function qbittorrent_chpasswd() {
     user=$1
     password=$2
-    local_packages=/usr/local/bin/swizzin
     active=$(systemctl is-active qbittorrent@${user})
-    hashed=$(printf %s "$password" | python3 ${local_packages}/qbittorrent.Userpass.py)
+    hashed=$(printf %s "$password" | swizpy swizlogin qbittorrent)
     systemctl stop qbittorrent@${user}
     # the hash through the environment, out of the process list; 5.3 keeps it as Password_PBKDF2 in [WebUI]
     QBT_HASH="\"@ByteArray($hashed)\"" _rewrite_file "${user}" /home/${user}/.config/qBittorrent/qBittorrent.conf awk '

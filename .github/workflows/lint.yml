@@ -18,3 +18,16 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # the oldest Python of the supported distributions (Debian bookworm), and the newest
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: python3 -m unittest discover -s tests/python -v
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - run: python3 -m unittest discover -s tests/python -v

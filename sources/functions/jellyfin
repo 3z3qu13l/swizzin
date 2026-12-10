@@ -8,7 +8,7 @@ function jellyfin_finish_wizard() {
     local base api user pw i done=
     # a stopped Jellyfin exposes nothing; the next box update finishes the wizard once it runs
     systemctl -q is-active jellyfin || return 0
-    base=$(sed -n 's|.*<BaseUrl>\(.*\)</BaseUrl>.*|\1|p' /etc/jellyfin/network.xml 2> /dev/null)
+    base=$(xml_value BaseUrl 2> /dev/null < /etc/jellyfin/network.xml)
     api="https://127.0.0.1:8920${base}"
     # the certificate is self-signed, and this only talks to 127.0.0.1
     for ((i = 0; i < 60; i++)); do
