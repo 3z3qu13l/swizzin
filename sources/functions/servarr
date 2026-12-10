@@ -176,7 +176,7 @@ function servarr_login_on() {
 # login: the master's (Forms) unless one is already on; with nologin, only one the admin set. config.xml is rewritten
 # from these values only when one of them is wrong (UrlBase with or without slashes), the app restarted once if it ran
 function servarr_nginx_config() {
-    local app=$1 port=$2 master owner xml apikey base auth active pass stopped="" config
+    local app=$1 port=$2 master owner xml apikey base auth active pass stopped="" config branch loglevel
     master=$(_get_master_username)
     owner=$(servarr_owner "$app")
     xml=$(servarr_config "$app")
@@ -209,12 +209,17 @@ function servarr_nginx_config() {
         { [[ $6 == nologin ]] || [[ $(xml_value AuthenticationRequired <<< "$xml") == Enabled ]]; }; then
         return 0
     fi
-    config=("<Config>" "  <LogLevel>$5</LogLevel>" "  <UpdateMechanism>BuiltIn</UpdateMechanism>"
+    # the admin's choices in Settings > General stay
+    branch=$(xml_value Branch <<< "$xml")
+    loglevel=$(xml_value LogLevel <<< "$xml")
+    [[ $branch =~ ^[A-Za-z0-9._-]+$ ]] || branch=$4
+    [[ $loglevel =~ ^[a-z]+$ ]] || loglevel=$5
+    config=("<Config>" "  <LogLevel>${loglevel}</LogLevel>" "  <UpdateMechanism>BuiltIn</UpdateMechanism>"
         "  <BindAddress>127.0.0.1</BindAddress>" "  <Port>$port</Port>" "  <SslPort>$3</SslPort>"
         "  <EnableSsl>False</EnableSsl>" "  <LaunchBrowser>False</LaunchBrowser>" "  <ApiKey>${apikey}</ApiKey>"
         "  <AuthenticationMethod>${auth}</AuthenticationMethod>")
     [[ $6 == nologin ]] || config+=("  <AuthenticationRequired>Enabled</AuthenticationRequired>")
-    config+=("  <UrlBase>$app</UrlBase>" "  <Branch>$4</Branch>" "</Config>")
+    config+=("  <UrlBase>$app</UrlBase>" "  <Branch>${branch}</Branch>" "</Config>")
     if [[ -z $stopped && $active == active ]]; then
         echo_log_only "Stopping $app"
         systemctl stop -q "$app"
