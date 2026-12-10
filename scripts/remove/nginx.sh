@@ -9,6 +9,22 @@ if [[ -f /install/.nextcloud.lock && -f /etc/nginx/apps/nextcloud.conf ]]; then
     echo_warn "Nextcloud cannot be reached without nginx. Its nginx config is kept in /root/nextcloud.nginx.conf, which box install nginx puts back. Or remove Nextcloud"
 fi
 
+#shellcheck source=sources/functions/letsencrypt
+. /etc/swizzin/sources/functions/letsencrypt
+# vsftpd reads the Let's Encrypt certificate in /etc/nginx/ssl, deleted below: it would no longer start. Back to the
+# snakeoil one, which box install letsencrypt replaces again
+if grep -qs '^rsa_cert_file=/etc/nginx/ssl/' /etc/vsftpd.conf; then
+    sed -i -e 's|^rsa_cert_file=/etc/nginx/ssl/.*|rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem|' \
+        -e 's|^rsa_private_key_file=/etc/nginx/ssl/.*|rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key|' /etc/vsftpd.conf
+    systemctl try-restart vsftpd
+    le_posthook_drop "systemctl restart vsftpd"
+    echo_warn "vsftpd now uses a self-signed certificate for FTPS: run box install letsencrypt after box install nginx to give it back the Let's Encrypt one"
+fi
+# ZNC keeps its own copy, in znc.pem, but the renewals no longer reach it
+if [[ -f /install/.znc.lock ]] && le_cert_ready "$(awk '/server_name/ {sub(/;/, "", $2); print $2; exit}' /etc/nginx/sites-enabled/default 2> /dev/null)"; then
+    echo_warn "ZNC keeps its copy of the Let's Encrypt certificate, no longer renewed: run box install letsencrypt after box install nginx before it expires"
+fi
+
 # ssl-cert stays: cups and postgresql-common depend on it, vsftpd uses its certificate, and apt would remove
 # what depends on it
 nginx_dependants=$(apt_dependants nginx libnginx-mod-http-fancyindex | grep -vE '^(nginx|libnginx-mod-|python3-certbot-nginx$)')
@@ -28,21 +44,31 @@ else
     rm -rf /etc/php
 fi
 
-rm -rf /etc/nginx
-
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
-#shellcheck source=sources/functions/nginx
-. /etc/swizzin/sources/functions/nginx
-rm -f "$nginx_restart_dropin"
-rmdir --ignore-fail-on-non-empty "${nginx_restart_dropin%/*}" 2> /dev/null
-systemctl daemon-reload
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
 #shellcheck source=sources/functions/rutorrent
 . /etc/swizzin/sources/functions/rutorrent
+# ruTorrent's download listing goes first: the other listings, still there, keep the folders they go through
+if [[ -f /install/.rutorrent.lock ]]; then
+    served=$(_served_rel /etc/nginx/apps/rindex.conf torrents/rtorrent)
+    rm -f /etc/nginx/apps/rindex.conf
+    for u in $(_get_user_list); do
+        _www_acl_drop "$u" "$served" >> "$log" 2>&1
+    done
+    rutorrent_geoip_remove
+fi
+
+rm -rf /etc/nginx
+
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+rm -f "$nginx_restart_dropin"
+rmdir --ignore-fail-on-non-empty "${nginx_restart_dropin%/*}" 2> /dev/null
+systemctl daemon-reload
 rutorrent_remove_account
 rtorrent_socket_acl_sync
 rm_if_exists "/install/.rutorrent.nosymfollow.failed"

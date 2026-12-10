@@ -597,6 +597,7 @@ EOF
 
 RUTORRENT_PHP_PREPEND=/etc/php/swizzin-rutorrent-prepend.php
 RUTORRENT_GEOIP_DB=/var/lib/swizzin-geoip/dbip-city-lite.mmdb
+RUTORRENT_GEOIP_BIN=/usr/local/sbin/swizzin-rutorrent-geoip
 
 # ruTorrent's account reads every user's downloads, and its PHP follows links: a link a user placed in their
 # own folders, to another user's file, let them download it (file manager, data, share link, media player...).
@@ -984,7 +985,9 @@ function rutorrent_fm_clone() {
 # geoip-dbip plugin (sources/vendor) credits DB-IP as its licence asks
 function rutorrent_geoip_setup() {
     systemctl stop swizzin-rutorrent-geoip.service 2> /dev/null
-    cat > /etc/systemd/system/swizzin-rutorrent-geoip.service << 'GEO'
+    # a copy outside /etc/swizzin, which can link under /root: the unit can then hide every home
+    install -o root -g root -m 0755 /etc/swizzin/scripts/rutorrent-geoip "$RUTORRENT_GEOIP_BIN"
+    cat > /etc/systemd/system/swizzin-rutorrent-geoip.service << GEO
 [Unit]
 Description=Download DB-IP's IP to City Lite database for ruTorrent
 Wants=network-online.target
@@ -992,11 +995,10 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/swizzin/rutorrent-geoip
+ExecStart=$RUTORRENT_GEOIP_BIN
 StateDirectory=swizzin-geoip
 ProtectSystem=strict
-# not yes: /etc/swizzin, where the script lives, can link to the copy setup.sh ran from, under /root
-ProtectHome=read-only
+ProtectHome=yes
 PrivateTmp=yes
 NoNewPrivileges=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
@@ -1044,7 +1046,7 @@ function rutorrent_geoip_dbip_install() {
 function rutorrent_geoip_remove() {
     systemctl disable -q --now swizzin-rutorrent-geoip.timer 2> /dev/null
     systemctl stop swizzin-rutorrent-geoip.service 2> /dev/null
-    rm -f /etc/systemd/system/swizzin-rutorrent-geoip.service /etc/systemd/system/swizzin-rutorrent-geoip.timer
+    rm -f /etc/systemd/system/swizzin-rutorrent-geoip.service /etc/systemd/system/swizzin-rutorrent-geoip.timer "$RUTORRENT_GEOIP_BIN"
     systemctl daemon-reload
     rm -rf /var/lib/swizzin-geoip /srv/rutorrent/plugins/geoip-dbip
 }
@@ -1192,6 +1194,11 @@ location /rtorrent.downloads {
   }
 }
 RIN
+        # given again: box remove rutorrent took it back
+        local u
+        for u in $(_get_user_list); do
+            _www_acl_served "$u" torrents/rtorrent >> "$log" 2>&1 || echo_warn "Could not let nginx read /home/$u/torrents/rtorrent"
+        done
     fi
 }
 
