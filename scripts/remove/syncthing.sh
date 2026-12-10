@@ -15,6 +15,13 @@ apt_remove --purge syncthing
 rm -f "$syncthing_unit"
 systemctl daemon-reload
 rm -f "$syncthing_list" "$syncthing_pref" "$syncthing_keyring"
+# the users' keys, settings and index stay unless the master asks; SYNCTHING_PURGE=yes answers without a question.
+# Their synced folders always stay
+if [[ $SYNCTHING_PURGE == yes ]] || { [[ -z $SYNCTHING_PURGE ]] && ask "Delete the users' Syncthing keys, settings and index in ~/.local/state/syncthing?" N; }; then
+    for u in $(_get_user_list); do
+        rm_as_user "$u" "/home/$u/.local/state/syncthing" "/home/$u/.config/syncthing"
+    done
+fi
 rm -f /etc/nginx/apps/syncthing.conf
 nginx_reload
 rm -f /install/.syncthing.lock

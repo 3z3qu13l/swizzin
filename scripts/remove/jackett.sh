@@ -16,7 +16,8 @@ systemctl daemon-reload
 rm -f /etc/nginx/apps/jackett.conf
 nginx_reload
 if [[ -f /etc/init.d/jackett ]]; then
+    systemctl stop -q jackett
     rm /etc/init.d/jackett
     update-rc.d -f jackett remove
-    systemctl stop -q jackett
+    systemctl daemon-reload
 fi

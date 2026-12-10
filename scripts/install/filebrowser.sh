@@ -43,7 +43,7 @@ _install() {
         rm -rf "$fb_dir"
         exit 1
     }
-    _as_user "${username}" tar -xvzf - --exclude LICENSE --exclude README.md -C "/home/${username}/bin" < "$fb_dir/filebrowser.tar.gz" >> $log 2>&1 || {
+    _as_user "${username}" tar -xvzf - -C "/home/${username}/bin" filebrowser < "$fb_dir/filebrowser.tar.gz" >> $log 2>&1 || {
         echo_error "Failed to extract downloaded file"
         rm -rf "$fb_dir"
         exit 1

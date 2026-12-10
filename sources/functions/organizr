@@ -6,3 +6,20 @@
 function organizr_setup_done() {
     [[ -f /srv/organizr/data/config/config.php || -f /srv/organizr/api/config/config.php ]]
 }
+
+# organizr_set_password <user> <password>: sets the password of Organizr account <user> (case ignored) in its SQLite
+# database, hashed with bcrypt as Organizr does, as www-data; the password goes on stdin. Returns 2 when Organizr has
+# no such account, 1 when it fails
+function organizr_set_password() {
+    [[ -n $2 ]] || return 1
+    # shellcheck disable=SC2016 # PHP code
+    printf '%s' "$2" | (cd / && runuser -u www-data -- php -r '
+        $f = is_file($argv[1]) ? $argv[1] : $argv[2];
+        $c = include $f;
+        $db = new PDO("sqlite:" . rtrim($c["dbLocation"], "/") . "/" . $c["dbName"]);
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $s = $db->prepare("UPDATE users SET password = ? WHERE username = ? COLLATE NOCASE");
+        $s->execute([password_hash(stream_get_contents(STDIN), PASSWORD_BCRYPT), $argv[3]]);
+        exit($s->rowCount() > 0 ? 0 : 2);
+    ' /srv/organizr/data/config/config.php /srv/organizr/api/config/config.php "$1")
+}

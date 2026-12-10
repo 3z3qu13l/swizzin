@@ -4,11 +4,21 @@
 
 echo_log_only "Removing Transmission"
 users=($(cut -d: -f1 < /etc/htpasswd))
+# the users' torrents, resume files and stats stay unless the master asks; TRANSMISSION_PURGE=yes answers without a
+# question. The downloads in ~/transmission always stay
+purge=
+if [[ $TRANSMISSION_PURGE == yes ]] || { [[ -z $TRANSMISSION_PURGE ]] && ask "Delete the users' Transmission torrents, resume files and stats in ~/.config/transmission-daemon?" N; }; then
+    purge=1
+fi
 for u in ${users[@]}; do
     echo_log_only "Shutting down transmission@$u"
     systemctl stop transmission@"$u" >> "$log" 2>&1
     systemctl disable transmission@"$u" >> "$log" 2>&1
-    _as_user "$u" rm -f "/home/${u}/.config/transmission-daemon/settings.json"
+    if [[ -n $purge ]]; then
+        rm_as_user "$u" "/home/${u}/.config/transmission-daemon"
+    else
+        _as_user "$u" rm -f "/home/${u}/.config/transmission-daemon/settings.json"
+    fi
 done
 
 add-apt-repository --remove ppa:transmissionbt/ppa -y >> $log 2>&1

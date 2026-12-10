@@ -3,9 +3,15 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 #
-systemctl -q stop jellyfin.service
-apt_remove jellyfin jellyfin-ffmpeg
-if [[ $(dpkg-query -W -f='${db:Status-Status}' jellyfin 2> /dev/null) == installed ]]; then
+# disabled first: apt remove, unlike purge, leaves its start link
+systemctl disable -q --now jellyfin.service >> "$log" 2>&1
+# jellyfin-server's purge deletes the library and the jellyfin account: it is purged only on the answer below. The
+# others (jellyfin, jellyfin-web, jellyfin-ffmpeg<N>) hold no data
+apt_remove jellyfin-server
+others=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'jellyfin*' 2> /dev/null | awk '$1 ~ /^[ir]/ && $2 != "jellyfin-server" {print $2}')
+# shellcheck disable=SC2086 # one word per package
+[[ -n $others ]] && apt_remove --purge $others
+if [[ $(dpkg-query -W -f='${db:Status-Status}' jellyfin-server 2> /dev/null) == installed ]]; then
     echo_error "jellyfin could not be removed, see $log"
     exit 1
 fi
@@ -16,7 +22,7 @@ _media_access_drop jellyfin >> "$log" 2>&1
 # its library database, metadata and settings stay, with the account that owns them, unless the master asks;
 # JELLYFIN_PURGE=yes answers without a question
 if [[ $JELLYFIN_PURGE == yes ]] || { [[ -z $JELLYFIN_PURGE ]] && ask "Delete Jellyfin's library database, metadata and settings in /var/lib/jellyfin and /etc/jellyfin?" N; }; then
-    apt_remove --purge jellyfin jellyfin-ffmpeg
+    apt_remove --purge jellyfin-server
     rm_if_exists /var/lib/jellyfin
     # system.xml there says the server was set up: with the database gone, a reinstall would refuse to start
     rm_if_exists /etc/jellyfin

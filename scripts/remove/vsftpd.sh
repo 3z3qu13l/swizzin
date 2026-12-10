@@ -4,8 +4,9 @@
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
 
-apt_remove vsftpd
-rm /etc/vsftpd.conf
+systemctl disable -q --now vsftpd >> "$log" 2>&1
+apt_remove --purge vsftpd
+rm -f /etc/vsftpd.conf /var/log/vsftpd.log
 le_posthook_drop "systemctl restart vsftpd"
 
 rm /install/.vsftpd.lock

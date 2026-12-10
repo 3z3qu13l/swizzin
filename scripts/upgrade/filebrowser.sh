@@ -33,7 +33,7 @@ wget -O "$fb_dir/filebrowser.tar.gz" "$dlurl" >> $log 2>&1 || {
     echo_error "Failed to download archive"
     exit 1
 }
-_as_user "$username" tar -xvzf - --exclude LICENSE --exclude README.md -C "/home/${username}/bin" < "$fb_dir/filebrowser.tar.gz" >> $log 2>&1 || {
+_as_user "$username" tar -xvzf - -C "/home/${username}/bin" filebrowser < "$fb_dir/filebrowser.tar.gz" >> $log 2>&1 || {
     _as_user "$username" mv "/home/${username}/bin/filebrowser.bak" "/home/${username}/bin/filebrowser"
     rm -rf "$fb_dir"
     echo_error "Failed to extract downloaded file"

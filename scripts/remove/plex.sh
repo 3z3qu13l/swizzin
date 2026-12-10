@@ -17,6 +17,8 @@
 #
 
 function _removePlex() {
+    # disabled first: apt remove, unlike purge, leaves its start link
+    systemctl disable -q --now plexmediaserver.service >> "$log" 2>&1
     apt_remove plexmediaserver
     if [[ $(dpkg-query -W -f='${db:Status-Status}' plexmediaserver 2> /dev/null) == installed ]]; then
         echo_error "plexmediaserver could not be removed, see $log"
