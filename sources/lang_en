@@ -33,6 +33,7 @@ $L['LIBRESPEED'] = 'Speed-test type utility which allows you to measure your upl
 $L['LIDARR'] = 'Music management tool for both torrents and usenet.';
 $L['LISTENARR'] = 'Listenarr finds, downloads and organizes your audiobooks, like Sonarr does for TV shows, with metadata from Audible.';
 $L['LOUNGE'] = 'An always-on IRC client accessible through a web browser.';
+$L['MAINTAINERR'] = 'Maintainerr cleans your Plex, Jellyfin and Emby libraries: rules find unwatched or old media, show it in a "leaving soon" collection, then remove it through Sonarr and Radarr.';
 $L['MEDUSA'] = 'Medusa is an automatic Video Library Manager for TV Shows.';
 $L['MYLAR'] = 'An automated Comic Book (cbr/cbz) downloader program for use with NZB and torrents.';
 $L['NAVIDROME'] = 'Navidrome is an open source web-based music collection server and streamer.';
