@@ -5,25 +5,22 @@
 
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
-    systemctl -q is-enabled "netronome@$user" || {
-        echo_log_only "netronome@$user is not enabled, skipping"
-        continue
-    }
+    confpath="/home/${user}/.config/netronome/config.toml"
+    set_up_for netronome "$user" "$confpath" || continue
 
     atleastonerunning=true
 
-    check_service "netronome@$user" || {
+    check_enabled_service "netronome@$user" || {
         BAD=true
         continue
     }
 
-    confpath="/home/${user}/.config/netronome/config.toml"
     port=$(_user_conf_port "$user" "$confpath" port) || {
         echo_warn "No valid netronome port in $confpath"
         BAD=true
         continue
     }
-    _curl_user_config "$user" | check_port_curl "$port" "-K -" || BAD=true
+    check_user_url "$user" "$port" "$confpath" base_url || BAD=true
 done
 
 if [[ "$atleastonerunning" = "true" ]]; then

@@ -556,7 +556,7 @@ function _deluser() {
 
 function _chpasswd() {
     user="$2"
-    if ! id "$user"; then
+    if ! id "$user" > /dev/null 2>&1; then
         echo_error "User $user does not exist."
         exit 1
     fi
@@ -564,18 +564,21 @@ function _chpasswd() {
     [[ -n $3 ]] && pass="$3"
     . /etc/swizzin/sources/functions/utils
     password_check
+    # Flood changes its password only for a caller logged in with the old one
+    oldpass=$(_get_user_password "$user")
 
     master=$(cut -d: -f1 < /root/.master.info)
     if [[ $user = "$master" ]]; then
         _write_info "$user" "$pass" /root/.master.info
     fi
     _write_info "$user" "$pass" /root/"${user}".info
-    chpasswd <<< "${user}:${pass}" >> $log 2>&1
-    htpasswd -i /etc/htpasswd "$user" <<< "$pass" >> $log 2>&1
+    chpasswd <<< "${user}:${pass}" >> $log 2>&1 || echo_warn "Could not change the system password of $user (see $log)"
+    htpasswd -i /etc/htpasswd "$user" <<< "$pass" >> $log 2>&1 || webfail=1
     mkdir -p /etc/htpasswd.d/
-    (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
+    (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1) || webfail=1
+    [[ -n $webfail ]] && echo_warn "Could not change the web password of $user (see $log)"
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr bazarr btsync calibrecs shinkro deluge dispatcharr filebrowser filebrowserquantum gotify jackett kavita komga lidarr listenarr lounge medusa mylar navidrome netronome notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr superstation syncthing tautulli transmission uptimekuma; do
+    for app in autobrr bazarr btsync calibrecs shinkro deluge dispatcharr filebrowser filebrowserquantum flood gotify jackett kavita komga lidarr listenarr lounge medusa mylar navidrome netronome notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr superstation syncthing tautulli transmission uptimekuma; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 lidarr | prowlarr | radarr | sonarr)
@@ -638,6 +641,13 @@ function _chpasswd() {
                     if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/syncthing
                         syncthing_set_login "$user" "$pass" || echo_warn "Could not change the Syncthing password (see $log)"
+                    fi
+                    ;;
+                flood)
+                    # each user's own Flood, its account named after them
+                    . /etc/swizzin/sources/functions/flood
+                    if flood_has_account "$user"; then
+                        flood_set_password "$user" "$oldpass" "$pass" || echo_warn "Flood keeps its password: change it in Flood's settings (see $log)"
                     fi
                     ;;
                 kavita | komga | navidrome | ombi)
@@ -777,18 +787,20 @@ function _chpasswd() {
                     systemctl stop deluged@${user} >> $log 2>&1
                     systemctl stop deluge-web@${user} >> $log 2>&1
                     DWSALT=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
-                    DWP=$(printf %s "$pass" | swizpy swizlogin deluge-web "${DWSALT}")
+                    DWP=$(printf %s "$pass" | swizpy swizlogin deluge-web "${DWSALT}" 2>> "$log")
                     SWIZ_PASS="$pass" _rewrite_file "$user" /home/$user/.config/deluge/auth \
                         awk -F: -v u="$user" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1' ||
                         echo_warn "Could not change the Deluge daemon password of $user (see $log)"
-                    SWIZ_SALT="$DWSALT" SWIZ_SHA1="$DWP" _rewrite_file "$user" /home/$user/.config/deluge/web.conf \
-                        awk '/pwd_salt/ { $0 = "  \"pwd_salt\": \"" ENVIRON["SWIZ_SALT"] "\"," } /pwd_sha1/ { $0 = "  \"pwd_sha1\": \"" ENVIRON["SWIZ_SHA1"] "\"," } 1' ||
+                    if [[ -z $DWP ]] || ! SWIZ_SALT="$DWSALT" SWIZ_SHA1="$DWP" _rewrite_file "$user" /home/$user/.config/deluge/web.conf \
+                        awk '/pwd_salt/ { $0 = "  \"pwd_salt\": \"" ENVIRON["SWIZ_SALT"] "\"," } /pwd_sha1/ { $0 = "  \"pwd_sha1\": \"" ENVIRON["SWIZ_SHA1"] "\"," } 1'; then
                         echo_warn "Could not change the Deluge web password of $user (see $log)"
+                    fi
                     [[ $dactive == active ]] && systemctl start deluged@${user} >> $log 2>&1
                     [[ $dwactive == active ]] && systemctl start deluge-web@${user} >> $log 2>&1
                     ;;
                 lounge)
-                    su -s /bin/sh lounge -c "thelounge reset $user " <<< "${pass}" >> $log 2>&1
+                    su -s /bin/sh lounge -c "thelounge reset $user " <<< "${pass}" >> $log 2>&1 ||
+                        echo_warn "Could not change the password of $user in The Lounge (see $log)"
                     ;;
                 netronome)
                     echo -n "$pass" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user" >> "$log" 2>&1 ||
@@ -856,7 +868,7 @@ function _fix_downloads() {
 # Media servers used to be in the master's group, which also reaches everything group-readable in the
 # home. They now get named ACLs on the folders the admin chooses
 function _media_access() {
-    local a=$2 dir=$3 perm=rX uid uid_min out
+    local a=$2 dir=$3 perm=rX uid uid_min out dirs
     uid=$(id -u -- "$a" 2> /dev/null)
     uid_min=$(awk '$1 == "UID_MIN" {print $2}' /etc/login.defs)
     if [[ -z $uid ]]; then
@@ -872,6 +884,9 @@ function _media_access() {
         if [[ -n $out ]]; then echo_info "$out"; fi
         dir=$(readlink -f -- "$dir")
         echo_log_only "media-access: $a got $perm on $dir, owned by $(stat -c %U "$dir")"
+        # for its remove script, which takes these entries back (_media_access_drop)
+        dirs=$(swizdb get "media-access/$a" 2> /dev/null)
+        grep -qxF -- "$dir" <<< "$dirs" || swizdb set "media-access/$a" "${dirs:+$dirs$'\n'}$dir"
         echo_success "$a can now read $dir ($(stat -c %U "$dir")'s) and what is added to it"
     else
         echo_error "$out"

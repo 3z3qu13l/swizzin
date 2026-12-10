@@ -7,14 +7,11 @@
 
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
-    systemctl -q is-enabled "qbittorrent@$user" || {
-        echo_log_only "qbittorrent@$user is not enabled, skipping"
-        continue
-    }
+    set_up_for qBittorrent "$user" "/home/$user/.config/qBittorrent/qBittorrent.conf" || continue
 
     atleastonerunning=true
 
-    check_service "qbittorrent@$user" || {
+    check_enabled_service "qbittorrent@$user" || {
         BAD=true
         continue
     }

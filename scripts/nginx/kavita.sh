@@ -11,12 +11,13 @@ port=$(kavita_port) || {
     exit 1
 }
 
-if [[ -f /install/.kavita.lock ]]; then
-    systemctl stop kavita
-    _kavita_set '.IpAddresses = "127.0.0.1" | .BaseUrl = "/kavita/"'
-    systemctl start kavita
-else
-    _kavita_set '.IpAddresses = "127.0.0.1" | .BaseUrl = "/kavita/"'
+if ! _as_user "$(_get_master_username)" jq -e '.IpAddresses == "127.0.0.1" and .BaseUrl == "/kavita/"' "$kavita_settings" > /dev/null 2>&1; then
+    active=$(systemctl is-active kavita)
+    [[ $active == "active" ]] && systemctl stop kavita
+    _kavita_set '.IpAddresses = "127.0.0.1" | .BaseUrl = "/kavita/"' || echo_warn "Could not move Kavita to 127.0.0.1 under /kavita/ (see $log)"
+    if [[ $active == "active" ]]; then
+        systemctl start kavita
+    fi
 fi
 
 # the master's nginx password stays in front until Kavita has an admin (kavita_create_admin)

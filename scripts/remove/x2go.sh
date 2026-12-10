@@ -17,5 +17,9 @@
 #
 #################################################################################
 apt_remove --purge x2goserver* xfce4*
+# from the x2go repository (Debian): its key, trusted for every repository
+if [[ $(dpkg-query -W -f='${db:Status-Status}' x2go-keyring 2> /dev/null) == installed ]]; then
+    apt_remove --purge x2go-keyring
+fi
 rm /install/.x2go.lock
-rm -f /etc/apt/sources.list.d/x2go*
+rm -f /etc/apt/sources.list.d/x2go* /usr/share/keyrings/x2go-archive-keyring.gpg

@@ -25,3 +25,4 @@ case "$(_os_arch)" in
         apt_install --only-upgrade calibre
         ;;
 esac
+echo_success "Calibre upgraded"

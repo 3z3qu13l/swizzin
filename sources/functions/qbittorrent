@@ -530,6 +530,8 @@ Type=$type
 User=%i
 Group=%i
 ExecStart=/usr/bin/qbittorrent-nox
+Restart=on-failure
+RestartSec=10
 
 [Install]
 WantedBy=multi-user.target
@@ -589,11 +591,16 @@ function qbittorrent_webui_setting() {
     runuser -u "$1" -- timeout 5 awk -F= -v k="$2" '/^\[/ {s = $0} s == "[WebUI]" && $1 == k {print $2; f = 1; exit} s == "[Preferences]" && $1 == "WebUI\\" k && !o {o = 1; v = $2} END {if (!f && o) print v}' "/home/$1/.config/qBittorrent/qBittorrent.conf" 2> /dev/null
 }
 
+# qbittorrent_chpasswd <user> <password>: sets the user's WebUI password, qBittorrent stopped meanwhile; warns when it fails
 function qbittorrent_chpasswd() {
     user=$1
     password=$2
     active=$(systemctl is-active qbittorrent@${user})
-    hashed=$(printf %s "$password" | swizpy swizlogin qbittorrent)
+    hashed=$(printf %s "$password" | swizpy swizlogin qbittorrent 2>> "$log")
+    if [[ -z $hashed ]]; then
+        echo_warn "Could not change the qBittorrent password of ${user} (see $log)"
+        return 1
+    fi
     systemctl stop qbittorrent@${user}
     # the hash through the environment, out of the process list; 5.3 keeps it as Password_PBKDF2 in [WebUI]
     QBT_HASH="\"@ByteArray($hashed)\"" _rewrite_file "${user}" /home/${user}/.config/qBittorrent/qBittorrent.conf awk '

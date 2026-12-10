@@ -14,8 +14,8 @@ app_configdir="/home/$user/.config/${app_name^}"
 app_dir="/opt/${app_name^}"
 app_lockname="$app_name"
 
-# PROWLARR_PURGE=yes or no answers without a question
-if [[ $PROWLARR_PURGE == yes ]] || { [[ -z $PROWLARR_PURGE ]] && ask "Would you like to purge the configuration?" Y; }; then
+# its indexers and settings stay unless the master asks; PROWLARR_PURGE=yes answers without a question
+if [[ $PROWLARR_PURGE == yes ]] || { [[ -z $PROWLARR_PURGE ]] && ask "Delete Prowlarr's indexers and settings in ${app_configdir}?" N; }; then
     purgeapp="True"
 else
     purgeapp="False"
@@ -25,7 +25,7 @@ remove_unit "$app_name"
 rm -rf "$app_dir"
 
 if [[ "$purgeapp" = "True" ]]; then
-    rm -rf "$app_configdir"
+    rm_as_user "$user" "$app_configdir"
 fi
 
 if [[ -f /install/.nginx.lock ]]; then

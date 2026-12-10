@@ -5,19 +5,20 @@
 
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
-    systemctl -q is-enabled "nzbget@$user" || {
-        echo_log_only "nzbget@$user is not enabled, skipping"
-        continue
-    }
+    confpath="/home/${user}/nzbget/nzbget.conf"
+    set_up_for NZBGet "$user" "$confpath" || continue
 
     atleastonerunning=true
 
-    check_service "nzbget@$user" || {
+    check_enabled_service "nzbget@$user" || {
         BAD=true
         continue
     }
-    confpath="/home/${user}/nzbget/nzbget.conf"
-    port=$(grep 'ControlPort' "$confpath" | cut -d= -f2)
+    port=$(_user_conf_port "$user" "$confpath" ControlPort) || {
+        echo_warn "No valid ControlPort in $confpath"
+        BAD=true
+        continue
+    }
     # NZBGet answers, and asks for its login: other local accounts must not get in without it
     check_login_asked "NZBGet of ${user}" "http://127.0.0.1:${port}/jsonrpc/version" || BAD=true
 done

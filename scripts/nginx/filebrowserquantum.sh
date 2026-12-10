@@ -17,12 +17,11 @@ _rewrite_config() {
 }
 
 if ! grep -q '^  trustProxyHeaders:' "$config"; then
-    if [[ -f /install/.filebrowserquantum.lock ]]; then
-        systemctl stop filebrowserquantum
-        _rewrite_config
+    active=$(systemctl is-active filebrowserquantum)
+    [[ $active == "active" ]] && systemctl stop filebrowserquantum
+    _rewrite_config
+    if [[ $active == "active" ]]; then
         systemctl start filebrowserquantum
-    else
-        _rewrite_config
     fi
 fi
 

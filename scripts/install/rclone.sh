@@ -100,7 +100,7 @@ echo_progress_done
 
 touch /install/.rclone.lock
 echo_success "Rclone installed"
-echo_info "Setup Rclone remote named \"gdrive\" And run sudo systemctl start rclone@username.service"
+echo_info "Setup Rclone remote named \"gdrive\" And run sudo systemctl enable --now rclone@username.service"
 if [[ -z $allow_other ]]; then
     echo_info "Only its own user can read the mount. To let Plex, Emby or Jellyfin read it (this stops the running mounts): box remove rclone && RCLONE_ALLOW_OTHER=yes box install rclone"
     if grep -qx 'user_allow_other' /etc/fuse.conf 2> /dev/null; then

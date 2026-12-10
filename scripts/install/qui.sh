@@ -24,6 +24,8 @@ Type=$type
 User=%i
 Group=%i
 ExecStart=/usr/bin/qui serve --config-dir=/home/%i/.config/qui/
+Restart=on-failure
+RestartSec=10
 
 [Install]
 WantedBy=multi-user.target

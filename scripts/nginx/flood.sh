@@ -50,7 +50,7 @@ done
 if ! grep -q -- '--baseuri=/flood' "$flood_unit" || grep -q -- ' --host=0\.0\.0\.0' "$flood_unit"; then
     sed -i -e '/ExecStart=/ s/ --host=0\.0\.0\.0//g' -e '/ExecStart=/ {/--baseuri=\/flood/! s/$/ --baseuri=\/flood/}' "$flood_unit"
     systemctl daemon-reload
+    for u in "${users[@]}"; do
+        systemctl try-restart "flood@${u}"
+    done
 fi
-for u in "${users[@]}"; do
-    systemctl try-restart "flood@${u}"
-done

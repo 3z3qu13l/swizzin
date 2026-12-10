@@ -9,11 +9,6 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 MASTER=$(cut -d: -f1 < /root/.master.info)
-isactive=$(systemctl is-active jackett@$MASTER)
-if [[ $isactive == "active" ]]; then
-    systemctl stop jackett@$MASTER
-fi
-systemctl stop jackett@$MASTER
 if [[ ! -f /etc/nginx/apps/jackett.conf ]]; then
     cat > /etc/nginx/apps/jackett.conf << RAD
 location /jackett {
@@ -31,9 +26,12 @@ fi
 
 #shellcheck source=sources/functions/jackett
 . /etc/swizzin/sources/functions/jackett
-# on 127.0.0.1 only: its own port would skip nginx's password
-_jackett_set '.BasePathOverride = "/jackett" | .AllowExternal = false'
-
-if [[ $isactive == "active" ]]; then
-    systemctl start jackett@$MASTER
+# on 127.0.0.1 only: its own port would skip nginx's password. It writes its config when it stops: stopped only for a change
+if ! _as_user "$MASTER" jq -e '.BasePathOverride == "/jackett" and .AllowExternal == false' "$(jackett_config)" > /dev/null 2>&1; then
+    isactive=$(systemctl is-active jackett@$MASTER)
+    [[ $isactive == "active" ]] && systemctl stop jackett@$MASTER
+    _jackett_set '.BasePathOverride = "/jackett" | .AllowExternal = false' || echo_warn "Could not move Jackett to 127.0.0.1 under /jackett (see $log)"
+    if [[ $isactive == "active" ]]; then
+        systemctl start jackett@$MASTER
+    fi
 fi

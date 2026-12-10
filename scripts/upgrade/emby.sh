@@ -42,6 +42,7 @@ if dpkg --compare-versions ${latest} gt ${current}; then
         fi
         exit 1
     fi
+    echo_success "Emby upgraded to ${latest}"
 else
     echo_info "Emby is already up to date!"
 fi

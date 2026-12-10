@@ -45,6 +45,8 @@ Type=simple
 User=$CALIBRE_LIBRARY_USER
 Group=$CALIBRE_LIBRARY_USER
 ExecStart=/usr/bin/calibre-server --max-opds-items=30 --max-opds-ungrouped-items=100 --port 8089 --enable-auth --userdb=$(calibrecs_userdb "$CALIBRE_LIBRARY_USER") "${CALIBRE_LIBRARY_PATH:=CALIBRE_LIBRARY_PATH_GOES_HERE}"
+Restart=on-failure
+RestartSec=10
 
 
 [Install]

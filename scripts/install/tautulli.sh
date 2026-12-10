@@ -73,6 +73,9 @@ GuessMainPID=no
 Type=forking
 User=tautulli
 Group=nogroup
+# always: with no main PID (GuessMainPID=no), systemd sees a crash as a clean exit, which on-failure ignores
+Restart=always
+RestartSec=10
 
 [Install]
 WantedBy=multi-user.target

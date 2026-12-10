@@ -4,7 +4,7 @@
 
 apt_remove webmin
 rm -rf /etc/webmin
-rm /etc/apt/sources.list.d/webmin.list
+rm -f /etc/apt/sources.list.d/webmin.list /etc/apt/sources.list.d/webmin.list.save /etc/apt/trusted.gpg.d/webmin*.gpg /usr/share/keyrings/webmin-archive-keyring.gpg
 
 if [[ -f /install/.nginx.lock ]]; then
     rm /etc/nginx/apps/webmin.conf

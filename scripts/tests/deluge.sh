@@ -5,18 +5,15 @@
 
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
-    systemctl -q is-enabled "deluged@$user" || {
-        echo_log_only "deluged@$user is not enabled, skipping"
-        continue
-    }
+    set_up_for Deluge "$user" "/home/$user/.config/deluge/core.conf" || continue
 
-    check_service "deluged@$user" || {
+    check_enabled_service "deluged@$user" || {
         BAD=true
         continue
     }
 
     d_port=$(_as_user "$user" jq -r '.["daemon_port"]' /home/"$user"/.config/deluge/core.conf | grep -e '^[0-9]*$')
-    check_port "$d_port"
+    check_port "$d_port" || BAD=true
 done
 
 evaluate_bad "deluge"

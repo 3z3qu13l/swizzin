@@ -8,15 +8,15 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx
 fi
 
-rm -f /etc/apt/sources.list.d/ombi.list
+rm -f /etc/apt/sources.list.d/ombi.list /usr/share/keyrings/ombi-archive-keyring.gpg
 rm -f /etc/apt/preferences.d/ombi
 
 # installed from its GitHub release (Debian 13 and later), not from apt
 github=
 ombi_from_apt || github=1
 
-# OMBI_PURGE=yes or no answers without a question
-if [[ $OMBI_PURGE == yes ]] || { [[ -z $OMBI_PURGE ]] && ask "Would you like to purge the configuration?" Y; }; then
+# its users, requests and settings stay unless the master asks; OMBI_PURGE=yes answers without a question
+if [[ $OMBI_PURGE == yes ]] || { [[ -z $OMBI_PURGE ]] && ask "Delete Ombi's users, requests and settings in /etc/Ombi?" N; }; then
     [[ -z $github ]] && apt_remove ombi --purge
     if [[ -d /opt/ombi ]]; then
         rm -rf /opt/ombi

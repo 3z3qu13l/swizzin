@@ -6,7 +6,7 @@ user=$(cut -d: -f1 < /root/.master.info)
 
 remove_unit sabnzbd
 rm -rf /opt/sabnzbd
-_as_user "$user" rm -rf "/home/$user/.config/sabnzbd"
+rm_as_user "$user" "/home/$user/.config/sabnzbd"
 rm -rf /opt/.venv/sabnzbd
 if [ -z "$(ls -A /opt/.venv)" ]; then
     rm -rf /opt/.venv

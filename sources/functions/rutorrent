@@ -1195,12 +1195,14 @@ RIN
     fi
 }
 
+# Writes the ruTorrent config of each user who has none (their home, their rTorrent socket); fails if one could not be
 function rutorrent_user_config() {
+    local rc=0
     users=($(_get_user_list))
     for user in "${users[@]}"; do
         if [[ ! -f /srv/rutorrent/conf/users/${user}/config.php ]]; then
             mkdir -p /srv/rutorrent/conf/users/${user}/
-            cat > /srv/rutorrent/conf/users/${user}/config.php << RUU
+            cat > /srv/rutorrent/conf/users/${user}/config.php << RUU || rc=1
 <?php
 \$topDirectory = '/home/${user}';
 \$scgi_port = 0;
@@ -1210,6 +1212,7 @@ function rutorrent_user_config() {
 RUU
         fi
     done
+    return $rc
 }
 
 function rutorrent_fix_quota() {

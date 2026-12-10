@@ -164,6 +164,8 @@ Group=${user}
 UMask=0002
 Restart=on-failure
 RestartSec=5
+# Bazarr exits -100 (EXIT_INTERRUPT) when stopped
+SuccessExitStatus=156
 Type=simple
 ExecStart=/opt/.venv/bazarr/bin/python3 /opt/bazarr/bazarr.py
 WorkingDirectory=/opt/bazarr

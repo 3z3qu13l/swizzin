@@ -20,6 +20,7 @@ if library=$(swizdb get calibre/library_path) && library=$(readlink -f -- "$libr
     chown -R --from=calibreweb "$(stat -c %U "$library")": "$library"
     _media_acl_drop calibreweb "$library" >> "$log" 2>&1
 fi
+_media_access_drop calibreweb >> "$log" 2>&1
 userdel calibreweb -f -r >> "$log" 2>&1
 
 if [ ! -f /install/.calibrecs.lock ] && [ ! -f /install/.calibre.lock ]; then

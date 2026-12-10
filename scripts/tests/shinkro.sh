@@ -5,26 +5,22 @@
 
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
-    systemctl -q is-enabled "shinkro@$user" || {
-        echo_log_only "shinkro@$user is not enabled, skipping"
-        continue
-    }
+    confpath="/home/${user}/.config/shinkro/config.toml"
+    set_up_for shinkro "$user" "$confpath" || continue
 
     atleastonerunning=true
 
-    check_service "shinkro@$user" || {
+    check_enabled_service "shinkro@$user" || {
         BAD=true
         continue
     }
 
-    confpath="/home/${user}/.config/shinkro/config.toml"
-    port=$(grep -e '^Port' "$confpath" | cut -d' ' -f3)
-    echo_log_only "Checking if port $port/shinkro is reachable via curl"
-    #shinkro run on port/BaseUrl and needs to query it instead of just port for this test
-    curl -sSfLk http://127.0.0.1:"$port"/shinkro/ -o /dev/null >> "$log" 2>&1 || {
-        echo_warn "Querying http://127.0.0.1:$port/shinkro/ failed"
+    port=$(_user_conf_port "$user" "$confpath" Port) || {
+        echo_warn "No valid shinkro Port in $confpath"
         BAD=true
+        continue
     }
+    check_user_url "$user" "$port" "$confpath" BaseUrl || BAD=true
 done
 
 if [[ "$atleastonerunning" = "true" ]]; then

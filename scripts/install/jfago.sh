@@ -33,10 +33,13 @@ chown jfago: /opt/jfago -R
 cat > /etc/systemd/system/jfago.service << EOF
 [Unit]
 Description=An account management system for Jellyfin.
-After=network.target
+Wants=network-online.target
+After=network-online.target
 [Service]
 ExecStart=$(jfago_exec)
 User=jfago
+Restart=on-failure
+RestartSec=10
 
 [Install]
 WantedBy=multi-user.target

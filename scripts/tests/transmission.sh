@@ -5,14 +5,11 @@
 
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
-    systemctl -q is-enabled "transmission@$user" || {
-        echo_log_only "transmission@$user is not enabled, skipping"
-        continue
-    }
+    set_up_for Transmission "$user" "/home/$user/.config/transmission-daemon/settings.json" || continue
 
     atleastonerunning=true
 
-    check_service "transmission@$user" || {
+    check_enabled_service "transmission@$user" || {
         BAD=true
         continue
     }

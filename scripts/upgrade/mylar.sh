@@ -14,4 +14,5 @@ if [[ -f /install/.mylar.lock ]]; then
     systemctl daemon-reload -q
     systemctl -q restart mylar
     echo_progress_done "Done!"
+    echo_success "Mylar upgraded"
 fi

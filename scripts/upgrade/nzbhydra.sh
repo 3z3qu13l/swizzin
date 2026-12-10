@@ -53,6 +53,7 @@ if [[ -z $localversion ]] || dpkg --compare-versions ${localversion#v} lt ${late
         systemctl restart nzbhydra
     fi
     echo_progress_done "Installed"
+    echo_success "NZBHydra upgraded to ${latestversion}"
 else
     echo_info "Installed version (${localversion}) matches latest version (${latestversion})."
     exit 0

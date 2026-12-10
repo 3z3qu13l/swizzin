@@ -41,6 +41,9 @@ function _install_wg() {
 
     PKGS=(wireguard qrencode iptables)
 
+    for pkg in "${PKGS[@]}" wireguard-tools; do
+        check_installed "$pkg" || wg_added+=("$pkg")
+    done
     apt_update
     apt_install --recommends ${PKGS[@]}
 
@@ -61,7 +64,7 @@ $(dpkg -l | awk '{print $2}' | grep headers | grep amd64 | grep -v linux-headers
 
 You may be able to resolve this error with \`apt install linux-headers-$(uname -r)\` or a system reboot. If you are using a custom kernel, your package names may differ.
 Please consult the swizzin log for further info if required."
-        exit 1
+        return 1
     fi
     systemctl daemon-reload -q
     echo_progress_done
@@ -69,6 +72,21 @@ Please consult the swizzin log for further info if required."
     # its own file so box remove can drop it, and trixie no longer reads /etc/sysctl.conf at boot
     echo "net.ipv4.ip_forward = 1" > /etc/sysctl.d/60-swizzin-wireguard.conf
     sysctl -q -p /etc/sysctl.d/60-swizzin-wireguard.conf >> "$log" 2>&1
+}
+
+# _undo_wg: takes back what this run added, so a failed install leaves the admin's own WireGuard, packages and IP
+# forwarding as they were
+function _undo_wg() {
+    local id
+    for id in "${wg_written[@]}"; do
+        systemctl disable --now -q "wg-quick@wg${id}" 2>> "$log"
+        rm -f "/etc/wireguard/wg${id}.conf"
+    done
+    [[ -n $wg_dir_before ]] || rmdir /etc/wireguard 2>> "$log"
+    rm -f /etc/sysctl.d/60-swizzin-wireguard.conf /install/.wireguard.lock
+    [[ $wg_forward_before == 0 ]] && sysctl -q -w net.ipv4.ip_forward=0
+    sysctl -q --system > /dev/null 2>&1
+    ((${#wg_added[@]})) && apt_remove "${wg_added[@]}"
 }
 
 function _mkconf_wg() {
@@ -93,6 +111,7 @@ function _mkconf_wg() {
     net=$(id -u $u | cut -c 1-3)
     sub=$(id -u $u | rev | cut -c 1 | rev)
     subnet=10.$net.$sub.
+    wg_written+=("$(id -u $u)")
     cat > /etc/wireguard/wg$(id -u $u).conf << EOWGS
 [Interface]
 Address = ${subnet}1
@@ -179,7 +198,14 @@ if [[ -n $1 ]]; then
     exit 0
 fi
 
-_install_wg
+wg_added=() wg_written=()
+[[ -d /etc/wireguard ]] && wg_dir_before=1
+wg_forward_before=$(sysctl -n net.ipv4.ip_forward)
+_install_wg || {
+    _undo_wg
+    exit 1
+}
+echo "$wgiface" > /install/.wireguard.lock
 
 users=($(_get_user_list))
 started=
@@ -188,8 +214,9 @@ for u in ${users[@]}; do
 done
 if [[ -z $started ]]; then
     echo_error "No user's WireGuard tunnel started: WireGuard is not installed (see $log)"
+    _undo_wg
     exit 1
 fi
-echo "$wgiface" > /install/.wireguard.lock
 masteruser=$(_get_master_username)
+echo_success "Wireguard installed"
 echo_info "Configuration QR code can be generated with the following command:\n${bold}qrencode -t ansiutf8 < /home/$masteruser/.wireguard/$masteruser.conf"

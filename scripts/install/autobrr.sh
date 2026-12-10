@@ -24,6 +24,8 @@ Type=$type
 User=%i
 Group=%i
 ExecStart=/usr/bin/autobrr --config=/home/%i/.config/autobrr/
+Restart=on-failure
+RestartSec=10
 
 [Install]
 WantedBy=multi-user.target
@@ -95,8 +97,8 @@ logLevel = "DEBUG"
 sessionSecret = "${sessionSecret}"
 CFG
 
-        _get_user_password "$user" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" create-user "$user" || {
-            echo_error "Failed to execute autobrrctl command"
+        _get_user_password "$user" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" create-user "$user" >> "$log" 2>&1 || {
+            echo_error "Failed to execute autobrrctl command (see $log)"
             exit 1
         }
 

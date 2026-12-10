@@ -33,6 +33,7 @@ for u in ${users}; do
     echo_progress_start "Upgrading nzbget for $u"
     if ! (cd / && runuser -u "$u" -- sh "$nzbget_installer" --destdir /home/$u/nzbget) >> $log 2>&1; then
         echo_warn "The nzbget installer failed for $u, see $log"
+        failed=1
         continue
     fi
     systemctl try-restart nzbget@${u} >> $log 2>&1
@@ -43,3 +44,5 @@ echo_progress_start "Cleaning up"
 rm -rf "$nzbget_dir"
 
 echo_progress_done
+[[ -n $failed ]] && exit 1
+echo_success "NZBGet upgraded to ${latest}"

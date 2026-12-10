@@ -27,6 +27,25 @@ check_service() {
     }
 }
 
+# set_up_for <app> <user> <file>: true when the file the app's install writes for this user exists (checked as the user),
+# else logs that the user is skipped: the app was never set up for them, such as a user added before it was installed
+set_up_for() {
+    _test_as "$2" -e "$3" && return 0
+    echo_log_only "$1 is not set up for $2, skipping"
+    return 1
+}
+
+# check_enabled_service <unit>: fails, with a warning for each, unless the unit is enabled (starts at boot) and active
+check_enabled_service() {
+    local ret=0
+    systemctl -q is-enabled "$1" 2> /dev/null || {
+        echo_warn "$1 is not enabled"
+        ret=1
+    }
+    check_service "$1" || ret=1
+    return $ret
+}
+
 # Attempts to verify that the reverse proxy configuration for an application accessible at https://localhost/$1  is accessible.
 check_nginx() {
     if [ ! -f /install/.nginx.lock ]; then
@@ -90,6 +109,19 @@ local_url() {
     base=${base%/}
     [[ $base =~ ^[A-Za-z0-9/_-]*$ ]] || base=
     echo "http://127.0.0.1:${1}/${base:+$base/}"
+}
+
+# check_user_url <user> <port> <conf> <key>: fails unless the user's app answers, with their login, at its local_url, the
+# base path read as the user from the line <key> = "..." of its config: off its base path, the app answers 404
+check_user_url() {
+    local base url
+    base=$(_as_user "$1" timeout 5 sed -nE "s/^$4[[:space:]]*=[[:space:]]*\"([^\"]*)\".*/\1/p" "$3" 2> /dev/null | head -1)
+    url=$(local_url "$2" "$base")
+    echo_log_only "Checking if $url is reachable via curl"
+    _curl_user_config "$1" | curl -sSfLk -K - "$url" -o /dev/null >> "$log" 2>&1 || {
+        echo_warn "Querying $url failed"
+        return 1
+    }
 }
 
 # check_login_asked <name> <url>: fails unless the app answers 401 at this local URL to a request without its login, as

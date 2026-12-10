@@ -69,3 +69,4 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 touch /install/.qbittorrent.lock
+echo_success "qBittorrent installed"

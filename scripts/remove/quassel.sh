@@ -17,7 +17,16 @@
 #
 #################################################################################
 
-apt_remove quassel-core
+#shellcheck source=sources/functions/quassel
+. /etc/swizzin/sources/functions/quassel
+
+# the accounts, networks and logs stay for a later install unless the master asks; QUASSEL_PURGE=yes answers without a question
+if [[ $QUASSEL_PURGE == yes ]] || { [[ -z $QUASSEL_PURGE ]] && ask "Delete the Quassel core's accounts, networks and chat logs in ${quassel_dir}?" N; }; then
+    apt_remove --purge quassel-core
+    rm -rf "$quassel_dir"
+else
+    apt_remove quassel-core
+fi
 # older installs moved the init script aside
 rm -f /etc/init.d/quasselcore.BAK
 rm /install/.quassel.lock
