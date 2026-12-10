@@ -63,6 +63,7 @@ export -f _get_master_username
 function _no_terminal() {
     ! { : < /dev/tty; } 2> /dev/null
 }
+export -f _no_terminal
 
 # Will recurse if $pass isn't set or isn't valid
 function password_check() {

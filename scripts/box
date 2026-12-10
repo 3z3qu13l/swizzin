@@ -402,7 +402,9 @@ function _adduser() {
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
 
     if [[ -f /install/.quota.lock ]]; then
-        bash /etc/swizzin/scripts/setdisk "$user"
+        # setdisk asks the size when it gets none: max sets no limit
+        if [[ -z $QUOTA_SIZE ]] && { [[ "$UNATTEND" == 'true' ]] || _no_terminal; }; then QUOTA_SIZE=max; fi
+        bash /etc/swizzin/scripts/setdisk "$user" "$QUOTA_SIZE"
     fi
 
     chmod 750 /home/"${user}"
