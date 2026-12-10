@@ -36,7 +36,7 @@ else
 fi
 echo_progress_done
 
-apt_remove wireguard wireguard-tools wireguard-dkms qrencode
+apt_remove --purge wireguard wireguard-tools wireguard-dkms qrencode
 
 # installs from the Debian 9/10 era took WireGuard from unstable: update/wireguard.sh sends them here
 if [[ -f /etc/apt/sources.list.d/unstable.list || -f /etc/apt/preferences.d/limit-unstable ]]; then

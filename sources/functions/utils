@@ -1,8 +1,8 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
 # nginx reload and compression, root-owned build trees, build resources, release swap with rollback, deletion as a
-# user, unit removal, per-user binary apps, release binaries in /usr/bin, app docs links, exec /tmp for builds,
-# temporary paths removed on exit
+# user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin, app docs links, exec /tmp for
+# builds, temporary paths removed on exit
 
 # Handles rar installation for all distros and architectures
 function install_rar() {
@@ -87,6 +87,9 @@ function check_swap_on() {
             echo_error "Cannot continue with install because swap file could not be created. Does device have 2GB of free space?"
             exit 1
         }
+        # read by check_swap_off; the swapped memory is root's only
+        swap=true
+        chmod 600 /.swapfile
         mkswap /.swapfile > /dev/null 2>&1
         swapon /.swapfile > /dev/null 2>&1
         echo_progress_done 'Swap enabled'
@@ -281,6 +284,27 @@ function remove_unit() {
         rmdir /etc/systemd/system/"$unit".service.d 2> /dev/null
     done
     systemctl daemon-reload
+}
+
+# disable_rival_apps <app> <unit>...: disables the running units that cannot run beside <app> once the master agrees
+# (<APP>_DISABLE_OTHER=yes or no answers without a question), else stops the install with exit 1
+function disable_rival_apps() {
+    local app=$1 var unit active=()
+    shift
+    var=${app^^}_DISABLE_OTHER
+    for unit in "$@"; do
+        [[ $(systemctl is-active "$unit") == active ]] && active+=("$unit")
+    done
+    ((${#active[@]})) || return 0
+    echo_info "${active[*]} cannot run at the same time as ${app}. Your install of ${active[*]} will remain"
+    if [[ ${!var} == yes ]] || { [[ -z ${!var} ]] && ask "Do you want to disable ${active[*]}?" Y; }; then
+        echo_progress_start "Disabling ${active[*]}"
+        systemctl disable -q --now "${active[@]}" >> "$log" 2>&1
+        echo_progress_done
+    else
+        echo_error "${app} is not installed while ${active[*]} runs (${var}=yes disables it without a question)"
+        exit 1
+    fi
 }
 
 # upgrade_peruser_app <app> <owner/repo>: unless /install/.<app>.tag (written by <app>_download_latest) already holds the repo's

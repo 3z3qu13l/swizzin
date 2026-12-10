@@ -16,9 +16,27 @@
 #   under the GPL along with build & install instructions.
 #
 #################################################################################
-username=$(cut -d: -f1 < /root/.master.info)
+#shellcheck source=sources/functions/quota
+. /etc/swizzin/sources/functions/quota
 
-sed -i 's/,usrjquota=aquota.user,jqfmt=vfsv1//g' /etc/fstab
+mnt=$(quota_mount)
+quotaoff -u "$mnt" >> "$log" 2>&1
+# the kernel keeps its quota file locked while quotas are on
+if quota_on "$mnt"; then
+    echo_warn "User quotas are still on for $mnt: ${mnt%/}/aquota.user is kept"
+else
+    rm -f "${mnt%/}/aquota.user"
+fi
+quota_fstab_strip
+
+if [[ -f /srv/rutorrent/plugins/diskspace/action.php ]]; then
+    #shellcheck source=sources/functions/rutorrent
+    . /etc/swizzin/sources/functions/rutorrent
+    # ruTorrent's own version, which the install replaced
+    rutorrent_git checkout HEAD -- plugins/diskspace/action.php >> "$log" 2>&1 ||
+        echo_warn "ruTorrent's diskspace plugin keeps swizzin's quota version (it shows the whole disk once quotas are off)"
+fi
+
 apt_remove quota
 rm /etc/sudoers.d/quota
 rm /install/.quota.lock
