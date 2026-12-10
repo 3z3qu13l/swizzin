@@ -29,7 +29,7 @@ This fork works on `master`: branch from it and target it with your PR. `box upd
 ## Requirements for consideration
 We expect the following criteria from a PR. You're more than welcome to ask us how to achieve any of these that you are not familiar with, and we'll be happy to help.
 - A completed checklist
-- No `shellcheck`/`shfmt` errors or warnings: `pre-commit run --from-ref origin/master --to-ref HEAD` passes.
+- No `shellcheck`/`shfmt` errors: `pre-commit run --from-ref origin/master --to-ref HEAD` passes. It only fails on shellcheck errors: also read the warnings (`shellcheck <file>` without `--severity`) and fix those in your code.
 - A proof of the changes being tested
 
 You are welcome to submit PRs that do not fit this spec, but they are required to be marked as Draft PRs and preferrably pre-pended with `WIP: ` at the beginning of the PR title. If that is the case, please mention what your outstanding TODOs for the PR are.
@@ -71,7 +71,8 @@ We are a 4-space gang. Please make sure to run your code through `shfmt` with th
 ### Before pushing
 Run `pre-commit run --from-ref origin/master --to-ref HEAD` before every `git push`, not only before opening the PR, and after every fix commit.
 
-- It is the command the `lint` workflow runs, with the versions pinned in `.pre-commit-config.yaml`: shfmt, shellcheck with `-x` (it follows the files a script sources), ruff and the shebang check.
+- It is the command the `lint` workflow runs, with the versions pinned in `.pre-commit-config.yaml`: shfmt, shellcheck following the files a script sources (`external-sources=true` in `.shellcheckrc`), ruff and the shebang check. The workflow also runs `python3 -m unittest discover -s tests/python`: run it too when `sources/python` or `tests/python` changes.
+- Commit first: it takes the list of files from the commits that differ from `master`, then checks them as they are on disk. An uncommitted change or a new file not yet committed is not what the CI will see.
 - It checks every file the branch changed since `master`, not only the last commit: a fix in one file can break the check of another that sources it (a function defined twice, a helper sourced after its first use).
 - `bash -n` and `shfmt` alone do not replace it: they miss what shellcheck reports.
 - On Windows, `pip install pre-commit` and run it as `python -m pre_commit ...`; the hooks install their own shellcheck and shfmt.
