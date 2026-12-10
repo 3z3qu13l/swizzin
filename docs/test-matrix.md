@@ -164,10 +164,10 @@ Legend: ☐ to test, — not provided, gen. generic test.
 
 ## Removed applications
 
-These can no longer be installed. Only `box remove` remains, for servers that still have them: airsonic, autodl, mango, pyload, rapidleech, readarr, xmrig.
+These can no longer be installed. Only `box remove` remains, for servers that still have them: autodl, mango, pyload, rapidleech, readarr, xmrig.
 
 - [ ] On a server that has one (`/install/.<app>.lock`), `box remove <app>` removes it and leaves nothing behind.
-- [ ] `box install <app>` answers "Package <app> not found" (with a hint for airsonic, rapidleech and xmrig) and exits with `1`.
+- [ ] `box install <app>` answers "Package <app> not found" (with a hint for rapidleech and xmrig) and exits with `1`.
 
 ## Commands that are not about one app
 

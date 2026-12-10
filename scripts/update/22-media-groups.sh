@@ -22,9 +22,9 @@ fi
 marker=/install/.media-groups.info
 [[ -f $marker ]] && exit 0
 
-declare -A unit=([plex]=plexmediaserver [emby]=emby-server [jellyfin]=jellyfin [airsonic]=airsonic [calibreweb]=calibreweb)
+declare -A unit=([plex]=plexmediaserver [emby]=emby-server [jellyfin]=jellyfin [calibreweb]=calibreweb)
 found=()
-for a in plex emby jellyfin airsonic calibreweb; do
+for a in plex emby jellyfin calibreweb; do
     id -u "$a" > /dev/null 2>&1 || continue
     # without its group, Jellyfin would lose its certificate
     if [[ $a == jellyfin && -d $ssl ]] && ! getfacl -cp "$ssl" 2> /dev/null | grep -q '^user:jellyfin:'; then continue; fi

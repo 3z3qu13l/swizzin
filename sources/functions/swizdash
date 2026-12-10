@@ -138,7 +138,8 @@ function swizdash_ptrace() {
     fi
 }
 
-function swizdash_systemd() {
+# Writes swizdash.socket and swizdash.service, without enabling, starting or stopping them
+function swizdash_units() {
     local master
     master=$(_get_master_username)
     # systemd opens the socket for nginx (www-data), the dashboard never joins that group
@@ -178,10 +179,26 @@ RestartSec=5
 ProtectSystem=full
 ProtectHome=read-only
 PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# systemd sets these filters before it switches to User=, so they do not imply NoNewPrivileges (checked: NoNewPrivs 0).
+# Left out: NoNewPrivileges (sudo to the helper refuses to run), PrivateDevices (smartctl reads the disks),
+# MemoryDenyWriteExecute (the V8 JIT), capability limits (they bind the root helper too),
+# UMask=0027 (sudo keeps it: the helper's job files would be unreadable to the dashboard)
 
 [Install]
 WantedBy=multi-user.target
 SERVICE
+}
+
+# Writes the units, enables them and starts swizdash
+function swizdash_systemd() {
+    swizdash_units
     # an older swizdash.service owned /run/swizdash: stop it before the socket takes the folder
     systemctl stop swizdash.socket swizdash > /dev/null 2>&1
     systemctl daemon-reload
