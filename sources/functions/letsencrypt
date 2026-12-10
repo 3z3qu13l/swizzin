@@ -1,5 +1,5 @@
 #!/bin/bash
-# Let's Encrypt helpers: certificate check, Cloudflare API calls, renewal hooks giving the new certificate to vsftpd and ZNC
+# Let's Encrypt helpers: certificate check, Cloudflare API calls, renewal hooks giving the new certificate to vsftpd and ZNC, and taking ZNC's away
 
 # le_cert_ready <host>: true when /etc/nginx/ssl/<host>/ holds a non-empty fullchain.pem and key.pem
 function le_cert_ready() {
@@ -15,7 +15,45 @@ function le_cf_api() {
         curl -sS --max-time 30 -X "$3" "https://api.cloudflare.com/client/v4/$4" -H @- "${data[@]}"
 }
 
+# le_posthook <acme.sh domain conf>: prints the certificate's post-hook, the command acme.sh runs after each renewal,
+# decoded when acme.sh stored it in base64
+function le_posthook() {
+    local hook
+    # shellcheck disable=SC1090,SC2154 # acme.sh's conf, root's, sets Le_PostHook
+    hook=$(. "$1" && printf '%s' "$Le_PostHook") || return 1
+    if [[ $hook == __ACME_BASE64__START_*__ACME_BASE64__END_ ]]; then
+        hook=${hook#__ACME_BASE64__START_}
+        printf '%s' "${hook%__ACME_BASE64__END_}" | base64 -d
+    else
+        printf '%s' "$hook"
+    fi
+}
+
+# le_set_posthook <acme.sh domain conf> <command>: stores the command as the certificate's post-hook, in base64 as
+# acme.sh does. acme.sh runs it with sh (dash): no bash syntax such as {a,b}
+function le_set_posthook() {
+    local line="Le_PostHook=''"
+    [[ -n $2 ]] && line="Le_PostHook='__ACME_BASE64__START_$(printf '%s' "$2" | base64 -w 0)__ACME_BASE64__END_'"
+    if grep -q '^Le_PostHook=' "$1"; then
+        sed -i "s|^Le_PostHook=.*|${line}|" "$1"
+    else
+        echo "$line" >> "$1"
+    fi
+}
+
+# le_posthook_without <acme.sh domain conf> <text>: prints the post-hook without its commands (joined by "; ") that
+# contain the text
+function le_posthook_without() {
+    local hook part kept=''
+    hook=$(le_posthook "$1") || return 1
+    while IFS= read -r part; do
+        [[ -n $part && $part != *"$2"* ]] && kept+="${kept:+; }$part"
+    done <<< "${hook//; /$'\n'}"
+    printf '%s' "$kept"
+}
+
 function le_vsftpd_hook() {
+    local conf hook
     # Check for LE cert, and copy it if available.
     chkhost="$(find /etc/nginx/ssl/* -maxdepth 1 -type d | cut -f 5 -d '/')"
     if [[ -n "$chkhost" ]]; then
@@ -27,31 +65,23 @@ function le_vsftpd_hook() {
             else
                 defaulthostDir="${defaulthost}"
             fi
-            . /root/.acme.sh/"${defaulthostDir}"/"${defaulthost}".conf || {
+            conf=/root/.acme.sh/${defaulthostDir}/${defaulthost}.conf
+            hook=$(le_posthook "$conf") || {
                 echo_warn "vsftpd could not find certificate for ${defaulthost}. Certificate will not be installed."
                 return 1
             }
             sed -i "s#rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem#rsa_cert_file=/etc/nginx/ssl/"${defaulthost}"/fullchain.pem#g" /etc/vsftpd.conf
             sed -i "s#rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key#rsa_private_key_file=/etc/nginx/ssl/"${defaulthost}"/key.pem#g" /etc/vsftpd.conf
-            if [[ -z ${Le_PostHook} ]]; then
-                BASE64CMD=$(echo -n "systemctl restart vsftpd" | base64 -w 0)
-                sed -i "s/Le_PostHook=.*/Le_PostHook='__ACME_BASE64__START_${BASE64CMD}__ACME_BASE64__END_'/g" /root/.acme.sh/"${defaulthostDir}"/"${defaulthost}".conf
-            elif [[ $Le_PostHook =~ ("ACME_BASE64") ]]; then
-                POSTDECODE=$(echo -n "${Le_PostHook}" | sed -e "s/__ACME_BASE64__START_//g" -e "s/__ACME_BASE64__END_//g" | base64 -d)
-                if [[ ! "${POSTDECODE}" =~ ("vsftpd") ]]; then
-                    POSTDECODE="systemctl restart vsftpd; ${POSTDECODE}"
-                    POSTENCODE=$(echo -n "${POSTDECODE}" | base64 -w 0)
-                    sed -i "s/Le_PostHook=.*/Le_PostHook='__ACME_BASE64__START_${POSTENCODE}__ACME_BASE64__END_'/g" /root/.acme.sh/"${defaulthostDir}"/"${defaulthost}".conf
-                fi
-            elif [[ ! ${Le_PostHook} =~ ("vsftpd") ]]; then
-                sed -i "s/Le_PostHook=.*/Le_PostHook='systemctl restart vsftpd; ${Le_PostHook}'/g" /root/.acme.sh/"${defaulthostDir}"/"${defaulthost}".conf
-            fi
+            [[ $hook == *vsftpd* ]] || le_set_posthook "$conf" "systemctl restart vsftpd${hook:+; $hook}"
         fi
         echo_progress_done
     fi
 }
 
+# le_znc_hook: copies the main site's certificate into ZNC's znc.pem now, and puts that copy first in the
+# certificate's post-hook, in place of any earlier one (an older host name, or the root write of older versions)
 function le_znc_hook() {
+    local conf hook ssl copy rest kept
     echo_progress_start "Installing certificate into ZNC"
     chkhost="$(find /etc/nginx/ssl/* -maxdepth 1 -type d | cut -f 5 -d '/')"
     if [[ -n ${chkhost} ]]; then
@@ -62,26 +92,21 @@ function le_znc_hook() {
             else
                 defaulthostDir="${defaulthost}"
             fi
-            . /root/.acme.sh/"${defaulthostDir}"/"${defaulthost}".conf || {
+            conf=/root/.acme.sh/${defaulthostDir}/${defaulthost}.conf
+            hook=$(le_posthook "$conf") || {
                 echo_warn "znc could not find certificate for ${defaulthost}. Certificate will not be installed."
                 return 1
             }
-            if [[ -z ${Le_PostHook} ]]; then
-                cat /etc/nginx/ssl/"${defaulthost}"/{key,fullchain}.pem > /home/znc/.znc/znc.pem
-                BASE64CMD=$(echo -n "cat /etc/nginx/ssl/${defaulthost}/{key,fullchain}.pem > /home/znc/.znc/znc.pem" | base64 -w 0)
-                sed -i "s/Le_PostHook=.*/Le_PostHook='__ACME_BASE64__START_${BASE64CMD}__ACME_BASE64__END_'/g" /root/.acme.sh/"${defaulthostDir}"/"${defaulthost}".conf
-            elif [[ ${Le_PostHook} =~ ("ACME_BASE64") ]]; then
-                POSTDECODE=$(echo -n "${Le_PostHook}" | sed -e "s/__ACME_BASE64__START_//g" -e "s/__ACME_BASE64__END_//g" | base64 -d)
-                if [[ ! "$POSTDECODE" =~ ("znc") ]]; then
-                    cat /etc/nginx/ssl/"${defaulthost}"/{key,fullchain}.pem > /home/znc/.znc/znc.pem
-                    POSTDECODE="cat /etc/nginx/ssl/${defaulthost}/{key,fullchain}.pem > /home/znc/.znc/znc.pem; ${POSTDECODE}"
-                    POSTENCODE=$(echo -n "${POSTDECODE}" | base64 -w 0)
-                    sed -i "s/Le_PostHook=.*/Le_PostHook='__ACME_BASE64__START_${POSTENCODE}__ACME_BASE64__END_'/g" /root/.acme.sh/"${defaulthostDir}"/"${defaulthost}".conf
-                fi
-            elif [[ ! ${Le_PostHook} =~ ("znc") ]]; then
-                cat /etc/nginx/ssl/"${defaulthost}"/{key,fullchain}.pem > /home/znc/.znc/znc.pem
-                sed -i "s/Le_PostHook=.*/Le_PostHook='cat /etc/nginx/ssl/${defaulthost}/{key,fullchain}.pem > /home/znc/.znc/znc.pem; ${Le_PostHook}'/g" /root/.acme.sh/"${defaulthostDir}"/"${defaulthost}".conf
-            fi
+            ssl=/etc/nginx/ssl/${defaulthost}
+            # written by znc, whose home it is: as root, a link znc put in place of znc.pem would be followed. The files
+            # are checked first: the write empties znc.pem even when cat fails. Full path: cron's PATH lacks /usr/sbin
+            copy="([ -s $ssl/key.pem ] && [ -s $ssl/fullchain.pem ] && umask 077 && cat $ssl/key.pem $ssl/fullchain.pem | /usr/sbin/runuser -u znc -- tee /home/znc/.znc/znc.pem > /dev/null)"
+            rest=$(le_posthook_without "$conf" " /home/znc/.znc/znc.pem")
+            kept=$copy${rest:+; $rest}
+            [[ $kept == "$hook" ]] || le_set_posthook "$conf" "$kept"
+            # run as acme.sh runs it
+            (cd / && sh -c "$copy") ||
+                echo_warn "The certificate could not be copied into /home/znc/.znc/znc.pem: if that file belongs to root (written by an older swizzin), run chown -h znc: /home/znc/.znc/znc.pem"
         fi
     fi
     echo_progress_done

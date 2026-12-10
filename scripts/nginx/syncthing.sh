@@ -22,3 +22,11 @@ location /syncthing/ {
 }
 SYNC
 fi
+
+# back on 127.0.0.1 after box remove nginx opened it
+#shellcheck source=sources/functions/syncthing
+. /etc/swizzin/sources/functions/syncthing
+syncthing_gui_address "$MASTER" 0.0.0.0 127.0.0.1
+if [[ $? == 1 ]]; then
+    echo_warn "Syncthing's web page still listens on every address (see $log): set its GUI listen address to 127.0.0.1:8384"
+fi

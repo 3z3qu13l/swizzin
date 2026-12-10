@@ -14,12 +14,13 @@ kavita_download_latest
 echo_progress_start "Configuring Kavita"
 # the token key signs the logins: one per server, kept off the command lines.
 # On 127.0.0.1 until the master is its admin.
-(
-    umask 077
-    openssl rand -hex 64 | jq -R --argjson port "$port" \
-        '{TokenKey: ., Port: $port, IpAddresses: "127.0.0.1", BaseUrl: "/", Cache: 75}' > "$kavita_settings"
-)
-chown -R "$user:" "$kavita_dir"
+# The folder is the master's (kavita_download_latest): written as them, mode 600
+if ! openssl rand -hex 64 | jq -R --argjson port "$port" \
+    '{TokenKey: ., Port: $port, IpAddresses: "127.0.0.1", BaseUrl: "/", Cache: 75}' |
+    _write_user_file "$user" "$kavita_settings"; then
+    echo_error "Could not write $kavita_settings"
+    exit 1
+fi
 
 cat > /etc/systemd/system/kavita.service <<- SERV
 	[Unit]

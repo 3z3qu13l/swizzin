@@ -1,13 +1,8 @@
 #!/bin/bash
-# This is a general-purpose function to ask Yes/No questions in Bash, either
-# with or without a default answer. It keeps repeating the question until it
-# gets a valid answer.
-# Last updated Jun 29 2020
+# ask: Yes/No questions read from the terminal
 
-# Runs a Yes/No type query, handles user input fully, loops until valid input is received,
-# and returns either exit code 0 for when "Yes" was selected, or exit code 0 for when "No" was selected.
-# \
-# Please see the `ask` and `askif` snippet for example use.
+# ask <question> [Y|N]: returns 0 for yes, 1 for no, asking again until the answer is valid. Without a terminal
+# (dashboard, cron, ssh without -t) it answers the default, or stops the script when the question has none.
 ask() {
     local prompt default reply
 
@@ -27,9 +22,16 @@ ask() {
         # Ask the question (not using "read -p" as it uses stderr not stdout)
         echo_query "$1" "$prompt"
 
-        # Read the answer (use /dev/tty in case stdin is redirected from somewhere else)
-        # shellcheck disable=SC2162
-        read reply < /dev/tty
+        # /dev/tty in case stdin is redirected; a failed read would otherwise ask again forever
+        if ! { read -r reply < /dev/tty; } 2> /dev/null && [ -z "$reply" ]; then
+            echo
+            if [ -z "$default" ]; then
+                echo_error "No terminal to answer \"$1\": run it from a terminal, or set its variable (unattended.example.env)"
+                exit 1
+            fi
+            echo_info "No terminal: answered $default"
+            reply=$default
+        fi
 
         # Default?
         if [ -z "$reply" ]; then

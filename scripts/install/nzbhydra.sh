@@ -49,7 +49,10 @@ if [[ $active == "active" ]]; then
     echo_progress_done
 fi
 
-_as_user "${username}" mkdir -p /home/${username}/.config/nzbhydra2
+_as_user "${username}" mkdir -p /home/${username}/.config/nzbhydra2 || {
+    echo_error "Could not create NZBHydra2's config folder for ${username}"
+    exit 1
+}
 
 echo_progress_start "Installing systemd service"
 cat > /etc/systemd/system/nzbhydra.service << EOH2

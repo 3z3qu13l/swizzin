@@ -423,11 +423,8 @@ function _adduser() {
                         echo_warn "Deluge was not set up for ${user} and is not started (see $log)"
                     fi
                     ;;
-                rutorrent)
-                    /usr/local/bin/swizzin/install/${app}.sh
-                    ;;
-                lounge | organizr | wireguard)
-                    # no <app>@user unit: The Lounge serves every user, Wireguard starts its own interface
+                lounge | organizr | rutorrent | wireguard)
+                    # no <app>@user unit: The Lounge and ruTorrent serve every user, Wireguard starts its own interface
                     /usr/local/bin/swizzin/install/${app}.sh "${user}" || echo_warn "${app^} was not set up for ${user} (see $log)"
                     ;;
                 *)
@@ -510,7 +507,6 @@ function _deluser() {
                     setfacl -x "u:${user}" /srv/rutorrent/share/users 2> /dev/null
                     ;;
                 wireguard)
-                    rm -rf /home/${user}/.wireguard
                     systemctl disable --now wg-quick@wg"$(id -u "$user")"
                     # It holds the server private key and would be reused by the next account given this uid
                     rm -f /etc/wireguard/wg"$(id -u "$user")".conf
@@ -540,6 +536,8 @@ function _deluser() {
         exit 1
     fi
     pkill -KILL -U "${uid}" >> $log 2>&1
+    # their units stopped or killed above would stay listed in systemctl --failed
+    systemctl reset-failed "*@${user}.service" "wg-quick@wg${uid}.service" >> $log 2>&1
     rm -f /var/mail/"${user}"
     groupdel ${user} >> $log 2>&1
     rm -f /etc/htpasswd.d/htpasswd.${user}
@@ -552,7 +550,7 @@ function _deluser() {
     rm -rf /var/run/${user}
     rm -rf /home/"${user:?}"
     rm /root/${user}.info
-    systemctl reload nginx
+    [[ -f /install/.nginx.lock ]] && systemctl reload nginx
     echo_success "User $user removed"
 }
 

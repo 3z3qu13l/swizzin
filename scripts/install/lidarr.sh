@@ -46,7 +46,10 @@ _lidarr_install() {
 config() {
 
     echo_progress_start "Creating configuration and service files"
-    _as_user "${user}" mkdir -p "/home/${user}/.tmp"
+    _as_user "${user}" mkdir -p "/home/${user}/.tmp" || {
+        echo_error "Could not create /home/${user}/.tmp"
+        exit 1
+    }
     _as_user "${user}" tee "/home/${user}/.config/Lidarr/config.xml" > /dev/null << LID
 <Config>
   <Port>8686</Port>

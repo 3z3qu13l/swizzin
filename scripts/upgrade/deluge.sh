@@ -36,7 +36,6 @@ case ${DELUGE_VERSION} in
             check_swap_off
             echo_progress_done
         fi
-        cleanup_deluge
         echo_progress_start "Upgrading Deluge. Please wait"
         build_deluge
         cleanup_repo_libtorrent

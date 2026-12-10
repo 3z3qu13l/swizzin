@@ -69,8 +69,6 @@ Please consult the swizzin log for further info if required."
     # its own file so box remove can drop it, and trixie no longer reads /etc/sysctl.conf at boot
     echo "net.ipv4.ip_forward = 1" > /etc/sysctl.d/60-swizzin-wireguard.conf
     sysctl -q -p /etc/sysctl.d/60-swizzin-wireguard.conf >> "$log" 2>&1
-    echo "$wgiface" > /install/.wireguard.lock
-    touch /install/.wireguard.lock
 }
 
 function _mkconf_wg() {
@@ -139,11 +137,11 @@ AllowedIPs = 0.0.0.0/0
 #PersistentKeepalive = 25
 EOWGC
 
-    systemctl enable -q --now wg-quick@wg$(id -u $u) 2>&1 | tee -a $log
-    if [[ $? == 0 ]]; then
+    if systemctl enable -q --now wg-quick@wg$(id -u $u) >> "$log" 2>&1; then
         echo_progress_done "Enabled for $u (wg$(id -u $u)). Config stored in /home/$u/.wireguard/$u.conf"
     else
-        echo_error "Configuration for $u failed"
+        echo_error "Configuration for $u failed: wg-quick@wg$(id -u $u) did not start (journalctl -u wg-quick@wg$(id -u $u))"
+        return 1
     fi
 }
 
@@ -154,10 +152,23 @@ ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ -f /install/.wireguard.lock ]]; then
     wgiface=$(cat /install/.wireguard.lock)
 fi
+if [[ -z $wgiface && -n $WIREGUARD_INTERFACE ]]; then
+    # it goes into the iptables rules root runs: a name of this server only
+    if [[ ! $WIREGUARD_INTERFACE =~ ^[A-Za-z0-9._-]+$ ]] || ! ip link show dev "$WIREGUARD_INTERFACE" > /dev/null 2>&1; then
+        echo_error "WIREGUARD_INTERFACE=${WIREGUARD_INTERFACE} is not a network interface of this server"
+        exit 1
+    fi
+    wgiface=$WIREGUARD_INTERFACE
+fi
 if [[ -z $wgiface ]]; then
     defiface=$(route | grep '^default' | grep -o '[^ ]*$')
     IFACES=($(ip link show | grep -i broadcast | grep UP | grep qlen | cut -d: -f 2 | cut -d@ -f 1 | sed -e 's/ //g'))
     _defiface_confirm
+    # no terminal: select reads nothing and leaves it empty
+    if [[ -z $wgiface ]]; then
+        echo_error "No network interface was chosen for WireGuard: without a terminal, set WIREGUARD_INTERFACE to one of: ${IFACES[*]}"
+        exit 1
+    fi
     if [[ -f /install/.wireguard.lock ]]; then echo $wgiface > /install/.wireguard.lock; fi
 fi
 
@@ -171,8 +182,14 @@ fi
 _install_wg
 
 users=($(_get_user_list))
+started=
 for u in ${users[@]}; do
-    _mkconf_wg
+    _mkconf_wg && started=1
 done
+if [[ -z $started ]]; then
+    echo_error "No user's WireGuard tunnel started: WireGuard is not installed (see $log)"
+    exit 1
+fi
+echo "$wgiface" > /install/.wireguard.lock
 masteruser=$(_get_master_username)
 echo_info "Configuration QR code can be generated with the following command:\n${bold}qrencode -t ansiutf8 < /home/$masteruser/.wireguard/$masteruser.conf"

@@ -7,13 +7,17 @@
 . /etc/swizzin/sources/functions/listenarr
 
 check_service "listenarr" || BAD=true
-check_port_curl "$(listenarr_port)" || BAD=true
-# Listenarr turns its login off when its config.json is missing or damaged, or from its settings
-echo_log_only "Checking that Listenarr's login is on"
-curl -sS "http://127.0.0.1:$(listenarr_port)/api/v1/configuration/bootstrap" 2>> "$log" | grep -q '"authenticationRequired":true' || {
-    echo_warn "Listenarr's login is off: turn it back on in its settings, or set \"AuthenticationRequired\": \"true\" in $(_listenarr_datadir)/config/config.json and restart it"
+# Listenarr turns its login off when its config.json is missing or damaged, or from its settings. Only asked once it
+# answers: stopped, it would be reported as off too
+if check_port_curl "$(listenarr_port)"; then
+    echo_log_only "Checking that Listenarr's login is on"
+    curl -sS "http://127.0.0.1:$(listenarr_port)/api/v1/configuration/bootstrap" 2>> "$log" | grep -q '"authenticationRequired":true' || {
+        echo_warn "Listenarr's login is off: turn it back on in its settings, or set \"AuthenticationRequired\": \"true\" in $(_listenarr_datadir)/config/config.json and restart it"
+        BAD=true
+    }
+else
     BAD=true
-}
+fi
 if [[ -f /install/.nginx.lock ]]; then
     echo_log_only "Checking if listenarr is reachable via nginx"
     _curl_user_config "$(_get_master_username)" | curl -sSfk -K - "https://127.0.0.1:$(listenarr_nginx_port)/" -o /dev/null >> "$log" 2>&1 || {

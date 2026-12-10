@@ -2,6 +2,9 @@
 # nginx configuration for flood
 # Author: flying_sausages
 
+#shellcheck source=sources/functions/flood
+. /etc/swizzin/sources/functions/flood
+
 cat > /etc/nginx/apps/flood.conf << EOF
 location /flood/api {
   proxy_pass http://\$remote_user.flood;
@@ -30,8 +33,7 @@ readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
     if [[ ! -f /etc/nginx/conf.d/${user}.flood.conf ]]; then
         # read, not sourced: the user writes this file
-        FLOOD_PORT=$(_as_user "$user" timeout 5 sed -n 's/^FLOOD_PORT=//p' "/home/${user}/.config/flood/env" 2> /dev/null | head -1)
-        if ! _valid_port "$FLOOD_PORT"; then
+        if ! FLOOD_PORT=$(flood_port "$user"); then
             echo_warn "Could not determine flood port for ${user}, skipped"
             continue
         fi
@@ -44,8 +46,9 @@ FLUPS
     fi
 done
 
-if ! grep -q -- '--baseuri=/flood' /etc/systemd/system/flood@.service; then
-    sed -i '/ExecStart=/ s/$/ --baseuri=\/flood/' /etc/systemd/system/flood@.service
+# back on 127.0.0.1 (Flood's default) when it was installed without nginx
+if ! grep -q -- '--baseuri=/flood' "$flood_unit" || grep -q -- ' --host=0\.0\.0\.0' "$flood_unit"; then
+    sed -i -e '/ExecStart=/ s/ --host=0\.0\.0\.0//g' -e '/ExecStart=/ {/--baseuri=\/flood/! s/$/ --baseuri=\/flood/}' "$flood_unit"
     systemctl daemon-reload
 fi
 for u in "${users[@]}"; do

@@ -33,5 +33,7 @@ function autobrr_download_latest() {
         echo_error "Failed to extract"
         exit 1
     }
+    # the release tag, from its download URL: box upgrade skips that release next time
+    grep -oP '/download/\K[^/]+' <<< "$latest" > "/install/.autobrr.tag"
     echo_progress_done "Archive extracted"
 }

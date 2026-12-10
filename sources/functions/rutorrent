@@ -995,7 +995,8 @@ Type=oneshot
 ExecStart=/usr/local/bin/swizzin/rutorrent-geoip
 StateDirectory=swizzin-geoip
 ProtectSystem=strict
-ProtectHome=yes
+# not yes: /etc/swizzin, where the script lives, can link to the copy setup.sh ran from, under /root
+ProtectHome=read-only
 PrivateTmp=yes
 NoNewPrivileges=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

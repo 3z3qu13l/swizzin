@@ -9,10 +9,18 @@
 check_service "dispatcharr-redis" || BAD=true
 check_service "dispatcharr" || BAD=true
 check_port_curl "$(dispatcharr_port)" || BAD=true
-echo_log_only "Checking if dispatcharr is reachable via nginx"
-curl -sSfk "https://127.0.0.1:$(dispatcharr_nginx_port)/" -o /dev/null >> "$log" 2>&1 || {
-    echo_warn "Querying https://127.0.0.1:$(dispatcharr_nginx_port)/ failed"
+if [[ -f /install/.nginx.lock && ! -f $dispatcharr_nginx_conf ]]; then
+    echo_warn "Dispatcharr has no nginx config: run bash /etc/swizzin/scripts/nginx/dispatcharr.sh, then systemctl reload nginx"
     BAD=true
-}
+elif [[ -f /install/.nginx.lock ]]; then
+    echo_log_only "Checking if dispatcharr is reachable via nginx"
+    curl -sSfk "https://127.0.0.1:$(dispatcharr_nginx_port)/" -o /dev/null >> "$log" 2>&1 || {
+        echo_warn "Querying https://127.0.0.1:$(dispatcharr_nginx_port)/ failed"
+        BAD=true
+    }
+else
+    echo_warn "Dispatcharr is only reached through nginx, which is not installed: box install nginx"
+    BAD=true
+fi
 
 evaluate_bad "dispatcharr"

@@ -1,0 +1,39 @@
+#!/bin/bash
+# Flood helpers, shared by its install, its nginx setup and box remove nginx: one unit, flood@.service, for every user
+
+flood_unit=/etc/systemd/system/flood@.service
+
+# flood_port <user>: prints the port of the user's Flood, read as the user (they write the file); fails unless it is a
+# port number
+function flood_port() {
+    local port
+    port=$(_as_user "$1" timeout 5 sed -n 's/^FLOOD_PORT=//p' "/home/${1}/.config/flood/env" 2> /dev/null | head -1)
+    _valid_port "$port" || return 1
+    echo "$port"
+}
+
+# flood_listen_no_nginx [user]: without nginx, puts Flood at the root of each user's port, on every address once each
+# user with Flood ([user], being added, included) has made their Flood account, else on 127.0.0.1 with a warning: the
+# first visitor would make it. All or none, the unit is shared. Restarts the running ones when the unit changes
+function flood_listen_no_nginx() {
+    local u noaccount=() before
+    for u in $(_get_user_list); do
+        systemctl -q is-enabled flood@"$u" 2> /dev/null || [[ $u == "$1" ]] || continue
+        _as_user "$u" grep -qs '"username"' "/home/${u}/.config/flood/db/users.db" || noaccount+=("$u")
+    done
+    before=$(cat "$flood_unit")
+    sed -i -e '/ExecStart=/ s/ --baseuri=\/flood//g' -e '/ExecStart=/ s/ --host=0\.0\.0\.0//g' "$flood_unit"
+    ((${#noaccount[@]})) || sed -i '/ExecStart=/ s/$/ --host=0.0.0.0/' "$flood_unit"
+    if [[ $(cat "$flood_unit") != "$before" ]]; then
+        systemctl daemon-reload
+        for u in $(_get_user_list); do
+            systemctl try-restart flood@"$u"
+            if ((${#noaccount[@]} == 0)) && systemctl -q is-enabled flood@"$u" 2> /dev/null; then
+                echo_warn "Flood of $u is now on http://<your server>:$(flood_port "$u")/, plain HTTP: passwords cross the network unencrypted"
+            fi
+        done
+    fi
+    if ((${#noaccount[@]})); then
+        echo_warn "Flood of ${noaccount[*]} has no account yet, and the first visitor would make it: every user's Flood stays on 127.0.0.1. Make each account through an SSH tunnel (ssh -L <port>:127.0.0.1:<port> <user>@<your server>, then http://localhost:<port>/), then add --host=0.0.0.0 at the end of ExecStart in ${flood_unit} and run systemctl daemon-reload && systemctl restart 'flood@*'"
+    fi
+}

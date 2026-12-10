@@ -70,7 +70,7 @@ else
     rtorrent_apt
     echo_progress_done
 fi
-# the install steps do not check make install
+# last check before the rollback is dropped: the version asked for is the one installed
 installed=$(dpkg-query -W -f='${db:Status-Status} ${Version}' rtorrent 2> /dev/null)
 if [[ $installed != "installed "* ]] || [[ $rtorrentver != repo && $installed != "installed $rtorrentver" ]]; then
     echo_error "The new rTorrent was not installed, check $log"
@@ -98,3 +98,5 @@ if rtorrent_installed_atleast 0.16; then
         echo_warn "ruTorrent ${rutorrent_tag} does not support rTorrent 0.16 (settings and some plugins will fail). Run box upgrade rutorrent to get the latest version."
     fi
 fi
+
+echo_success "rTorrent upgraded"

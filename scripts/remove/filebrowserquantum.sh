@@ -7,7 +7,7 @@
 user=$(_get_master_username)
 remove_unit filebrowserquantum
 rm_if_exists /opt/filebrowserquantum
-rm_if_exists "/home/${user}/.config/filebrowserquantum"
+rm_as_user "$user" "/home/${user}/.config/filebrowserquantum"
 if [[ -f /install/.nginx.lock ]]; then
     rm_if_exists /etc/nginx/apps/filebrowserquantum.conf
     systemctl reload nginx

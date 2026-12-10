@@ -14,8 +14,8 @@ proxy_set_header X-Forwarded-For \$remote_addr;
 proxy_read_timeout 1d;
 }
 EOF
-sed -i 's/host: undefined,/host: "127.0.0.1",/g' /opt/lounge/.thelounge/config.js
-sed -i 's/reverseProxy: false,/reverseProxy: true,/g' /opt/lounge/.thelounge/config.js
+_rewrite_file lounge /opt/lounge/.thelounge/config.js sed -e 's/host: undefined,/host: "127.0.0.1",/g' -e 's/reverseProxy: false,/reverseProxy: true,/g' ||
+    echo_warn "Could not move The Lounge to 127.0.0.1, it may still answer on port 9000 (see $log)"
 
 if [[ $isactive == "active" ]]; then
     systemctl restart lounge

@@ -51,5 +51,7 @@ if [[ -f /install/.panel.lock ]]; then
         echo_progress_start "Restarting Panel"
         systemctl restart panel
         echo_progress_done "Done!"
+    else
+        echo_info "Panel is already up to date"
     fi
 fi

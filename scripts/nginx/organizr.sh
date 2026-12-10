@@ -54,4 +54,5 @@ ORGNGINX
 
 reload_php_fpm
 
-chown -R www-data:www-data /srv/organizr
+# the install writes this conf before its clone
+[[ -d /srv/organizr ]] && chown -R www-data:www-data /srv/organizr

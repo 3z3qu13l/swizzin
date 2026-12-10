@@ -25,6 +25,7 @@ function whiptail_deluge() {
                 ;;
             *)
                 echo_error "$function is not a valid value for whiptail_deluge."
+                exit 1
                 ;;
         esac
     fi
@@ -246,8 +247,16 @@ function build_deluge() {
     VERSION=$(git describe | cut -d- -f2)
     sed -i 's/-dev//g' setup.cfg
     mkdir -p /root/dist
-    fpm ${args} --python-fix-dependencies --python-bin=${pythonver} --python-package-name-prefix=${pythonver} --python-setup-py-arguments=--install-layout=deb -n deluge-common -f -p /root/dist/deluge-common_VERSION.deb --description "Deluge compiled by swizzin" -s python -t deb "$deluge_tmp/deluge/setup.py" >> "${log}" 2>&1
-    dpkg -i /root/dist/deluge-common_${VERSION}.deb >> "${log}" 2>&1
+    fpm ${args} --python-fix-dependencies --python-bin=${pythonver} --python-package-name-prefix=${pythonver} --python-setup-py-arguments=--install-layout=deb -n deluge-common -f -p /root/dist/deluge-common_VERSION.deb --description "Deluge compiled by swizzin" -s python -t deb "$deluge_tmp/deluge/setup.py" >> "${log}" 2>&1 || {
+        echo_error "Error packaging Deluge, check $log"
+        exit 1
+    }
+    # only once the package is built: the installed Deluge keeps running if the build fails
+    cleanup_deluge
+    dpkg -i /root/dist/deluge-common_${VERSION}.deb >> "${log}" 2>&1 || {
+        echo_error "Deluge could not be installed, check $log"
+        exit 1
+    }
     cd /tmp
     rm -rf "$deluge_tmp"
     apt-mark hold deluge-common >> "${log}" 2>&1
@@ -631,9 +640,11 @@ DW
     fi
 }
 
+# Removes the distribution's Deluge packages, whose files the swizzin deluge-common replaces. deluge-common
+# itself is left for dpkg -i to replace, which puts the previous one back if it fails
 function cleanup_deluge() {
     echo_progress_start "Performing cleanup"
-    toclean=(deluge-common deluge-web deluged deluge-console)
+    toclean=(deluge-web deluged deluge-console)
     for p in ${toclean[@]}; do
         if dpkg -l | grep $p > /dev/null 2>&1; then
             dpkg -r $p > /dev/null 2>&1

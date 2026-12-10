@@ -19,6 +19,12 @@
 function _removePlex() {
     dpkg -r plexmediaserver > /dev/null 2>&1
     apt_remove --purge plexmediaserver
+    if [[ $(dpkg-query -W -f='${db:Status-Status}' plexmediaserver 2> /dev/null) == installed ]]; then
+        echo_error "plexmediaserver could not be removed, see $log"
+        exit 1
+    fi
+    # plexmediaserver.list and .sources: the older names install/plex.sh also clears
+    rm -f /etc/apt/sources.list.d/plex.list /etc/apt/sources.list.d/plexmediaserver.list /etc/apt/sources.list.d/plexmediaserver.sources /usr/share/keyrings/plexmediaserver.v2.gpg
     rm -f /etc/systemd/system/plexmediaserver.service
     systemctl daemon-reload -q
     rm -rf /var/lib/plexmediaserver

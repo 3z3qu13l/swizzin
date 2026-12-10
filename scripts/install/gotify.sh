@@ -14,7 +14,10 @@ apt_install unzip sqlite3
 gotify_download_latest
 
 echo_progress_start "Configuring Gotify"
-_as_user "$user" mkdir -p -m 700 "$confdir"
+_as_user "$user" mkdir -p -m 700 "$confdir" || {
+    echo_error "Could not create $confdir"
+    exit 1
+}
 # written as the master: root never follows a link planted in their home
 # shellcheck disable=SC2016 # $1 expands in that shell
 runuser -u "$user" -- sh -c 'umask 077 && cat > "$1"' sh "$confdir/gotify-server.env" <<- ENV

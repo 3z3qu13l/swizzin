@@ -15,7 +15,10 @@ app_port_http="$(port 10001 32001)"
 
 _install() {
     # Create the required directories for this application.
-    _as_user "${username}" mkdir -p "/home/${username}/bin" "/home/${username}/.config/Filebrowser"
+    _as_user "${username}" mkdir -p "/home/${username}/bin" "/home/${username}/.config/Filebrowser" || {
+        echo_error "Could not create File Browser's folders for ${username}"
+        exit 1
+    }
     #
     # Download and extract the files to the desired location.
     echo_progress_start "Downloading and extracting source code"

@@ -6,7 +6,7 @@
 user=$(cut -d: -f1 < /root/.master.info)
 remove_unit xmrig
 su - ${user} -c "screen -X -S xmrig quit" > /dev/null 2>&1
-rm -rf /home/${user}/.xmrig
+rm_as_user "$user" "/home/${user}/.xmrig"
 rm -rf /usr/local/bin/xmrig
 # its install reserved 256 MB of huge pages for the miner: given back now, and at boot
 if grep -qx 'vm.nr_hugepages=128' /etc/sysctl.conf; then

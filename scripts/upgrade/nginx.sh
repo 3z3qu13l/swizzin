@@ -79,3 +79,4 @@ nginx -t > /dev/null 2>&1 || {
 apt_install --only-upgrade nginx
 
 systemctl reload nginx
+echo_success "nginx upgraded, its configs written again"

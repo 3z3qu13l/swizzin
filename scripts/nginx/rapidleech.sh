@@ -33,5 +33,8 @@ location /rapidleech {
   }
 }
 RAP
+    #shellcheck source=sources/functions/utils
+    . /etc/swizzin/sources/functions/utils
+    nginx_reload
 fi
 [[ $acl_ok == true ]]

@@ -7,7 +7,7 @@
 user=$(_get_master_username)
 remove_unit gotify
 rm_if_exists /opt/gotify
-rm_if_exists "/home/${user}/.config/gotify"
+rm_as_user "$user" "/home/${user}/.config/gotify"
 rm_if_exists /etc/nginx/apps/gotify.conf
 nginx_reload
 rm_if_exists /install/.gotify.lock

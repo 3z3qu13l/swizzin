@@ -23,7 +23,14 @@ for user in "${users[@]}"; do
         BAD=true
         continue
     }
-    _curl_user_config "$user" | check_port_curl "$port" "-K -" || BAD=true
+    # qui answers 404 off its baseUrl (/qui/ as installed)
+    base=$(_as_user "$user" timeout 5 sed -nE 's/^baseUrl[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$confpath" 2> /dev/null | head -1)
+    url=$(local_url "$port" "$base")
+    echo_log_only "Checking if $url is reachable via curl"
+    _curl_user_config "$user" | curl -sSfLk -K - "$url" -o /dev/null >> "$log" 2>&1 || {
+        echo_warn "Querying $url failed"
+        BAD=true
+    }
 done
 
 if [[ "$atleastonerunning" = "true" ]]; then

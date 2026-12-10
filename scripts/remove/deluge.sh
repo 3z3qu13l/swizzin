@@ -20,8 +20,7 @@ users=($(cut -d: -f1 < /etc/htpasswd))
 for u in "${users[@]}"; do
     systemctl disable --now -q deluged@$u
     systemctl disable --now -q deluge-web@$u
-    _as_user "$u" rm -rf "/home/$u/.config/deluge"
-    rm -rf /home/${u}/dwatch
+    rm_as_user "$u" "/home/$u/.config/deluge" "/home/${u}/dwatch"
 done
 deluge_skel_cleanup
 

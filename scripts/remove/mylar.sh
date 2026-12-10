@@ -12,7 +12,8 @@ remove_unit mylar
 rm_if_exists /opt/mylar
 rm_if_exists /opt/.venv/mylar
 rm_if_exists /install/.mylar.lock
-rm_if_exists "/home/$(swizdb get mylar/owner)/.config/mylar"
+mylar_owner=$(swizdb get mylar/owner)
+[[ -n $mylar_owner ]] && rm_as_user "$mylar_owner" "/home/${mylar_owner}/.config/mylar"
 
 swizdb clear mylar/owner
 

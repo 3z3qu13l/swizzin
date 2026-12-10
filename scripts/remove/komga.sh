@@ -7,7 +7,7 @@
 user=$(_get_master_username)
 remove_unit komga
 rm_if_exists /opt/komga
-rm_if_exists "/home/${user}/.config/komga"
+rm_as_user "$user" "/home/${user}/.config/komga"
 if [[ -f /install/.nginx.lock ]]; then
     rm_if_exists /etc/nginx/apps/komga.conf
     systemctl reload nginx

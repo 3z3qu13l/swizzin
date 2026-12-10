@@ -190,6 +190,45 @@ class ShinkroTest(TmpDirTest):
         self.assertIn('no shinkro login bob', str(e.exception.code))
 
 
+class CalibrewebStateTest(TmpDirTest):
+    """calibreweb-admin-state prints default or changed, nothing when the check fails: only changed opens it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        security = mock.Mock(check_password_hash=lambda h, p: h == 'hash:' + p)
+        modules = {'werkzeug': mock.Mock(security=security), 'werkzeug.security': security}
+        patcher = mock.patch.dict(sys.modules, modules)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def state(self, db: Path) -> str:
+        out = io.StringIO()
+        with mock.patch.object(sys, 'stdout', out):
+            swizlogin.main(['calibreweb-admin-state', str(db)])
+        return out.getvalue()
+
+    def make_db(self, password: str) -> Path:
+        db = self.dir / 'app.db'
+        con = sqlite3.connect(db)
+        con.execute('CREATE TABLE user (name TEXT, password TEXT)')
+        con.execute("INSERT INTO user VALUES ('admin', ?)", (password,))
+        con.commit()
+        con.close()
+        return db
+
+    def test_default_password(self) -> None:
+        self.assertEqual(self.state(self.make_db('hash:admin123')), 'default\n')
+
+    def test_changed_password(self) -> None:
+        self.assertEqual(self.state(self.make_db('hash:s3cret')), 'changed\n')
+
+    def test_failed_check_prints_nothing(self) -> None:
+        out = io.StringIO()
+        with mock.patch.object(sys, 'stdout', out), self.assertRaises(sqlite3.Error):
+            swizlogin.main(['calibreweb-admin-state', str(self.dir / 'missing.db')])
+        self.assertEqual(out.getvalue(), '')
+
+
 class MainTest(unittest.TestCase):
     def run_main(self, argv: list, stdin: bytes = b'') -> str:
         out = io.StringIO()

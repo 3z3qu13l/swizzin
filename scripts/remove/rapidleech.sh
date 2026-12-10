@@ -21,7 +21,7 @@
 MASTER=$(cut -d: -f1 < /root/.master.info)
 
 function _removeRapidleech() {
-    sudo rm -r /home/"${MASTER}"/rapidleech
+    rm_as_user "$MASTER" "/home/${MASTER}/rapidleech"
     sudo rm /etc/nginx/apps/rapidleech.conf
     sudo rm /install/.rapidleech.lock
     nginx_reload
