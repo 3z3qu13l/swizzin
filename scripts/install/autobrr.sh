@@ -51,6 +51,10 @@ _add_users() {
         # generate a sessionSecret
         sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
 
+        # its default (legacy) base URL mode only works behind a proxy that strips /autobrr/: the root on its own port
+        base_url=/
+        [[ -f /install/.nginx.lock ]] && base_url=/autobrr/
+
         _as_user "$user" mkdir -p "/home/$user/.config/autobrr/"
 
         _as_user "$user" tee "/home/$user/.config/autobrr/config.toml" > /dev/null << CFG
@@ -71,7 +75,7 @@ port = ${port}
 #
 # Optional
 #
-baseUrl = "/autobrr/"
+baseUrl = "${base_url}"
 # autobrr logs file
 # If not defined, logs to stdout
 #

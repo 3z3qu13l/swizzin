@@ -5,7 +5,10 @@
 users=($(_get_user_list))
 for u in ${users[@]}; do
     systemctl disable --now -q wg-quick@wg$(id -u $u)
-    rm -rf /home/$u/.wireguard
+    # installs before #195 left its server and client folders to root: given back first, so the user can delete them.
+    # find enters each folder without following links, chown -h changes the entry it is given
+    find "/home/$u/.wireguard" -xdev -user root -execdir chown -h "$u:" {} + 2>> "$log"
+    _as_user "$u" rm -rf "/home/$u/.wireguard" 2>> "$log"
 done
 
 rm -rf /etc/wireguard/

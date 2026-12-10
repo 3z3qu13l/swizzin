@@ -36,11 +36,17 @@ function _installBTSync1() {
 }
 
 function _installBTSync3() {
-    _as_user "${MASTER}" mkdir -p /home/"${MASTER}"/.config/resilio-sync/storage/
+    _as_user "${MASTER}" mkdir -p /home/"${MASTER}"/.config/resilio-sync/storage/ || {
+        echo_error "Could not create Resilio Sync's storage folder for ${MASTER}"
+        exit 1
+    }
     apt_install resilio-sync
 }
 function _installBTSync4() {
-    _as_user "${MASTER}" mkdir -p /home/"${MASTER}"/sync_folder
+    _as_user "${MASTER}" mkdir -p /home/"${MASTER}"/sync_folder || {
+        echo_error "Could not create /home/${MASTER}/sync_folder"
+        exit 1
+    }
     _as_user "${MASTER}" chmod 2775 /home/${MASTER}/sync_folder
 }
 function _installBTSync5() {

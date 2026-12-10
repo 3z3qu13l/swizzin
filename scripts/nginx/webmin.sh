@@ -20,12 +20,12 @@ location /webmin/ {
 WEBC
 fi
 
-cat >> /etc/webmin/config << EOF
+grep -qx 'webprefix=/webmin' /etc/webmin/config || cat >> /etc/webmin/config << EOF
 webprefix=/webmin
 webprefixnoredir=1
 EOF
 
-cat >> /etc/webmin/miniserv.conf << EOF
+grep -qx 'bind=127.0.0.1' /etc/webmin/miniserv.conf || cat >> /etc/webmin/miniserv.conf << EOF
 bind=127.0.0.1
 sockets=
 EOF

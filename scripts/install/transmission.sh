@@ -91,11 +91,17 @@ _mkdir_transmission() {
     }
 
     if [[ $incomplete_dir_enabled = "true" ]]; then
-        _as_user "${user}" mkdir -p /home/${user}/${incomplete_dir}
+        _as_user "${user}" mkdir -p /home/${user}/${incomplete_dir} || {
+            echo_warn "Could not create Transmission's incomplete folder for ${user}"
+            return 1
+        }
     fi
 
     if [[ $watch_dir_enabled = "true" ]]; then
-        _as_user "${user}" mkdir -p /home/${user}/${watch_dir}
+        _as_user "${user}" mkdir -p /home/${user}/${watch_dir} || {
+            echo_warn "Could not create Transmission's watch folder for ${user}"
+            return 1
+        }
     fi
     # the folder nginx serves, whatever download_dir is
     _www_acl_served "${user}" transmission/downloads >> $log 2>&1 || echo_warn "Could not let nginx read /home/${user}/transmission/downloads"

@@ -8,12 +8,14 @@ done
 master=$(cut -d: -f1 < /root/.master.info)
 
 # Ensure .config dir is correctly owned
-if [[ -e /home/${master}/.config ]]; then
+if [[ -d /home/${master}/.config && ! -L /home/${master}/.config ]]; then
     # TODO do for all users maybe?
     perm=$(stat -c '%U' /home/"${master}"/.config)
     if [[ ! $perm == ${master} ]]; then
         echo_progress_start "Fixing ownership of master's .config dir"
-        chown -R "${master}": /home/"${master}"/.config
+        # not chown -R: the master can swap a folder of it for a link while root walks it. find enters each folder
+        # without following links, and chown -h changes the entry it is given, from inside that folder
+        find /home/"${master}"/.config -xdev ! -user "${master}" -execdir chown -h "${master}": {} +
         echo_progress_done
     fi
 fi

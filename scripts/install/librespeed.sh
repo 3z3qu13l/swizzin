@@ -44,8 +44,9 @@ function _installLibreSpeed5() {
     exit
 }
 
+# the conf first: without it, the default site would serve /srv/librespeed as plain files
+_installLibreSpeed3
 _installLibreSpeed1
 _installLibreSpeed2
-_installLibreSpeed3
 _installLibreSpeed4
 _installLibreSpeed5

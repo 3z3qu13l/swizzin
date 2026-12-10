@@ -51,7 +51,10 @@ python3_venv_run sabnzbd pip install -r /opt/sabnzbd/requirements.txt >> "${log}
 }
 echo_progress_done
 
-_as_user "${user}" mkdir -p /home/${user}/.config/sabnzbd /home/${user}/Downloads/{complete,incomplete}
+_as_user "${user}" mkdir -p /home/${user}/.config/sabnzbd /home/${user}/Downloads/{complete,incomplete} || {
+    echo_error "Could not create SABnzbd's folders for ${user}"
+    exit 1
+}
 
 echo_progress_start "Installing systemd service"
 cat > /etc/systemd/system/sabnzbd.service << SABSD

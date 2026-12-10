@@ -13,7 +13,10 @@ confdir="/home/${user}/.config/filebrowserquantum"
 fbq_download_latest
 
 echo_progress_start "Configuring FileBrowser Quantum"
-_as_user "$user" mkdir -p -m 700 "$confdir"
+_as_user "$user" mkdir -p -m 700 "$confdir" || {
+    echo_error "Could not create $confdir"
+    exit 1
+}
 _as_user "$user" tee "$confdir/config.yaml" > /dev/null <<- YAML
 	http:
 	  port: ${port}

@@ -218,8 +218,6 @@ function echo_tests() {
     echo_test_basic
     echo
     echo_test_wrap
-    echo
-    echo_test_log
 }
 
 function echo_test_basic() {
@@ -251,18 +249,4 @@ function echo_test_wrap() {
     echo_progress_start "${lipsum}"
     echo_progress_done "Duis bibendum justo lorem"
     echo_query "${lipsum}"
-}
-
-function echo_test_log() {
-    echo "And this is what happens when you set the \$log variable. (check source)"
-    echo "What the screen sees:"
-    log="/tmp/dumblog.txt"
-    if [[ -f $log ]]; then rm $log; fi
-    echo_info "${lipsum}"
-    echo_log_only "${lipsum}"
-    echo
-    echo "The contents of the log:"
-    cat $log
-    rm $log
-    log=""
 }

@@ -88,24 +88,24 @@ Legend: ☐ to test, — not provided, gen. generic test.
 
 | App | Web | Install | Upgrade | Remove | Test | chpasswd | Users | Off nginx | Arch | Env | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| autobrr | `/autobrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
+| autobrr | `/autobrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | amd64, arm64 | | off nginx at the root of its port (baseUrl set to "/"), back to `/autobrr/` with `box install nginx` |
 | bazarr | `/bazarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | | Links to Sonarr and Radarr when installed; its own basic login (the master's), which nginx passes on: one prompt; test: 401 without it on port 6767, at its `base_url` (`/bazarr/` behind nginx and after `box remove nginx`) |
 | btsync | direct 8888 | ☐ | — | ☐ | ☐ | ☐ | | | | `BTSYNC_PURGE` | Unit `resilio-sync`; web UI on `https://<server address>:8888` (Resilio's self-signed certificate), the master's login set in `/etc/resilio-sync/config.json`; `box remove` asks before deleting `~/.config/resilio-sync` |
 | calibre | | ☐ | ☐ | ☐ | ☐ | | | | | `CALIBRE_LIBRARY_*` | Command-line tools; needed by calibrecs and calibreweb |
 | calibrecs | `/calibrecs/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `CALIBRE_LIBRARY_*` | Needs calibre; its own login (the library user's, `~/.config/calibrecs/server-users.sqlite`), basic behind nginx, which passes it on: one prompt; test: 401 without it on `ajax/library-info`, port 8089 (under `/calibrecs/` behind nginx): its index page answers without it |
-| calibreweb | `/calibreweb/` | ☐ | — | ☐ | gen. | | | | | `CALIBRE_LIBRARY_*` | Needs calibre |
+| calibreweb | `/calibreweb/` | ☐ | — | ☐ | gen. | | | own port | | `CALIBRE_LIBRARY_*` | Needs calibre; off nginx stays on 127.0.0.1 while its admin has admin123 |
 | decluttarr | | ☐ | ☐ | ☐ | ☐ | | | | | `DECLUTTARR_PURGE` | No web page; needs Sonarr, Radarr, Lidarr, Readarr or Sportarr; starts in test run (removes nothing); `box remove` asks before deleting `~/.config/decluttarr` |
-| deluge | `/deluge/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `DELUGE_VERSION` | Asks which version; also test `box test delugeweb`; off nginx its own port is HTTPS with a self-signed certificate |
+| deluge | `/deluge/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `DELUGE_VERSION`, `LIBTORRENT_REBUILD` | Asks which version; also test `box test delugeweb`; off nginx its own port is HTTPS with a self-signed certificate |
 | dispatcharr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | unreachable | amd64, arm64 | | Needs nginx; PostgreSQL and Redis; about 1.5 GB of free RAM to build |
 | duckdns | | ☐ | — | ☐ | ☐ | | | | | `DUCKDNS_*` | Needs a DuckDNS token; a refused token leaves no `/opt/duckdns` and no cron job; the test reads DuckDNS's last answer in `/opt/duckdns/duck.log` |
 | emby | `/emby/` | ☐ | ☐ | ☐ | ☐ | | | | | | Unit `emby-server`; stops Jellyfin |
 | ffmpeg | | ☐ | — | ☐ | ☐ | | | | | | Refuses to be removed while ruTorrent, Navidrome, Dispatcharr, Superstation or Bazarr is installed |
-| filebrowser | `/filebrowser/` | ☐ | ☐ | ☐ | ☐ | ☐ | | | amd64, arm64 | | |
+| filebrowser | `/filebrowser/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | off nginx https on its port at `/filebrowser`, once the master has an account |
 | filebrowserquantum | `/filebrowserquantum/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
-| flood | `/flood/` | ☐ | ☐ | ☐ | ☐ | | ☐ | | | | Unit `flood@<user>`; needs a torrent client |
+| flood | `/flood/` | ☐ | ☐ | ☐ | ☐ | | ☐ | own port | | | Unit `flood@<user>`; needs a torrent client; off nginx at the root of each user's port only once every user made their Flood account, else stays on 127.0.0.1 with a warning |
 | gotify | `/gotify/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | jackett | `/jackett/` | ☐ | — | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Unit `jackett@<master>`; admin password the master's; on 127.0.0.1 behind nginx |
-| jellyfin | `/jellyfin/` | ☐ | — | ☐ | ☐ | | | | | | Stops Emby |
+| jellyfin | `/jellyfin/` | ☐ | — | ☐ | ☐ | | | own port | | | Stops Emby; off nginx `https://<server>:8920/jellyfin/` once the wizard is done, else stays on 127.0.0.1 |
 | jfago | `/jfa-go/` | ☐ | — | ☐ | ☐ | | | own port | | | Needs Jellyfin or Emby. Its setup page asks no login and only answers at the root: with nginx, jfa-go is on 127.0.0.1 only, the setup through `ssh -L 8056:127.0.0.1:8056`, "Reverse Proxy subfolder" set to `/jfa-go`; without nginx, on port 8056. `box test` skips the nginx check until the setup is done; `box remove nginx` keeps it on 127.0.0.1 until then |
 | kavita | `/kavita/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | komga | `/komga/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | Java |
@@ -113,12 +113,12 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | librespeed | `/librespeed/` | ☐ | ☐ | ☐ | ☐ | | | | | | Needs nginx; installs the latest release, `box upgrade` also converts an older git copy |
 | lidarr | `/lidarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `LIDARR_OWNER` | Upgrades itself from its UI; its own login: the master's behind nginx, after the site password, its owner's without (set once by `box update` on older installs); test: 401 without it |
 | listenarr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64 only | | Behind the site password; `/api/` with its API key |
-| lounge | `/irc/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | | The Lounge |
+| lounge | `/irc/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | | The Lounge; off nginx on port 9000 |
 | medusa | `/medusa/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | | Its own login page (the master's) after the site password; `/opt/medusa` mode 700 |
 | mylar | `/mylar/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | Its own basic login (its owner's), which nginx passes on: one prompt |
 | navidrome | `/navidrome/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Uses ffmpeg when installed; admin is the master; chpasswd only warns. Install exits 1 (lock kept, Navidrome closed) when the master could not be made admin |
 | netdata | `/netdata/` | ☐ | — | ☐ | gen. | | | unreachable | | | No login of its own: behind nginx it listens on 127.0.0.1 only; without nginx, on every address without a password |
-| netronome | `/netronome/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | |
+| netronome | `/netronome/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | amd64, arm64 | | off nginx at `/netronome/` on its port |
 | nextcloud | `/nextcloud/` | ☐ | — | ☐ | ☐ | | | unreachable | | `NEXTCLOUD_*` | Needs nginx; database; set up by the install, the master as admin; the test reads `status.php` without the site password. Install stops at once on a nextcloud database or user already in MariaDB; remove drops them, even with `NEXTCLOUD_REMOVE_MARIADB=yes`. `box remove nginx` keeps PHP and saves its nginx config in `/root/nextcloud.nginx.conf`, which `box install nginx` puts back |
 | nginx | site | ☐ | ☐ | ☐ | ☐ | | | | | | `box upgrade nginx` resets its config; see `box remove nginx` above |
 | notifiarr | `/notifiarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | `NOTIFIARR_API_KEY` | Needs a notifiarr.com API key |
@@ -129,19 +129,19 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | panel | `/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | | | The swizzin web panel; needs nginx. Runs as the `swizzin` system account, which `box remove panel` deletes with its unit. After `box remove nginx` it keeps running on 127.0.0.1; `box install nginx` brings it back, its sudo rules included |
 | plex | direct 32400 | ☐ | ☐ | ☐ | ☐ | | | | | `PLEX_CLAIM` | Claim the server at the first login |
 | prowlarr | `/prowlarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `PROWLARR_OWNER`, `PROWLARR_PURGE` | Upgrades itself from its UI; API with its key, no site password; its own login: the master's behind nginx, after the site password, its owner's without (set once by `box update` on older installs); test: 401 without it |
-| qbittorrent | `/qbittorrent/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | | `QBITTORRENT_VERSION` | Asks which version |
+| qbittorrent | `/qbittorrent/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `QBITTORRENT_VERSION`, `LIBTORRENT_REBUILD` | Asks which version |
 | quassel | direct 4242 | ☐ | — | ☐ | ☐ | ☐ | | | | | Unit `quasselcore`; test with a Quassel client; core set up with the master's account |
-| qui | `/qui/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | A user whose password has a space is skipped with a warning, qui not started for them (qui reads it from stdin as one word) |
+| qui | `/qui/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | amd64, arm64 | | A user whose password has a space is skipped with a warning, qui not started for them (qui reads it from stdin as one word); off nginx at `/qui/` on its port |
 | quota | | ☐ | — | ☐ | ☐ | | | | | | Disk quotas per user |
 | radarr | `/radarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `RADARR_OWNER` | Upgrades itself from its UI; API and calendar feed with its key, no site password; its own login: the master's behind nginx, after the site password, its owner's without (set once by `box update` on older installs); test: 401 without it |
 | rclone | | ☐ | ☐ | ☐ | ☐ | | | | | `RCLONE_ALLOW_OTHER` | `box upgrade rclone` restarts the running `rclone@<user>` mounts |
 | requestrr | `/requestrr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Its own login only, no site password |
-| rtorrent | | ☐ | ☐ | ☐ | ☐ | | ☐ | | | `RTORRENT_VERSION` | Asks which version; unit `rtorrent@<user>` |
+| rtorrent | | ☐ | ☐ | ☐ | ☐ | | ☐ | | | `RTORRENT_VERSION` | Asks which version; unit `rtorrent@<user>`; test: fails when a user with `~/.rtorrent.rc` has `rtorrent@<user>` not enabled |
 | rutorrent | `/rutorrent/` | ☐ | ☐ | ☐ | ☐ | | ☐ | removed | | | Needs nginx and rtorrent; also `box rtx`; `box test` fails when ruTorrent cannot reach the rTorrent of a user (rtorrent or php-fpm stopped) |
 | sabnzbd | `/sabnzbd/` | ☐ | ☐ | ☐ | gen. | ☐ | | own port | | | Its own login (the master's) after the site password |
 | seerr | port | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | | Needs nginx; the site password until its setup is done (local accounts reach 127.0.0.1 directly), then its own login only (Plex, Jellyfin or Emby accounts); about 2.5 GB of free RAM to build |
 | shellinabox | `/shell/` | ☐ | — | ☐ | ☐ | | | own port | | | Web terminal on port 4200 |
-| shinkro | `/shinkro/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | | amd64, arm64 | | Password written as an argon2id hash into `shinkro.db` (`argon2` package, installed by the install, removed with shinkro when it brought it) |
+| shinkro | `/shinkro/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | amd64, arm64 | | Password written as an argon2id hash into `shinkro.db` (`argon2` package, installed by the install, removed with shinkro when it brought it); off nginx at `/shinkro/` on its port |
 | sickchill | `/sickchill/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | | Its own login (the master's), which nginx passes on: one prompt; `/opt/sickchill` mode 700 |
 | sickgear | `/sickgear/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | | Its own login page (the master's) after the site password, which answers 401: the test checks that `/sickgear/` through nginx answers 2xx/3xx; `/opt/sickgear` mode 700 |
 | sonarr | `/sonarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `SONARR_OWNER`, `SONARR_PURGE` | Upgrades itself from its UI; API and calendar feed with its key, no site password; its own login: the master's behind nginx, after the site password, its owner's without (set once by `box update` on older installs); test: 401 without it |
@@ -155,8 +155,8 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | transmission | `/transmission/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | own port | | | Unit `transmission@<user>` |
 | uptimekuma | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
 | vsftpd | FTP 21 | ☐ | — | ☐ | ☐ | | | | | | Test with an FTP client and the user's login |
-| webmin | `/webmin/` | ☐ | — | ☐ | gen. | | | | | | |
-| wireguard | | ☐ | — | ☐ | ☐ | | ☐ | | | | VPN; one config per user |
+| webmin | `/webmin/` | ☐ | — | ☐ | gen. | | | own port | | | off nginx https on port 10000, login: any account with sudo |
+| wireguard | | ☐ | — | ☐ | ☐ | | ☐ | | | `WIREGUARD_INTERFACE` | VPN; one config per user |
 | x2go | | ☐ | — | ☐ | ☐ | | | | | | Remote desktop over SSH; test with an X2Go client; unit `x2goserver` |
 | znc | direct | ☐ | — | ☐ | ☐ | | | | | `ZNC_PORT` | IRC bouncer; test with an IRC client |
 

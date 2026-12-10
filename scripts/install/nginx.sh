@@ -230,6 +230,10 @@ if [[ -f /install/.nextcloud.lock && -f /root/nextcloud.nginx.conf ]]; then
     mv /root/nextcloud.nginx.conf /etc/nginx/apps/nextcloud.conf
     chown root:root /etc/nginx/apps/nextcloud.conf
     echo_info "Nextcloud's nginx config, kept by box remove nginx, is back in /etc/nginx/apps/nextcloud.conf"
+elif [[ -f /install/.nextcloud.lock && ! -f /etc/nginx/apps/nextcloud.conf ]]; then
+    # served as plain files, its config.php would give away the database password
+    echo "location /nextcloud { deny all; }" > /etc/nginx/apps/nextcloud.conf
+    echo_warn "Nextcloud's nginx config was not kept: Nextcloud is blocked. Run box remove nextcloud, then box install nextcloud"
 fi
 
 locks=($(find /usr/local/bin/swizzin/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r))

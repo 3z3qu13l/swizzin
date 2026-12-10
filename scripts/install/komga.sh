@@ -14,7 +14,10 @@ komga_dependencies
 komga_download_latest
 
 echo_progress_start "Configuring Komga"
-_as_user "$user" mkdir -p -m 700 "$config"
+_as_user "$user" mkdir -p -m 700 "$config" || {
+    echo_error "Could not create $config"
+    exit 1
+}
 # on 127.0.0.1 until the master has claimed it
 _as_user "$user" tee "$config/application.yml" > /dev/null <<- YAML
 	server:

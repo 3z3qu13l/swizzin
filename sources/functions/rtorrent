@@ -219,7 +219,10 @@ function auto_patch_libtorrent_rakshasa() {
 
 function install_libtorrent_rakshasa() {
     VERSION=$libtorrentver
-    make DESTDIR="$libtorrent_tmp/dist" install >> $log 2>&1
+    make DESTDIR="$libtorrent_tmp/dist" install >> $log 2>&1 || {
+        echo_error "Something went wrong while installing libtorrent, check $log"
+        exit 1
+    }
     mkdir -p /root/dist
     fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rakshasa_VERSION.deb -s dir -t deb -n libtorrent-rakshasa --version ${VERSION} --description "libtorrent-rakshasa compiled by swizzin" >> $log 2>&1 || {
         echo_error "Error packaging libtorrent-rakshasa, check $log"
@@ -279,7 +282,10 @@ function auto_patch_rtorrent() {
 
 function install_rtorrent() {
     VERSION=$rtorrentver
-    make DESTDIR="$rtorrent_tmp/dist" install >> $log 2>&1
+    make DESTDIR="$rtorrent_tmp/dist" install >> $log 2>&1 || {
+        echo_error "Something went wrong while installing rtorrent, check $log"
+        exit 1
+    }
     mkdir -p /root/dist
     fpm -f -C "$rtorrent_tmp/dist" -p /root/dist/rtorrent_VERSION.deb -s dir -t deb -n rtorrent --version ${VERSION} --description "rtorrent compiled by swizzin" >> $log 2>&1 || {
         echo_error "Error packaging rtorrent, check $log"

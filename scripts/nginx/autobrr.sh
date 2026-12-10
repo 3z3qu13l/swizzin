@@ -30,8 +30,8 @@ upstream ${user}.autobrr {
 }
 AUTOBRRUC
 
-    # change listening addr to 127.0.0.1
-    _rewrite_file "$user" "/home/${user}/.config/autobrr/config.toml" sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g' ||
+    # change listening addr to 127.0.0.1, and the base URL box remove nginx set to the root back to /autobrr/
+    _rewrite_file "$user" "/home/${user}/.config/autobrr/config.toml" sed -e 's|host = "0.0.0.0"|host = "127.0.0.1"|g' -e 's|^baseUrl = "/"$|baseUrl = "/autobrr/"|' ||
         echo_warn "Could not move autobrr of ${user} to 127.0.0.1, it may still answer on its own port (see $log)"
 
     # Restart autobrr for all user after changing port

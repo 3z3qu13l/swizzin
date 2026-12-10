@@ -15,3 +15,4 @@
 #shellcheck source=sources/functions/ffmpeg
 . /etc/swizzin/sources/functions/ffmpeg
 ffmpeg_install
+echo_success "ffmpeg installed"

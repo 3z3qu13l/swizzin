@@ -9,7 +9,7 @@ fi
 for u in "${users[@]}"; do
     systemctl disable -q rtorrent@${u}
     systemctl stop -q rtorrent@${u}
-    rm -f /home/${u}/.rtorrent.rc
+    _as_user "$u" rm -f "/home/${u}/.rtorrent.rc" 2>> "$log"
 done
 
 #shellcheck source=sources/functions/rtorrent

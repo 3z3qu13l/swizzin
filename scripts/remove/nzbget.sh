@@ -16,7 +16,7 @@ for u in "${users[@]}"; do
         (cd / && runuser -u "$u" -- find "/home/$u/nzbget" -mindepth 1 -maxdepth 1 ! -name downloads -exec rm -rf {} +)
         echo_info "The NZBGet downloads of $u are kept in /home/$u/nzbget/downloads"
     else
-        rm -rf "/home/$u/nzbget"
+        _as_user "$u" rm -rf "/home/$u/nzbget" 2>> "$log"
     fi
     rm -f "/etc/nginx/conf.d/$u.nzbget.conf"
 done

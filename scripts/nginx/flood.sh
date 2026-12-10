@@ -44,8 +44,9 @@ FLUPS
     fi
 done
 
-if ! grep -q -- '--baseuri=/flood' /etc/systemd/system/flood@.service; then
-    sed -i '/ExecStart=/ s/$/ --baseuri=\/flood/' /etc/systemd/system/flood@.service
+# back on 127.0.0.1 (Flood's default) when it was installed without nginx
+if ! grep -q -- '--baseuri=/flood' /etc/systemd/system/flood@.service || grep -q -- ' --host=0\.0\.0\.0' /etc/systemd/system/flood@.service; then
+    sed -i -e '/ExecStart=/ s/ --host=0\.0\.0\.0//g' -e '/ExecStart=/ {/--baseuri=\/flood/! s/$/ --baseuri=\/flood/}' /etc/systemd/system/flood@.service
     systemctl daemon-reload
 fi
 for u in "${users[@]}"; do

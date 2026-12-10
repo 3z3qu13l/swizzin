@@ -480,6 +480,130 @@ if [[ -f /install/.sabnzbd.lock ]]; then
     [[ $active == active ]] && systemctl start sabnzbd
     _now_open SABnzbd "http://<your server>:65080/sabnzbd/"
 fi
+
+# calibre-web has had its admin login since its install, unless it still has the default password
+if [[ -f /install/.calibreweb.lock ]] && grep -q '^ExecStart=.* -i 127\.0\.0\.1' /etc/systemd/system/calibreweb.service; then
+    #shellcheck source=sources/functions/calibreweb
+    . /etc/swizzin/sources/functions/calibreweb
+    # calibre-web creates app.db with admin123 when it starts without one
+    if [[ ! -f /opt/calibreweb/app.db ]] || calibreweb_admin_default; then
+        echo_warn "calibre-web's admin still has the default password admin123, so it stays on 127.0.0.1: run box update to give it one"
+    else
+        sed -i '/^ExecStart=/ s/ -i 127\.0\.0\.1//g' /etc/systemd/system/calibreweb.service
+        systemctl daemon-reload
+        systemctl try-restart calibreweb
+        _now_open calibre-web "http://<your server>:8083/"
+    fi
+fi
+
+# The Lounge has its own login for each user
+if [[ -f /install/.lounge.lock ]] && _as_user lounge grep -qs 'host: "127.0.0.1",' /opt/lounge/.thelounge/config.js; then
+    if _rewrite_file lounge /opt/lounge/.thelounge/config.js sed -e 's/host: "127\.0\.0\.1",/host: undefined,/' -e 's/reverseProxy: true,/reverseProxy: false,/'; then
+        systemctl try-restart lounge
+        _now_open "The Lounge" "http://<your server>:9000/"
+    else
+        echo_warn "The Lounge still only listens on 127.0.0.1 (see $log)"
+    fi
+fi
+
+# Each user's qBittorrent has had its login since its install
+if [[ -f /install/.qbittorrent.lock ]]; then
+    #shellcheck source=sources/functions/qbittorrent
+    . /etc/swizzin/sources/functions/qbittorrent
+    for u in $(_get_user_list); do
+        [[ $(qbittorrent_webui_setting "$u" Address) == 127.0.0.1 ]] || continue
+        active=$(systemctl is-active qbittorrent@"$u")
+        # it writes its config when it stops
+        systemctl stop qbittorrent@"$u"
+        if _rewrite_file "$u" "/home/${u}/.config/qBittorrent/qBittorrent.conf" sed -e 's|^WebUI\\Address=127\.0\.0\.1$|WebUI\\Address=*|' -e '/^\[WebUI\]/,/^\[/ s|^Address=127\.0\.0\.1$|Address=*|'; then
+            _now_open "qBittorrent of $u" "http://<your server>:$(qbittorrent_webui_setting "$u" Port)/"
+        else
+            echo_warn "qBittorrent of $u still only listens on 127.0.0.1 (see $log)"
+        fi
+        [[ $active == active ]] && systemctl start qbittorrent@"$u"
+    done
+fi
+
+# Each user's autobrr, Netronome, qui and shinkro have had their login since their install. autobrr goes to the root
+# of its port: its default (legacy) base URL mode only works behind a proxy that strips /autobrr/
+for app in autobrr netronome qui shinkro; do
+    [[ -f /install/.${app}.lock ]] || continue
+    name=$app key=host portkey=port path=/${app}/
+    [[ $app == netronome ]] && name=Netronome
+    [[ $app == shinkro ]] && key=Host portkey=Port
+    [[ $app == autobrr ]] && path=/
+    for u in $(_get_user_list); do
+        conf=/home/${u}/.config/${app}/config.toml
+        _as_user "$u" grep -qsx "${key} = \"127.0.0.1\"" "$conf" || continue
+        if _rewrite_file "$u" "$conf" sed -e "s|^${key} = \"127\.0\.0\.1\"$|${key} = \"0.0.0.0\"|" -e 's|^baseUrl = "/autobrr/"$|baseUrl = "/"|'; then
+            systemctl try-restart "${app}@${u}"
+            _now_open "$name of $u" "http://<your server>:$(_user_conf_port "$u" "$conf" "$portkey")${path}"
+        else
+            echo_warn "$name of $u still only listens on 127.0.0.1 (see $log)"
+        fi
+    done
+done
+
+# File Browser at the same path on its own HTTPS port, once the master has an account in it
+if [[ -f /install/.filebrowser.lock ]]; then
+    fb=(_as_user "$master" "/home/${master}/bin/filebrowser")
+    fbdb=/home/${master}/.config/Filebrowser/filebrowser.db
+    active=$(systemctl is-active filebrowser)
+    # it locks its database while it runs
+    systemctl stop filebrowser
+    if ! "${fb[@]}" users find "$master" -d "$fbdb" > /dev/null 2>&1; then
+        echo_warn "File Browser has no account for ${master}, so it stays on 127.0.0.1: run box chpasswd ${master} to create it, then box install nginx"
+    elif "${fb[@]}" config set -a 0.0.0.0 -d "$fbdb" >> "$log" 2>&1; then
+        echo_warn "File Browser is now on https://<your server>:$("${fb[@]}" config cat -d "$fbdb" 2>> "$log" | awk '/Port:/ {print $2}')/filebrowser, open to the network with a self-signed certificate and its own login"
+    else
+        echo_warn "File Browser still only listens on 127.0.0.1 (see $log)"
+    fi
+    [[ $active == active ]] && systemctl start filebrowser
+fi
+
+# Jellyfin at the same path on its own HTTPS port, once its first-run wizard is done: whoever finishes it is admin
+if [[ -f /install/.jellyfin.lock ]] && grep -q '<string>127\.0\.0\.1</string>' /etc/jellyfin/network.xml; then
+    #shellcheck source=sources/functions/jellyfin
+    . /etc/swizzin/sources/functions/jellyfin
+    if systemctl -q is-active jellyfin && jellyfin_finish_wizard; then
+        # it writes its config when it stops
+        systemctl -q stop jellyfin
+        sed -z -i 's|<LocalNetworkAddresses>\s*<string>127\.0\.0\.1</string>\s*</LocalNetworkAddresses>|<LocalNetworkAddresses />|' /etc/jellyfin/network.xml
+        systemctl -q start jellyfin
+        echo_warn "Jellyfin is now on https://<your server>:8920$(xml_value BaseUrl 2> /dev/null < /etc/jellyfin/network.xml)/, open to the network with a self-signed certificate and its own login"
+    else
+        echo_warn "Jellyfin stays on 127.0.0.1: it is stopped or its first-run wizard is not done. Start it, finish the wizard through an SSH tunnel (ssh -L 8920:127.0.0.1:8920 <user>@<your server>), then put <LocalNetworkAddresses /> back in /etc/jellyfin/network.xml and restart it"
+    fi
+fi
+
+# Webmin back at the root of its own HTTPS port: it has its own login, an account with sudo
+if [[ -f /install/.webmin.lock ]] && grep -qx 'bind=127.0.0.1' /etc/webmin/miniserv.conf; then
+    sed -i -e '/^bind=127\.0\.0\.1$/d' -e '/^sockets=$/d' /etc/webmin/miniserv.conf
+    sed -i -e '/^webprefix=\/webmin$/d' -e '/^webprefixnoredir=1$/d' /etc/webmin/config
+    systemctl try-restart webmin
+    echo_warn "Webmin is now on https://<your server>:10000/, open to the network with a self-signed certificate and its own login (any account with sudo)"
+fi
+
+# Flood back at the root of its own port, once each user made their account: the first visitor creates it. One unit
+# for every user, so all or none
+if [[ -f /install/.flood.lock ]] && ! grep -q -- ' --host=0\.0\.0\.0' /etc/systemd/system/flood@.service; then
+    flood_users=() noaccount=()
+    for u in $(_get_user_list); do
+        systemctl -q is-enabled flood@"$u" 2> /dev/null || continue
+        flood_users+=("$u")
+        _as_user "$u" grep -qs '"username"' "/home/${u}/.config/flood/db/users.db" || noaccount+=("$u")
+    done
+    if ((${#noaccount[@]})); then
+        echo_warn "Flood of ${noaccount[*]} has no account yet, and the first visitor would create it: Flood stays on 127.0.0.1 for every user. Once each has one (through an SSH tunnel), replace --baseuri=/flood with --host=0.0.0.0 in /etc/systemd/system/flood@.service"
+    else
+        sed -i -e '/ExecStart=/ s/ --baseuri=\/flood//g' -e '/ExecStart=/ s/$/ --host=0.0.0.0/' /etc/systemd/system/flood@.service
+        systemctl daemon-reload
+        for u in "${flood_users[@]}"; do
+            systemctl try-restart flood@"$u"
+            _now_open "Flood of $u" "http://<your server>:$(_as_user "$u" timeout 5 sed -n 's/^FLOOD_PORT=//p' "/home/${u}/.config/flood/env" 2> /dev/null | head -1)/"
+        done
+    fi
+fi
 unset masterpass
 
 rm /install/.nginx.lock

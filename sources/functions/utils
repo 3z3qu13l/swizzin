@@ -157,11 +157,24 @@ GZIP
     fi
 }
 
-# remove_unit <unit>...: stops and disables each service, deletes /etc/systemd/system/<unit>.service, then reloads systemd once
+# root_own_tree <dir>: gives a tree a user built back to root:root, files 644/755, the folder 755. The user loses
+# access to it first, so nothing changes there while root walks it; find never follows links, whichever coreutils the
+# server has (Rust ones on Ubuntu 26.04), where chown -R and chmod -R depend on their implementation
+function root_own_tree() {
+    chown root:root "$1" && chmod 700 "$1" &&
+        find "$1" -mindepth 1 -exec chown -h root:root {} + &&
+        find "$1" -mindepth 1 ! -type l -exec chmod u=rwX,go=rX {} + &&
+        chmod 755 "$1"
+}
+
+# remove_unit <unit>...: stops and disables each service, clears its failed state, deletes /etc/systemd/system/<unit>.service,
+# then reloads systemd once
 function remove_unit() {
     local unit
     for unit in "$@"; do
         systemctl disable --now -q "$unit" >> "$log" 2>&1
+        # a unit that failed, or exited non-zero when stopped, would stay listed in systemctl --failed
+        systemctl reset-failed "$unit" >> "$log" 2>&1
         rm -f /etc/systemd/system/"$unit".service
     done
     systemctl daemon-reload

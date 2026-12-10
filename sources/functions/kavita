@@ -47,6 +47,8 @@ function kavita_download_latest() {
     # the archive is built without the exec bit
     chmod 755 "$tmp/Kavita/Kavita"
     echo "${version#v}" > "$tmp/Kavita/.swizzin-version"
+    # the master's now, while only root can reach it ($tmp is root's 700): never a chown in their folder
+    chown -R "$(_get_master_username):" "$tmp/Kavita"
     echo_progress_done
 
     # stopped only now, so a failed download leaves it running
@@ -62,15 +64,15 @@ function kavita_download_latest() {
     fi
     # the database, covers and settings of the old release move over
     if [[ -n $old && -d $old/config ]]; then
-        cp -n "$tmp/Kavita/config/appsettings-init.json" "$old/config/" 2> /dev/null
+        # a rename: a link the master left there is replaced, never followed
+        mv -n "$tmp/Kavita/config/appsettings-init.json" "$old/config/" 2> /dev/null
         rm -rf "$tmp/Kavita/config"
         mv "$old/config" "$tmp/Kavita/config" || _kavita_rollback "$tmp" "$active"
     fi
     mv "$tmp/Kavita" "$kavita_dir" || _kavita_rollback "$tmp" "$active"
     rm -rf "$tmp"
-    chown -R "$(_get_master_username):" "$kavita_dir"
     # its database holds the accounts; the archive ships this folder open to all
-    chmod 700 "$kavita_dir/config"
+    _as_user "$(_get_master_username)" chmod 700 "$kavita_dir/config"
     [[ -n $active ]] && systemctl start kavita
     return 0
 }
@@ -83,11 +85,9 @@ function _kavita_api() {
     echo "http://127.0.0.1:${port}${base%/}"
 }
 
+# _kavita_set <jq filter>: rewrites appsettings.json through the filter, as the master: the folder is theirs
 function _kavita_set() {
-    local tmp
-    tmp=$(mktemp "$kavita_settings.XXXXXX")
-    jq "$1" "$kavita_settings" > "$tmp" &&
-        chown --reference="$kavita_settings" "$tmp" && chmod 600 "$tmp" && mv "$tmp" "$kavita_settings"
+    _rewrite_file "$(_get_master_username)" "$kavita_settings" jq "$1"
 }
 
 # Kavita stays on 127.0.0.1, or behind nginx's password, while it has no account: whoever registers

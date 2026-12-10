@@ -51,8 +51,11 @@ function _decluttarr_build() {
     fi
     rm -rf "$dir/.build"
     # root owns the code: the service must not be able to change what it runs
-    chown -R root:root "$dir"
-    chmod -R u=rwX,go=rX "$dir"
+    if ! root_own_tree "$dir"; then
+        rm -rf "$dir"
+        echo_progress_done
+        return 1
+    fi
     echo_progress_done
 }
 

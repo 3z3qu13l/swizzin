@@ -113,6 +113,9 @@ if [ -f /install/.rutorrent.lock ]; then
             rutorrent_geoip_setup
             fmplugs=1
         fi
+    elif grep -qx 'ProtectHome=yes' /etc/systemd/system/swizzin-rutorrent-geoip.service 2> /dev/null; then
+        # ProtectHome=yes hid /etc/swizzin when it links under /root: the download never ran
+        rutorrent_geoip_setup
     fi
     # the geoip plugin keeps the comments users write on peers in an SQLite file. The package of the PHP swizzin
     # runs: php-sqlite3 follows the distribution's default PHP, which a second PHP from another repository is not

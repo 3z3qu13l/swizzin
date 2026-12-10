@@ -12,6 +12,9 @@ organizr_dir="/srv/organizr"
 ####### Source download
 function organizr_install() {
     apt_install php-mysql php-sqlite3 sqlite3 php-xml php-zip openssl php-curl
+    # its setup page makes admin whoever runs it: only the server reaches it while organizr_setup runs. Before the
+    # clone: without its conf, the default site would serve /srv/organizr as plain files
+    organizr_nginx --setup
 
     if [[ ! -d $organizr_dir ]]; then
         echo_progress_start "Cloning the Organizr Repo"
@@ -125,8 +128,6 @@ fi
 #shellcheck source=sources/functions/organizr
 . /etc/swizzin/sources/functions/organizr
 organizr_install
-# its setup page makes admin whoever runs it: only the server reaches it while the setup below runs
-organizr_nginx --setup
 touch /install/.organizr.lock
 organizr_setup
 # then without the site password once Organizr has its admin, with it otherwise

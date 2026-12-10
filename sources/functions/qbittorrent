@@ -401,7 +401,10 @@ function build_libtorrent_qbittorrent() {
     esac
     tag=" static with ${stdcver} O3 march=native"
     mkdir -p /root/dist
-    fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rasterbar_VERSION.deb -s dir -t deb -n libtorrent-rasterbar --version ${VERSION} --description "Libtorrent rasterbar compiled by swizzin$tag" >> ${log} 2>&1
+    fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rasterbar_VERSION.deb -s dir -t deb -n libtorrent-rasterbar --version ${VERSION} --description "Libtorrent rasterbar compiled by swizzin$tag" >> ${log} 2>&1 || {
+        echo_error "Error packaging libtorrent-rasterbar, check $log"
+        exit 1
+    }
     cd /tmp
     rm -rf "$libtorrent_tmp"
     dpkg -i /root/dist/libtorrent-rasterbar_${VERSION}.deb >> ${log} 2>&1 || {
@@ -495,7 +498,10 @@ function build_qbittorrent() {
     fi
     rm -f qbtcli.tar.gz >> ${log} 2>&1
     mkdir -p /root/dist
-    fpm -f -C "$qbittorrent_tmp/dist" -p /root/dist/qbittorrent-nox_VERSION.deb -s dir -t deb -n qbittorrent-nox --version ${VERSION} --description "qbittorrent-nox compiled by swizzin$tag" >> ${log} 2>&1
+    fpm -f -C "$qbittorrent_tmp/dist" -p /root/dist/qbittorrent-nox_VERSION.deb -s dir -t deb -n qbittorrent-nox --version ${VERSION} --description "qbittorrent-nox compiled by swizzin$tag" >> ${log} 2>&1 || {
+        echo_error "Error packaging qBittorrent, check $log"
+        exit 1
+    }
     dpkg -i /root/dist/qbittorrent-nox_${VERSION}.deb >> ${log} 2>&1 || {
         echo_error "qBittorrent could not be installed. Setup will not proceed"
         exit 1

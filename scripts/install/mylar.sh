@@ -22,7 +22,10 @@ _download_latest
 echo_progress_done
 
 echo_progress_start "Configuring Mylar"
-_as_user "${mylar_owner}" mkdir -p "/home/${mylar_owner}/.config/mylar/"
+_as_user "${mylar_owner}" mkdir -p "/home/${mylar_owner}/.config/mylar/" || {
+    echo_error "Could not create Mylar's config folder for ${mylar_owner}"
+    exit 1
+}
 _as_user "${mylar_owner}" tee "/home/${mylar_owner}/.config/mylar/config.ini" > /dev/null << EOF
 [Interface]
 http_port = ${http_port}

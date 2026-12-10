@@ -32,7 +32,7 @@ function _removeBTSync() {
     rm -f /etc/apt/sources.list.d/btsync.list /usr/share/keyrings/btsync-archive-keyring.gpg
     # the folder list and settings stay unless the master asks; BTSYNC_PURGE=yes answers without a question
     if [[ $BTSYNC_PURGE == yes ]] || { [[ -z $BTSYNC_PURGE ]] && ask "Delete Resilio Sync's folder list and settings in /home/${MASTER}/.config/resilio-sync?" N; }; then
-        rm_if_exists /home/"${MASTER}"/.config/resilio-sync
+        _as_user "$MASTER" rm -rf "/home/${MASTER}/.config/resilio-sync" 2>> "$log"
     else
         echo_info "Resilio Sync's settings stay in /home/${MASTER}/.config/resilio-sync: a new install uses them again"
     fi
@@ -40,7 +40,7 @@ function _removeBTSync() {
     if [[ -n $(find /home/${MASTER}/sync_folder -type f -print -quit 2> /dev/null) ]]; then
         echo_info "The synced files are kept in /home/${MASTER}/sync_folder"
     else
-        rm -rf /home/${MASTER}/sync_folder
+        _as_user "$MASTER" rm -rf "/home/${MASTER}/sync_folder" 2>> "$log"
     fi
     rm /install/.btsync.lock
 }

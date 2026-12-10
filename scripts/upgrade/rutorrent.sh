@@ -103,4 +103,5 @@ fi
 
 bash /usr/local/bin/swizzin/nginx/rutorrent.sh
 systemctl reload nginx
+((rc == 0)) && echo_success "ruTorrent and its nginx config are up to date"
 exit $rc

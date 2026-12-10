@@ -50,7 +50,10 @@ _install() {
         echo_error "Dependencies failed to install"
         exit 1
     }
-    _as_user "$user" mkdir -p /opt/bazarr/data/config/
+    _as_user "$user" mkdir -p /opt/bazarr/data/config/ || {
+        echo_error "Could not create /opt/bazarr/data/config as ${user}"
+        exit 1
+    }
     echo_progress_done "Dependencies installed"
 }
 

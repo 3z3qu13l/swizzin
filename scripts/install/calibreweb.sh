@@ -78,9 +78,20 @@ function _install_calibreweb() {
     echo_progress_done
 
     echo_progress_start "Extracting archive"
-    unzip "$cw_tmp/calibreweb.zip" -d "$cw_tmp/src" >> $log 2>&1
+    unzip "$cw_tmp/calibreweb.zip" -d "$cw_tmp/src" >> $log 2>&1 || {
+        echo_error "Failed to extract the source code"
+        exit 1
+    }
     subdir=$(ls "$cw_tmp/src")
-    mv "$cw_tmp/src/$subdir" $calibrewebdir
+    # mv would put the code inside a folder left by an earlier install
+    if [[ -e $calibrewebdir ]]; then
+        echo_error "$calibrewebdir already exists. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
+        exit 1
+    fi
+    mv "$cw_tmp/src/$subdir" "$calibrewebdir" || {
+        echo_error "Could not move calibreweb to $calibrewebdir"
+        exit 1
+    }
     echo_progress_done
 
     echo_progress_start "Creating users and setting permissions"

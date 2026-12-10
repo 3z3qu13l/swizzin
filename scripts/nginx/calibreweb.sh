@@ -14,6 +14,6 @@ location /calibreweb {
 }
 EOF
 
-sed '/ExecStart=/ s/$/ -i 127.0.0.1/' -i /etc/systemd/system/calibreweb.service
+sed '/ExecStart=/ {/ -i 127\.0\.0\.1$/! s/$/ -i 127.0.0.1/}' -i /etc/systemd/system/calibreweb.service
 systemctl daemon-reload
 systemctl try-restart calibreweb

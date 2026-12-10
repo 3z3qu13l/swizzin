@@ -26,7 +26,10 @@ transfersh_download_latest
 echo_progress_start "Configuring transfer.sh"
 # uploads are written to the temp path first: /tmp can be in RAM, keep them on the same disk as the files.
 # The files sit one level below, so that a path going up from them stays in transfer.sh's folder.
-_as_user "$user" mkdir -p "$datadir" "$datadir/files" "$datadir/.tmp"
+_as_user "$user" mkdir -p "$datadir" "$datadir/files" "$datadir/.tmp" || {
+    echo_error "Could not create $datadir"
+    exit 1
+}
 _as_user "$user" chmod 750 "$datadir" "$datadir/files" "$datadir/.tmp"
 _as_user "$user" touch "$datadir/.swizzin-transfersh"
 

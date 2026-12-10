@@ -86,7 +86,10 @@ fi
 echo_progress_done "Service file installed"
 
 echo_progress_start "Configuring jackett"
-_as_user "$username" mkdir -p /home/${username}/.config/Jackett
+_as_user "$username" mkdir -p /home/${username}/.config/Jackett || {
+    echo_error "Could not create Jackett's config folder for ${username}"
+    exit 1
+}
 _as_user "$username" tee /home/${username}/.config/Jackett/ServerConfig.json > /dev/null << JSC
 {
   "Port": 9117,

@@ -139,11 +139,11 @@ AllowedIPs = 0.0.0.0/0
 #PersistentKeepalive = 25
 EOWGC
 
-    systemctl enable -q --now wg-quick@wg$(id -u $u) 2>&1 | tee -a $log
-    if [[ $? == 0 ]]; then
+    if systemctl enable -q --now wg-quick@wg$(id -u $u) >> "$log" 2>&1; then
         echo_progress_done "Enabled for $u (wg$(id -u $u)). Config stored in /home/$u/.wireguard/$u.conf"
     else
-        echo_error "Configuration for $u failed"
+        echo_error "Configuration for $u failed: wg-quick@wg$(id -u $u) did not start (journalctl -u wg-quick@wg$(id -u $u))"
+        return 1
     fi
 }
 
@@ -153,6 +153,14 @@ EOWGC
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ -f /install/.wireguard.lock ]]; then
     wgiface=$(cat /install/.wireguard.lock)
+fi
+if [[ -z $wgiface && -n $WIREGUARD_INTERFACE ]]; then
+    # it goes into the iptables rules root runs: a name of this server only
+    if [[ ! $WIREGUARD_INTERFACE =~ ^[A-Za-z0-9._-]+$ ]] || ! ip link show dev "$WIREGUARD_INTERFACE" > /dev/null 2>&1; then
+        echo_error "WIREGUARD_INTERFACE=${WIREGUARD_INTERFACE} is not a network interface of this server"
+        exit 1
+    fi
+    wgiface=$WIREGUARD_INTERFACE
 fi
 if [[ -z $wgiface ]]; then
     defiface=$(route | grep '^default' | grep -o '[^ ]*$')

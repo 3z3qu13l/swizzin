@@ -13,7 +13,7 @@ function librespeed_installed_version() {
 # librespeed_install_release <tag>: downloads that release and swaps it in place of $librespeed_dir, index.html
 # being the gauges example titled with the server name. Exits on failure, the current install left in place
 function librespeed_install_release() {
-    local version=$1 tmp new="${librespeed_dir}.new" old="${librespeed_dir}.old" name
+    local version=$1 tmp stage new old name
     echo_progress_start "Downloading LibreSpeed ${version}"
     tmp=$(mktemp)
     if ! curl -fsSL --retry 2 -o "$tmp" "https://github.com/librespeed/speedtest/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
@@ -21,10 +21,17 @@ function librespeed_install_release() {
         echo_error "Could not download LibreSpeed ${version}"
         exit 1
     fi
-    rm -rf "$new"
-    mkdir -p "$new"
+    # root's 0700 folder: nginx, which serves all of /srv, cannot read it, and the moves stay on one filesystem
+    if ! stage=$(mktemp -d /srv/.librespeed.XXXXXX); then
+        rm -f "$tmp"
+        echo_error "Could not create a staging folder in /srv"
+        exit 1
+    fi
+    new="$stage/new"
+    old="$stage/old"
+    mkdir "$new"
     if ! tar -xzf "$tmp" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1 || [[ ! -f $new/examples/example-singleServer-gauges.html ]]; then
-        rm -rf "$tmp" "$new"
+        rm -rf "$tmp" "$stage"
         echo_error "The LibreSpeed archive is damaged"
         exit 1
     fi
@@ -41,16 +48,16 @@ function librespeed_install_release() {
     chown -R www-data:www-data "$new"
     echo_progress_done
 
-    rm -rf "$old"
     if [[ -d $librespeed_dir ]] && ! mv "$librespeed_dir" "$old"; then
-        rm -rf "$new"
+        rm -rf "$stage"
         echo_error "Could not move the current LibreSpeed aside"
         exit 1
     fi
     if ! mv "$new" "$librespeed_dir"; then
         [[ -d $old ]] && mv "$old" "$librespeed_dir"
+        rm -rf "$stage"
         echo_error "Could not install LibreSpeed in ${librespeed_dir}"
         exit 1
     fi
-    rm -rf "$old"
+    rm -rf "$stage"
 }
