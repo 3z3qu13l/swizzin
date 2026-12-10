@@ -31,6 +31,9 @@ if [[ -z $cert || -z $key || ! -s /etc/nginx/swizdash-token.conf || -z $master |
 fi
 
 cat > /etc/nginx/sites-enabled/swizdash << NGINX
+# requests per address (sites-enabled is read in the http block)
+limit_req_zone \$binary_remote_addr zone=swizdash:1m rate=5r/s;
+
 server {
 $(nginx_ssl_listen "${listen_port}")
   server_name _;
@@ -42,6 +45,11 @@ $(nginx_ssl_listen "${listen_port}")
   auth_basic "What's the password?";
   # the dashboard starts and installs apps as root, only the master may log in
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${master};
+  # Slows down password guessing. It counts every request: an open page polls about 1 a second and loads some 20
+  # files at once (hidden tabs do not poll), one or two open windows stay far below. Counting only refused logins
+  # (error_page 401) would not stop guessing: nginx checks the password first, a right guess would still get through.
+  limit_req zone=swizdash burst=100 nodelay;
+  limit_req_status 429;
 
   location / {
     proxy_pass http://unix:/run/swizdash/http.sock;
