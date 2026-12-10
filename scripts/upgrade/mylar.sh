@@ -38,8 +38,8 @@ if [[ $current == "${mylar_latest#v}" ]]; then
     exit 0
 fi
 conf_dir=/home/${mylar_owner}/.config/mylar
-# one per version left: a rerun cannot overwrite the copy made before the move to the fork (no version file then)
-backup=$conf_dir/swizzin-backup-${current:-pre-fork}
+# one per old version, so the copy made before an upgrade survives a rerun
+backup=$conf_dir/swizzin-backup-${current:-unknown}
 port=$(mylar_port "$mylar_owner") || {
     echo_error "Mylar's http_port in ${conf_dir}/config.ini is not a number, not upgrading"
     exit 1
