@@ -8,11 +8,6 @@
 . /etc/swizzin/sources/functions/shinkro
 
 _systemd() {
-    type=simple
-    if [[ $(systemctl --version | awk 'NR==1 {print $2}') -ge 240 ]]; then
-        type="exec"
-    fi
-
     echo_progress_start "Installing Systemd service"
     cat > /etc/systemd/system/shinkro@.service << EOF
 [Unit]
@@ -21,7 +16,7 @@ Wants=network-online.target
 After=syslog.target network-online.target
 
 [Service]
-Type=$type
+Type=exec
 User=%i
 Group=%i
 ExecStart=/usr/bin/shinkro --config=/home/%i/.config/shinkro/

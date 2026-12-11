@@ -72,10 +72,6 @@ _nginx() {
 
 }
 
-if [[ -n $1 ]]; then
-    exit 0
-fi
-
 _systemd
 _nginx
 

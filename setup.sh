@@ -101,8 +101,7 @@ function _option_parse() {
                 echo_info "Domain = $LE_HOSTNAME, Used in default nginx config = $LE_DEFAULTCONF"
                 ;;
             --local)
-                LOCAL=true
-                echo_info "Local = $LOCAL"
+                # _source_setup, which runs first, reads it
                 ;;
             --test)
                 export test=true

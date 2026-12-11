@@ -11,11 +11,6 @@ user="$(_get_master_username)"
 http_port="4533" # default port used by navidrome
 
 _systemd() {
-    type="simple"
-    if [[ $(systemctl --version | awk 'NR==1 {print $2}') -ge 240 ]]; then
-        type="exec"
-    fi
-
     echo_progress_start "Installing Systemd service"
     cat > /etc/systemd/system/navidrome.service <<- SERV
 		[Unit]
@@ -29,7 +24,7 @@ _systemd() {
 		[Service]
 		User=${user}
 		Group=${user}
-		Type=${type}
+		Type=exec
 		ExecStart=/opt/navidrome/navidrome --configfile "/home/${user}/.config/navidrome/navidrome.toml"
 		WorkingDirectory=/home/${user}/.config/navidrome/
 		TimeoutStopSec=20

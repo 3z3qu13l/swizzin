@@ -8,11 +8,6 @@
 . /etc/swizzin/sources/functions/autobrr
 
 _systemd() {
-    type=simple
-    if [[ $(systemctl --version | awk 'NR==1 {print $2}') -ge 240 ]]; then
-        type=exec
-    fi
-
     echo_progress_start "Installing Systemd service"
     cat > /etc/systemd/system/autobrr@.service << EOF
 [Unit]
@@ -20,7 +15,7 @@ Description=autobrr service for %i
 After=syslog.target network.target
 
 [Service]
-Type=$type
+Type=exec
 User=%i
 Group=%i
 ExecStart=/usr/bin/autobrr --config=/home/%i/.config/autobrr/

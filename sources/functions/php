@@ -21,7 +21,7 @@ function reload_php_opcache() {
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset() ?>'
 }
 
-#returns for example '7.4'
+#returns for example '8.4'
 function php_service_version() {
     echo "$(ls /lib/systemd/system | grep php | grep fpm | sort | tail -1 | grep -o -P '(?<=php).*(?=-fpm)')"
 }

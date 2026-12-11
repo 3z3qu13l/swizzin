@@ -16,15 +16,12 @@ dpkg -r libtorrent-rasterbar > /dev/null 2>&1
 
 if [[ ! -f /install/.deluge.lock ]]; then
     apt_remove --purge ^libtorrent-rasterbar*
-    dpkg -r python-libtorrent > /dev/null 2>&1
     dpkg -r python3-libtorrent > /dev/null 2>&1
 fi
 
-for swizz_dep in qtbase5-swizzin qttools5-swizzin qt6-swizzin cmake-swizzin; do
-    if check_installed ${swizz_dep}; then
-        dpkg -r ${swizz_dep} > /dev/null 2>&1
-    fi
-done
+if check_installed qt6-swizzin; then
+    dpkg -r qt6-swizzin > /dev/null 2>&1
+fi
 
 rm -f /etc/nginx/apps/qbittorrent.conf
 served=$(_served_rel /etc/nginx/apps/qbtindex.conf torrents/qbittorrent)

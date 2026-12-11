@@ -93,8 +93,6 @@ _nginx_radarr() {
     fi
 }
 
-# radarrOwner: the name this variable had before
-RADARR_OWNER=${RADARR_OWNER:-$radarrOwner}
 RADARR_OWNER=$(servarr_install_owner radarr "$RADARR_OWNER") || exit 1
 
 _install_radarr
