@@ -181,6 +181,7 @@ These can no longer be installed. Only `box remove` remains, for servers that st
 | `sudo box fix-downloads <user>` | Run by the user: a file moved into their download folders opens from the web again |
 | `box media-access <app> <folder>` | Plex, Emby, Jellyfin or Calibre-Web can read that folder and what is added later, and nothing else in the home |
 | `box rtx` | Offers only the ruTorrent plugins actually installed; refuses other names with a non-zero exit |
+| `box uninstall` | On a throwaway server with several apps, Let's Encrypt and a second user: every app is removed (nginx last), then `/etc/swizzin`, `/install`, `/root/logs`, `/var/lib/swizzin`, `/etc/htpasswd*`, the `/root/*.info` files, the swizzin sudoers files, the BBR sysctl file, the `DefaultLimitNOFILE` line, the `10-swizzin-restart.conf` drop-ins, the box completion and the PATH line of `/root/.bashrc` are gone, and acme.sh too when it renewed only swizzin's certificate. The users and their files stay, ssh, sudo and cron still work. `box uninstall </dev/null` refuses, so does a run from Shell In A Box or Webmin's terminal; a removal that fails stops it before nginx and swizzin are removed, the app still on 127.0.0.1; a second run then finishes |
 
 ## Checks at the end of each session
 

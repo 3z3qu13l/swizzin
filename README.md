@@ -117,6 +117,12 @@ What to expect:
 
 swizzin applies the tuning that is safe on every server. [Server tuning for seeding](docs/server-tuning.md) lists the settings it leaves to you, such as disks, upload slots and firewalls, and the common advice to skip on a seedbox.
 
+### Uninstalling
+
+`box uninstall` removes swizzin from the server: every installed app first, nginx last (most removals ask before deleting the app's data), then swizzin itself (`/etc/swizzin`, the `box` command, `/install`, the logs, the web passwords and the password files in `/root`). Run it as root in a terminal over SSH, not from a web terminal (Shell In A Box, Webmin): it removes them. It cannot be undone.
+
+What stays: the users, their homes and files (the master keeps sudo), and the packages swizzin installs for itself (sudo, git, curl, fail2ban, cron...), which the server may have had before; the command lists them at the end so you can `apt purge` those you no longer need. If an app fails to uninstall, it stops before removing swizzin: fix it, then run `box uninstall` again.
+
 ## Support and Help
 
 If you have any questions, please read the [documentation](https://swizzin.ltd/getting-started) first. If you still have questions or would like to bounce some ideas off other humans, feel free to join us in [discord](https://discord.gg/bDFqAUF).
@@ -154,6 +160,8 @@ Box functions:
     -   Usage: `box test qbittorrent`
 -   rtx - starts the r(u)Torrent extras management interface (`rtx` alone will also do)
     -   Usage: `box rtx` or `rtx`
+-   uninstall - removes every installed package (most removals ask before deleting the app's data), nginx last, then swizzin itself. The users, their homes and files, and the packages swizzin installs for itself (sudo, git, curl, fail2ban...) stay: it lists them at the end. Run it in a terminal over SSH.
+    -   Usage: `box uninstall`
 
 
 ## Contributing

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Let's Encrypt helpers: certificate check, Cloudflare API calls, renewal hooks giving the new certificate to vsftpd and ZNC, and taking them away
+# Let's Encrypt helpers: certificate check, Cloudflare API calls, renewal hooks giving the new certificate to vsftpd and ZNC, taking them away, and removing acme.sh
 
 # le_cert_ready <host>: true when /etc/nginx/ssl/<host>/ holds a non-empty fullchain.pem and key.pem
 function le_cert_ready() {
@@ -60,6 +60,28 @@ function le_posthook_drop() {
         [[ $(le_posthook "$conf") == *"$1"* ]] || continue
         hook=$(le_posthook_without "$conf" "$1") && le_set_posthook "$conf" "$hook"
     done
+}
+
+# le_uninstall: stops acme.sh renewing the certificates box install letsencrypt put in /etc/nginx/ssl, then removes
+# acme.sh (its cron job and its line in /root/.bashrc too) when it renews nothing else
+function le_uninstall() {
+    local acme=/root/.acme.sh conf dir ecc
+    [[ -x $acme/acme.sh ]] || return 0
+    for conf in "$acme"/*/*.conf; do
+        grep -qs '^Le_Domain=' "$conf" || continue
+        grep -qE "^Le_RealKeyPath='?/etc/nginx/ssl/" "$conf" || continue
+        dir=${conf%/*}
+        ecc=()
+        [[ $dir == *_ecc ]] && ecc=(--ecc)
+        "$acme"/acme.sh --remove -d "$(basename "$conf" .conf)" "${ecc[@]}" >> "$log" 2>&1
+        rm -rf "$dir"
+    done
+    if grep -qs '^Le_Domain=' "$acme"/*/*.conf; then
+        echo_info "acme.sh stays in $acme: it renews certificates box install letsencrypt did not install"
+        return 0
+    fi
+    "$acme"/acme.sh --uninstall >> "$log" 2>&1
+    rm -rf "$acme"
 }
 
 function le_vsftpd_hook() {

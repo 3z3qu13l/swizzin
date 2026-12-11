@@ -267,6 +267,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
 - A per-user setup exits non-zero when it fails, so `box adduser` does not start that instance. Output that can echo a password (mysql, an app's CLI) does not go to the log.
 - An app given a login: turn off its own "trust local addresses" setting (127.0.0.1 is every local account), and update what connects to it (its unit's stop command, its test, other apps' settings).
 - An app with its own login gets its branch in the `chpasswd` loop of `scripts/box`, so `box chpasswd` keeps its password in sync. Per-user apps also need their branch in adduser and deluser.
+- A file the app writes outside its own folders and units (sudoers, sysctl, apt preferences, cron) goes in its remove script. One swizzin writes for itself, not for an app (setup, `box adduser`, an update script), is also taken away by `scripts/uninstall` (`box uninstall`).
 - Add the app's row to `docs/test-matrix.md`, and update it whenever its scripts or user commands change.
 - An app without a page on swizzin.ltd gets its project URL in `app_docs` (`sources/functions/utils`), which `box install` prints.
 - Add a description to `sources/lang_en` (`box list`), and an entry to `catalog/apps.json` in [swizzin-dashboard](https://github.com/3z3qu13l/swizzin-dashboard), then a dashboard release and its version in `sources/functions/swizdash`.

@@ -503,6 +503,17 @@ function _www_acl_drop() {
 }
 export -f _www_acl_drop
 
+# _www_acl_drop_all <user>: takes back everything _www_acl_served gave www-data in that user's folders, for a user
+# being deleted or swizzin being removed. Run while the account exists, which the drop runs as: ~/torrents can link
+# to another disk, which outlives the home
+function _www_acl_drop_all() {
+    local rel
+    swizdb get "www-acl/$1" 2> /dev/null | cut -f2 | sort -u | while read -r rel; do
+        _www_acl_drop "$1" "$rel" all
+    done
+}
+export -f _www_acl_drop_all
+
 # Gives a media server's account ($1) $3 (rX, or rwX) on a folder ($2), on what is in it and, through a
 # default entry, on what is created there later, and x on each parent its owner also owns (the home).
 # Everything is set by the folder's owner, so a link planted there only reaches their own files, and a
