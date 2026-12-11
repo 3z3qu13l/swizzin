@@ -14,8 +14,8 @@
 #   under the GPL along with build & install instructions.
 #
 
-#shellcheck source=sources/functions/pyenv
-. /etc/swizzin/sources/functions/pyenv
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 
 user=$(cut -d: -f1 < /root/.master.info)
 

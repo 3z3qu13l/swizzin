@@ -224,9 +224,7 @@ If necessary, please append the `$log` forward with `2>&1` to redirect all `stde
 ## Python applications
 As a principle, please avoid installing Python2 applications. 
 
-Due to how Python is being versioned, please see the python functions available in `sources/functions/pyenv`.
-
-Please use virtual environments only for applications that require a specific or an outdated version of Python.
+Python apps run in a venv of the system Python, made with `python3_venv` and run with `python3_venv_run` (`sources/functions/python`). Tautulli alone still builds its own Python with pyenv, from the same file.
 
 ## Python helpers
 Bash calls the programs; whatever has to parse a structured file or compute a hash goes to Python, in a module of `sources/python` rather than in a `python3 -c '...'` string or a `grep`/`sed` on XML or JSON:

@@ -15,8 +15,8 @@
 _install() {
 
     user=$(cut -d: -f1 < /root/.master.info)
-    #shellcheck source=sources/functions/pyenv
-    . /etc/swizzin/sources/functions/pyenv
+    #shellcheck source=sources/functions/python
+    . /etc/swizzin/sources/functions/python
 
     apt_install python3-pip python3-dev python3-venv
     python3_venv ${user} bazarr

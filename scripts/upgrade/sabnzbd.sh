@@ -8,8 +8,8 @@ fi
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
-#shellcheck source=sources/functions/pyenv
-. /etc/swizzin/sources/functions/pyenv
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 localversion=$(python3_venv_run sabnzbd python /opt/sabnzbd/SABnzbd.py --version | grep -m1 SABnzbd | cut -d- -f2)
 latestversion=$(github_latest_version sabnzbd/sabnzbd) || {
     echo_error "Failed to query GitHub for latest sabnzbd version"

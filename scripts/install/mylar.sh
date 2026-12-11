@@ -4,8 +4,8 @@
 # Author: Brett
 # Copyright (C) 2021 Swizzin
 
-#shellcheck source=sources/functions/pyenv
-. /etc/swizzin/sources/functions/pyenv
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 #shellcheck source=sources/functions/mylar
 . /etc/swizzin/sources/functions/mylar
 

@@ -5,8 +5,8 @@
 user=$(cut -d: -f1 < /root/.master.info)
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
-#shellcheck source=sources/functions/pyenv
-. /etc/swizzin/sources/functions/pyenv
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 
 disable_rival_apps sickgear medusa sickchill
 

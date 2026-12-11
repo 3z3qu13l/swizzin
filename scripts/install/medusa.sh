@@ -5,14 +5,13 @@
 user=$(cut -d: -f1 < /root/.master.info)
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
-#shellcheck source=sources/functions/pyenv
-. /etc/swizzin/sources/functions/pyenv
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 
 disable_rival_apps medusa sickgear sickchill
 
 apt_install git-core openssl libssl-dev python3 python3-venv
 
-# maybe TODO pyenv this up and down?
 python3_venv ${user} medusa
 
 install_rar

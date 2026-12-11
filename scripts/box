@@ -642,7 +642,7 @@ function _chpasswd() {
                 sabnzbd)
                     # only the master has SABnzbd
                     if [[ $user == "$master" ]]; then
-                        . /etc/swizzin/sources/functions/pyenv
+                        . /etc/swizzin/sources/functions/python
                         sabactive=$(systemctl is-active sabnzbd)
                         # it writes its config when it stops
                         systemctl stop sabnzbd >> $log 2>&1

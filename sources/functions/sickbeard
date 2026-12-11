@@ -1,8 +1,8 @@
 #!/bin/bash
 # Medusa, SickChill and SickGear (SickBeard forks, in /opt/<app>): their web login in /opt/<app>/config.ini
 
-#shellcheck source=sources/functions/pyenv
-. /etc/swizzin/sources/functions/pyenv
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 
 # sickbeard_set_login <app> <user> <password> [own]: makes them the app's web login (web_username, web_password, which
 # the app keeps in clear) and makes /opt/<app> its owner's only. With "own", only while the login is already <user>'s.

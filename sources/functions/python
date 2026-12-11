@@ -1,5 +1,5 @@
 #!/bin/bash
-# Python: pyenv and its versions, the venvs the Python apps run in, and the login in their ConfigObj ini
+# Python: the venvs the Python apps run in (python3_venv, python3_venv_run), their requirements, the login in their ConfigObj ini, and pyenv for the one app that still needs its own Python (Tautulli)
 
 # Installs `pyenv` if not yet installed
 function pyenv_install() {
