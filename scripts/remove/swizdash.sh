@@ -24,5 +24,9 @@ if [[ -f /etc/sysctl.d/60-swizdash-ptrace.conf ]]; then
     sysctl -q --system > /dev/null 2>&1
 fi
 userdel swizdash > /dev/null 2>&1
+# the settings swizdash saved before removing apps: the admin's to keep or delete
+if compgen -G '/var/backups/swizdash/*.tar.gz' > /dev/null; then
+    echo_info "The app settings swizdash saved before removals stay in /var/backups/swizdash (root only): delete them when no longer needed"
+fi
 
 rm -f /install/.swizdash.lock
