@@ -91,3 +91,4 @@ else
 fi
 echo_info "The site password is your swizzin master password; the first profile you create is the admin"
 echo_warn "Everyone who watches needs this password, and it also opens SSH and sudo: share it only with people you trust"
+echo_info "To fill it, add IPTV lists (M3U playlists): public ones by country, language or category are at https://github.com/iptv-org/iptv/blob/master/PLAYLISTS.md"
