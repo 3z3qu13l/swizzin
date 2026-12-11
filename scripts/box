@@ -304,6 +304,7 @@ function _help() {
     printf "${sgformat}" "deluser"
     echo -e "The deluser function requires a single user to be specified, this user will be removed" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               Example: box deluser exgirlfriend" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "               Without a terminal: DELUSER_CONFIRM=exgirlfriend box deluser exgirlfriend" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "chpasswd"
     echo -e "The chpasswd function requires a single user to be specified, their password will be changed" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
@@ -475,7 +476,15 @@ function _deluser() {
     fi
 
     echo_warn "This will delete the user '${user}' and all associated configs and subdirectories.\nTHIS ACTION CANNOT BE UNDONE.\nRemoval will start as soon as you confirm this message."
-    ask "Are you sure you want to continue?" N || exit 1
+    # without a terminal, DELUSER_CONFIRM=<user> confirms; the name, not yes, so a leftover value cannot delete someone else
+    if [[ -n $DELUSER_CONFIRM ]]; then
+        if [[ $DELUSER_CONFIRM != "$user" ]]; then
+            echo_error "DELUSER_CONFIRM is ${DELUSER_CONFIRM}, not ${user}: nothing deleted"
+            exit 1
+        fi
+    else
+        ask "Are you sure you want to continue?" N || exit 1
+    fi
 
     for app in rtorrent rutorrent deluge autodl flood nzbget lounge transmission wireguard organizr qbittorrent autobrr shinkro netronome qui; do
         if [[ -f /install/.${app}.lock ]]; then

@@ -138,6 +138,7 @@ Box functions:
     -   Usage: `box adduser freeloadingfriend`
 -   deluser - deletes the specified user. Define a single user with the command.
     -   Usage: `box deluser exgirlfriend`
+    -   Without a terminal (cron, `ssh` without `-t`), confirm with the user's name: `DELUSER_CONFIRM=exgirlfriend box deluser exgirlfriend`
 -   chpasswd - changes the password for a user. Define a single user with the command.
     -   Usage: `box chpasswd forgetfulfriend`
 -   fix-downloads - makes files moved (`mv`) into a user's download folders openable from the web again: a moved file keeps its own permissions. Each user can run it with sudo and their own name.
