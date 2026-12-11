@@ -67,7 +67,7 @@ export -f _no_terminal
 
 # Will recurse if $pass isn't set or isn't valid
 function password_check() {
-    ui="$1"
+    local ui=
     if [ "$SETUP_USER" = "true" ]; then
         ui="whiptail"
     fi
@@ -131,7 +131,7 @@ function password_check() {
         echo_progress_done "Password generated and hidden"
     fi
 
-    #Perform tests. If failure is detected, recurse by unsetting $pass, and running `password_check $ui`
+    #Perform tests. If failure is detected, recurse by unsetting $pass, and running `password_check` again
     ## Passwords are stored as user:password, and Deluge keeps them in user:password:level lines
     if [[ $pass == *:* ]]; then
         if [[ $UNATTEND == "true" ]] || _no_terminal; then
@@ -145,7 +145,7 @@ function password_check() {
             read -n 1 -r
         fi
         unset pass
-        password_check "$1"
+        password_check
         return
     fi
     ##Cracklib test
@@ -168,7 +168,7 @@ function password_check() {
             unset result
             pass=
             unset pass
-            password_check "$1"
+            password_check
         else
             echo_progress_done "Password passed"
         fi
@@ -179,7 +179,7 @@ function password_check() {
 
 # Will recurse while $user isn't set or isn't valid
 function username_check() {
-    ui="$ui"
+    local ui=
     if [ "$SETUP_USER" = "true" ]; then
         ui="whiptail"
     fi
@@ -228,7 +228,7 @@ function username_check() {
         fi
         user=
         badUsername=false
-        username_check "$1"
+        username_check
     fi
     echo_log_only "Username_check returned"
 }

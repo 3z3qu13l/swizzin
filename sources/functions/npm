@@ -19,7 +19,7 @@ function npm_install() {
         echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_$NODE_MAJOR.x nodistro main" | sudo tee /etc/apt/sources.list.d/nodesource.list
         apt_update
         apt_install nodejs
-    elif [[ -f /etc/apt/sources.list.d/nodesource.list ]]; then
+    else
         npm_update
     fi
 

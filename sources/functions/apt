@@ -31,10 +31,6 @@ _process_apt_args() {
                 _apt_ignore_errors=true
                 echo_log_only "APT will ignore errors"
                 ;;
-            --skip-checks)
-                _apt_skip_checks=true
-                echo_log_only "APT will skip sanity checks"
-                ;;
             --purge)
                 _apt_remove_purge=true
                 echo_log_only "Info: APT will purge packages"
@@ -64,7 +60,6 @@ export -f _process_apt_args
 # Overwrites all the variables we use in this script
 _unset_apt_args() {
     unset _apt_ignore_errors
-    unset _apt_skip_checks
     unset _apt_remove_purge
     unset _apt_install_recommends
     unset _apt_only_upgrade
@@ -135,58 +130,51 @@ export -f _apt_wait_locks
 # Check if apt is locked, says by what, and kills top script if the lock is present
 _check_dpkg_lock() {
     _apt_wait_locks
-    if [[ $_apt_skip_checks != "true" ]]; then
-        if lsof /var/lib/dpkg/lock >> $log 2>&1; then
-            offender=$(lsof /var/lib/dpkg/lock | grep dpkg | awk '{ print $1 }')
-            if [[ $_apt_ignore_errors != "true" ]]; then
-                echo_error "dpkg database is locked by $offender. Please try again later"
-                exit 1
-            else
-                echo_warn "dpkg database is locked by $offender."
-
-            fi
+    if lsof /var/lib/dpkg/lock >> $log 2>&1; then
+        offender=$(lsof /var/lib/dpkg/lock | grep dpkg | awk '{ print $1 }')
+        if [[ $_apt_ignore_errors != "true" ]]; then
+            echo_error "dpkg database is locked by $offender. Please try again later"
+            exit 1
         else
-            echo_log_only "No dpkg locks found"
-        fi
+            echo_warn "dpkg database is locked by $offender."
 
+        fi
+    else
+        echo_log_only "No dpkg locks found"
     fi
 }
 export -f _check_dpkg_lock
 
 # Check if install can run or not and kill top script if not
 _apt_check() {
-    if [[ $_apt_skip_checks != "true" ]]; then
-        if ! apt-get check >> $log 2>&1; then
-            echo_warn "Dumping apt log errors and warnings"
-            _get_last_apt_log | grep 'E:\|W:'
-            if [[ $_apt_ignore_errors != "true" ]]; then
-                echo_error "\`apt-get check\` failed, you may have broken packages. Aborting installation"
-                exit 1
-            else
-                echo_warn "\`apt-get check\` failed, you may have broken packages. Aborting installation"
-
-            fi
+    if ! apt-get check >> $log 2>&1; then
+        echo_warn "Dumping apt log errors and warnings"
+        _get_last_apt_log | grep 'E:\|W:'
+        if [[ $_apt_ignore_errors != "true" ]]; then
+            echo_error "\`apt-get check\` failed, you may have broken packages. Aborting installation"
+            exit 1
         else
-            echo_log_only "Apt check returned succesfully"
+            echo_warn "\`apt-get check\` failed, you may have broken packages. Aborting installation"
+
         fi
+    else
+        echo_log_only "Apt check returned succesfully"
     fi
 }
 export -f _apt_check
 
 # Performs a simulation of an apt-get call and kills top script if it fails
 _apt_simulate() {
-    if [[ $_apt_skip_checks != "true" ]]; then
-        if ! apt-get --simulate "$@" >> $log 2>&1; then
-            _get_last_apt_log | grep 'E:'
-            if [[ $_apt_ignore_errors != "true" ]]; then
-                echo_error "The simulation check resulted in an error. Please consult the log."
-                exit 1
-            else
-                echo_warn "The simulation check resulted in an error."
-            fi
+    if ! apt-get --simulate "$@" >> $log 2>&1; then
+        _get_last_apt_log | grep 'E:'
+        if [[ $_apt_ignore_errors != "true" ]]; then
+            echo_error "The simulation check resulted in an error. Please consult the log."
+            exit 1
         else
-            echo_log_only "Simulation completed succesfully"
+            echo_warn "The simulation check resulted in an error."
         fi
+    else
+        echo_log_only "Simulation completed succesfully"
     fi
 }
 export -f _apt_simulate

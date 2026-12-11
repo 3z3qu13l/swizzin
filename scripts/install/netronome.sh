@@ -8,11 +8,6 @@
 . /etc/swizzin/sources/functions/netronome
 
 _systemd() {
-    type=simple
-    if [[ $(systemctl --version | awk 'NR==1 {print $2}') -ge 240 ]]; then
-        type=exec
-    fi
-
     echo_progress_start "Installing Systemd service"
     cat > /etc/systemd/system/netronome@.service << EOF
 [Unit]
@@ -20,7 +15,7 @@ Description=netronome service for %i
 After=syslog.target network.target
 
 [Service]
-Type=$type
+Type=exec
 User=%i
 Group=%i
 ExecStart=/usr/bin/netronome --config=/home/%i/.config/netronome/config.toml serve

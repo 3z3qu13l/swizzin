@@ -284,10 +284,7 @@ function install_qt() {
     else
         apt_install --no-recommends "${qt_packages[@]}"
         #If we're installing from repo then we can remove these (i.e. dist-upgrade or qbit downgrade)
-        dpkg -r qtbase5-swizzin > /dev/null 2>&1
-        dpkg -r qttools5-swizzin > /dev/null 2>&1
         dpkg -r qt6-swizzin > /dev/null 2>&1
-        dpkg -r cmake-swizzin > /dev/null 2>&1
     fi
 }
 
@@ -417,7 +414,7 @@ function build_qbittorrent() {
     tmp_exec
     VERSION=${QBITTORRENT_VERSION}
     OS_DEPS='libdouble-conversion3 libdouble-conversion-dev libmd4c0 libmd4c-dev libmd4c-html0 libmd4c-html0-dev'
-    LIST='build-essential automake pkg-config libtool git zlib1g-dev libssl-dev libgeoip-dev python3 libstdc++-*-dev libicu6* libicu-dev libiconv-hook-dev'
+    LIST='build-essential automake pkg-config libtool git zlib1g-dev libssl-dev libgeoip-dev python3 libstdc++-*-dev libicu-dev libiconv-hook-dev'
     apt_install --no-recommends "$LIST ${OS_DEPS}"
     install_qt
     # private to root: a local user could create a fixed /tmp path first and swap what root builds and installs
@@ -514,10 +511,6 @@ function build_qbittorrent() {
 
 function qbittorrent_service() {
     if [[ ! -f /etc/systemd/system/qbittorrent@.service ]]; then
-        type=simple
-        if [[ $(systemctl --version | awk 'NR==1 {print $2}') -ge 240 ]]; then
-            type=exec
-        fi
         cat > /etc/systemd/system/qbittorrent@.service << EOQBS
 [Unit]
 Description=qBittorrent-nox service for %i
@@ -526,7 +519,7 @@ Wants=network-online.target
 After=network-online.target nss-lookup.target
 
 [Service]
-Type=$type
+Type=exec
 User=%i
 Group=%i
 ExecStart=/usr/bin/qbittorrent-nox

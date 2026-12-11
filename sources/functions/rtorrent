@@ -5,7 +5,7 @@
 . /etc/swizzin/sources/functions/utils
 
 function whiptail_rtorrent() {
-    if [[ -z $rtorrentver ]] && [[ -z $1 ]] && [[ -z $RTORRENT_VERSION ]]; then
+    if [[ -z $rtorrentver ]] && [[ -z $RTORRENT_VERSION ]]; then
         repov=$(get_candidate_version rtorrent)
 
         whiptail --title "rTorrent Install Advisory" --msgbox "We recommend the latest rTorrent version selection instead of repo (distro) releases. They will compile additional performance and stability improvements in 90s." 15 50
@@ -156,7 +156,7 @@ function depends_rtorrent() {
     if [[ ! $rtorrentver == repo ]]; then
         APT='bc screen zip unzip sysstat build-essential comerr-dev
     automake libtool libssl-dev pkg-config libcurl4-openssl-dev
-    libsigc++-2.0-dev unzip curl libncurses5-dev yasm fontconfig libfontconfig1
+    libsigc++-2.0-dev unzip curl libncurses-dev yasm fontconfig libfontconfig1
     libfontconfig1-dev mediainfo autoconf-archive mktorrent'
         apt_install $APT
 

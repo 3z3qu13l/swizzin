@@ -27,7 +27,7 @@ usage() {
 Usage: $(basename $0) [-connect CONN] -r <code>
 
 Options:
-     -connect CONN    Passed to cgi-fcgi, default: /var/run/php5-fpm.sock
+     -connect CONN    Passed to cgi-fcgi, default: /run/php/php<version>-fpm.sock
                       examples: ip.add.re.ss:port or /path/to/php-fpm.sock
 
      -r <code>        Run PHP <code> without using script tags <?..?>

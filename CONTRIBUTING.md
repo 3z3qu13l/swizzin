@@ -156,8 +156,6 @@ We have developed our own internal set of functions for handling `apt` packages 
 ### Options
 The following options can be used with any of the exported functions above to override their default behaviour.
 
-* `--skip-checks`
-  * Skips integrity checks during the command such as `dpkg` lock checking, `apt --simulate`, and a couple others.
 * `--ignore-errors`
   * Allows script to continue in case an error was encountered, instead of killing the job script by default
 * `--purge`

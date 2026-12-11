@@ -11,7 +11,7 @@ user=$(cut -d: -f1 < /root/.master.info)
 disable_rival_apps sickgear medusa sickchill
 
 #minver 3.7.2
-apt_install git-core openssl libssl-dev python3 python3-pip python3-dev python3-venv
+apt_install git openssl libssl-dev python3 python3-pip python3-dev python3-venv
 python3_venv ${user} sickgear
 
 echo_progress_start "Installing python requirements"

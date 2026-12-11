@@ -10,7 +10,7 @@ user=$(cut -d: -f1 < /root/.master.info)
 
 disable_rival_apps medusa sickgear sickchill
 
-apt_install git-core openssl libssl-dev python3 python3-venv
+apt_install git openssl libssl-dev python3 python3-venv
 
 python3_venv ${user} medusa
 

@@ -8,11 +8,6 @@
 . /etc/swizzin/sources/functions/qui
 
 _systemd() {
-    type=simple
-    if [[ $(systemctl --version | awk 'NR==1 {print $2}') -ge 240 ]]; then
-        type=exec
-    fi
-
     echo_progress_start "Installing Systemd service"
     cat > /etc/systemd/system/qui@.service << EOF
 [Unit]
@@ -20,7 +15,7 @@ Description=qui service for %i
 After=syslog.target network.target
 
 [Service]
-Type=$type
+Type=exec
 User=%i
 Group=%i
 ExecStart=/usr/bin/qui serve --config-dir=/home/%i/.config/qui/

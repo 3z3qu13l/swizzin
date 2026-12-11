@@ -129,9 +129,6 @@ organizr_nginx
 if ! organizr_setup_done; then
     echo_warn "Organizr's setup is not done (see $log): finish it on /organizr/, behind your site password, then run box update to take that password away"
 fi
-# Removing master because that's already done in the _setup
-# shellcheck disable=SC2034 #(while addusers is commented)
-mapfile -t users < <(_get_user_list | grep -vw "$(_get_master_username)")
 organizr_addusers
 organizr_f2b
 echo_success "Organizr installed"
