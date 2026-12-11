@@ -465,12 +465,12 @@ function _adduser() {
 
 function _deluser() {
     user=$2
-    if [[ ! -f /root/${user}.info ]]; then
-        master=$(cut -d: -f1 < /root/.master.info)
-        if [[ $user == "$master" ]]; then
-            echo_warn "Master user deletion is not supported"
-            exit 1
-        fi
+    # before the file check: box chpasswd writes /root/<master>.info too
+    if [[ $user == "$(_get_master_username)" ]]; then
+        echo_warn "Master user deletion is not supported"
+        exit 1
+    fi
+    if [[ ! $user =~ ^[a-z_][a-z0-9_-]*$ || ! -f /root/${user}.info ]]; then
         echo_error "Error: user ${user} not found. Exiting."
         exit 1
     fi

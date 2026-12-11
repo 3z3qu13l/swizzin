@@ -68,6 +68,7 @@ For the apps marked in the Users column, each user gets their own instance.
 - [ ] The other users' instances were not restarted.
 - [ ] When the new user's setup fails (for example `~/.config` is a link to a folder the user cannot write): `adduser` warns "<App> was not set up for <user> and is not started", and `systemctl is-enabled <app>@<user>` says `disabled` (Transmission: the user's `settings.json` is not replaced by defaults).
 - [ ] After `deluser`: the instance, its config and its nginx conf are gone, and the other users still work.
+- [ ] `box deluser <user> </dev/null` refuses with nothing deleted; `DELUSER_CONFIRM=<other> box deluser <user>` refuses; `DELUSER_CONFIRM=<user> box deluser <user>` deletes. `box deluser <master>` refuses, also after `box chpasswd <master>`.
 
 ### `box remove nginx`
 
