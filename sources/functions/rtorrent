@@ -312,7 +312,6 @@ function remove_rtorrent() {
         toclean+=($repo)
     fi
     for c in ${toclean[@]}; do
-        # TODO add option to pass extra flags
         apt-get remove -y -q --allow-change-held-packages $c >> $log 2>&1
     done
     apt-get autoremove -y >> $log 2>&1

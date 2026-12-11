@@ -126,7 +126,6 @@ _install_kepubify() {
     else
         echo_warn "Could not download kepubify, Kobo conversion is not available"
     fi
-    #TODO and figure out if it's needed for all cases or not
     echo_progress_done
 }
 
