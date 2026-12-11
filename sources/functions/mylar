@@ -19,8 +19,8 @@ function _mylar_latest() {
 # its version in .swizzin-version, and installs its requirements into Mylar's venv. Sets mylar_tmp. Exits on a failed
 # download, /opt/mylar untouched
 function _download_latest() {
-    #shellcheck source=sources/functions/pyenv
-    . /etc/swizzin/sources/functions/pyenv
+    #shellcheck source=sources/functions/python
+    . /etc/swizzin/sources/functions/python
     echo_progress_start "Grabbing Mylar ${mylar_latest}"
     # next to /opt/mylar: the swap renames. Root's 700 until the new tree is the owner's
     mylar_tmp=$(mktemp -d /opt/mylar.XXXXXX) || exit 1

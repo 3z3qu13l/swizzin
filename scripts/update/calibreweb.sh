@@ -21,8 +21,8 @@ if [[ -f /install/.calibreweb.lock ]]; then
     fi
     # pip used to run as root here, leaving root's files in the venv of the calibreweb user
     chown -R calibreweb: /opt/.venv/calibreweb
-    #shellcheck source=sources/functions/pyenv
-    . /etc/swizzin/sources/functions/pyenv
+    #shellcheck source=sources/functions/python
+    . /etc/swizzin/sources/functions/python
     # python3_check_reqs needs pip 22.2+ (--report): a venv made on Debian 11 or Ubuntu 20.04/22.04 has an older one
     pip_version=$(python3_venv_run calibreweb pip -V | cut -d' ' -f2)
     if dpkg --compare-versions "$pip_version" lt "23.0"; then

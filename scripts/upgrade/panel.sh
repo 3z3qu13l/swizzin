@@ -37,8 +37,8 @@ if [[ -f /install/.panel.lock ]]; then
         restart_needed=1
     fi
 
-    #shellcheck source=sources/functions/pyenv
-    . /etc/swizzin/sources/functions/pyenv
+    #shellcheck source=sources/functions/python
+    . /etc/swizzin/sources/functions/python
     if ! python3_check_reqs swizzin /opt/swizzin/requirements.txt >> ${log} 2>&1; then
         echo_progress_start "Installing updated requirements for panel"
         python3_venv_run swizzin pip install --upgrade pip wheel >> ${log} 2>&1
