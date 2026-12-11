@@ -3,7 +3,8 @@
 
 function detect_libtorrent_rasterbar_conflict() {
     called_by=$1
-    repo_libtorrents=(libtorrent-rasterbar7 libtorrent-rasterbar8 libtorrent-rasterbar9 libtorrent-rasterbar10 libtorrent-rasterbar-dev)
+    # the distribution's own libtorrent-rasterbar: 2.0 on Debian 12, 2.0t64 since the 64-bit time_t rename (Debian 13, Ubuntu 24.04+)
+    repo_libtorrents=(libtorrent-rasterbar2.0 libtorrent-rasterbar2.0t64 libtorrent-rasterbar-dev)
     conflicting_libtorrent_packages=()
     for lib in "${repo_libtorrents[@]}"; do
         if dpkg -s $lib > /dev/null 2>&1; then
