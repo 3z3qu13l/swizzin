@@ -90,7 +90,6 @@ echo_progress_done
 
 ## Installing into cron
 echo_progress_start "Installing duckdns update script"
-# TODO move cron job aditions tot their own files
 checkCron=$(crontab -l | grep -c $duckScript)
 if [ "$checkCron" -eq 0 ]; then
     crontab -l | {

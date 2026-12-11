@@ -156,9 +156,6 @@ We have developed our own internal set of functions for handling `apt` packages 
 ### Options
 The following options can be used with any of the exported functions above to override their default behaviour.
 
-* `--interactive`
-  * Run the installation stdout in the forefront and allow any end-user interaction if necessary
-  * WARNING: This is not yet fully tested
 * `--skip-checks`
   * Skips integrity checks during the command such as `dpkg` lock checking, `apt --simulate`, and a couple others.
 * `--ignore-errors`
