@@ -23,6 +23,22 @@ if [[ $(_os_distro) == "ubuntu" ]]; then
         else
             rm "$tmpFile"
         fi
+    else
+        if ! grep 'universe' /etc/apt/sources.list | grep -q -v '^#'; then
+            echo_info "Enabling universe repo"
+            add-apt-repository -y universe >> ${log} 2>&1
+            trigger_apt_update=true
+        fi
+        if ! grep 'multiverse' /etc/apt/sources.list | grep -q -v '^#'; then
+            echo_info "Enabling multiverse repo"
+            add-apt-repository -y multiverse >> ${log} 2>&1
+            trigger_apt_update=true
+        fi
+        if ! grep 'restricted' /etc/apt/sources.list | grep -q -v '^#'; then
+            echo_info "Enabling restricted repo"
+            add-apt-repository -y restricted >> ${log} 2>&1
+            trigger_apt_update=true
+        fi
     fi
 elif [[ $(_os_distro) == "debian" ]]; then
     listFile="/etc/apt/sources.list.d/debian.sources"

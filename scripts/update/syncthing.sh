@@ -17,7 +17,7 @@ else
         swizdb set syncthing/login-migrated 1
         echo_progress_done
     else
-        echo_warn "Syncthing's web page still has no login (see $log): set one in its Settings > GUI, or run box upgrade syncthing if it is older than 1.20"
+        echo_warn "Syncthing's web page still has no login (see $log): set one in its Settings > GUI"
     fi
 fi
 exit 0

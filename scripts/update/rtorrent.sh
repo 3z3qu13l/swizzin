@@ -18,7 +18,14 @@ if [[ -f $unit ]] && ! grep -qE '^(Restart|StartLimitIntervalSec|StartLimitBurst
 fi
 
 for u in "${users[@]}"; do
+    restart=0
     if [[ -f /home/${u}/.rtorrent.rc ]]; then
+        # ruTorrent's Get .torrent reads the session folder, which rTorrent 0.16.25+ writes 0600: also after an OS
+        # upgrade that brings a newer distribution rTorrent (repo), which no box upgrade rtorrent converts
+        if rtorrent_installed_atleast 0.16.26 && ! _as_user "${u}" grep -qE '^\s*session\.umask\.set\b' "/home/${u}/.rtorrent.rc"; then
+            rtorrent_rc_convert "${u}"
+            _as_user "${u}" grep -qE '^\s*session\.umask\.set\b' "/home/${u}/.rtorrent.rc" && restart=1
+        fi
         # min_rate did nothing while preload stayed off (type 0): madvise reads ahead what peers are about to get.
         # Read at rTorrent's next start, no restart for it
         if ! runuser -u "${u}" -- grep -qE '^\s*pieces\.preload\.type(\.set)?\b' /home/${u}/.rtorrent.rc &&
@@ -36,4 +43,9 @@ for u in "${users[@]}"; do
         fi
     fi
     if rtorrent_socket_acl_needed "$u"; then rtorrent_socket_acl "$u"; fi
+    if [[ $restart = 1 ]]; then
+        echo_progress_start "Restarting rtorrent for ${u} after config update"
+        systemctl try-restart rtorrent@${u}
+        echo_progress_done
+    fi
 done

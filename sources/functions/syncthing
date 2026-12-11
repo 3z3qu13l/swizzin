@@ -52,7 +52,7 @@ function syncthing_set_login() {
         echo "Syncthing: no password for ${user}, login left as it is" >> "$log"
         return 1
     fi
-    # generate reads it from stdin since Syncthing 1.20: an older one would take the "-" below as the password itself
+    # generate reads the password from stdin ("-")
     if ! /usr/bin/syncthing generate --help 2>&1 | grep -q 'standard input'; then
         echo "Syncthing: this version cannot read its password from stdin, login left as it is" >> "$log"
         return 1
