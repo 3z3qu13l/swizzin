@@ -12,15 +12,15 @@ datadir=$(_decluttarr_datadir)
 conf=$datadir/config/config.yaml
 
 if [[ ! -f /install/.sonarr.lock && ! -f /install/.radarr.lock && ! -f /install/.lidarr.lock &&
-    ! -f /install/.readarr.lock && ! -f /install/.sportarr.lock ]]; then
-    echo_error "Decluttarr cleans the queues of Sonarr, Radarr, Lidarr, Readarr or Sportarr: install one of them first"
+    ! -f /install/.sportarr.lock ]]; then
+    echo_error "Decluttarr cleans the queues of Sonarr, Radarr, Lidarr or Sportarr: install one of them first"
     exit 1
 fi
 
 # a config kept from an earlier install stays as it is; else the *arr apps are read before anything is installed
 instances=
 if ! runuser -u "$user" -- test -f "$conf" && ! instances=$(decluttarr_instances); then
-    echo_error "Could not read the URL and API key of Sonarr, Radarr, Lidarr, Readarr or Sportarr, Decluttarr not installed"
+    echo_error "Could not read the URL and API key of Sonarr, Radarr, Lidarr or Sportarr, Decluttarr not installed"
     exit 1
 fi
 

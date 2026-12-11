@@ -59,7 +59,6 @@ if [[ $RCLONE_ALLOW_OTHER == yes ]]; then
         # remove only reverts the setting when swizzin turned it on, an admin's own (mergerfs...) is kept
         touch /install/.rclone-allow-other
     fi
-    touch /install/.rclone-allow-other.warned
     echo_warn "user_allow_other is set in /etc/fuse.conf: every user can now mount FUSE filesystems other accounts read"
 fi
 

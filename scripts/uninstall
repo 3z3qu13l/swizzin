@@ -95,8 +95,6 @@ for f in /etc/systemd/system/*.d/10-swizzin-restart.conf; do
     rmdir "${f%/*}" 2> /dev/null
 done
 systemctl daemon-reload
-# the apt sources update/06-apt-keyrings.sh turned off, of apps now gone
-rm -f /etc/apt/sources.list.d/*.swizzin.disabled
 # the temporary swap file of a build that did not finish
 if [[ -f /.swapfile ]] && ! grep -qsE '^\s*/\.swapfile\s' /etc/fstab && ! grep -qs '^What=/\.swapfile' /etc/systemd/system/*.swap; then
     swapoff /.swapfile > /dev/null 2>&1
@@ -126,7 +124,7 @@ echo_info "BBR and the raised open file limit stay in effect until the next rebo
 # The log goes with the rest: from here on, nothing writes to it
 export log=/dev/null
 for u in "${users[@]}"; do rm -f /root/"$u".info; done
-rm -f /root/.master.info /root/{rindex,dindex,qbtindex,tmsindex}.conf.bak
+rm -f /root/.master.info
 rm -rf /var/lib/swizzin /install /root/logs
 rm -f /usr/local/bin/swizzin
 # a link to a checkout (setup.sh --local) goes, the checkout stays

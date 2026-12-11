@@ -147,7 +147,7 @@ function decluttarr_instances() {
     local app api instances=''
     #shellcheck source=sources/functions/servarr
     . /etc/swizzin/sources/functions/servarr
-    for app in sonarr radarr lidarr readarr sportarr; do
+    for app in sonarr radarr lidarr sportarr; do
         api=$(servarr_api "$app") || continue
         instances+=$(printf '\n  %s:\n    - base_url: "%s"\n      api_key: "%s"' "$app" "${api% *}" "${api#* }")
     done

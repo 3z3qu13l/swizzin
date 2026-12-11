@@ -19,4 +19,4 @@ if [[ -f /install/.rclone-allow-other ]]; then
 elif grep -qx 'user_allow_other' /etc/fuse.conf 2> /dev/null; then
     echo_warn "user_allow_other stays set in /etc/fuse.conf: it lets any user mount FUSE filesystems other accounts read. An older rclone install may have set it; comment it out unless another FUSE tool (mergerfs...) needs it"
 fi
-rm -f /install/.rclone.lock /install/.rclone-allow-other /install/.rclone-allow-other.warned
+rm -f /install/.rclone.lock /install/.rclone-allow-other

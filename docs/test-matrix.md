@@ -96,7 +96,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | calibre | | ☐ | ☐ | ☐ | ☐ | | | | | `CALIBRE_LIBRARY_*` | Command-line tools; needed by calibrecs and calibreweb; test: `calibredb` runs, the library has `metadata.db` (not checked after `CALIBRE_LIBRARY_SKIP=true`; a missing library folder only warns) |
 | calibrecs | `/calibrecs/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `CALIBRE_LIBRARY_*` | Needs calibre; its own login (the library user's, `~/.config/calibrecs/server-users.sqlite`), basic behind nginx, which passes it on: one prompt; test: 401 without it on `ajax/library-info`, port 8089 (under `/calibrecs/` behind nginx): its index page answers without it |
 | calibreweb | `/calibreweb/` | ☐ | — | ☐ | gen. | | | own port | | `CALIBRE_LIBRARY_*` | Needs calibre; off nginx stays on 127.0.0.1 while its admin has admin123 or the check fails; box remove takes back the `box media-access` entries recorded since this version |
-| decluttarr | | ☐ | ☐ | ☐ | ☐ | | | | | `DECLUTTARR_PURGE` | No web page; needs Sonarr, Radarr, Lidarr, Readarr or Sportarr; starts in test run (removes nothing); `box remove` asks before deleting `~/.config/decluttarr` |
+| decluttarr | | ☐ | ☐ | ☐ | ☐ | | | | | `DECLUTTARR_PURGE` | No web page; needs Sonarr, Radarr, Lidarr or Sportarr; starts in test run (removes nothing); `box remove` asks before deleting `~/.config/decluttarr` |
 | deluge | `/deluge/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `DELUGE_VERSION`, `LIBTORRENT_REBUILD` | Asks which version; also test `box test delugeweb`; off nginx its own port is HTTPS with a self-signed certificate; test: fails when a user with `~/.config/deluge/core.conf` has `deluged@<user>` not enabled |
 | dispatcharr | port | ☐ | ☐ | ☐ | ☐ | ☐ | | unreachable | amd64, arm64 | `DISPATCHARR_PURGE` | Needs nginx; PostgreSQL and Redis; about 1.5 GB of free RAM to build; box remove asks before deleting its database, recordings and files (default no) |
 | duckdns | | ☐ | — | ☐ | ☐ | | | | | `DUCKDNS_*` | Needs a DuckDNS token; a refused token leaves no `/opt/duckdns` and no cron job; the test reads DuckDNS's last answer in `/opt/duckdns/duck.log` |
@@ -151,9 +151,9 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | sportarr | `/sportarr/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | API with its key; IPTV paths keep the site password |
 | superstation | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | `SUPERSTATION_PURGE` | box remove asks before deleting its profiles, lists and recordings (default no) |
 | swizdash | port 8444 | ☐ | ☐ | ☐ | ☐ | | | unreachable | | | Needs nginx; Install buttons come from its catalog |
-| syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | `SYNCTHING_PURGE` | `box upgrade syncthing` migrates to v2; not in `--all`; its web page asks for the master's login (nginx passes it on); off nginx on `http://<server>:8384/` with its own login, stays on 127.0.0.1 while it has none; box remove asks before deleting `~/.local/state/syncthing` and `~/.config/syncthing` of the users it ran for (default no), their synced folders stay |
+| syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | `SYNCTHING_PURGE` | `box upgrade syncthing` upgrades it from its stable-v2 apt channel; not in `--all`; its web page asks for the master's login (nginx passes it on); off nginx on `http://<server>:8384/` with its own login, stays on 127.0.0.1 while it has none; box remove asks before deleting `~/.local/state/syncthing` and `~/.config/syncthing` of the users it ran for (default no), their synced folders stay |
 | tailscale | | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | `TAILSCALE_AUTHKEY` | VPN; unit `tailscaled`; apt updates it; without the key, the install starts no login: run `tailscale up --reset --accept-dns=false` over SSH (needed after a dashboard install too); the test fails until the server is logged in and up |
-| tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | ☐ | | own port | | | Needs Plex to be useful; login is the master's; box remove also deletes pyenv (`/opt/pyenv` and its `/root/.bashrc` lines) unless another app's venv uses its Python |
+| tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | ☐ | | own port | | | Needs Plex to be useful; login is the master's; box remove also deletes pyenv (`/opt/pyenv` and its `/root/.bashrc` lines) |
 | transfersh | `/transfersh/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | `TRANSFERSH_PURGE` | Needs nginx |
 | transmission | `/transmission/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | own port | | `TRANSMISSION_PURGE` | Unit `transmission@<user>`; test: fails when a user with `~/.config/transmission-daemon/settings.json` has `transmission@<user>` not enabled; box remove deletes `settings.json` and asks before deleting the rest of `~/.config/transmission-daemon` (default no), `~/transmission` stays |
 | uptimekuma | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
@@ -165,7 +165,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 
 ## Removed applications
 
-These can no longer be installed. Only `box remove` remains, for servers that still have them: autodl, mango, pyload, rapidleech, readarr, xmrig.
+These can no longer be installed. Only `box remove` remains, for servers that still have them: rapidleech, xmrig.
 
 - [ ] On a server that has one (`/install/.<app>.lock`), `box remove <app>` removes it and leaves nothing behind.
 - [ ] `box install <app>` answers "Package <app> not found" (with a hint for rapidleech and xmrig) and exits with `1`.

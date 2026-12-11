@@ -72,7 +72,6 @@ systemctl daemon-reload
 rutorrent_remove_account
 rtorrent_socket_acl_sync
 rm_if_exists "/install/.rutorrent.nosymfollow.failed"
-rm_if_exists "/install/.rutorrent.nginx-deny.failed"
 rm -f /install/.rutorrent.nginx-php.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign
 [[ -f /install/.rutorrent.lock ]] && echo_warn "ruTorrent needs nginx and was removed with it, its users' settings included: run box install rutorrent after box install nginx to get it back"
 # rm would empty the profiles through the mount
@@ -402,13 +401,13 @@ _now_open() {
 
 #shellcheck source=sources/functions/servarr
 . /etc/swizzin/sources/functions/servarr
-for app in sonarr radarr lidarr prowlarr readarr; do
+for app in sonarr radarr lidarr prowlarr; do
     [[ -f /install/.${app}.lock ]] || continue
     owner=$(servarr_owner "$app")
     xml=/home/${owner}/.config/${app^}/config.xml
     # its owner's login, the one it gets without nginx, in place of none or of the master's that nginx asked
-    if [[ $app != readarr ]] && { [[ $(servarr_login_method "$app") == None ]] ||
-        { [[ $owner != "$master" ]] && servarr_login_is "$app" "$master"; }; }; then
+    if [[ $(servarr_login_method "$app") == None ]] ||
+        { [[ $owner != "$master" ]] && servarr_login_is "$app" "$master"; }; then
         servarr_login_on "$app" "$owner" "$(_get_user_password "$owner")" ||
             echo_warn "${app^} could not get the login of ${owner}, its owner (see $log)"
     fi

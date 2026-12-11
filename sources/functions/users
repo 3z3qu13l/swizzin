@@ -239,7 +239,7 @@ function _write_user_sudoers() {
     local user="$1" alias
     alias="SWIZZIN_$(printf %s "$user" | od -An -tx1 | tr -d ' 
 ' | tr a-f A-F)"
-    _install_sudoers "$user" "Cmnd_Alias   ${alias} = /bin/systemctl stop flood@${user}, /bin/systemctl restart flood@${user}, /bin/systemctl start flood@${user}, /bin/systemctl start rtorrent@${user}, /bin/systemctl stop rtorrent@${user}, /bin/systemctl restart rtorrent@${user}, /bin/systemctl start deluged@${user}, /bin/systemctl stop deluged@${user}, /bin/systemctl restart deluged@${user}, /bin/systemctl start deluge-web@${user}, /bin/systemctl stop deluge-web@${user}, /bin/systemctl restart deluge-web@${user}, /bin/systemctl start irssi@${user}, /bin/systemctl stop irssi@${user}, /bin/systemctl restart irssi@${user}, /bin/systemctl start qbittorrent@${user}, /bin/systemctl stop qbittorrent@${user}, /bin/systemctl restart qbittorrent@${user}, /usr/local/bin/swizzin/box chpasswd ${user}, /usr/local/bin/swizzin/box fix-downloads ${user}
+    _install_sudoers "$user" "Cmnd_Alias   ${alias} = /bin/systemctl stop flood@${user}, /bin/systemctl restart flood@${user}, /bin/systemctl start flood@${user}, /bin/systemctl start rtorrent@${user}, /bin/systemctl stop rtorrent@${user}, /bin/systemctl restart rtorrent@${user}, /bin/systemctl start deluged@${user}, /bin/systemctl stop deluged@${user}, /bin/systemctl restart deluged@${user}, /bin/systemctl start deluge-web@${user}, /bin/systemctl stop deluge-web@${user}, /bin/systemctl restart deluge-web@${user}, /bin/systemctl start qbittorrent@${user}, /bin/systemctl stop qbittorrent@${user}, /bin/systemctl restart qbittorrent@${user}, /usr/local/bin/swizzin/box chpasswd ${user}, /usr/local/bin/swizzin/box fix-downloads ${user}
 
 ${user}     ALL = (ALL) NOPASSWD: ${alias}" || {
         echo_error "The sudo rule for $user is invalid and was not installed"
@@ -305,7 +305,7 @@ function _home_private() {
     (cd / && runuser -u "$1" -- sh -c '
         cd "/home/$1" || exit 1
         mkdir -p -m 700 .config .local .cache
-        for f in .config .local .cache .irssi .autodl .flood .xmrig .rtorrent.rc nzbget/nzbget.conf; do
+        for f in .config .local .cache .flood .xmrig .rtorrent.rc nzbget/nzbget.conf; do
             if [ -e "$f" ]; then
                 find -H "$f" -maxdepth 0 -perm /077 -user "$(id -u)" -exec chmod go-rwx {} \; -print
                 find -H "$f" -maxdepth 0 -perm /077 ! -user "$(id -u)" -printf "%p belongs to %u, it stays readable\n" >&2

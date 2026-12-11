@@ -3,15 +3,6 @@
 
 if [[ -f /install/.panel.lock ]]; then
     restart_needed=0
-    if ! dpkg -s acl > /dev/null 2>&1; then
-        echo_progress_start "Modifying ACLs for swizzin group to prevent panel issues"
-        apt_install acl
-        for u in $(_get_user_list); do
-            _home_acl "$u" >> ${log} 2>&1
-        done
-        echo_progress_done
-        restart_needed=1
-    fi
     # older installs cloned it from liaralabs, which GitHub only redirects while no repository takes that name
     if [[ $(sudo -u swizzin git -C /opt/swizzin remote get-url origin 2> /dev/null) == *liaralabs/swizzin_dashboard* ]]; then
         sudo -u swizzin git -C /opt/swizzin remote set-url origin https://github.com/swizzin/swizzin_dashboard.git

@@ -1,5 +1,5 @@
 #!/bin/bash
-# *arr apps (Sonarr, Radarr, Lidarr, Prowlarr, Readarr): download URL for this architecture, owner of the install,
+# *arr apps (Sonarr, Radarr, Lidarr, Prowlarr): download URL for this architecture, owner of the install,
 # config.xml, local URL and API key (also Sportarr's), the login in the app, the settings swizzin enforces behind nginx
 
 # servarr_url <urlbase>: prints the download URL with &arch= for this architecture. Fails with a message on another architecture
@@ -42,7 +42,7 @@ function servarr_install_owner() {
     echo "$owner"
 }
 
-# servarr_config <app>: prints the config.xml of an *arr app (lidarr, prowlarr, radarr, readarr, sonarr, sportarr),
+# servarr_config <app>: prints the config.xml of an *arr app (lidarr, prowlarr, radarr, sonarr, sportarr),
 # read as its owner, so that root never follows a link planted there. Fails when it cannot be read
 function servarr_config() {
     local owner
@@ -56,7 +56,7 @@ function servarr_config() {
 }
 
 # servarr_api <app>: prints "<local URL> <API key>" of an *arr app swizzin installed (lidarr, prowlarr, radarr,
-# readarr, sonarr, sportarr), from its config.xml (servarr_config). Fails when the app is not installed or its
+# sonarr, sportarr), from its config.xml (servarr_config). Fails when the app is not installed or its
 # config.xml has no port or key
 function servarr_api() {
     local app=$1 xml key port base
@@ -172,7 +172,7 @@ function servarr_login_on() {
 }
 
 # servarr_nginx_config <app> <port> <ssl port> <branch> <log level> [nologin]: behind nginx, makes an *arr app swizzin
-# installed (lidarr, prowlarr, radarr, readarr, sonarr) answer on 127.0.0.1:<port> under /<app>, with an API key and a
+# installed (lidarr, prowlarr, radarr, sonarr) answer on 127.0.0.1:<port> under /<app>, with an API key and a
 # login: the master's (Forms) unless one is already on; with nologin, only one the admin set. config.xml is rewritten
 # from these values only when one of them is wrong (UrlBase with or without slashes), the app restarted once if it ran
 function servarr_nginx_config() {
