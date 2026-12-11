@@ -6,20 +6,7 @@ users=($(cut -d: -f1 < /etc/htpasswd))
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
 
-# KillMode=none is deprecated, and a restart started the new rTorrent while the old one was still saving its session.
-# Edited in place to keep any line added by hand; rTorrent running now stops with the new ExecStop, no restart needed
 unit=/etc/systemd/system/rtorrent@.service
-if [[ -f $unit ]] && grep -q '^KillMode=none$' "$unit"; then
-    if grep -q '^ExecStop=/usr/bin/screen -X -S rtorrent quit$' "$unit"; then
-        echo_progress_start "Letting systemd wait for rTorrent to save its session on stop"
-        sed -i -e '/^KillMode=none$/d' -e "s|^ExecStop=/usr/bin/screen -X -S rtorrent quit\$|ExecStop=$(rtorrent_execstop)|" "$unit"
-        systemctl daemon-reload
-        echo_progress_done
-    else
-        echo_warn "${unit} has an ExecStop edited by hand and the deprecated KillMode=none: replace both with ExecStop=$(rtorrent_execstop), then systemctl daemon-reload"
-    fi
-fi
-
 # screen exits 0 when rTorrent crashes, and the unit had no Restart=: it stayed down.
 # Read by systemd at the daemon-reload, running rTorrent keeps running
 if [[ -f $unit ]] && ! grep -qE '^(Restart|StartLimitIntervalSec|StartLimitBurst)=' "$unit"; then
@@ -33,13 +20,8 @@ fi
 for u in "${users[@]}"; do
     restart=0
     if [[ -f /home/${u}/.rtorrent.rc ]]; then
-        # rTorrent opened its session folder to everyone at each start, and chmodded an rpc.socket nothing uses.
-        # Run as the user: a link they put there is never followed as root
-        if runuser -u "${u}" -- grep -qE "^execute.nothrow = chmod,777,/home/${u}/(\.config/rpc\.socket|\.sessions)$" /home/${u}/.rtorrent.rc; then
-            runuser -u "${u}" -- sed -i -E "/^execute.nothrow = chmod,777,\/home\/${u}\/(\.config\/rpc\.socket|\.sessions)$/d" /home/${u}/.rtorrent.rc 2>> "$log"
-            runuser -u "${u}" -- chmod 755 /home/${u}/.sessions 2>> "$log"
-        fi
-        # ruTorrent's Get .torrent reads the session folder, which rTorrent 0.16.25+ wrote 0600
+        # ruTorrent's Get .torrent reads the session folder, which rTorrent 0.16.25+ writes 0600: also after an OS
+        # upgrade that brings a newer distribution rTorrent (repo), which no box upgrade rtorrent converts
         if rtorrent_installed_atleast 0.16.26 && ! _as_user "${u}" grep -qE '^\s*session\.umask\.set\b' "/home/${u}/.rtorrent.rc"; then
             rtorrent_rc_convert "${u}"
             _as_user "${u}" grep -qE '^\s*session\.umask\.set\b' "/home/${u}/.rtorrent.rc" && restart=1

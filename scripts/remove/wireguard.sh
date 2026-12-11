@@ -15,11 +15,6 @@ rm -rf /etc/wireguard/
 
 echo_progress_start "Removing the wireguard IP forwarding setting"
 rm -f /etc/sysctl.d/60-swizzin-wireguard.conf
-# older installs appended this exact line (Debian's own template writes it without spaces) and created the file on trixie
-if [[ -f /etc/sysctl.conf ]]; then
-    sed -i '/^net\.ipv4\.ip_forward = 1$/d' /etc/sysctl.conf
-    [[ -s /etc/sysctl.conf ]] || rm -f /etc/sysctl.conf
-fi
 # Docker, LXC and libvirt turn forwarding on at runtime, without a sysctl file, and their containers need it
 for bin in dockerd containerd podman lxc-start lxd incus libvirtd k3s kubelet; do
     command -v "$bin" > /dev/null && keep_forwarding=$bin
@@ -37,12 +32,5 @@ fi
 echo_progress_done
 
 apt_remove --purge wireguard wireguard-tools qrencode
-
-# installs from the Debian 9/10 era took WireGuard from unstable: update/wireguard.sh sends them here
-if [[ -f /etc/apt/sources.list.d/unstable.list || -f /etc/apt/preferences.d/limit-unstable ]]; then
-    rm_if_exists /etc/apt/sources.list.d/unstable.list
-    rm_if_exists /etc/apt/preferences.d/limit-unstable
-    apt_update
-fi
 
 rm /install/.wireguard.lock

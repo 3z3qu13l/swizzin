@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Installs made before the wizard was finished at install time left it open to whoever reaches the server first
+# The install finishes the first-run wizard only when the server answers: a server stopped or too slow then keeps
+# it open to whoever reaches it first. Retried at each update (it tells the admin so), not a migration
 if [[ -f /install/.jellyfin.lock ]] && systemctl -q is-active jellyfin &&
     ! grep -q '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' /etc/jellyfin/system.xml 2> /dev/null; then
     #shellcheck source=sources/functions/jellyfin

@@ -1,5 +1,5 @@
 #!/bin/bash
-# *arr apps (Sonarr, Radarr, Lidarr, Prowlarr, Readarr): download URL for this architecture, owner of the install,
+# *arr apps (Sonarr, Radarr, Lidarr, Prowlarr): download URL for this architecture, owner of the install,
 # config.xml, local URL and API key (also Sportarr's), the login in the app, the settings swizzin enforces behind nginx
 
 # servarr_url <urlbase>: prints the download URL with &arch= for this architecture. Fails with a message on another architecture
@@ -42,7 +42,7 @@ function servarr_install_owner() {
     echo "$owner"
 }
 
-# servarr_config <app>: prints the config.xml of an *arr app (lidarr, prowlarr, radarr, readarr, sonarr, sportarr),
+# servarr_config <app>: prints the config.xml of an *arr app (lidarr, prowlarr, radarr, sonarr, sportarr),
 # read as its owner, so that root never follows a link planted there. Fails when it cannot be read
 function servarr_config() {
     local owner
@@ -56,7 +56,7 @@ function servarr_config() {
 }
 
 # servarr_api <app>: prints "<local URL> <API key>" of an *arr app swizzin installed (lidarr, prowlarr, radarr,
-# readarr, sonarr, sportarr), from its config.xml (servarr_config). Fails when the app is not installed or its
+# sonarr, sportarr), from its config.xml (servarr_config). Fails when the app is not installed or its
 # config.xml has no port or key
 function servarr_api() {
     local app=$1 xml key port base
@@ -171,9 +171,9 @@ function servarr_login_on() {
     return $ret
 }
 
-# servarr_nginx_config <app> <port> <ssl port> <branch> <log level> [nologin]: behind nginx, makes an *arr app swizzin
-# installed (lidarr, prowlarr, radarr, readarr, sonarr) answer on 127.0.0.1:<port> under /<app>, with an API key and a
-# login: the master's (Forms) unless one is already on; with nologin, only one the admin set. config.xml is rewritten
+# servarr_nginx_config <app> <port> <ssl port> <branch> <log level>: behind nginx, makes an *arr app swizzin
+# installed (lidarr, prowlarr, radarr, sonarr) answer on 127.0.0.1:<port> under /<app>, with an API key and a
+# login: the master's (Forms) unless one is already on. config.xml is rewritten
 # from these values only when one of them is wrong (UrlBase with or without slashes), the app restarted once if it ran
 function servarr_nginx_config() {
     local app=$1 port=$2 master owner xml apikey base auth active pass stopped="" config branch loglevel
@@ -188,9 +188,7 @@ function servarr_nginx_config() {
     base=${base%/}
     auth=$(servarr_login_method "$app")
     active=$(systemctl is-active "$app")
-    if [[ $6 == nologin ]]; then
-        auth=${auth:-None}
-    elif [[ $auth != Forms && $auth != Basic ]]; then
+    if [[ $auth != Forms && $auth != Basic ]]; then
         # the master's login in the app too: other local accounts reach 127.0.0.1 without going through nginx. Stopped
         # here for config.xml too, which the app writes when it stops; not without a password, which is refused
         pass=$(_get_user_password "$master")
@@ -206,7 +204,7 @@ function servarr_nginx_config() {
     fi
     if [[ -z $stopped && -n $apikey && $base == "$app" ]] && [[ $(xml_value BindAddress <<< "$xml") == 127.0.0.1 ]] &&
         [[ $(xml_value Port <<< "$xml") == "$port" && $(xml_value AuthenticationMethod <<< "$xml") == "$auth" ]] &&
-        { [[ $6 == nologin ]] || [[ $(xml_value AuthenticationRequired <<< "$xml") == Enabled ]]; }; then
+        [[ $(xml_value AuthenticationRequired <<< "$xml") == Enabled ]]; then
         return 0
     fi
     # the admin's choices in Settings > General stay
@@ -218,8 +216,7 @@ function servarr_nginx_config() {
         "  <BindAddress>127.0.0.1</BindAddress>" "  <Port>$port</Port>" "  <SslPort>$3</SslPort>"
         "  <EnableSsl>False</EnableSsl>" "  <LaunchBrowser>False</LaunchBrowser>" "  <ApiKey>${apikey}</ApiKey>"
         "  <AuthenticationMethod>${auth}</AuthenticationMethod>")
-    [[ $6 == nologin ]] || config+=("  <AuthenticationRequired>Enabled</AuthenticationRequired>")
-    config+=("  <UrlBase>$app</UrlBase>" "  <Branch>${branch}</Branch>" "</Config>")
+    config+=("  <AuthenticationRequired>Enabled</AuthenticationRequired>" "  <UrlBase>$app</UrlBase>" "  <Branch>${branch}</Branch>" "</Config>")
     if [[ -z $stopped && $active == active ]]; then
         echo_log_only "Stopping $app"
         systemctl stop -q "$app"

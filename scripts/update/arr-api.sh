@@ -2,7 +2,7 @@
 # Installs made before December 2026 let /<app>/api<anything> skip the password, asked it for the calendar feeds and for Bazarr's and Prowlarr's API
 changed=()
 nginx_ok=
-for app in sonarr radarr lidarr readarr prowlarr bazarr; do
+for app in sonarr radarr lidarr prowlarr bazarr; do
     conf=/etc/nginx/apps/${app}.conf
     [[ -f /install/.${app}.lock && -f $conf ]] || continue
     # only the exact line swizzin wrote: a location the admin changed is left alone
@@ -19,17 +19,14 @@ for app in sonarr radarr lidarr readarr prowlarr bazarr; do
         *)
             # the apps serve their calendar at /feed/v<api version>/calendar/, the old location never matched it
             feed=v3
-            [[ $app == lidarr || $app == readarr ]] && feed=v1
+            [[ $app == lidarr ]] && feed=v1
             cal="^location \^~ /${app}/feed/calendar {\$"
             old=$cal
             # Sonarr's main location gets the ^~ of the others
             edit="s|^location /${app} {\$|location ^~ /${app} {|;s|${cal}|location ^~ /${app}/feed/${feed}/calendar/ {|"
-            # 2022 Readarr confs proxy to /readarr/api: a slash on the location only would send /readarr/apiv1/...
-            if ! grep -q "proxy_pass .*/${app}/api;" "$conf"; then
-                api="^location \(\^~ \)\?/${app}/api {\$"
-                old+="\|${api}"
-                edit+=";s|${api}|location ^~ /${app}/api/ {|"
-            fi
+            api="^location \(\^~ \)\?/${app}/api {\$"
+            old+="\|${api}"
+            edit+=";s|${api}|location ^~ /${app}/api/ {|"
             ;;
     esac
     grep -q "$old" "$conf" || continue

@@ -116,13 +116,6 @@ function update_nginx() {
         fi
     done
 
-    if [[ ! -f /etc/nginx/modules-enabled/50-mod-http-fancyindex.conf ]]; then
-        echo_progress_start "Enabling fancyindex module"
-        mkdir -p /etc/nginx/modules-enabled/
-        ln -s /usr/share/nginx/modules-available/mod-http-fancyindex.conf /etc/nginx/modules-enabled/50-mod-http-fancyindex.conf
-        echo_progress_done
-    fi
-
     fcgis=($(find /etc/nginx -type f -exec grep -l "fastcgi_pass unix:/run/php/" {} \;))
     err=()
     for f in ${fcgis[@]}; do
@@ -144,156 +137,6 @@ function update_nginx() {
         echo_progress_done
     fi
 
-    if [[ -f /install/.rutorrent.lock ]]; then
-        if grep -q "Content-Security-Policy" /etc/nginx/apps/rindex.conf; then
-            :
-        else
-            echo_progress_start "Updating rutorrent nginx config"
-            cat > /etc/nginx/apps/rindex.conf << EOR
-location /rtorrent.downloads {
-  alias /home/\$remote_user/torrents/rtorrent;
-  disable_symlinks if_not_owner from=/home/\$remote_user;
-  include /etc/nginx/snippets/fancyindex.conf;
-  auth_basic "What's the password?";
-  auth_basic_user_file /etc/htpasswd;
-
-  location ~* \.php($|/) {
-
-  }
-  # Files that a browser opens as a document able to run scripts (HTML, XML, SVG...,
-  # following nginx's mime.types) are sandboxed: their scripts cannot act as the
-  # dashboard. An add_header here replaces the server's, so those are repeated.
-  location ~* \.(s?html?|xhtml|xml|svgz?|atom|rss|mml|kml|xspf)\$ {
-    add_header Content-Security-Policy "sandbox" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header X-Frame-Options SAMEORIGIN always;
-  }
-}
-EOR
-            echo_progress_done
-        fi
-    fi
-
-    if [[ -f /install/.deluge.lock ]]; then
-        if grep -q "Content-Security-Policy" /etc/nginx/apps/dindex.conf; then
-            :
-        else
-            echo_progress_start "Updating deluge nginx config"
-            cat > /etc/nginx/apps/dindex.conf << DIN
-location /deluge.downloads {
-  alias /home/\$remote_user/torrents/deluge;
-  disable_symlinks if_not_owner from=/home/\$remote_user;
-  include /etc/nginx/snippets/fancyindex.conf;
-  auth_basic "What's the password?";
-  auth_basic_user_file /etc/htpasswd;
-
-  location ~* \.php$ {
-
-  }
-  # Files that a browser opens as a document able to run scripts (HTML, XML, SVG...,
-  # following nginx's mime.types) are sandboxed: their scripts cannot act as the
-  # dashboard. An add_header here replaces the server's, so those are repeated.
-  location ~* \.(s?html?|xhtml|xml|svgz?|atom|rss|mml|kml|xspf)\$ {
-    add_header Content-Security-Policy "sandbox" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header X-Frame-Options SAMEORIGIN always;
-  }
-}
-DIN
-            echo_progress_done
-        fi
-    fi
-
-    if [[ -f /install/.transmission.lock ]]; then
-        # The 2022 update wrote a folder Transmission does not use, unless an admin chose it at install
-        # shellcheck disable=SC2016 # $remote_user is nginx's
-        if grep -qE '^\s*alias /home/\$remote_user/torrents/transmission/?;' /etc/nginx/apps/tmsindex.conf &&
-            ! compgen -G '/home/*/torrents/transmission' > /dev/null; then
-            echo_progress_start "Pointing the transmission downloads listing to transmission/downloads"
-            sed -i -E 's|^(\s*alias /home/\$remote_user/)torrents/transmission/?;|\1transmission/downloads;|' /etc/nginx/apps/tmsindex.conf
-            for u in $(_get_user_list); do
-                _www_acl_served "$u" transmission/downloads >> "$log" 2>&1 || echo_warn "Could not let nginx read /home/$u/transmission/downloads"
-            done
-            echo_progress_done
-        fi
-        if grep -q "Content-Security-Policy" /etc/nginx/apps/tmsindex.conf; then
-            :
-        else
-            echo_progress_start "Updating transmission nginx config"
-            cat > /etc/nginx/apps/tmsindex.conf << DIN
-location /transmission.downloads {
-  alias /home/\$remote_user/transmission/downloads;
-  disable_symlinks if_not_owner from=/home/\$remote_user;
-  include /etc/nginx/snippets/fancyindex.conf;
-  auth_basic "What's the password?";
-  auth_basic_user_file /etc/htpasswd;
-
-  location ~* \.php$ {
-
-  }
-  # Files that a browser opens as a document able to run scripts (HTML, XML, SVG...,
-  # following nginx's mime.types) are sandboxed: their scripts cannot act as the
-  # dashboard. An add_header here replaces the server's, so those are repeated.
-  location ~* \.(s?html?|xhtml|xml|svgz?|atom|rss|mml|kml|xspf)\$ {
-    add_header Content-Security-Policy "sandbox" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header X-Frame-Options SAMEORIGIN always;
-  }
-}
-DIN
-            echo_progress_done
-        fi
-    fi
-
-    if [[ -f /install/.qbittorrent.lock ]]; then
-        if grep -q "Content-Security-Policy" /etc/nginx/apps/qbtindex.conf; then
-            :
-        else
-            echo_progress_start "Updating qbittorrent nginx config"
-            cat > /etc/nginx/apps/qbtindex.conf << DIN
-location /qbittorrent.downloads {
-  alias /home/\$remote_user/torrents/qbittorrent;
-  disable_symlinks if_not_owner from=/home/\$remote_user;
-  include /etc/nginx/snippets/fancyindex.conf;
-  auth_basic "What's the password?";
-  auth_basic_user_file /etc/htpasswd;
-
-  location ~* \.php\$ {
-
-  }
-  # Files that a browser opens as a document able to run scripts (HTML, XML, SVG...,
-  # following nginx's mime.types) are sandboxed: their scripts cannot act as the
-  # dashboard. An add_header here replaces the server's, so those are repeated.
-  location ~* \.(s?html?|xhtml|xml|svgz?|atom|rss|mml|kml|xspf)\$ {
-    add_header Content-Security-Policy "sandbox" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header X-Frame-Options SAMEORIGIN always;
-  }
-}
-DIN
-            echo_progress_done
-        fi
-    fi
-
-    # Sync body size in proxy.conf with server value.
-    if grep -q 'client_max_body_size 10M;' /etc/nginx/snippets/proxy.conf; then
-        echo_progress_start "Setting client_max_body_size default to 40MB"
-        sed -i 's|client_max_body_size 10M;|client_max_body_size 40M;|g' /etc/nginx/snippets/proxy.conf
-        echo_progress_done
-    fi
-
-    # Only the cipher suites still considered safe, and the key exchange nginx picks (X25519, post-quantum where OpenSSL has it)
-    if grep -q '^ssl_ciphers ECDHE-RSA-AES256-GCM-SHA512:DHE-RSA-AES256-GCM-SHA512:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-GCM-SHA384:EECDH+AESGCM:EDH+AESGCM;$' /etc/nginx/snippets/ssl-params.conf; then
-        echo_progress_start "Upgrading SSL ciphers"
-        sed -e 's|^ssl_ciphers ECDHE-RSA-AES256-GCM-SHA512:DHE-RSA-AES256-GCM-SHA512:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-GCM-SHA384:EECDH+AESGCM:EDH+AESGCM;$|ssl_ciphers ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;|' \
-            -e 's|^ssl_ecdh_curve secp384r1;$|ssl_ecdh_curve auto;|' -i /etc/nginx/snippets/ssl-params.conf
-        echo_progress_done
-    fi
-
-    #shellcheck source=sources/functions/utils
-    . /etc/swizzin/sources/functions/utils
-    nginx_gzip_conf
-
     # The /<user> XMLRPC location let nginx, hence every PHP app (both are www-data), drive each rTorrent,
     # which runs any command it is sent. Clients outside swizzin go through ruTorrent, which refuses those
     if compgen -G '/etc/nginx/apps/*.scgi.conf' > /dev/null; then
@@ -309,10 +152,6 @@ DIN
             echo_warn "An rTorrent client used https://<this server>/<user> lately (${used[*]}), which is gone: point it to https://<this server>/rutorrent/plugins/httprpc/action.php with the same login"
         fi
     fi
-
-    # box remove used to leave these download listings answering
-    [[ -f /install/.qbittorrent.lock ]] || rm -f /etc/nginx/apps/qbtindex.conf
-    [[ -f /install/.transmission.lock ]] || rm -f /etc/nginx/apps/tmsindex.conf
 
     _nginx_http2_on
 

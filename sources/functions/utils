@@ -4,7 +4,7 @@
 # user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin, app docs links, exec /tmp for
 # builds, temporary paths removed on exit
 
-# Handles rar installation for all distros and architectures
+# Installs unrar (and rar where the distribution has it), on amd64 and arm64
 function install_rar() {
     # Checking for unrar because that's what we really need. rar itself is quite problematic to install, but is installed whenever possible.
     if ! which unrar > /dev/null; then
@@ -14,11 +14,6 @@ function install_rar() {
                 ;;
             "arm64")
                 apt_install unrar
-                ;;
-            *)
-                # armhf servers installed before its support ended: Debian (non-free) and Ubuntu (multiverse) build
-                # unrar for them too, and keep it updated. unrar is optional: the install goes on without it
-                apt_install --ignore-errors unrar
                 ;;
         esac
 

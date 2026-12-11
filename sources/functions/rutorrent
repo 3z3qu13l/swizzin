@@ -1131,13 +1131,6 @@ function rutorrent_fm_media_install() {
     rm -f /srv/fancyindex/stream.php
 }
 
-# True when the installed media plugin is the one rtx pinned until 2026 (1.1)
-function rutorrent_fm_media_needed() {
-    local d=/srv/rutorrent/plugins/filemanager-media
-    [[ -d $d ]] && _rutorrent_v5 || return 1
-    grep -qx 'plugin.version: 1.1' "$d/plugin.info" 2> /dev/null
-}
-
 # Profiles and per-user conf are for PHP only: served, they gave any web user another user's tracker logins,
 # and a .php file a user placed in their profile ran as PHP
 function rutorrent_nginx_deny() {
