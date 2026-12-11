@@ -280,7 +280,7 @@ function _help() {
     echo -e "\t$(basename "$0") [ fix-downloads ] ${bold}username${normal}"
     echo -e "\t$(basename "$0") [ media-access ] ${bold}app${normal} ${bold}folder${normal}"
     echo -e "\t$(basename $0) [ test ] [ ${bold}pkg1${normal} ... ]"
-    echo -e "\t$(basename $0) [ list | update | rtx ]"
+    echo -e "\t$(basename $0) [ list | update | rtx | uninstall ]"
     echo
     echo -e "Note: install, remove, upgrade and test take package names. List and update take none\n" | fmt --goal=66 --tagged-paragraph
     echo
@@ -330,6 +330,9 @@ function _help() {
     echo
     printf "${sgformat}" "rtx"
     echo -e "Installs or removes ruTorrent plugins and themes" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo
+    printf "${sgformat}" "uninstall"
+    echo -e "Removes every installed package, nginx last, then swizzin itself. The users, their homes and the packages swizzin installs for itself stay" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
 }
 
 function _list() {
@@ -534,10 +537,7 @@ function _deluser() {
     fi
 
     lsof -t /home/${user} | xargs -I % kill -9 %
-    # while the account exists, which the drop runs as: ~/torrents can link to another disk, which outlives the home
-    swizdb get "www-acl/${user}" 2> /dev/null | cut -f2 | sort -u | while read -r rel; do
-        _www_acl_drop "$user" "$rel" all >> $log 2>&1
-    done
+    _www_acl_drop_all "$user" >> $log 2>&1
     # deluser dropped --force (Debian 13) and then removes nothing; userdel -f works on every release.
     # It leaves the group while another account (Plex, Jellyfin...) is in it, groupdel below removes it. The home is removed below.
     # A process, crontab or mailbox left behind would belong to the next account given the same uid or name
@@ -1060,6 +1060,14 @@ case "$1" in
         ;;
     "rtx")
         /usr/local/bin/swizzin/rtx "${@:2}"
+        exit $?
+        ;;
+    "uninstall")
+        if [[ -n $2 ]]; then
+            echo_error "Correct usage: box uninstall"
+            exit 1
+        fi
+        bash /usr/local/bin/swizzin/uninstall
         exit $?
         ;;
     "update")

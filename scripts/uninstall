@@ -1,0 +1,134 @@
+#!/bin/bash
+# box uninstall: removes every app swizzin installed (nginx last), then swizzin itself. The users, their homes and the
+# packages swizzin installs for itself stay
+# shellcheck disable=SC2154 # log is exported by globals.sh
+
+#shellcheck source=sources/globals.sh
+. /etc/swizzin/sources/globals.sh
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/letsencrypt
+. /etc/swizzin/sources/functions/letsencrypt
+
+# the removals ask whether to delete each app's data
+if _no_terminal; then
+    echo_error "box uninstall asks questions: run it in a terminal (ssh -t)"
+    exit 1
+fi
+# a web terminal closes when its app is removed, and takes this run (and an apt run under it) along
+pid=$PPID
+while ((pid > 1)); do
+    if grep -qaE 'shellinaboxd|miniserv\.pl' /proc/"$pid"/cmdline 2> /dev/null; then
+        echo_error "box uninstall removes the web terminal it runs in: run it over SSH"
+        exit 1
+    fi
+    pid=$(awk '/^PPid:/ {print $2}' /proc/"$pid"/status 2> /dev/null)
+    [[ -n $pid ]] || break
+done
+
+# read before the password files in /root go
+readarray -t users < <(_get_user_list)
+master=$(_get_master_username)
+packages=$(sed -n 's/^dependencies="\(.*\)"$/\1/p' /etc/swizzin/scripts/update/10-dependencies.sh)
+
+echo_warn "This removes every app swizzin installed and their settings (most removals ask before deleting the app's data),
+then swizzin itself: /etc/swizzin, the box command, /install, /root/logs, the web passwords (/etc/htpasswd) and the
+password files in /root (/root/.master.info included).
+These stay: the users (${users[*]}), their homes and files, and the packages swizzin installs for itself.
+THIS CANNOT BE UNDONE."
+if [[ -f /etc/swizzin/.dev.lock && ! -L /etc/swizzin ]]; then
+    echo_warn "/etc/swizzin has a .dev.lock: its local changes go with it, copy them elsewhere first"
+fi
+ask "Remove swizzin and all its apps?" N || exit 1
+
+# locks no app owns: older Deluge builds left libtorrent's, the panel of early 2020 delugeweb's
+rm -f /install/.libtorrent.lock
+[[ -f /install/.deluge.lock ]] || rm -f /install/.delugeweb.lock
+apps=()
+for app in $(_get_installed_apps); do
+    [[ $app == nginx ]] && continue
+    # rTorrent's removal asks before taking ruTorrent and Flood along
+    if [[ $app == rutorrent || $app == flood ]]; then apps=("$app" "${apps[@]}"); else apps+=("$app"); fi
+done
+if ((${#apps[@]})); then
+    bash /etc/swizzin/scripts/box remove "${apps[@]}"
+fi
+# nginx last, once the others are gone: its removal opens every app still installed to the network
+left=$(_get_installed_apps | grep -vx nginx)
+if [[ -z $left && -f /install/.nginx.lock ]]; then
+    bash /etc/swizzin/scripts/box remove nginx
+    left=$(_get_installed_apps)
+fi
+if [[ -n $left ]]; then
+    echo_error "Still installed: ${left//$'\n'/ }. Remove them (box remove <app>, or by hand where box cannot), then run box uninstall again"
+    exit 1
+fi
+
+le_uninstall
+
+echo_progress_start "Taking swizzin's settings off the users"
+for u in "${users[@]}"; do
+    id -u "$u" > /dev/null 2>&1 || continue
+    _www_acl_drop_all "$u" >> "$log" 2>&1
+    if [[ -d /home/$u && ! -L /home/$u ]]; then
+        (cd / && runuser -u "$u" -- setfacl -P -x u:www-data "/home/$u") >> "$log" 2>&1
+    fi
+    rm -f /etc/tmpfiles.d/"$u".conf
+done
+# each user's rule, also of an account deleted by hand; a file of that name the admin wrote stays
+for f in /etc/sudoers.d/*; do
+    [[ ${f##*/} == *.* ]] && continue
+    if grep -qsF "/usr/local/bin/swizzin/box chpasswd ${f##*/}" "$f"; then rm -f "$f"; fi
+done
+echo_progress_done
+
+echo_progress_start "Removing swizzin's system settings"
+if grep -qsF /usr/local/bin/swizzin /etc/sudoers.d/secure_path; then rm -f /etc/sudoers.d/secure_path; fi
+if grep -qsxF 'Defaults  env_keep -="HOME"' /etc/sudoers.d/env_keep; then rm -f /etc/sudoers.d/env_keep; fi
+rm -rf /etc/htpasswd /etc/htpasswd.d
+rm -f /etc/sysctl.d/60-swizzin-bbr.conf
+sed -i '/^DefaultLimitNOFILE=500000$/d' /etc/systemd/system.conf
+# update/systemd-restart.sh drops them only once the unit is gone, at the next box update
+for f in /etc/systemd/system/*.d/10-swizzin-restart.conf; do
+    [[ -f $f ]] || continue
+    rm -f "$f"
+    rmdir "${f%/*}" 2> /dev/null
+done
+systemctl daemon-reload
+# the apt sources update/06-apt-keyrings.sh turned off, of apps now gone
+rm -f /etc/apt/sources.list.d/*.swizzin.disabled
+# the temporary swap file of a build that did not finish
+if [[ -f /.swapfile ]] && ! grep -qsE '^\s*/\.swapfile\s' /etc/fstab && ! grep -qs '^What=/\.swapfile' /etc/systemd/system/*.swap; then
+    swapoff /.swapfile > /dev/null 2>&1
+    rm -f /.swapfile
+fi
+for f in /etc/bash_completion.d/box /etc/profile.d/debug; do
+    if [[ $(readlink "$f") == /etc/swizzin/* ]]; then rm -f "$f"; fi
+done
+sed -i '/^export PATH=\$PATH:\/usr\/local\/bin\/swizzin$/d' /root/.bashrc
+echo_progress_done
+
+echo_info "Kept: the users (${users[*]}) and their homes; ${master} stays in the sudo group.
+The packages swizzin installs for itself, which the server may have had before: ${packages}
+Remove those you no longer need with apt purge, then apt autoremove."
+case $(_os_distro) in
+    debian) echo_info "Kept: the contrib and non-free apt components swizzin enabled" ;;
+    ubuntu) echo_info "Kept: the universe, multiverse and restricted apt components swizzin enabled" ;;
+esac
+if [[ -f /etc/apt/sources.list.d/nodesource.list ]]; then
+    echo_info "Kept: Node.js and its NodeSource apt source, which some apps added: apt purge nodejs and delete /etc/apt/sources.list.d/nodesource.list if nothing else needs them"
+fi
+if [[ -d /root/dist ]]; then
+    echo_info "Kept: /root/dist, the packages swizzin built (rTorrent, qBittorrent, Deluge): delete it if you no longer need them"
+fi
+echo_info "BBR and the raised open file limit stay in effect until the next reboot"
+
+# The log goes with the rest: from here on, nothing writes to it
+export log=/dev/null
+for u in "${users[@]}"; do rm -f /root/"$u".info; done
+rm -f /root/.master.info /root/{rindex,dindex,qbtindex,tmsindex}.conf.bak
+rm -rf /var/lib/swizzin /install /root/logs
+rm -f /usr/local/bin/swizzin
+# a link to a checkout (setup.sh --local) goes, the checkout stays
+if [[ -L /etc/swizzin ]]; then rm -f /etc/swizzin; else rm -rf /etc/swizzin; fi
+echo_success "swizzin is removed. Open a new shell: this one still has /usr/local/bin/swizzin in its PATH"
