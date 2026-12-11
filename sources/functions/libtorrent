@@ -3,8 +3,9 @@
 
 function detect_libtorrent_rasterbar_conflict() {
     called_by=$1
-    # the distribution's own libtorrent-rasterbar: 2.0 on Debian 12, 2.0t64 since the 64-bit time_t rename (Debian 13, Ubuntu 24.04+)
-    repo_libtorrents=(libtorrent-rasterbar2.0 libtorrent-rasterbar2.0t64 libtorrent-rasterbar-dev)
+    # the distribution's own libtorrent-rasterbar, whatever its soname (2.0, 2.0t64...): swizzin's package has no digit.
+    # -dev first, so the cleanup below can remove the library it depends on
+    readarray -t repo_libtorrents < <(dpkg-query -W -f='${db:Status-Status} ${Package}\n' 'libtorrent-rasterbar-dev' 'libtorrent-rasterbar[0-9]*' 2> /dev/null | awk '$1 == "installed" {print $2}')
     conflicting_libtorrent_packages=()
     for lib in "${repo_libtorrents[@]}"; do
         if dpkg -s $lib > /dev/null 2>&1; then
@@ -132,14 +133,11 @@ function cleanup_repo_libtorrent() {
     fi
     #Clean up traces of repo libtorrents if no further repo clients are installed
     #repo_libtorrents is defined in detect_libtorrent_rasterbar_conflict()
-    if [[ -n $DELUGE_VERSION && ! $DELUGE_VERSION == "repo" ]] && dpkg -s qbittorrent-nox 2> /dev/null | grep swizzin | grep static > /dev/null 2>&1; then
-        for package in ${repo_libtorrents[@]}; do
-            dpkg -r $package > /dev/null 2>&1
-        done
-    fi
-    if [[ -n $QBITTORRENT_VERSION && ! $QBITTORRENT_VERSION == "repo" ]] && dpkg -s python3-libtorrent 2> /dev/null | grep swizzin > /dev/null 2>&1; then
-        for package in ${repo_libtorrents[@]}; do
-            dpkg -r $package > /dev/null 2>&1
+    if { [[ -n $DELUGE_VERSION && ! $DELUGE_VERSION == "repo" ]] && dpkg -s qbittorrent-nox 2> /dev/null | grep swizzin | grep static > /dev/null 2>&1; } ||
+        { [[ -n $QBITTORRENT_VERSION && ! $QBITTORRENT_VERSION == "repo" ]] && dpkg -s python3-libtorrent 2> /dev/null | grep swizzin > /dev/null 2>&1; }; then
+        for package in "${repo_libtorrents[@]}"; do
+            # dpkg refuses a package another one still needs
+            dpkg -r "$package" > /dev/null 2>&1 && echo_info "Removed the distribution's $package, no client uses it any more"
         done
     fi
 }
