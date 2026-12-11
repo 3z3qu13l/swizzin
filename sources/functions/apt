@@ -82,7 +82,8 @@ export -f _unset_apt_args
 #Prints the last apt log
 _get_last_apt_log() {
     # TODO replace with actual APT log instead to make this thing not reliant on logging to a file
-    tac $log | sed "/$_apt_logcheck_marker_text/q" | tac
+    # from the marker to the end, in one pass: tac | sed q | tac printed "tac: write error" where SIGPIPE is ignored
+    sed -n "/^${_apt_logcheck_marker_text}\$/,\$p" "$log"
 }
 export -f _get_last_apt_log
 

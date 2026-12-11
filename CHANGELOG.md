@@ -45,6 +45,7 @@
 - The Superstation install ends by pointing to the public IPTV playlists of iptv-org (https://github.com/iptv-org/iptv/blob/master/PLAYLISTS.md), by country, language or category, to add to it (#270).
 
 ### Fixes
+- The apt helpers no longer print `tac: write error: Broken pipe` after a package install or removal when box is started by a program that ignores SIGPIPE: the check for apt errors reads the log from its marker in one `sed` pass.
 - `box deluser <master>` is refused again after a `box chpasswd <master>`: the refusal only ran when `/root/<master>.info` was missing, and `box chpasswd` writes that file, so the master's account and its home with every app's config could be deleted after one confirmation. `box deluser` also refuses a name that is not a valid user name.
 - LibreSpeed (`/librespeed/`) asks for the site password (#257): anyone could use it and the server's bandwidth, up to 50 MB per upload request. `box update` rewrites existing confs that have no `auth_basic` line; `box upgrade nginx` rewrites the conf, hand edits included.
 - `box chpasswd <master>` changes the password of the master's Organizr account (made at install), once Organizr's setup is done, written to its SQLite database as a bcrypt hash, as Organizr does (#258). It only warned to change it by hand. Other users' Organizr accounts are the admin's and stay as they are.
