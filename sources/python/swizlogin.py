@@ -57,20 +57,17 @@ def tautulli_hash(password: bytes, salt: bytes | None = None) -> str:
 
 
 def servarr_login(db: str, user: str, rounds: int, mode: str, password: bytes, salt: bytes | None = None) -> None:
-    """The login of an *arr app in its database (Users table, of which the app reads exactly one row). mode: "check"
-    (exits 0 when the table is there and, given a user, holds only that user), "set" (makes the user the only login)
-    or "own" (changes the user's password, or adds the user to an empty table, and fails when the login is someone
-    else's). Hashed as the app does: PBKDF2-HMAC-SHA512, 16 byte salt, 32 byte key."""
+    """The login of an *arr app in its database (Users table, of which the app reads exactly one row). mode: "set"
+    (makes the user the only login) or "own" (changes the user's password, or adds the user to an empty table, and
+    fails when the login is someone else's). Hashed as the app does: PBKDF2-HMAC-SHA512, 16 byte salt, 32 byte key."""
     user = user.lower()
     if not os.path.isfile(db):
         sys.exit(db + ' does not exist yet')
-    con = sqlite3.connect('file:' + db + ('?mode=ro' if mode == 'check' else ''), uri=True)
+    con = sqlite3.connect(db)
     try:
         if 'Salt' not in [c[1] for c in con.execute('PRAGMA table_info(Users)')]:
             sys.exit(db + ' has no Users table with a Salt column')
         names: list[str] = [r[0] for r in con.execute('SELECT Username FROM Users')]
-        if mode == 'check':
-            sys.exit(0 if not user or [n.lower() for n in names] == [user] else 1)
         if mode == 'own' and names and names != [user]:
             sys.exit(db + ': its login is ' + ', '.join(names) + ', not ' + user + ', left as it is')
         salt = os.urandom(16) if salt is None else salt

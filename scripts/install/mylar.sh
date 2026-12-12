@@ -11,6 +11,11 @@
 
 http_port="9645"
 mylar_owner="${mylar_owner:-$(_get_master_username)}"
+# nginx asks for the owner's password (/etc/htpasswd.d), and Mylar gets it as its login
+if [[ ! -f /root/${mylar_owner}.info ]]; then
+    echo_error "${mylar_owner} is not a swizzin user (box adduser): Mylar was not installed"
+    exit 1
+fi
 
 echo_info "Setting Mylar owner = ${mylar_owner}"
 swizdb set "mylar/owner" "${mylar_owner}"

@@ -4,8 +4,8 @@
 # Refactored by Bakerboy448 2021
 #shellcheck source=sources/functions/servarr
 . /etc/swizzin/sources/functions/servarr
-master=$(_get_master_username)
 app_name="radarr"
+owner=$(servarr_owner "$app_name")
 
 app_port="7878"
 app_sslport="9898"
@@ -25,7 +25,7 @@ location ^~ /$app_baseurl {
     proxy_set_header Connection \$http_connection;
 
     auth_basic "What's the password?";
-    auth_basic_user_file /etc/htpasswd.d/htpasswd.${master};
+    auth_basic_user_file /etc/htpasswd.d/htpasswd.${owner};
 }
 
 # The API, with the app's API key instead of the site password

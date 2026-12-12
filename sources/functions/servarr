@@ -26,11 +26,17 @@ function servarr_owner() {
 }
 
 # servarr_install_owner <app> [<owner>]: for an install: prints the owner (servarr_owner), after creating its
-# ~/.config/<App> as the owner and storing the owner in swizdb. Fails with an error, nothing stored, when the owner
-# cannot create that folder (a link planted there): the install stops before it downloads or writes anything
+# ~/.config/<App> as the owner and storing the owner in swizdb. Fails with an error, nothing stored, when the owner is
+# not a swizzin user or cannot create that folder (a link planted there): the install stops before it downloads or
+# writes anything
 function servarr_install_owner() {
     local owner store=0
     owner=$(servarr_owner "$1" "$2") || store=1
+    # nginx asks for the owner's password (/etc/htpasswd.d), and the app gets it as its login
+    if [[ ! -f /root/${owner}.info ]]; then
+        echo_error "${owner} is not a swizzin user (box adduser): ${1^} was not installed" >&2
+        return 1
+    fi
     if ! _as_user "$owner" mkdir -p "/home/${owner}/.config/${1^}" >> "$log" 2>&1; then
         echo_error "${owner} cannot create /home/${owner}/.config/${1^}: ${1^} was not installed" >&2
         return 1
@@ -73,7 +79,7 @@ function servarr_api() {
 }
 
 # _servarr_login <app> <user> <mode> [<password>]: the login of an *arr app in its database, as the app's owner, mode
-# "check", "set" or "own" (swizlogin.py servarr_login)
+# "set" or "own" (swizlogin.py servarr_login)
 function _servarr_login() {
     local owner code
     owner=$(servarr_owner "$1")
@@ -103,27 +109,12 @@ function servarr_test_login() {
     return 1
 }
 
-# servarr_login_user <app>: prints whose login the app gets: the master's behind nginx (the one nginx asks), else its
-# owner's
-function servarr_login_user() {
-    if [[ -f /install/.nginx.lock ]]; then
-        _get_master_username
-    else
-        servarr_owner "$1"
-    fi
-}
-
 # servarr_login_method <app>: prints the login its config.xml names (Forms, Basic, None...), empty when none
 function servarr_login_method() {
     local method
     method=$(servarr_config "$1" | xml_value AuthenticationMethod) || return 1
     [[ $method =~ ^[A-Za-z]+$ ]] || return 1
     echo "$method"
-}
-
-# servarr_login_is <app> <user>: true when <user> is the only login in the app's database
-function servarr_login_is() {
-    _servarr_login "$1" "$2" check
 }
 
 # servarr_set_login <app> <user> <password> [own]: makes <user> with this password the only login of an *arr app
@@ -168,11 +159,10 @@ function servarr_login_on() {
 
 # servarr_nginx_config <app> <port> <ssl port> <branch> <log level>: behind nginx, makes an *arr app swizzin
 # installed (lidarr, prowlarr, radarr, sonarr) answer on 127.0.0.1:<port> under /<app>, with an API key and a
-# login: the master's (Forms) unless one is already on. config.xml is rewritten
+# login: its owner's (Forms), the one nginx asks, unless one is already on. config.xml is rewritten
 # from these values only when one of them is wrong (UrlBase with or without slashes), the app restarted once if it ran
 function servarr_nginx_config() {
-    local app=$1 port=$2 master owner xml apikey base auth active pass stopped="" config branch loglevel
-    master=$(_get_master_username)
+    local app=$1 port=$2 owner xml apikey base auth active pass stopped="" config branch loglevel
     owner=$(servarr_owner "$app")
     xml=$(servarr_config "$app")
     apikey=$(xml_value ApiKey <<< "$xml")
@@ -184,15 +174,15 @@ function servarr_nginx_config() {
     auth=$(servarr_login_method "$app")
     active=$(systemctl is-active "$app")
     if [[ $auth != Forms && $auth != Basic ]]; then
-        # the master's login in the app too: other local accounts reach 127.0.0.1 without going through nginx. Stopped
+        # the owner's login in the app too: other local accounts reach 127.0.0.1 without going through nginx. Stopped
         # here for config.xml too, which the app writes when it stops; not without a password, which is refused
-        pass=$(_get_user_password "$master")
+        pass=$(_get_user_password "$owner")
         if [[ -n $pass && $active == active ]]; then
             systemctl stop -q "$app"
             stopped=1
         fi
         auth=Forms
-        if ! servarr_set_login "$app" "$master" "$pass"; then
+        if ! servarr_set_login "$app" "$owner" "$pass"; then
             auth=None
             echo_warn "${app^} has no login of its own (see $log): any local account can open it on 127.0.0.1. Set one in its Settings > General"
         fi
