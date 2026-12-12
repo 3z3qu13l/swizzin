@@ -320,6 +320,17 @@ if [[ -f /install/.requestrr.lock ]]; then
     echo_warn "Requestrr is now on http://<your server>:$(requestrr_port), plain HTTP: passwords cross the network unencrypted"
 fi
 
+# Resilio Sync's web UI back on the server's address, port 8888, with its self-signed certificate and its own login
+if [[ -f /install/.btsync.lock ]]; then
+    #shellcheck source=sources/functions/btsync
+    . /etc/swizzin/sources/functions/btsync
+    if btsync_set_listen "$(btsync_public_ip):${btsync_port}"; then
+        echo_warn "Resilio Sync is now on https://<your server>:${btsync_port}/gui/ with a self-signed certificate: accept the browser warning"
+    else
+        echo_warn "Could not move Resilio Sync's web UI off 127.0.0.1 (see $log): set webui.listen in $btsync_conf, then restart resilio-sync"
+    fi
+fi
+
 # Listenarr back on its own port, open to the network: it has its own login
 if [[ -f /install/.listenarr.lock ]]; then
     #shellcheck source=sources/functions/listenarr

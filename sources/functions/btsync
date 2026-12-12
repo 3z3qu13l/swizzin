@@ -1,13 +1,30 @@
 #!/bin/bash
-# Resilio Sync (btsync) helpers: the web UI login in its config.json
+# Resilio Sync (btsync) helpers: the web UI login and address in its config.json, its nginx server block
 
 btsync_conf=/etc/resilio-sync/config.json
+# its own HTTPS server block on the web UI's usual port, 8888, so its address is the same with or without nginx
+btsync_nginx_conf=/etc/nginx/sites-enabled/btsync
+btsync_port=8888
+
+# _btsync_conf_edit <jq filter>: rewrites config.json through the jq filter (values in BTS_* environment variables,
+# never arguments), readable by root and Resilio Sync's group only. Resilio Sync reads it when it next starts
+function _btsync_conf_edit() {
+    local group tmp
+    # Resilio Sync runs as this group and must read the hash; other accounts must not
+    group=$(systemctl show -p Group --value resilio-sync 2> /dev/null)
+    [[ -n $group ]] || group=$(_get_master_username)
+    tmp=$(mktemp "${btsync_conf}.XXXXXX") || return 1
+    if ! jq "$1" "$btsync_conf" > "$tmp" 2>> "$log" ||
+        ! chown root:"$group" "$tmp" || ! chmod 640 "$tmp" || ! mv -f "$tmp" "$btsync_conf"; then
+        rm -f "$tmp"
+        return 1
+    fi
+}
 
 # btsync_set_login <user> <password>: makes them the web UI login, stored as a salted SHA-256 (Resilio's
-# password_hash_unified), and turns on HTTPS so the password does not cross the network in clear. Resilio Sync
-# reads it when it next starts
+# password_hash_unified), and turns on HTTPS so the password does not cross the network in clear
 function btsync_set_login() {
-    local salt hash group tmp
+    local salt hash
     # _get_user_password prints nothing without /root/<user>.info: never write an empty login
     if [[ -z $2 ]]; then
         echo "Resilio Sync: no password for $1, login left as it is" >> "$log"
@@ -16,16 +33,22 @@ function btsync_set_login() {
     salt=$(openssl rand -hex 16) || return 1
     hash=$(printf '%s%s' "$salt" "$2" | sha256sum | cut -d' ' -f1)
     [[ $hash =~ ^[0-9a-f]{64}$ ]] || return 1
-    # Resilio Sync runs as this group and must read the hash; other accounts must not
-    group=$(systemctl show -p Group --value resilio-sync 2> /dev/null)
-    [[ -n $group ]] || group=$(_get_master_username)
-    tmp=$(mktemp "${btsync_conf}.XXXXXX") || return 1
-    # through the environment: arguments are readable by every local account
-    if ! BTS_L="$1" BTS_H="$hash" BTS_S="$salt" jq \
-        '.webui += {login: $ENV.BTS_L, password_hash_unified: $ENV.BTS_H, password_hash_salt_unified: $ENV.BTS_S, force_https: true} | del(.webui.password, .webui.password_hash)' \
-        "$btsync_conf" > "$tmp" 2>> "$log" ||
-        ! chown root:"$group" "$tmp" || ! chmod 640 "$tmp" || ! mv -f "$tmp" "$btsync_conf"; then
-        rm -f "$tmp"
-        return 1
-    fi
+    BTS_L="$1" BTS_H="$hash" BTS_S="$salt" _btsync_conf_edit \
+        '.webui += {login: $ENV.BTS_L, password_hash_unified: $ENV.BTS_H, password_hash_salt_unified: $ENV.BTS_S, force_https: true} | del(.webui.password, .webui.password_hash)'
+}
+
+# btsync_listen: prints the address and port the web UI listens on (webui.listen), empty when it cannot be read
+function btsync_listen() {
+    jq -r '.webui.listen // empty' "$btsync_conf" 2> /dev/null
+}
+
+# btsync_set_listen <address:port>: makes the web UI listen there, restarting Resilio Sync if it runs
+function btsync_set_listen() {
+    BTS_A="$1" _btsync_conf_edit '.webui.listen = $ENV.BTS_A' || return 1
+    systemctl try-restart resilio-sync >> "$log" 2>&1
+}
+
+# btsync_public_ip: the server's address, where the web UI listens without nginx
+function btsync_public_ip() {
+    ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p'
 }
