@@ -67,8 +67,11 @@ function _install_transmission() {
             echo_warn "PPA not available on this system, using normal repo."
         else
             echo_progress_start "Adding Transmission PPA"
-            add-apt-repository ppa:transmissionbt/ppa -y >> "$log" 2>&1
-            echo_progress_done "PPA Added"
+            if add-apt-repository ppa:transmissionbt/ppa -y >> "$log" 2>&1; then
+                echo_progress_done "PPA Added"
+            else
+                echo_warn "Could not add the Transmission PPA (see $log), using the Ubuntu repo"
+            fi
         fi
     fi
     apt_install transmission-cli transmission-common transmission-daemon
