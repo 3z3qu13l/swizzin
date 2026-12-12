@@ -165,7 +165,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 
 | App | Remove | Notes |
 |---|---|---|
-| panel | ☐ | The original swizzin web panel, replaced by swizdash. `box update` warns while it is installed, and `box test panel` checks only its service. `box remove panel` deletes its unit, `/opt/swizzin`, its nginx conf (`/`), its sudo rule and the `swizzin` system account, with its ACL on `/etc/htpasswd` and on each home. After it: `id swizzin` fails, `https://<server>/` answers 403, the other apps still open |
+| panel | ☐ | The original swizzin web panel, replaced by swizdash. `box update` warns while it is installed. `box remove panel` deletes its unit, `/opt/swizzin`, its nginx conf (`/`), its sudo rule and the `swizzin` system account, with its ACL on `/etc/htpasswd` and on each home. After it: `id swizzin` fails, `https://<server>/` answers 403, the other apps still open |
 
 - [ ] `box install <app>` answers "Package <app> not found" (with a hint for filebrowser, homepage, rapidleech and xmrig) and exits with `1`.
 
