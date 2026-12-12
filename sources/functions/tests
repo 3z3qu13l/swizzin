@@ -19,14 +19,20 @@ get_port() {
 # Sets fresh_until to a minute after the service started, for _retry_fresh
 check_service() {
     echo_log_only "Checking $1 service is active"
-    local unit=$1 since
+    local unit=$1 started up
+    fresh_until=0
     [[ $unit =~ \.(service|socket|timer|path|mount|target)$ ]] || unit+=.service
     systemctl -q is-active "$1" || {
         systemctl status "$1" >> $log 2>&1
         echo_warn "$unit not active!"
         return 1
     }
-    since=$(date -d "$(systemctl show -p ActiveEnterTimestamp --value "$unit")" +%s 2> /dev/null) && fresh_until=$((since + 60))
+    # microseconds since boot, as /proc/uptime counts: no timezone to read wrong
+    started=$(systemctl show -p ActiveEnterTimestampMonotonic --value "$unit")
+    up=$(cut -d. -f1 /proc/uptime)
+    if [[ $started =~ ^[1-9][0-9]*$ && $up =~ ^[0-9]+$ ]] && ((up - started / 1000000 < 60)); then
+        fresh_until=$(($(date +%s) + 60 - (up - started / 1000000)))
+    fi
     return 0
 }
 
@@ -37,6 +43,21 @@ _retry_fresh() {
         (($(date +%s) < ${fresh_until:-0})) || return 1
         sleep 2
     done
+}
+
+# _curl_local <port> <extra curl options> <curl config>: GETs http://127.0.0.1:<port>, the config (a login) given on stdin
+# again at each try when there is one
+_curl_local() {
+    if [[ -n $3 ]]; then
+        printf '%s\n' "$3" | curl -sSfLk $2 http://127.0.0.1:"$1" -o /dev/null
+    else
+        curl -sSfLk $2 http://127.0.0.1:"$1" -o /dev/null
+    fi
+}
+
+# _curl_user_url <user> <url>: GETs the URL with the user's login
+_curl_user_url() {
+    _curl_user_config "$1" | curl -sSfLk -K - "$2" -o /dev/null
 }
 
 # _curl_nginx <path> <extra curl options>: GETs https://127.0.0.1/<path> with the master's login
@@ -91,8 +112,11 @@ check_port_curl() {
         }
     fi
     extra_params="$2"
+    local cfg=
+    # the login piped in for -K - is read once, and given again to each try
+    [[ $extra_params == *"-K -"* ]] && cfg=$(cat)
 
-    _retry_fresh curl -sSfLk $extra_params http://127.0.0.1:"$port" -o /dev/null >> $log 2>&1 || {
+    _retry_fresh _curl_local "$port" "$extra_params" "$cfg" >> $log 2>&1 || {
         echo_warn "Querying http://127.0.0.1:$port failed"
         return 1
     }
@@ -135,7 +159,7 @@ check_user_url() {
     base=$(_as_user "$1" timeout 5 sed -nE "s/^$4[[:space:]]*=[[:space:]]*\"([^\"]*)\".*/\1/p" "$3" 2> /dev/null | head -1)
     url=$(local_url "$2" "$base")
     echo_log_only "Checking if $url is reachable via curl"
-    _curl_user_config "$1" | curl -sSfLk -K - "$url" -o /dev/null >> "$log" 2>&1 || {
+    _retry_fresh _curl_user_url "$1" "$url" >> "$log" 2>&1 || {
         echo_warn "Querying $url failed"
         return 1
     }
