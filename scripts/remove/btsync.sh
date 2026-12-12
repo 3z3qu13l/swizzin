@@ -17,6 +17,8 @@
 #
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/btsync
+. /etc/swizzin/sources/functions/btsync
 MASTER=$(cut -d: -f1 < /root/.master.info)
 
 function _removeBTSync() {
@@ -30,6 +32,10 @@ function _removeBTSync() {
     rm -rf /etc/systemd/system/resilio-sync.service
     systemctl daemon-reload
     rm -f /etc/apt/sources.list.d/btsync.list /usr/share/keyrings/btsync-archive-keyring.gpg
+    if [[ -f $btsync_nginx_conf ]]; then
+        rm -f "$btsync_nginx_conf"
+        nginx_reload
+    fi
     # the folder list and settings stay unless the master asks; BTSYNC_PURGE=yes answers without a question
     if [[ $BTSYNC_PURGE == yes ]] || { [[ -z $BTSYNC_PURGE ]] && ask "Delete Resilio Sync's folder list and settings in /home/${MASTER}/.config/resilio-sync?" N; }; then
         rm_as_user "$MASTER" "/home/${MASTER}/.config/resilio-sync"

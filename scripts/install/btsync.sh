@@ -24,7 +24,7 @@ if [[ -z $pass ]]; then
     echo_error "No password found for ${MASTER}: Resilio Sync's web UI would have no login"
     exit 1
 fi
-BTSYNCIP=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
+BTSYNCIP=$(btsync_public_ip)
 
 function _installBTSync1() {
     apt_key_install https://linux-packages.resilio.com/resilio-sync/key.asc /usr/share/keyrings/btsync-archive-keyring.gpg || {
@@ -58,7 +58,7 @@ function _installBTSync5() {
 
     "webui" :
     {
-        "listen" : "${BTSYNCIP}:8888"
+        "listen" : "${BTSYNCIP}:${btsync_port}"
     }
 }
 RSCONF
@@ -99,5 +99,13 @@ echo_progress_start "Starting btsync"
 _installBTSync6
 echo_progress_done "Started"
 
-echo_info "Resilio Sync's web UI is on https://${BTSYNCIP}:8888 (a self-signed certificate: accept the browser warning), with the login of ${MASTER}"
+if [[ -f /install/.nginx.lock ]]; then
+    echo_progress_start "Configuring nginx"
+    bash /etc/swizzin/scripts/nginx/btsync.sh || exit 1
+    systemctl reload nginx
+    echo_progress_done "Nginx configured"
+    echo_info "Resilio Sync's web UI is on https://<your server>:${btsync_port}/gui/, with the login of ${MASTER}"
+else
+    echo_info "Resilio Sync's web UI is on https://${BTSYNCIP}:${btsync_port}/gui/ (a self-signed certificate: accept the browser warning), with the login of ${MASTER}"
+fi
 echo_success "BTSync installed"
