@@ -14,6 +14,10 @@ function _rconf() {
     local piece_mem
     # rTorrent's default ignores the RAM (32 GB on 0.16): a quarter of it per user, from 256 MB to 4 GB
     piece_mem=$(awk '/^MemTotal:/ {m = int($2 / 4096); print (m < 256 ? 256 : m > 4096 ? 4096 : m)}' /proc/meminfo)
+    # a config the user wrote, for an rTorrent of their own, is kept aside
+    if [[ -e /home/${user}/.rtorrent.rc ]]; then
+        _as_user "${user}" cp -p /home/${user}/.rtorrent.rc /home/${user}/.rtorrent.rc.bak && echo_info "${user}'s .rtorrent.rc is saved as .rtorrent.rc.bak"
+    fi
     _as_user "${user}" tee /home/${user}/.rtorrent.rc > /dev/null << EOF || {
 # -- START HERE --
 directory.default.set = /home/${user}/torrents/rtorrent
@@ -89,12 +93,10 @@ export DEBIAN_FRONTEND=noninteractive
 
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
-user=$(cut -d: -f1 < /root/.master.info)
-port=$((RANDOM % 64025 + 1024))
-portend=$((${port} + 1500))
-
 if [[ -n $1 ]]; then
     user=$1
+    port=$((RANDOM % 64025 + 1024))
+    portend=$((port + 1500))
     _makedirs || exit 1
     _rconf || exit 1
     exit 0

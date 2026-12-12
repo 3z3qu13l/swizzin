@@ -499,6 +499,8 @@ function _deluser() {
                     ;;
                 lounge)
                     su -s /bin/sh lounge -c "thelounge remove ${user}" > /dev/null
+                    # thelounge remove keeps the messages it logged (sqlite and text): the next account of that name would read them
+                    rm -rf /opt/lounge/.thelounge/logs/"${user:?}" /opt/lounge/.thelounge/logs/"${user}".sqlite3*
                     ;;
                 nzbget)
                     systemctl disable -q --now nzbget@"${user}" >> "$log" 2>&1
@@ -534,6 +536,10 @@ function _deluser() {
             esac
         fi
     done
+
+    # not in the list above: an admin enables them by hand for a user (rclone mounts, Syncthing); without this their boot
+    # link stays and the next account of that name would start them
+    systemctl disable -q --now "rclone@${user}" "syncthing@${user}" >> "$log" 2>&1
 
     if [[ -z $(which lsof) ]]; then
         apt_install lsof
