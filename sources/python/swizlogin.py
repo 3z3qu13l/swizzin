@@ -158,6 +158,24 @@ def calibreweb_set_admin(db: str, library: str, password: str) -> None:
         con.close()
 
 
+def calibreweb_change_admin(db: str, old: str, new: str) -> None:
+    """Changes the password of calibre-web's admin from <old> to <new>, hashed with calibre-web's werkzeug. Exits 1,
+    nothing changed, when its password is not <old>: one set by hand, or another user's. With its venv python."""
+    from werkzeug.security import check_password_hash, generate_password_hash
+
+    con = sqlite3.connect('file:' + db + '?mode=rw', uri=True, timeout=30)
+    try:
+        with con:
+            row = con.execute('SELECT password FROM user WHERE name = ?', ('admin',)).fetchone()
+            if not row:
+                sys.exit('no admin user in ' + db)
+            if not check_password_hash(row[0] or '', old):
+                sys.exit(db + ": the admin's password is not the old one, left as it is")
+            con.execute('UPDATE user SET password = ? WHERE name = ?', (generate_password_hash(new), 'admin'))
+    finally:
+        con.close()
+
+
 def calibreweb_admin_default(db: str) -> bool:
     """True while calibre-web's admin still has its default password, admin123. Read only, with its venv python."""
     from werkzeug.security import check_password_hash
@@ -210,6 +228,7 @@ COMMANDS: dict[str, tuple[int, Callable[[list[str]], None]]] = {
     'requestrr': (3, lambda a: requestrr_login(a[0], a[1], a[2], _stdin())),
     'shinkro': (2, lambda a: shinkro_login(a[0], a[1], _stdin().decode('utf-8'))),
     'calibreweb-set-admin': (2, lambda a: calibreweb_set_admin(a[0], a[1], _stdin().decode('utf-8'))),
+    'calibreweb-change-admin': (1, lambda a: calibreweb_change_admin(a[0], *_stdin().decode('utf-8').split('\0', 1))),
     'calibreweb-admin-state': (1, lambda a: print('default' if calibreweb_admin_default(a[0]) else 'changed')),
     'configobj': (6, lambda a: configobj_login(*a[:6], _stdin().decode('utf-8'))),
 }

@@ -11,6 +11,15 @@ function calibreweb_set_admin() {
     _as_user calibreweb /opt/.venv/calibreweb/bin/python3 -I -c "$code" calibreweb-set-admin /opt/calibreweb/app.db "$1"
 }
 
+# calibreweb_change_admin: changes the password of calibre-web's admin from the old to the new one, given on stdin as
+# "<old>\0<new>". Fails, nothing changed, when its password is not the old one (set by hand, or another user's). As
+# the calibreweb account; calibre-web must be stopped: it writes its settings back from memory
+function calibreweb_change_admin() {
+    local code
+    code=$(swizpy_code swizlogin) || return 1
+    _as_user calibreweb /opt/.venv/calibreweb/bin/python3 -I -c "$code" calibreweb-change-admin /opt/calibreweb/app.db
+}
+
 # calibreweb_admin_state: prints "default" while calibre-web's admin still has its default password, admin123, and
 # "changed" once it has another. Anything else (nothing, an error in $log) means the check failed. Read only
 function calibreweb_admin_state() {

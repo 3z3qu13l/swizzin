@@ -627,7 +627,7 @@ function _chpasswd() {
     [[ -n $3 ]] && pass="$3"
     . /etc/swizzin/sources/functions/utils
     password_check
-    # Flood changes its password only for a caller logged in with the old one
+    # Flood changes its password only for a caller logged in with the old one, calibre-web's admin only from it
     oldpass=$(_get_user_password "$user")
 
     master=$(cut -d: -f1 < /root/.master.info)
@@ -641,7 +641,7 @@ function _chpasswd() {
     (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1) || webfail=1
     [[ -n $webfail ]] && echo_warn "Could not change the web password of $user (see $log)"
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr bazarr btsync calibrecs shinkro deluge dispatcharr filebrowserquantum flood gotify jackett kavita komga lidarr listenarr lounge medusa mylar navidrome netronome notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr superstation syncthing tautulli transmission uptimekuma; do
+    for app in autobrr bazarr btsync calibrecs calibreweb shinkro deluge dispatcharr emby filebrowserquantum flood gotify jackett jellyfin kavita komga lidarr listenarr lounge medusa mylar navidrome netronome nextcloud notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr superstation syncthing tautulli transmission uptimekuma znc; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 lidarr | prowlarr | radarr | sonarr)
@@ -663,6 +663,19 @@ function _chpasswd() {
                     if [[ $user == "$(swizdb get calibre/library_user 2> /dev/null || echo "$master")" ]]; then
                         . /etc/swizzin/sources/functions/calibrecs
                         calibrecs_set_login "$user" "$pass" || echo_warn "Could not change the Calibre content server password (see $log)"
+                    fi
+                    ;;
+                calibreweb)
+                    # its admin account has the library user's password: changed only from that user's old one, so a
+                    # user the library was given to later cannot take over an admin set up for someone else
+                    if [[ $user == "$(swizdb get calibre/library_user 2> /dev/null || echo "$master")" ]]; then
+                        . /etc/swizzin/sources/functions/calibreweb
+                        cwactive=$(systemctl is-active calibreweb)
+                        # it writes its settings back from memory: app.db is changed while it is stopped
+                        [[ $cwactive == active ]] && systemctl stop calibreweb
+                        printf '%s\0%s' "$oldpass" "$pass" | calibreweb_change_admin >> "$log" 2>&1 ||
+                            echo_warn "calibre-web keeps its admin password: it is not ${user}'s old one, change it in calibre-web (see $log)"
+                        [[ $cwactive == active ]] && systemctl start calibreweb
                     fi
                     ;;
                 medusa | sickchill | sickgear)
@@ -712,8 +725,10 @@ function _chpasswd() {
                         flood_set_password "$user" "$oldpass" "$pass" || echo_warn "Flood keeps its password: change it in Flood's settings (see $log)"
                     fi
                     ;;
-                kavita | komga | navidrome | ombi)
-                    [[ $user == "$master" ]] && echo_warn "Change the ${app^} password in ${app^}'s settings too"
+                emby | jellyfin | kavita | komga | navidrome | nextcloud | ombi | znc)
+                    name=${app^}
+                    [[ $app == znc ]] && name=ZNC
+                    [[ $user == "$master" ]] && echo_warn "Change the ${name} password in ${name}'s settings too"
                     ;;
                 jackett)
                     # only the master has Jackett
