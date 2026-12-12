@@ -19,29 +19,13 @@
 
 user=$(cut -d: -f1 < /root/.master.info)
 
-systempy3_ver=$(get_candidate_version python3)
-
-if dpkg --compare-versions ${systempy3_ver} ge 3.12.0; then
-    PYENV=True
-else
-    LIST='python3-dev python3-setuptools python3-pip python3-venv'
-    apt_install $LIST
-fi
+# Tautulli ships its libraries in its repo: the venv only needs the system Python (3.11 or newer)
+apt_install python3-venv
 
 # before the venv, which belongs to it
 adduser --system --no-create-home tautulli >> "${log}" 2>&1
 
-case ${PYENV} in
-    True)
-        pyenv_install
-        pyenv_install_version 3.11.3
-        pyenv_create_venv 3.11.3 /opt/.venv/tautulli
-        chown -R tautulli: /opt/.venv/tautulli
-        ;;
-    *)
-        python3_venv tautulli tautulli
-        ;;
-esac
+python3_venv tautulli tautulli
 
 cd /opt
 echo_progress_start "Cloning latest Tautulli repo"
