@@ -293,7 +293,7 @@ if [[ -f /install/.jackett.lock ]]; then
         if [[ $active == "active" ]]; then systemctl start jackett@"$master"; fi
         echo_warn "Jackett is now on http://<your server>:9117/jackett/, plain HTTP: passwords cross the network unencrypted"
     else
-        echo_warn "Jackett has no admin password, so it stays on 127.0.0.1"
+        echo_warn "Jackett has no admin password, so it stays on 127.0.0.1: set one in its dashboard (port 9117 through an SSH tunnel), then run box install nginx and box remove nginx again"
     fi
 fi
 
@@ -310,7 +310,7 @@ if [[ -f /install/.tautulli.lock ]]; then
         if [[ $active == "active" ]]; then systemctl start tautulli; fi
         echo_warn "Tautulli is now on http://<your server>:8181, plain HTTP: passwords cross the network unencrypted"
     else
-        echo_warn "Tautulli has no login, so it stays on 127.0.0.1"
+        echo_warn "Tautulli has no login, so it stays on 127.0.0.1: set one in its Settings > Web Interface (port 8181 through an SSH tunnel), then run box install nginx and box remove nginx again"
     fi
 fi
 
@@ -445,7 +445,7 @@ if [[ -f /install/.calibrecs.lock ]]; then
         systemctl try-restart calibrecs
         _now_open "The Calibre content server" "http://<your server>:8089/"
     else
-        echo_warn "The Calibre content server has no login, so it stays on 127.0.0.1"
+        echo_warn "The Calibre content server has no login, so it stays on 127.0.0.1: add --enable-auth to ExecStart in /etc/systemd/system/calibrecs.service and run systemctl daemon-reload && systemctl restart calibrecs, then box install nginx and box remove nginx again"
     fi
 fi
 
