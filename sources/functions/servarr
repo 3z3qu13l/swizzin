@@ -121,11 +121,6 @@ function servarr_login_method() {
     echo "$method"
 }
 
-# servarr_login_ready <app>: true when the app's database has its login table (made by the app's first start)
-function servarr_login_ready() {
-    _servarr_login "$1" "" check
-}
-
 # servarr_login_is <app> <user>: true when <user> is the only login in the app's database
 function servarr_login_is() {
     _servarr_login "$1" "$2" check

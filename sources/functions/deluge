@@ -284,13 +284,6 @@ function apt_install_deluge() {
     rm -f /etc/init.d/deluged
 }
 
-# Removes the ltConfig plugin older installs left in /etc/skel, which useradd -m copied into every new home
-function deluge_skel_cleanup() {
-    rm -f /etc/skel/.config/deluge/plugins/ltConfig-2.0.0.egg
-    rmdir /etc/skel/.config/deluge/plugins /etc/skel/.config/deluge /etc/skel/.config > /dev/null 2>&1
-    return 0
-}
-
 # The distribution's packages start their own instance (user debian-deluged, web interface on 0.0.0.0:8112
 # with Deluge's default password); swizzin only uses deluged@<user> and deluge-web@<user>. Fails when there was
 # nothing to disable

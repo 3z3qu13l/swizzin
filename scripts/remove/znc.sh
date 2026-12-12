@@ -11,8 +11,6 @@ remove_unit znc
 le_posthook_drop " /home/znc/.znc/znc.pem"
 sudo -u znc crontab -l | sed '/znc/d' | crontab -u znc -
 apt_remove znc
-# pinned to Debian backports by older installs
-rm -f /etc/apt/preferences.d/znc
 userdel -rf znc
 groupdel -f znc
 rm /install/.znc.lock

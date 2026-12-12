@@ -32,7 +32,6 @@ function _removePlex() {
     rm -f /etc/systemd/system/plexmediaserver.service
     systemctl daemon-reload -q
     rm -rf /usr/lib/plexmediaserver
-    rm /etc/init/plexmediaserver.conf > /dev/null 2>&1
     rm /etc/default/plexmediaserver > /dev/null 2>&1
     # its library database, metadata and settings stay, with the account that owns them, unless the master asks;
     # PLEX_PURGE=yes answers without a question

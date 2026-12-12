@@ -5,11 +5,7 @@
 
 _install_webmin() {
     echo_progress_start "Installing Webmin repo"
-    # Clean up old apt source/key artifacts that can trigger unsigned repo errors.
-    rm -f /etc/apt/sources.list.d/webmin.list \
-        /etc/apt/sources.list.d/webmin.list.save \
-        /etc/apt/trusted.gpg.d/webmin*.gpg \
-        /usr/share/keyrings/webmin-archive-keyring.gpg
+    rm -f /etc/apt/sources.list.d/webmin.list /usr/share/keyrings/webmin-archive-keyring.gpg
 
     apt_key_install https://download.webmin.com/developers-key.asc /usr/share/keyrings/webmin-archive-keyring.gpg || {
         echo_error "The Webmin signing key could not be downloaded"

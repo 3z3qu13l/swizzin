@@ -15,12 +15,11 @@ location /calibrecs {
 EOF
 
 # Basic login: nginx passes on the one it asked, which the content server checks against its own accounts, so the
-# browser asks once. What an earlier run added goes first, --enable-local-write included: it let any local account
-# change the library without a login
+# browser asks once. What an earlier run added goes first
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 before=$(nginx_sum root /etc/systemd/system/calibrecs.service)
-sed -E -e '/ExecStart=/ s/ --listen-on 127\.0\.0\.1 --url-prefix \/calibrecs( --enable-local-write| --auth-mode basic)?//g' \
+sed -E -e '/ExecStart=/ s/ --listen-on 127\.0\.0\.1 --url-prefix \/calibrecs( --auth-mode basic)?//g' \
     -e '/ExecStart=/ s/$/ --listen-on 127.0.0.1 --url-prefix \/calibrecs --auth-mode basic/' -i /etc/systemd/system/calibrecs.service
 
 if [[ $(nginx_sum root /etc/systemd/system/calibrecs.service) != "$before" ]]; then

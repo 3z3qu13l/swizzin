@@ -88,13 +88,6 @@ if grep -qsxF 'Defaults  env_keep -="HOME"' /etc/sudoers.d/env_keep; then rm -f 
 rm -rf /etc/htpasswd /etc/htpasswd.d
 rm -f /etc/sysctl.d/60-swizzin-bbr.conf
 sed -i '/^DefaultLimitNOFILE=500000$/d' /etc/systemd/system.conf
-# update/systemd-restart.sh drops them only once the unit is gone, at the next box update
-for f in /etc/systemd/system/*.d/10-swizzin-restart.conf; do
-    [[ -f $f ]] || continue
-    rm -f "$f"
-    rmdir "${f%/*}" 2> /dev/null
-done
-systemctl daemon-reload
 # the temporary swap file of a build that did not finish
 if [[ -f /.swapfile ]] && ! grep -qsE '^\s*/\.swapfile\s' /etc/fstab && ! grep -qs '^What=/\.swapfile' /etc/systemd/system/*.swap; then
     swapoff /.swapfile > /dev/null 2>&1

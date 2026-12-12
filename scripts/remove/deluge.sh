@@ -22,7 +22,6 @@ for u in "${users[@]}"; do
     systemctl disable --now -q deluge-web@$u
     rm_as_user "$u" "/home/$u/.config/deluge" "/home/${u}/dwatch"
 done
-deluge_skel_cleanup
 
 rm /etc/systemd/system/deluged@.service
 rm /etc/systemd/system/deluge-web@.service

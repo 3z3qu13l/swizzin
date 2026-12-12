@@ -38,8 +38,7 @@ unset password
 # Nextcloud is gone: a failed package removal below must not leave it marked installed
 rm -f /install/.nextcloud.lock
 
-# the install's packages; php-mysql is also Organizr's, libxml2-dev (no longer installed) also bazarr's
+# the install's packages; php-mysql is also Organizr's
 packages=(php-gd)
 [[ -f /install/.organizr.lock ]] || packages+=(php-mysql)
-[[ -f /install/.bazarr.lock || -n $(apt_dependants libxml2-dev) ]] || packages+=(libxml2-dev)
 apt_remove "${packages[@]}"

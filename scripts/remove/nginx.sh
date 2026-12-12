@@ -293,7 +293,7 @@ if [[ -f /install/.jackett.lock ]]; then
         if [[ $active == "active" ]]; then systemctl start jackett@"$master"; fi
         echo_warn "Jackett is now on http://<your server>:9117/jackett/, plain HTTP: passwords cross the network unencrypted"
     else
-        echo_warn "Jackett has no admin password, so it stays on 127.0.0.1: run box update to give it the master's"
+        echo_warn "Jackett has no admin password, so it stays on 127.0.0.1"
     fi
 fi
 
@@ -310,7 +310,7 @@ if [[ -f /install/.tautulli.lock ]]; then
         if [[ $active == "active" ]]; then systemctl start tautulli; fi
         echo_warn "Tautulli is now on http://<your server>:8181, plain HTTP: passwords cross the network unencrypted"
     else
-        echo_warn "Tautulli has no login, so it stays on 127.0.0.1: run box update to give it the master's"
+        echo_warn "Tautulli has no login, so it stays on 127.0.0.1"
     fi
 fi
 
@@ -440,12 +440,12 @@ fi
 
 if [[ -f /install/.calibrecs.lock ]]; then
     if grep -q '^ExecStart=.* --enable-auth' /etc/systemd/system/calibrecs.service; then
-        sed -E -i '/ExecStart=/ s/ --listen-on 127\.0\.0\.1 --url-prefix \/calibrecs( --enable-local-write| --auth-mode basic)?//g' /etc/systemd/system/calibrecs.service
+        sed -E -i '/ExecStart=/ s/ --listen-on 127\.0\.0\.1 --url-prefix \/calibrecs( --auth-mode basic)?//g' /etc/systemd/system/calibrecs.service
         systemctl daemon-reload
         systemctl try-restart calibrecs
         _now_open "The Calibre content server" "http://<your server>:8089/"
     else
-        echo_warn "The Calibre content server has no login, so it stays on 127.0.0.1: run box update to give it one"
+        echo_warn "The Calibre content server has no login, so it stays on 127.0.0.1"
     fi
 fi
 

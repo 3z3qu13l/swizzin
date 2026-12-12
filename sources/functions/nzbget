@@ -60,14 +60,6 @@ function nzbget_new_login() {
         /^AuthorizedIP=127\.0\.0\.1$/ { $0 = "AuthorizedIP=" } 1'
 }
 
-# nzbget_drop_local_trust <user>: empties the user's AuthorizedIP when it is still NZBGet's default 127.0.0.1, which
-# lets every local account in without the login; an address list the admin set is left. True when it changed it
-function nzbget_drop_local_trust() {
-    local conf="/home/$1/nzbget/nzbget.conf"
-    _as_user "$1" grep -qsx 'AuthorizedIP=127\.0\.0\.1' "$conf" || return 1
-    _rewrite_file "$1" "$conf" sed 's/^AuthorizedIP=127\.0\.0\.1$/AuthorizedIP=/'
-}
-
 # nzbget_password <user>: prints the ControlPassword of the user's NZBGet, read as the user. Fails when it is missing
 # or empty
 function nzbget_password() {

@@ -166,13 +166,6 @@ function update_nginx() {
         echo_progress_done
     fi
 
-    # the apps on a port of their own keep it across box remove nginx, which deletes their site file
-    local app p
-    for app in dispatcharr listenarr seerr superstation uptimekuma; do
-        p=$(grep -oP 'listen \K[0-9]+' "/etc/nginx/sites-enabled/$app" 2> /dev/null | head -1)
-        [[ -n $p ]] && ! swizdb get "$app/nginx-port" > /dev/null 2>&1 && swizdb set "$app/nginx-port" "$p"
-    done
-
     if [[ $(_nginx_conf_sum /etc/php) != "$php_before" ]]; then
         echo_progress_start "Restarting php-fpm"
         restart_php_fpm
