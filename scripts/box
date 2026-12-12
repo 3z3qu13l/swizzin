@@ -238,6 +238,7 @@ function _upgrade() {
             bash /usr/local/bin/swizzin/upgrade/"$app".sh || exit 1
         else
             echo_warn "Upgrade script for $app does not exist"
+            [[ $app == filebrowser ]] && echo_info "File Browser is archived upstream and gets no security fixes: box install filebrowserquantum"
         fi
     done
 }
@@ -782,6 +783,7 @@ function _chpasswd() {
                         systemctl stop filebrowser >> $log 2>&1
                         filebrowser_set_password "$user" "$pass" || echo_warn "Could not change the File Browser password (see $log)"
                         [[ $fbactive == active ]] && systemctl start filebrowser >> $log 2>&1
+                        echo_info "File Browser keeps its open sessions until they expire: move to FileBrowser Quantum (box install filebrowserquantum)"
                     fi
                     ;;
                 autobrr)
