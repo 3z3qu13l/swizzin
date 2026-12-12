@@ -507,8 +507,15 @@ function _deluser() {
                     sed -i "/^  .${user} \"/d" /etc/nginx/conf.d/0-nzbget-auth.conf 2> /dev/null
                     ;;
                 organizr)
-                    #TODO automate removal steps
-                    echo_info "Remember to manually remove the organizr account!"
+                    . /etc/swizzin/sources/functions/organizr
+                    if organizr_setup_done; then
+                        organizr_del_user "$user" >> "$log" 2>&1
+                        case $? in
+                            0) ;;
+                            2) echo_log_only "Organizr has no account $user" ;;
+                            *) echo_warn "Could not remove the Organizr account of $user (see $log)" ;;
+                        esac
+                    fi
                     ;;
                 rutorrent)
                     rm -rf /srv/rutorrent/conf/users/${user}
@@ -830,9 +837,8 @@ function _chpasswd() {
                     fi
                     ;;
                 organizr)
-                    # only the master's account is swizzin's: a login of another name is the admin's
                     . /etc/swizzin/sources/functions/organizr
-                    if [[ $user == "$master" ]] && organizr_setup_done; then
+                    if organizr_setup_done; then
                         organizr_set_password "$user" "$pass" >> "$log" 2>&1
                         case $? in
                             0) ;;

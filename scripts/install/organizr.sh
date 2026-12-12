@@ -106,21 +106,32 @@ EOF
     echo_progress_done "Fail2Ban configured"
 }
 
+# organizr_addusers <user>...: gives each user an Organizr account with their swizzin password, once its setup is done
 organizr_addusers() {
-    #TODO implement when organizr API supports this
-    echo_warn "Remember to manually create accounts for the user(s) in Organizr!"
+    local u
+    organizr_setup_done || return 0
+    for u in "$@"; do
+        organizr_add_user "$u" "$(_get_user_password "$u")" >> "$log" 2>&1
+        case $? in
+            0) echo_info "Organizr account created for $u" ;;
+            2) echo_log_only "Organizr already has an account $u" ;;
+            *) echo_warn "Could not create the Organizr account of $u (see $log)" ;;
+        esac
+    done
 }
-
-#Catch script being called with parameter
-if [[ -n $1 ]]; then
-    organizr_addusers
-    exit 0
-fi
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/organizr
 . /etc/swizzin/sources/functions/organizr
+
+# box adduser
+if [[ -n $1 ]]; then
+    organizr_setup_done || echo_info "Organizr's setup is not done: no Organizr account for $1"
+    organizr_addusers "$1"
+    exit 0
+fi
+
 organizr_install
 touch /install/.organizr.lock
 organizr_setup
@@ -129,7 +140,8 @@ organizr_nginx
 if ! organizr_setup_done; then
     echo_warn "Organizr's setup is not done (see $log): finish it on /organizr/, behind your site password, then run box update to take that password away"
 fi
-organizr_addusers
+readarray -t users < <(_get_user_list)
+organizr_addusers "${users[@]}"
 organizr_f2b
 echo_success "Organizr installed"
 echo_info "Log in using your master credentials and configure your instance"
