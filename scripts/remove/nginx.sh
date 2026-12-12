@@ -400,9 +400,8 @@ for app in sonarr radarr lidarr prowlarr; do
     [[ -f /install/.${app}.lock ]] || continue
     owner=$(servarr_owner "$app")
     xml=/home/${owner}/.config/${app^}/config.xml
-    # its owner's login, the one it gets without nginx, in place of none or of the master's that nginx asked
-    if [[ $(servarr_login_method "$app") == None ]] ||
-        { [[ $owner != "$master" ]] && servarr_login_is "$app" "$master"; }; then
+    # its owner's login, as behind nginx, in place of none
+    if [[ $(servarr_login_method "$app") == None ]]; then
         servarr_login_on "$app" "$owner" "$(_get_user_password "$owner")" ||
             echo_warn "${app^} could not get the login of ${owner}, its owner (see $log)"
     fi

@@ -645,10 +645,9 @@ function _chpasswd() {
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 lidarr | prowlarr | radarr | sonarr)
-                    # the app's login is the master's behind nginx (the one nginx asks), its owner's without; a login of
-                    # another name is the admin's
+                    # the app's login is its owner's, with or without nginx; a login of another name is the admin's
                     . /etc/swizzin/sources/functions/servarr
-                    if [[ $user == "$(servarr_login_user "$app")" ]]; then
+                    if [[ $user == "$(servarr_owner "$app")" ]]; then
                         servarr_set_login "$app" "$user" "$pass" own || echo_warn "${app^} keeps its password: its login may be another user's (see $log)"
                     fi
                     ;;

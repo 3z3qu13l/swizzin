@@ -98,13 +98,6 @@ class ServarrTest(TmpDirTest):
             swizlogin.servarr_login(str(db), 'u', 10000, 'set', b'p')
         self.assertIn('no Users table', str(e.exception.code))
 
-    def test_check(self) -> None:
-        db = str(self.make_db('Alice'))
-        for user, code in (('alice', 0), ('', 0), ('bob', 1)):
-            with self.assertRaises(SystemExit) as e:
-                swizlogin.servarr_login(db, user, 10000, 'check', b'')
-            self.assertEqual(e.exception.code, code, user)
-
     def test_set_replaces_every_login(self) -> None:
         db = self.make_db('alice', 'bob')
         swizlogin.servarr_login(str(db), 'Carol', 10000, 'set', b'p4ss', SALT16)

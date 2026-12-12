@@ -16,6 +16,6 @@ if ! port=$(mylar_port "$(swizdb get mylar/owner)"); then
 elif ! check_port "$port"; then
     BAD=true
 fi
-check_nginx "mylar" || BAD=true
+check_nginx "mylar" "" "$(swizdb get mylar/owner)" || BAD=true
 
 evaluate_bad "mylar"

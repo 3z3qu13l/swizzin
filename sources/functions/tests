@@ -60,9 +60,9 @@ _curl_user_url() {
     _curl_user_config "$1" | curl -sSfLk -K - "$2" -o /dev/null
 }
 
-# _curl_nginx <path> <extra curl options>: GETs https://127.0.0.1/<path> with the master's login
+# _curl_nginx <path> <extra curl options> [<user>]: GETs https://127.0.0.1/<path> with the user's login, the master's by default
 _curl_nginx() {
-    _curl_user_config "$(_get_master_username)" | curl -K - $2 -sSfLk https://127.0.0.1/"$1" -o /dev/null
+    _curl_user_config "${3:-$(_get_master_username)}" | curl -K - $2 -sSfLk https://127.0.0.1/"$1" -o /dev/null
 }
 
 # set_up_for <app> <user> <file>: true when the file the app's install writes for this user exists (checked as the user),
@@ -84,7 +84,8 @@ check_enabled_service() {
     return $ret
 }
 
-# Attempts to verify that the reverse proxy configuration for an application accessible at https://localhost/$1  is accessible.
+# check_nginx <path> [<extra curl options>] [<user>]: fails unless https://127.0.0.1/<path> answers with the user's login,
+# the master's by default
 check_nginx() {
     if [ ! -f /install/.nginx.lock ]; then
         echo_warn "nginx not installed, cannot verify if $1 is reachable through it. Skipping."
@@ -93,7 +94,7 @@ check_nginx() {
 
     extra_params="$2"
     echo_log_only "Checking if $1 is reachable via nginx"
-    _retry_fresh _curl_nginx "$1" "$extra_params" >> $log 2>&1 || {
+    _retry_fresh _curl_nginx "$1" "$extra_params" "$3" >> $log 2>&1 || {
         echo_warn "Querying https://127.0.0.1/$1 failed"
         return 1
     }
