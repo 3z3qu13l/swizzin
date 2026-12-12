@@ -16,15 +16,32 @@ get_port() {
 }
 
 # Attempts to verify that the service for an application specified by $1 is running.
+# Sets fresh_until to a minute after the service started, for _retry_fresh
 check_service() {
     echo_log_only "Checking $1 service is active"
-    local unit=$1
+    local unit=$1 since
     [[ $unit =~ \.(service|socket|timer|path|mount|target)$ ]] || unit+=.service
     systemctl -q is-active "$1" || {
         systemctl status "$1" >> $log 2>&1
         echo_warn "$unit not active!"
         return 1
     }
+    since=$(date -d "$(systemctl show -p ActiveEnterTimestamp --value "$unit")" +%s 2> /dev/null) && fresh_until=$((since + 60))
+    return 0
+}
+
+# _retry_fresh <command...>: runs the check, then again every 2 seconds while the service check_service saw started less
+# than a minute ago: an app opens its port a few seconds after systemd calls it active (box test right after box install)
+_retry_fresh() {
+    until "$@"; do
+        (($(date +%s) < ${fresh_until:-0})) || return 1
+        sleep 2
+    done
+}
+
+# _curl_nginx <path> <extra curl options>: GETs https://127.0.0.1/<path> with the master's login
+_curl_nginx() {
+    _curl_user_config "$(_get_master_username)" | curl -K - $2 -sSfLk https://127.0.0.1/"$1" -o /dev/null
 }
 
 # set_up_for <app> <user> <file>: true when the file the app's install writes for this user exists (checked as the user),
@@ -55,7 +72,7 @@ check_nginx() {
 
     extra_params="$2"
     echo_log_only "Checking if $1 is reachable via nginx"
-    _curl_user_config "$(_get_master_username)" | curl -K - $extra_params -sSfLk https://127.0.0.1/"$1" -o /dev/null >> $log 2>&1 || {
+    _retry_fresh _curl_nginx "$1" "$extra_params" >> $log 2>&1 || {
         echo_warn "Querying https://127.0.0.1/$1 failed"
         return 1
     }
@@ -75,7 +92,7 @@ check_port_curl() {
     fi
     extra_params="$2"
 
-    curl -sSfLk $extra_params http://127.0.0.1:"$port" -o /dev/null >> $log 2>&1 || {
+    _retry_fresh curl -sSfLk $extra_params http://127.0.0.1:"$port" -o /dev/null >> $log 2>&1 || {
         echo_warn "Querying http://127.0.0.1:$port failed"
         return 1
     }
@@ -94,7 +111,7 @@ check_port() {
         }
     fi
 
-    lsof "-i:$port" >> $log 2>&1 || {
+    _retry_fresh lsof "-i:$port" >> $log 2>&1 || {
         echo_warn "Port $port does not seem to be open"
         return 1
     }
