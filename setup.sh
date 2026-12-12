@@ -310,13 +310,17 @@ function _check_results() {
         whiptail_transmission_source
     fi
 
-    if grep -qs rutorrent "$results" && ! grep -qs nginx "$results" && [[ ! -f /install/.nginx.lock ]]; then # Check nginx requirement for more than rutorrent
-        if (whiptail --title "nginx conflict" --yesno --yes-button "Install nginx" --no-button "Remove ruTorrent" "WARNING: The installer has detected that ruTorrent is to be installed without nginx. To continue, the installer must either install nginx or remove ruTorrent from the packages to be installed." 8 78); then
-            sed -i '1s/^/nginx\n/' /root/results
-        else
-            sed -i '/rutorrent/d' /root/results
+    # ruTorrent and swizdash need nginx
+    local app
+    for app in rutorrent swizdash; do
+        if grep -qsx "$app" "$results" && ! grep -qsx nginx "$results" && [[ ! -f /install/.nginx.lock ]]; then
+            if (whiptail --title "nginx conflict" --yesno --yes-button "Install nginx" --no-button "Skip ${app}" "WARNING: ${app} is to be installed without nginx. To continue, the installer must either install nginx or skip ${app}." 8 78); then
+                sed -i '1s/^/nginx\n/' /root/results
+            else
+                sed -i "/^${app}\$/d" /root/results
+            fi
         fi
-    fi
+    done
 }
 
 function _prioritize_results() {
@@ -366,7 +370,7 @@ function _post() {
     fi
     if [[ -f /install/.nginx.lock ]]; then
         echo_info "Seedbox can be accessed at https://${ip}"
-        echo_info "The root address answers 403 forbidden: open each app at its own path, or swizdash below"
+        echo_info "The root address answers 403 forbidden: open each app at its own path$([[ -f /install/.swizdash.lock ]] && echo ', or swizdash below')"
         if [[ -f /install/.swizdash.lock ]]; then
             echo_info "swizdash is at https://${ip}:$(grep -oP 'listen \K[0-9]+' /etc/nginx/sites-enabled/swizdash | head -1), every user logs in to it with their own password"
         fi

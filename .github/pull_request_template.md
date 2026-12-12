@@ -24,7 +24,6 @@
 - [ ] Branch was made off the `master` branch and the PR is targetting the `master` branch
 - [ ] Docs have been made OR are not necessary
     - PR link: 
-    - PR link: 
 - [ ] Code conforms to project structure [(See more)](https://swizzin.ltd/dev/structure)
 - [ ] Prints to terminal are handled [(See more)](https://github.com/swizzin/swizzin/blob/master/CONTRIBUTING.md#printing-into-the-terminal)
 - [ ] I have commented my code, particularly in hard-to-understand areas

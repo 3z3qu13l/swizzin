@@ -264,7 +264,8 @@ function _install_sudoers() {
 }
 export -f _install_sudoers
 
-# Web login files: nginx reads them as the www-data user, the panel also reads /etc/htpasswd as swizzin.
+# Web login files: nginx reads them as the www-data user, the panel also reads /etc/htpasswd as swizzin
+# (its branches here go with scripts/remove/panel.sh).
 # Older installs put every swizzin user in the www-data group, so the group gets nothing and each reader is named in an ACL.
 # The ACL and the mode are set in one step: a file closed without its ACL would lock everyone out of the web
 # shellcheck disable=SC2154 # log is exported by globals.sh
