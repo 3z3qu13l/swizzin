@@ -8,9 +8,9 @@
 . /etc/swizzin/sources/functions/servarr
 
 app_name="sonarr"
-SONARR_OWNER=$(servarr_install_owner "$app_name" "$SONARR_OWNER") || exit 1
+servarr_config_dir "$app_name" || exit 1
 
-user="$SONARR_OWNER"
+user=$(_get_master_username)
 swiz_configdir="/home/$user/.config"
 app_configdir="$swiz_configdir/${app_name^}"
 app_group="$user"
@@ -54,7 +54,7 @@ _nginx() {
         echo_progress_done "Nginx configured"
     else
         echo_info "$app_name will run on port $app_port"
-        # on every address without nginx: its own login, its owner's, is the only one
+        # on every address without nginx: its own login, the master's, is the only one
         servarr_login_on "$app_name" "$user" "$(_get_user_password "$user")" ||
             echo_warn "${app_name^} has no login of its own (see $log): anyone reaching port $app_port can use it. Set one in its Settings > General"
     fi

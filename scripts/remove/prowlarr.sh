@@ -2,14 +2,10 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
-#shellcheck source=sources/functions/servarr
-. /etc/swizzin/sources/functions/servarr
 
 app_name="prowlarr"
 
-PROWLARR_OWNER=$(servarr_owner "$app_name")
-
-user="$PROWLARR_OWNER"
+user=$(_get_master_username)
 app_configdir="/home/$user/.config/${app_name^}"
 app_dir="/opt/${app_name^}"
 app_lockname="$app_name"
@@ -33,5 +29,4 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx >> "$log" 2>&1
 fi
 
-swizdb clear "$app_name/owner"
 rm "/install/.$app_lockname.lock"

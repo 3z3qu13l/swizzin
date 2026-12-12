@@ -4,19 +4,11 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-if [ -z "$CALIBRE_LIBRARY_USER" ]; then
-    if ! CALIBRE_LIBRARY_USER="$(swizdb get calibre/library_user)"; then
-        CALIBRE_LIBRARY_USER=$(_get_master_username)
-        swizdb set "calibre/library_user" "$CALIBRE_LIBRARY_USER"
-    fi
-else
-    echo_info "Setting calibre/library_user = $CALIBRE_LIBRARY_USER"
-    swizdb set "calibre/library_user" "$CALIBRE_LIBRARY_USER"
-fi
+master=$(_get_master_username)
 
 if [ -z "$CALIBRE_LIBRARY_PATH" ]; then
     if ! CALIBRE_LIBRARY_PATH="$(swizdb get calibre/library_path)"; then
-        CALIBRE_LIBRARY_PATH="/home/$CALIBRE_LIBRARY_USER/Calibre Library"
+        CALIBRE_LIBRARY_PATH="/home/$master/Calibre Library"
         swizdb set "calibre/library_path" "$CALIBRE_LIBRARY_PATH"
     fi
 else
@@ -67,7 +59,7 @@ _library() {
 
     mkdir -p "$CALIBRE_LIBRARY_PATH"
     calibredb add "$books/rur.epub" "$books/trial.epub" --with-library "$CALIBRE_LIBRARY_PATH"/ >> $log
-    chown -R "$CALIBRE_LIBRARY_USER":"$CALIBRE_LIBRARY_USER" "$CALIBRE_LIBRARY_PATH"
+    chown -R "$master":"$master" "$CALIBRE_LIBRARY_PATH"
     chmod 0770 -R "$CALIBRE_LIBRARY_PATH"
     echo_progress_done "Library installed to $CALIBRE_LIBRARY_PATH"
 }

@@ -23,22 +23,16 @@ if [[ -n $current ]] && dpkg --compare-versions "$current" ge "$latest"; then
 fi
 echo_progress_start "Upgrading nzbget to ${latest}"
 
-users=$(_get_user_list)
 tmp_exec
 
 _download
 
 # the installer keeps an existing nzbget.conf
-for u in ${users}; do
-    echo_progress_start "Upgrading nzbget for $u"
-    if ! (cd / && runuser -u "$u" -- sh "$nzbget_installer" --destdir /home/$u/nzbget) >> $log 2>&1; then
-        echo_warn "The nzbget installer failed for $u, see $log"
-        failed=1
-        continue
-    fi
-    systemctl try-restart nzbget@${u} >> $log 2>&1
-    echo_progress_done "Nzbget upgraded for $u"
-done
+if ! (cd / && runuser -u "$master" -- sh "$nzbget_installer" --destdir /home/$master/nzbget) >> $log 2>&1; then
+    echo_warn "The nzbget installer failed, see $log"
+    failed=1
+fi
+systemctl try-restart nzbget@${master} >> $log 2>&1
 
 echo_progress_start "Cleaning up"
 rm -rf "$nzbget_dir"

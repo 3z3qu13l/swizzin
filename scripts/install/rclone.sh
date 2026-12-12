@@ -66,7 +66,7 @@ if [[ $answer == yes ]]; then
     echo_warn "user_allow_other is set in /etc/fuse.conf: every user can now mount FUSE filesystems other accounts read"
 fi
 
-echo_progress_start "Adding rclone multi-user mount service"
+echo_progress_start "Adding the rclone mount service of the master"
 cat > /etc/systemd/system/rclone@.service << EOF
 [Unit]
 Description=rclonemount
@@ -103,7 +103,8 @@ echo_progress_done
 
 touch /install/.rclone.lock
 echo_success "Rclone installed"
-echo_info "Setup Rclone remote named \"gdrive\" And run sudo systemctl enable --now rclone@username.service"
+master=$(_get_master_username)
+echo_info "As ${master}, set up an rclone remote named \"gdrive\" (rclone config), then run sudo systemctl enable --now rclone@${master}.service"
 if [[ -z $allow_other ]]; then
     echo_info "Only its own user can read the mount. To let Plex, Emby or Jellyfin read it (this stops the running mounts): box remove rclone && RCLONE_ALLOW_OTHER=yes box install rclone"
     if grep -qx 'user_allow_other' /etc/fuse.conf 2> /dev/null; then

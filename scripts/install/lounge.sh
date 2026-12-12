@@ -538,28 +538,28 @@ EOSD
     echo_progress_done "Lounge started"
 }
 
-function _adduser() {
-    for u in "${users[@]}"; do
-        if [[ -e /opt/lounge/.thelounge/users/$u.json || -L /opt/lounge/.thelounge/users/$u.json ]]; then
-            echo_info "$u already has a lounge account, kept as is"
-            continue
-        fi
-        echo_progress_start "Adding $u to lounge"
-        password=$(_get_user_password "$u")
-        if [[ -z $password ]]; then
-            echo_progress_done "No password found for $u"
-            echo_warn "$u not added to The Lounge"
-            failed=1
-            continue
-        fi
-        # bcrypt with The Lounge's 11 rounds
-        crypt=$(_bcrypt 11 <<< "$password") || {
-            echo_progress_done "Could not hash the password of $u"
-            echo_warn "$u not added to The Lounge (see $log)"
-            failed=1
-            continue
-        }
-        cat > /opt/lounge/.thelounge/users/$u.json << EOU
+# _add_master: gives the master a Lounge account with their swizzin password, unless they have one
+function _add_master() {
+    local u password crypt
+    u=$(_get_master_username)
+    if [[ -e /opt/lounge/.thelounge/users/$u.json || -L /opt/lounge/.thelounge/users/$u.json ]]; then
+        echo_info "$u already has a lounge account, kept as is"
+        return
+    fi
+    echo_progress_start "Adding $u to lounge"
+    password=$(_get_user_password "$u")
+    if [[ -z $password ]]; then
+        echo_progress_done "No password found for $u"
+        echo_warn "$u not added to The Lounge"
+        return
+    fi
+    # bcrypt with The Lounge's 11 rounds
+    crypt=$(_bcrypt 11 <<< "$password") || {
+        echo_progress_done "Could not hash the password of $u"
+        echo_warn "$u not added to The Lounge (see $log)"
+        return
+    }
+    cat > /opt/lounge/.thelounge/users/$u.json << EOU
 {
 	"password": "${crypt}",
 	"log": true,
@@ -568,25 +568,15 @@ function _adduser() {
 	"sessions": {}
 }
 EOU
-        echo_progress_done "Added $u to lounge"
-    done
     chown -R lounge: /opt/lounge
-    [[ -z $failed ]]
+    echo_progress_done "Added $u to lounge"
 }
-
-users=($(cut -d: -f1 < /etc/htpasswd))
-
-if [[ -n $1 ]]; then
-    users=("$1")
-    _adduser || exit 1
-    exit 0
-fi
 
 #shellcheck source=sources/functions/npm
 . /etc/swizzin/sources/functions/npm
 yarn_install || exit 1
 _install
-_adduser
+_add_master
 
 echo_success "Lounge installed"
 touch /install/.lounge.lock

@@ -58,7 +58,7 @@ _install() {
 }
 
 # _arr_section <app> <section>: appends that section of Bazarr's config.ini (sonarr or radarr), with the app's local
-# port, URL base and API key read as the app's owner (servarr_api). Fails with a warning when they cannot be read
+# port, URL base and API key read as the master (servarr_api). Fails with a warning when they cannot be read
 _arr_section() {
     local api url port base
     if ! api=$(servarr_api "$1"); then

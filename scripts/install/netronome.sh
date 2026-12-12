@@ -39,20 +39,19 @@ _nginx() {
     fi
 }
 
-# This method will perform all logic related to user accounts. For each user when installed, and for only one user when via box adduser
-_add_users() {
-    for user in "${users[@]}"; do
-        echo_progress_start "Enabling netronome for $user"
+# _add_master: writes the master's config and login, then starts their netronome
+_add_master() {
+    echo_progress_start "Enabling netronome for $user"
 
-        # get random available port
-        port=$(port 10000 10200)
+    # get random available port
+    port=$(port 10000 10200)
 
-        # generate a sessionSecret
-        sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
+    # generate a sessionSecret
+    sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
 
-        _as_user "$user" mkdir -p "/home/$user/.config/netronome/"
+    _as_user "$user" mkdir -p "/home/$user/.config/netronome/"
 
-        _as_user "$user" tee "/home/$user/.config/netronome/config.toml" > /dev/null << CFG
+    _as_user "$user" tee "/home/$user/.config/netronome/config.toml" > /dev/null << CFG
 # Netronome Configuration
 
 [database]
@@ -78,26 +77,16 @@ parallel_conns = 4
 session_secret = "${sessionSecret}"
 CFG
 
-        _get_user_password "$user" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" create-user "$user" >> "$log" 2>&1 || {
-            echo_error "Failed to execute netronome command"
-            exit 1
-        }
+    _get_user_password "$user" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" create-user "$user" >> "$log" 2>&1 || {
+        echo_error "Failed to execute netronome command"
+        exit 1
+    }
 
-        systemctl enable -q --now netronome@"${user}" 2>&1 | tee -a $log
-        echo_progress_done "Started netronome for $user"
-
-    done
+    systemctl enable -q --now netronome@"${user}" 2>&1 | tee -a $log
+    echo_progress_done "Started netronome for $user"
 }
 
 ##############################
-
-# If `box adduser` is running, only do _add_users and then exit. Otherwise, run the whole installer
-if [ -n "$1" ]; then
-    users=("$1")
-    _add_users
-    _nginx
-    exit 0
-fi
 
 echo_progress_start "Installing dependencies"
 apt_install iperf3
@@ -106,8 +95,8 @@ echo_progress_done "Dependencies installed"
 netronome_download_latest
 _systemd
 
-readarray -t users < <(_get_user_list)
-_add_users
+user=$(_get_master_username)
+_add_master
 _nginx
 
 touch "/install/.netronome.lock"

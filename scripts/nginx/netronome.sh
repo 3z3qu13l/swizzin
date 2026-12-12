@@ -6,38 +6,30 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
-users=($(_get_user_list))
+user=$(_get_master_username)
+conf="/home/${user}/.config/netronome/config.toml"
 
-cat > /etc/nginx/apps/netronome.conf << 'netronome'
+port=$(_user_conf_port "$user" "$conf" port) || {
+    echo_error "No valid netronome port in ${conf}"
+    exit 1
+}
+cat > /etc/nginx/apps/netronome.conf << NETRONOME
 location /netronome/ {
-    proxy_pass              http://$remote_user.netronome;
+    proxy_pass              http://127.0.0.1:${port};
     proxy_http_version      1.1;
-    proxy_set_header        X-Forwarded-Host        $http_host;
+    proxy_set_header        X-Forwarded-Host        \$http_host;
 
     auth_basic "What's the password?";
-    auth_basic_user_file /etc/htpasswd;
+    auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
 }
-netronome
+NETRONOME
 
-for user in ${users[@]}; do
-    port=$(_user_conf_port "$user" "/home/${user}/.config/netronome/config.toml" port) || {
-        echo_warn "No valid netronome port in /home/${user}/.config/netronome/config.toml, netronome skipped for ${user}"
-        continue
-    }
-    cat > /etc/nginx/conf.d/${user}.netronome.conf << netronomeUC
-upstream ${user}.netronome {
-  server 127.0.0.1:${port};
-}
-netronomeUC
+# change listening addr to 127.0.0.1
+before=$(nginx_sum "$user" "$conf")
+_rewrite_file "$user" "$conf" sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g' ||
+    echo_warn "Could not move netronome to 127.0.0.1, it may still answer on its own port (see $log)"
 
-    # change listening addr to 127.0.0.1
-    before=$(nginx_sum "$user" "/home/${user}/.config/netronome/config.toml")
-    _rewrite_file "$user" "/home/${user}/.config/netronome/config.toml" sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g' ||
-        echo_warn "Could not move netronome of ${user} to 127.0.0.1, it may still answer on its own port (see $log)"
-
-    if [[ $(nginx_sum "$user" "/home/${user}/.config/netronome/config.toml") != "$before" ]]; then
-        echo_log_only "Restarting netronome for ${user}"
-        systemctl try-restart netronome@${user}
-    fi
-
-done
+if [[ $(nginx_sum "$user" "$conf") != "$before" ]]; then
+    echo_log_only "Restarting netronome"
+    systemctl try-restart "netronome@${user}"
+fi

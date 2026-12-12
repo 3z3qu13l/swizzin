@@ -13,6 +13,8 @@ proxy_set_header Upgrade \$http_upgrade;
 proxy_set_header X-Forwarded-For \$remote_addr;
 # by default nginx times out connections in one minute
 proxy_read_timeout 1d;
+auth_basic "What's the password?";
+auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);
 }
 EOF
 before=$(nginx_sum lounge /opt/lounge/.thelounge/config.js)

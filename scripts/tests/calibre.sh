@@ -10,7 +10,7 @@ calibredb --version >> "$log" 2>&1 || {
     BAD=true
 }
 
-user=$(swizdb get calibre/library_user 2> /dev/null) || user=$(_get_master_username)
+user=$(_get_master_username)
 library=$(swizdb get calibre/library_path 2> /dev/null) || library="/home/$user/Calibre Library"
 if [[ $(swizdb get calibre/library_skip 2> /dev/null) == true ]]; then
     :

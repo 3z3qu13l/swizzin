@@ -16,26 +16,18 @@ if [[ -e $calibrewebdir ]]; then
     exit 1
 fi
 
-if [ -z "$CALIBRE_LIBRARY_USER" ]; then
-    if ! CALIBRE_LIBRARY_USER="$(swizdb get calibre/library_user)"; then
-        CALIBRE_LIBRARY_USER=$(_get_master_username)
-        swizdb set "calibre/library_user" "$CALIBRE_LIBRARY_USER"
-    fi
-else
-    echo_info "Setting calibre/library_user = $CALIBRE_LIBRARY_USER"
-    swizdb set "calibre/library_user" "$CALIBRE_LIBRARY_USER"
-fi
+master=$(_get_master_username)
 
 # _get_user_password prints nothing without /root/<user>.info: calibre-web's admin would keep admin123
-calibreweb_pass="$(_get_user_password "$CALIBRE_LIBRARY_USER")"
+calibreweb_pass="$(_get_user_password "$master")"
 if [[ -z $calibreweb_pass ]]; then
-    echo_error "No password found for $CALIBRE_LIBRARY_USER, needed for calibreweb's admin account"
+    echo_error "No password found for $master, needed for calibreweb's admin account"
     exit 1
 fi
 
 if [ -z "$CALIBRE_LIBRARY_PATH" ]; then
     if ! CALIBRE_LIBRARY_PATH="$(swizdb get calibre/library_path)"; then
-        CALIBRE_LIBRARY_PATH="/home/$CALIBRE_LIBRARY_USER/Calibre Library"
+        CALIBRE_LIBRARY_PATH="/home/$master/Calibre Library"
         swizdb set "calibre/library_path" "$CALIBRE_LIBRARY_PATH"
     fi
 else
@@ -181,7 +173,7 @@ _setup_calibreweb() {
     if [[ -z $library ]]; then
         echo_warn "calibreweb cannot read a Calibre library in $CALIBRE_LIBRARY_PATH: set it in its Admin page, Edit Calibre Database Configuration"
     fi
-    echo_info "Please use the username \"admin\" (literally that, NOT your master username) and the password of $CALIBRE_LIBRARY_USER to log in to calibreweb"
+    echo_info "Please use the username \"admin\" (literally that, NOT your master username) and the password of $master to log in to calibreweb"
 }
 
 _install_dependencies_calibreweb

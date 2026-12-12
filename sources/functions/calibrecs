@@ -1,13 +1,13 @@
 #!/bin/bash
-# Calibre content server: its login, in the user database it reads (--userdb), owned by the library's user
+# Calibre content server, run by the master: its login, in the user database it reads (--userdb), in the master's home
 
-# calibrecs_userdb <user>: prints the path of the user database of the library's user
+# calibrecs_userdb <master>: prints the path of the user database in the master's home
 function calibrecs_userdb() {
     echo "/home/$1/.config/calibrecs/server-users.sqlite"
 }
 
-# calibrecs_set_login <user> <password>: gives the account <user> of the content server this password, creating it with
-# write access when missing, with calibre's own code, as the library's user (calibre keeps it in clear, in a folder of
+# calibrecs_set_login <master> <password>: gives the account <master> of the content server this password, creating it
+# with write access when missing, with calibre's own code, as the master (calibre keeps it in clear, in a folder of
 # mode 700). Other accounts of the database are left alone. Restarts the server if it runs. Fails on an empty password
 # and on a name or password calibre refuses
 function calibrecs_set_login() {

@@ -19,7 +19,7 @@ function _mylar_rollback() {
         echo_error "Could not upgrade Mylar, nor put the old one back: it is in $mylar_tmp/old, its config.ini and mylar.db in $backup"
         exit 1
     fi
-    _as_user "$mylar_owner" cp -p "${backed_up[@]/#/$backup/}" "$conf_dir/" 2>> "$log" ||
+    _as_user "$master" cp -p "${backed_up[@]/#/$backup/}" "$conf_dir/" 2>> "$log" ||
         echo_warn "Could not put back Mylar's config.ini and mylar.db: copy them from $backup to $conf_dir"
     rm -rf "$mylar_tmp"
     # a crash loop hit the start limit, which refuses any start until reset
@@ -29,18 +29,19 @@ function _mylar_rollback() {
     exit 1
 }
 
+master=$(_get_master_username)
 _mylar_latest
-# the owner's file: read as them, and only a version number goes into the backup's name
-current=$(_as_user "$mylar_owner" head -c 32 /opt/mylar/.swizzin-version 2> /dev/null)
+# the master's file: read as them, and only a version number goes into the backup's name
+current=$(_as_user "$master" head -c 32 /opt/mylar/.swizzin-version 2> /dev/null)
 [[ $current =~ ^[0-9]+(\.[0-9]+)*$ ]] || current=
 if [[ $current == "${mylar_latest#v}" ]]; then
     echo_info "Mylar is already at ${current}"
     exit 0
 fi
-conf_dir=/home/${mylar_owner}/.config/mylar
+conf_dir=/home/${master}/.config/mylar
 # one per old version, so the copy made before an upgrade survives a rerun
 backup=$conf_dir/swizzin-backup-${current:-unknown}
-port=$(mylar_port "$mylar_owner") || {
+port=$(mylar_port "$master") || {
     echo_error "Mylar's http_port in ${conf_dir}/config.ini is not a number, not upgrading"
     exit 1
 }
@@ -52,11 +53,11 @@ systemctl -q stop mylar
 echo_progress_start "Backing up config.ini and mylar.db to $backup"
 backed_up=()
 for f in config.ini mylar.db; do
-    _as_user "$mylar_owner" test -f "$conf_dir/$f" && backed_up+=("$f")
+    _as_user "$master" test -f "$conf_dir/$f" && backed_up+=("$f")
 done
-# as the owner: their folder
-if ! _as_user "$mylar_owner" mkdir -p "$backup" 2>> "$log" ||
-    ! _as_user "$mylar_owner" cp -p "${backed_up[@]/#/$conf_dir/}" "$backup/" 2>> "$log"; then
+# as the master: their folder
+if ! _as_user "$master" mkdir -p "$backup" 2>> "$log" ||
+    ! _as_user "$master" cp -p "${backed_up[@]/#/$conf_dir/}" "$backup/" 2>> "$log"; then
     rm -rf "$mylar_tmp"
     [[ $was_active == active ]] && systemctl -q start mylar
     echo_error "Could not back up Mylar's config.ini and mylar.db, not upgrading (see $log)"
