@@ -66,6 +66,7 @@
 - The Superstation install ends by pointing to the public IPTV playlists of iptv-org (https://github.com/iptv-org/iptv/blob/master/PLAYLISTS.md), by country, language or category, to add to it (#270).
 
 ### Fixes
+- `box test` right after `box install` no longer fails while the app is still starting (#298): an app opens its port a few seconds after systemd calls it active (webmin, ZNC). For a service started less than a minute ago, the shared port, local address and nginx checks of the tests try again every 2 seconds until that minute is over; a service running for longer fails at once, as before.
 - `RCLONE_ALLOW_OTHER=yes box install rclone` no longer leaves rclone failing: rclone reads every `RCLONE_*` variable as one of its own flags and rejects "yes", so every rclone command run with it still exported failed, `box upgrade rclone` included. The install and the upgrade now clear it before rclone runs. If you exported it in your own shell, run `unset RCLONE_ALLOW_OTHER` there too.
 - `box rtx install-plugin ratiocolor` (installed with ruTorrent by default) and `install-plugin filemanager` say "already installed" when the plugin is there: ratiocolor failed with "Could not download" and exit code 1, and filemanager reported success, also when its download failed.
 - `box install tautulli` works again on Debian 12: it stopped with `No password found for tautulli`, as `python3_venv` overwrote the install's `$user` (the master) with the venv's owner. It no longer changes the caller's variables (#276).
