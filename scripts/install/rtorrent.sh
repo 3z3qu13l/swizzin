@@ -15,8 +15,13 @@ function _rconf() {
     # rTorrent's default ignores the RAM (32 GB on 0.16): a quarter of it per user, from 256 MB to 4 GB
     piece_mem=$(awk '/^MemTotal:/ {m = int($2 / 4096); print (m < 256 ? 256 : m > 4096 ? 4096 : m)}' /proc/meminfo)
     # a config the user wrote, for an rTorrent of their own, is kept aside
-    if [[ -e /home/${user}/.rtorrent.rc ]]; then
-        _as_user "${user}" cp -p /home/${user}/.rtorrent.rc /home/${user}/.rtorrent.rc.bak && echo_info "${user}'s .rtorrent.rc is saved as .rtorrent.rc.bak"
+    # (never over an earlier copy: a second run would save swizzin's own config over the user's)
+    if [[ -e /home/${user}/.rtorrent.rc && ! -e /home/${user}/.rtorrent.rc.bak ]]; then
+        if ! _as_user "${user}" cp -p /home/${user}/.rtorrent.rc /home/${user}/.rtorrent.rc.bak; then
+            echo_warn "Could not save ${user}'s .rtorrent.rc, it is left as it is"
+            return 1
+        fi
+        echo_info "${user}'s .rtorrent.rc is saved as .rtorrent.rc.bak"
     fi
     _as_user "${user}" tee /home/${user}/.rtorrent.rc > /dev/null << EOF || {
 # -- START HERE --
