@@ -37,12 +37,15 @@ if [[ -f /install/.calibreweb.lock ]]; then
     if [[ ! -f /opt/kepubify/kepubify-linux-64bit ]]; then
         #shellcheck source=sources/functions/utils
         . /etc/swizzin/sources/functions/utils
+        # a file not root's stays out of root's PATH even when the download fails
+        k=/usr/local/bin/kepubify
+        [[ -f $k && ! -L $k && $(stat -c %u "$k") != 0 ]] && rm -f "$k"
         echo_progress_start "Installing the latest kepubify"
         if kepubify_install && [[ -f /opt/calibreweb/app.db ]]; then
             cw_active=$(systemctl is-active calibreweb)
             systemctl stop calibreweb
             calibreweb_kepubify_path >> "$log" 2>&1 || echo_warn "Could not set kepubify in calibre-web (see $log): set /opt/kepubify in its Admin page, Edit Basic Configuration, External binaries"
-            [[ $cw_active == active ]] && systemctl start calibreweb
+            [[ $cw_active == active || $cw_active == activating ]] && systemctl start calibreweb
         fi
         echo_progress_done
     fi
