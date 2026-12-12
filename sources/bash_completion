@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# ln -fs /etc/swizzin/sources/bash_completion/swizzin /etc/bash_completion.d/swizzin
+# ln -s /etc/swizzin/sources/bash_completion /etc/bash_completion.d/box (scripts/update/bash_completion.sh)
 #
 _command_complete() {
     local cur sub_cmd

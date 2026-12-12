@@ -23,7 +23,7 @@ function _service() {
     cat > /etc/systemd/system/nzbget@.service << NZBGD
 [Unit]
 Description=NZBGet Daemon
-Documentation=http://nzbget.com/Documentation
+Documentation=https://nzbget.com/documentation/
 After=network.target
 
 [Service]
