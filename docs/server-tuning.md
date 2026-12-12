@@ -2,7 +2,7 @@
 
 swizzin applies the settings that are safe on every server. This page lists the ones it leaves to you, because they depend on your disks, your line or your trackers, and the ones worth skipping.
 
-The values below come from a production seedbox: Debian 13, 2 CPU cores, 4 GB of RAM, a single 1 TB hard disk, rTorrent 0.16.28 with about 20 torrents. Check yours before changing anything: a setting that helps a hard disk can do nothing on an SSD.
+The values below are for an example seedbox: Debian 13, 2 CPU cores, 4 GB of RAM, a single 1 TB hard disk, rTorrent 0.16.28 with about 20 torrents. Check yours before changing anything: a setting that helps a hard disk can do nothing on an SSD.
 
 ## What swizzin already does
 
@@ -79,7 +79,7 @@ rTorrent reserves the full size of each file the first time it writes to it, ins
 
 ### Reserved blocks (ext4)
 
-ext4 keeps 5 % of a partition for root by default: 46 GB on a 1 TB disk. The production server runs with 1 %:
+ext4 keeps 5 % of a partition for root by default: 46 GB on a 1 TB disk. The example server runs with 1 %:
 
 ```bash
 findmnt -no SOURCE,FSTYPE /home              # the partition, for example /dev/sda2 ext4
@@ -164,7 +164,7 @@ Each entry takes a few hundred bytes of RAM.
 
 ## Common advice to skip on a seedbox
 
-These come up in generic server tuning guides. On the production server they were already right, or they would make seeding worse.
+These come up in generic server tuning guides. On the example server they were already right, or they would make seeding worse.
 
 | Advice | Why to skip it |
 |---|---|
@@ -172,6 +172,6 @@ These come up in generic server tuning guides. On the production server they wer
 | `vm.swappiness = 10` | Seeding reads come from the page cache, the RAM that holds recently read files. The default of 60 keeps that cache by moving idle program memory to swap. |
 | ZRAM | Useful when RAM runs short. A seedbox keeps most of its RAM as cache, which the kernel frees on demand. |
 | Changing the I/O scheduler | Debian and Ubuntu already pick `mq-deadline` for hard disks and `none` for NVMe. |
-| `LimitNOFILE` or `nofile` limits | On the production server, systemd already allows rTorrent 500 000 open files and sockets, and rTorrent keeps up to 4096 files open. Check with `systemctl show rtorrent@<user> -p LimitNOFILE`. |
+| `LimitNOFILE` or `nofile` limits | On the example server, systemd already allows rTorrent 500 000 open files and sockets, and rTorrent keeps up to 4096 files open. Check with `systemctl show rtorrent@<user> -p LimitNOFILE`. |
 | `net.core.somaxconn`, `tcp_tw_reuse`, keepalive timers | They help web servers with thousands of short connections. Peer connections are few and last long. |
 | `tuned` profiles | They mostly change CPU power saving and the generic settings above, built for databases and web servers. |
