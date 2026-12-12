@@ -39,6 +39,7 @@
 
 ### Changed
 - swizdash: every swizzin user logs in with their own password, from swizdash 0.1.27 (`box update`, then `box upgrade swizdash`). The master keeps the whole dashboard. Another user sees and controls only the apps that run under their name, their torrents and quota, and the server's load. nginx passes the name it checked, which swizdash trusts only with its token. An older swizdash still lets only the master in, even when `box install letsencrypt` or `box install nginx` writes its nginx config again.
+- Prowlarr logs at the Info level, as Sonarr, Radarr and Lidarr do, no longer Debug: it left alpha with its 1.0. Existing installs keep their level until `box install nginx` writes its config again, or change it in Prowlarr's Settings > General.
 - `setup.sh`'s final message gives swizdash's address when it is installed. The README explains which web interface is for whom.
 - `box upgrade --all` answers a yes/no question of an upgrade script with its default, also in a terminal, and counts an app whose question has no default as failed. No upgrade it runs asks one today: this keeps a future question from stopping the run. The apps that ask (Deluge, nginx, qBittorrent, rTorrent, Syncthing) are still skipped: run `box upgrade <app>` to answer.
 - Tautulli runs on the system Python on every supported OS (Tautulli supports Python 3.11 and newer): the install no longer builds Python 3.11 with pyenv on Debian 13, Ubuntu 24.04 and 26.04, which took the build toolchain and a 2023 Python that gets no security fixes any more. (#276)
