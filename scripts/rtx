@@ -150,9 +150,15 @@ function _itplugs() {
         cd /srv/rutorrent/plugins
         case "$result" in
             filemanager)
+                if [[ -e /srv/rutorrent/plugins/filemanager ]]; then
+                    echo_warn "filemanager is already installed"
                 # as the ruTorrent install does
-                rutorrent_fm_clone
-                rutorrent_fm_config
+                elif rutorrent_fm_clone; then
+                    rutorrent_fm_config
+                else
+                    echo_error "Could not download filemanager"
+                    rc=1
+                fi
                 ;;
             filemanager-share)
                 if [[ -e /srv/rutorrent/plugins/filemanager-share ]]; then
@@ -174,7 +180,9 @@ function _itplugs() {
                 rc=1
                 ;;
             ratiocolor)
-                if git clone --depth 1 https://github.com/Gyran/rutorrent-ratiocolor ratiocolor > /dev/null 2>&1; then
+                if [[ -e /srv/rutorrent/plugins/ratiocolor ]]; then
+                    echo_warn "ratiocolor is already installed"
+                elif git clone --depth 1 https://github.com/Gyran/rutorrent-ratiocolor ratiocolor > /dev/null 2>&1; then
                     sed -i "s/changeWhat = \"cell-background\";/changeWhat = \"font\";/g" /srv/rutorrent/plugins/ratiocolor/init.js
                 else
                     echo_error "Could not download ratiocolor"
