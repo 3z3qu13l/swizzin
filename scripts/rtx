@@ -28,21 +28,6 @@ function _rtx_restore() {
     rutorrent_git checkout HEAD -- "$1" >> "$log" 2>&1
 }
 
-# Copies one folder of a GitHub repository, what svn did until GitHub dropped it in 2024
-function _rtx_fetch_dir() {
-    local repo=$1 dir=$2 dest=$3 tmp rc
-    if [[ -e $dest ]]; then
-        echo_warn "${dest} is already installed"
-        return 0
-    fi
-    tmp=$(mktemp -d)
-    git clone -q --depth 1 "$repo" "$tmp" >> "$log" 2>&1 &&
-        [[ -d $tmp/$dir ]] && mv "$tmp/$dir" "$dest"
-    rc=$?
-    rm -rf "$tmp"
-    return $rc
-}
-
 # Plugins and themes are listed and restored from the ruTorrent git clone
 function _rtx_check_git() {
     rutorrent_git rev-parse -q --verify HEAD > /dev/null || {
@@ -136,7 +121,7 @@ function _itplugs() {
     # the plugins shipped with the installed ruTorrent but the ones its install drops on purpose,
     # then the third party ones it does not ship
     readarray -t plugs < <(rutorrent_git ls-tree --name-only HEAD plugins/ | sed 's|^plugins/||' | grep -vx -e _cloudflare -e dump)
-    for i in filemanager filemanager-media filemanager-share pausewebui ratiocolor; do
+    for i in filemanager filemanager-media filemanager-share ratiocolor; do
         [[ " ${plugs[*]} " == *" $i "* ]] || plugs+=("$i")
     done
 
@@ -184,10 +169,9 @@ function _itplugs() {
                 fi
                 ;;
             pausewebui)
-                git clone https://github.com/Gyran/rutorrent-pausewebui.git pausewebui > /dev/null 2>&1 || {
-                    echo_error "Could not download pausewebui"
-                    rc=1
-                }
+                # its buttons pass ruTorrent a string, which ruTorrent 5 no longer runs
+                echo_error "pausewebui is no longer offered: its pause and refresh buttons do nothing on ruTorrent 5"
+                rc=1
                 ;;
             ratiocolor)
                 if git clone --depth 1 https://github.com/Gyran/rutorrent-ratiocolor ratiocolor > /dev/null 2>&1; then
@@ -299,7 +283,7 @@ function _itthemes() {
     result=("${arg[@]:1}")
     _rtx_check_git
     installa=()
-    themes=(Acid Agent34 Agent46 Blue club-QuickBox Dark DarkBetter Excel FlatUI_Dark FlatUI_Light FlatUI_Material MaterialDesign Oblivion OblivionBlue)
+    themes=(Acid Blue club-QuickBox Dark DarkBetter Excel MaterialDesign Oblivion OblivionBlue)
 
     # Dynamically create whiptail options:
     # Don't offer to install themes which are installed
@@ -331,13 +315,16 @@ function _itthemes() {
                     rutorrent_club_quickbox || rc=1
                 fi
                 ;;
-            Acid | Agent34 | Agent46 | Blue | Dark | DarkBetter | Excel | FlatUI_Dark | FlatUI_Light | FlatUI_Material | MaterialDesign | Oblivion | OblivionBlue)
-                # ruTorrent's own themes first, then the archived ArtyumX collection (exetico/FlatUI is gone)
-                if ! _rtx_restore "plugins/theme/themes/${result}" &&
-                    ! _rtx_fetch_dir https://github.com/ArtyumX/ruTorrent-Themes "${result}" "${result}"; then
-                    echo_error "Could not download ${result}"
+            Acid | Blue | Dark | DarkBetter | Excel | MaterialDesign | Oblivion | OblivionBlue)
+                if ! _rtx_restore "plugins/theme/themes/${result}"; then
+                    echo_error "${result} is not a theme of the installed ruTorrent"
                     rc=1
                 fi
+                ;;
+            Agent34 | Agent46 | FlatUI_Dark | FlatUI_Light | FlatUI_Material)
+                # from an archived collection made for ruTorrent 3 and 4
+                echo_error "${result} is no longer offered: it does not display correctly on ruTorrent 5"
+                rc=1
                 ;;
             *)
                 echo_error "$result is invalid"
@@ -358,6 +345,7 @@ function _rmthemes() {
     arg=("$@")
     result=("${arg[@]:1}")
     removea=()
+    # with the ones rtx no longer installs, so that copies installed before stay removable
     themes=(Acid Agent34 Agent46 Blue club-QuickBox Dark DarkBetter Excel FlatUI_Dark FlatUI_Light FlatUI_Material MaterialDesign Oblivion OblivionBlue)
     for i in "${themes[@]}"; do
         if [[ -d /srv/rutorrent/plugins/theme/themes/$i ]]; then

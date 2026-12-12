@@ -363,7 +363,7 @@ function _rutorrent_report_changes() {
         echo_warn "These ruTorrent files differ from its release $1, check them or reinstall ruTorrent: ${changed//$'\n'/, }"
     fi
     changed=$(rutorrent_git ls-files --others -- '*.php' '*.user.ini' ':!share' ':!conf/users' ':!plugins/filemanager*' \
-        ':!plugins/ratiocolor' ':!plugins/geoip-dbip' ':!plugins/pausewebui' ':!plugins/theme/themes' 2>> "$log")
+        ':!plugins/ratiocolor' ':!plugins/geoip-dbip' ':!plugins/theme/themes' 2>> "$log")
     if [[ -n $changed ]]; then
         echo_warn "These PHP files are not part of ruTorrent $1, check them or reinstall ruTorrent: ${changed//$'\n'/, }"
     fi
