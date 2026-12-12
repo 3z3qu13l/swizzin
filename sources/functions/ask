@@ -2,9 +2,10 @@
 # ask: Yes/No questions read from the terminal
 
 # ask <question> [Y|N]: returns 0 for yes, 1 for no, asking again until the answer is valid. Without a terminal
-# (dashboard, cron, ssh without -t) it answers the default, or stops the script when the question has none.
+# (dashboard, cron, ssh without -t) or under box upgrade --all it answers the default, or stops the script when
+# the question has none.
 ask() {
-    local prompt default reply
+    local prompt default reply why
 
     if [ "${2:-}" = "Y" ]; then
         prompt="Y/n"
@@ -22,14 +23,20 @@ ask() {
         # Ask the question (not using "read -p" as it uses stderr not stdout)
         echo_query "$1" "$prompt"
 
+        why=
+        if [[ ${SWIZZIN_UPGRADE_ALL:-} == true ]]; then
+            why="box upgrade --all"
         # /dev/tty in case stdin is redirected; a failed read would otherwise ask again forever
-        if ! { read -r reply < /dev/tty; } 2> /dev/null && [ -z "$reply" ]; then
+        elif ! { read -r reply < /dev/tty; } 2> /dev/null && [ -z "$reply" ]; then
+            why="No terminal"
+        fi
+        if [ -n "$why" ]; then
             echo
             if [ -z "$default" ]; then
-                echo_error "No terminal to answer \"$1\": run it from a terminal, or set its variable (unattended.example.env)"
+                echo_error "$why cannot answer \"$1\": run it on its own from a terminal, or set its variable (unattended.example.env)"
                 exit 1
             fi
-            echo_info "No terminal: answered $default"
+            echo_info "$why: answered $default"
             reply=$default
         fi
 
