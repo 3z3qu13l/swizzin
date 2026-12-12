@@ -219,7 +219,7 @@ If necessary, please append the `$log` forward with `2>&1` to redirect all `stde
 ## Python applications
 As a principle, please avoid installing Python2 applications. 
 
-Python apps run in a venv of the system Python, made with `python3_venv` and run with `python3_venv_run` (`sources/functions/python`). Tautulli alone builds its own Python 3.11 with pyenv, from the same file, where the system Python is 3.12 or newer (every supported OS but Debian 12).
+Python apps run in a venv of the system Python, made with `python3_venv` and run with `python3_venv_run` (`sources/functions/python`).
 
 ## Python helpers
 Bash calls the programs; whatever has to parse a structured file or compute a hash goes to Python, in a module of `sources/python` rather than in a `python3 -c '...'` string or a `grep`/`sed` on XML or JSON:
