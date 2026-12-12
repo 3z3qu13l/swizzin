@@ -102,7 +102,6 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | duckdns | | ☐ | — | ☐ | ☐ | | | | | `DUCKDNS_*` | Needs a DuckDNS token; a refused token leaves no `/opt/duckdns` and no cron job; the test reads DuckDNS's last answer in `/opt/duckdns/duck.log` |
 | emby | `/emby/` | ☐ | ☐ | ☐ | ☐ | | | | | `EMBY_PURGE`, `EMBY_DISABLE_OTHER` | Unit `emby-server`; stops Jellyfin; box remove takes back the `box media-access` entries recorded since this version; box remove asks before deleting `/var/lib/emby` (default no) |
 | ffmpeg | | ☐ | — | ☐ | ☐ | | | | | | Refuses to be removed while ruTorrent, Navidrome, Dispatcharr, Superstation or Bazarr is installed |
-| filebrowser | `/filebrowser/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | off nginx https on its port at `/filebrowser`, once the master has an account |
 | filebrowserquantum | `/filebrowserquantum/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
 | flood | `/flood/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | | Unit `flood@<user>`; needs a torrent client; its account (the user's swizzin login, admin, rTorrent socket) made at install, `box adduser` and `box update` (when it cannot be made, that user's Flood is stopped, and disabled at install); without nginx (install, `box adduser`, `box upgrade`, `box remove nginx`) at the root of each user's port, on every address only once every user has their Flood account, else all stay on 127.0.0.1 with a warning; test: fails when a user with `~/.config/flood/env` has `flood@<user>` not enabled |
 | gotify | `/gotify/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | |
@@ -165,10 +164,11 @@ Legend: ☐ to test, — not provided, gen. generic test.
 
 ## Removed applications
 
-These can no longer be installed. Only `box remove` remains, for servers that still have them: rapidleech, xmrig.
+These can no longer be installed. Only `box remove` remains, for servers that still have them: filebrowser, rapidleech, xmrig.
 
 - [ ] On a server that has one (`/install/.<app>.lock`), `box remove <app>` removes it and leaves nothing behind.
-- [ ] `box install <app>` answers "Package <app> not found" (with a hint for rapidleech and xmrig) and exits with `1`.
+- [ ] `box install <app>` answers "Package <app> not found" (with a hint for filebrowser, rapidleech and xmrig) and exits with `1`.
+- [ ] filebrowser: `box update` warns it gets no security fixes and names `box remove filebrowser` then `box install filebrowserquantum`. Until it is removed, `box chpasswd <master>` still changes its password, and `box install nginx`, `box upgrade nginx` and `box remove nginx` still move it behind nginx and back to `https://<server>:<port>/filebrowser`.
 
 ## Commands that are not about one app
 

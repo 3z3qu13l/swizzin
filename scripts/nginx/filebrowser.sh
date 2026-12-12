@@ -2,12 +2,7 @@
 #
 username="$(cut -d: -f1 < /root/.master.info)"
 #
-if [[ -n "$1" && ! -f /install/.filebrowser.lock ]]; then
-    port="$1"
-    _as_user "${username}" "/home/${username}/bin/filebrowser" config set -a "127.0.0.1" -b "/filebrowser" -d "/home/${username}/.config/Filebrowser/filebrowser.db" > /dev/null 2>&1
-fi
-#
-if [[ -z "$1" && -f /install/.filebrowser.lock ]]; then
+if [[ -f /install/.filebrowser.lock ]]; then
     # it locks its database while it runs: already on 127.0.0.1, it is left running on the port it listens on
     # by its pid: FileBrowser Quantum's binary has the same name
     pid=$(systemctl show -p MainPID --value filebrowser)
