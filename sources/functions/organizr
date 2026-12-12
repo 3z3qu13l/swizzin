@@ -7,8 +7,8 @@ function organizr_setup_done() {
     [[ -f /srv/organizr/data/config/config.php || -f /srv/organizr/api/config/config.php ]]
 }
 
-# _organizr_db <php code> <user>: runs the PHP code as www-data with $db, a PDO handle on Organizr's SQLite database,
-# and the user in $argv[3]; stdin goes through to it
+# _organizr_db <php code> <args>...: runs the PHP code as www-data with $db, a PDO handle on Organizr's SQLite
+# database, and the args from $argv[3]; stdin goes through to it
 function _organizr_db() {
     # PHP, not swizlogin.py or _bcrypt: the database path is in config.php, PHP code
     # shellcheck disable=SC2016 # PHP code
@@ -16,47 +16,66 @@ function _organizr_db() {
         $c = include (is_file($argv[1]) ? $argv[1] : $argv[2]);
         $db = new PDO("sqlite:" . rtrim($c["dbLocation"], "/") . "/" . $c["dbName"]);
         $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        '"$1" /srv/organizr/data/config/config.php /srv/organizr/api/config/config.php "$2")
+        '"$1" /srv/organizr/data/config/config.php /srv/organizr/api/config/config.php "${@:2}")
 }
 
-# organizr_set_password <user> <password>: sets the password of Organizr account <user> (case ignored), hashed with
-# bcrypt as Organizr does; the password goes on stdin. Returns 2 when Organizr has no such account, 1 when it fails
+# An Organizr account is swizzin's when organizr_add_user made it: its exact name, the email <user>@localhost and a
+# group below Co-Admin. Any other account of that name (made by hand, imported from Plex, renamed by its owner) is
+# not, and a user running box chpasswd or deluser through sudo must not reach it
+
+# organizr_set_password <user> <password>: sets the password of Organizr account <user>, hashed with bcrypt as
+# Organizr does; the password goes on stdin. The master's is its admin account (name, case ignored); another user's
+# only an account swizzin made. Returns 2 when Organizr has no such account, 1 when it fails
 function organizr_set_password() {
     [[ -n $2 ]] || return 1
+    local master=
+    [[ $1 == "$(_get_master_username)" ]] && master=1
     # shellcheck disable=SC2016 # PHP code
     printf '%s' "$2" | _organizr_db '
-        $s = $db->prepare("UPDATE users SET password = ? WHERE username = ? COLLATE NOCASE");
-        $s->execute([password_hash(stream_get_contents(STDIN), PASSWORD_BCRYPT), $argv[3]]);
+        $hash = password_hash(stream_get_contents(STDIN), PASSWORD_BCRYPT);
+        if ($argv[4] === "1") {
+            $s = $db->prepare("UPDATE users SET password = ? WHERE username = ? COLLATE NOCASE");
+            $s->execute([$hash, $argv[3]]);
+        } else {
+            $s = $db->prepare("UPDATE users SET password = ? WHERE username = ? AND email = ? AND group_id > 1");
+            $s->execute([$hash, $argv[3], $argv[3] . "@localhost"]);
+        }
         exit($s->rowCount() > 0 ? 0 : 2);
-    ' "$1"
+    ' "$1" "$master"
 }
 
 # organizr_add_user <user> <password>: creates Organizr account <user> as its user management page does (default
 # group, bcrypt hash, <user>@localhost email, its gravatar); the password goes on stdin. Returns 2 when the name is
-# taken (case ignored), 1 when it fails
+# taken, 3 when the email is (case ignored), 1 when it fails or the default group is missing or Co-Admin and above
 function organizr_add_user() {
     [[ -n $2 ]] || return 1
     # shellcheck disable=SC2016 # PHP code
     printf '%s' "$2" | _organizr_db '
-        $s = $db->prepare("SELECT 1 FROM users WHERE username = ? COLLATE NOCASE");
-        $s->execute([$argv[3]]);
-        if ($s->fetchColumn()) exit(2);
-        $g = $db->query("SELECT `group`, group_id FROM groups WHERE `default` = 1")->fetch(PDO::FETCH_ASSOC);
         $email = $argv[3] . "@localhost";
+        foreach (["username" => 2, "email" => 3] as $col => $rc) {
+            $s = $db->prepare("SELECT 1 FROM users WHERE $col = ? COLLATE NOCASE");
+            $s->execute([$col === "email" ? $email : $argv[3]]);
+            if ($s->fetchColumn()) exit($rc);
+        }
+        $g = $db->query("SELECT `group`, group_id FROM groups WHERE `default` = 1")->fetch(PDO::FETCH_ASSOC);
+        if (!$g || $g["group_id"] <= 1) {
+            fwrite(STDERR, "Organizr has no default group below Co-Admin\n");
+            exit(1);
+        }
         $db->prepare("INSERT INTO users (username, password, email, `group`, group_id, image, register_date) VALUES (?, ?, ?, ?, ?, ?, ?)")->execute([
-            $argv[3], password_hash(stream_get_contents(STDIN), PASSWORD_BCRYPT), $email, $g["group"] ?? null, $g["group_id"] ?? null,
+            $argv[3], password_hash(stream_get_contents(STDIN), PASSWORD_BCRYPT), $email, $g["group"], $g["group_id"],
             "https://www.gravatar.com/avatar/" . md5($email) . "?s=100&d=mm", gmdate("Y-m-d H:i:s"),
         ]);
     ' "$1"
 }
 
-# organizr_del_user <user>: deletes Organizr account <user> (case ignored) and its login tokens, as its user management
-# page does; never an admin (group 0). Returns 2 when Organizr has no such account, 1 when it fails
+# organizr_del_user <user>: deletes the Organizr account swizzin made for <user> and its login tokens, as Organizr's
+# user management page does. Returns 2 when Organizr has no such account, 1 when it fails
 function organizr_del_user() {
     # shellcheck disable=SC2016 # PHP code
     _organizr_db '
-        $s = $db->prepare("SELECT id FROM users WHERE username = ? COLLATE NOCASE AND group_id IS NOT 0");
-        $s->execute([$argv[3]]);
+        $s = $db->prepare("SELECT id FROM users WHERE username = ? AND email = ? AND group_id > 1");
+        $s->execute([$argv[3], $argv[3] . "@localhost"]);
         $id = $s->fetchColumn();
         if ($id === false) exit(2);
         $db->beginTransaction();

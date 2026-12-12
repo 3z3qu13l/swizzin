@@ -512,7 +512,7 @@ function _deluser() {
                         organizr_del_user "$user" >> "$log" 2>&1
                         case $? in
                             0) ;;
-                            2) echo_log_only "Organizr has no account $user" ;;
+                            2) echo_log_only "Organizr has no account swizzin made for $user" ;;
                             *) echo_warn "Could not remove the Organizr account of $user (see $log)" ;;
                         esac
                     fi
@@ -842,7 +842,7 @@ function _chpasswd() {
                         organizr_set_password "$user" "$pass" >> "$log" 2>&1
                         case $? in
                             0) ;;
-                            2) echo_log_only "Organizr has no account $user" ;;
+                            2) echo_log_only "Organizr has no account swizzin made for $user" ;;
                             *) echo_warn "Could not change the Organizr password of $user (see $log)" ;;
                         esac
                     fi
