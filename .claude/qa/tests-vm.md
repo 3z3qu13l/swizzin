@@ -11,7 +11,8 @@ What "fresh install that succeeds" tests do not see. Drawn from the checklists o
 | permissions, ACLs, sudoers, user folders | 1, 4, 6 |
 | passwords, accounts | 3, 4 |
 | an app's login (added or changed) | 4, 6 |
-| nginx, listen address, proxy | 5, 6 |
+| nginx, listen address, proxy | 5, 6, 7 |
+| a login, an owner, `box adduser`, `deluser` or `chpasswd` | 4, 7 |
 | apt sources, keys, OS versions | 2, 3, 6 |
 
 ## 1. Starting state of the server
@@ -67,6 +68,20 @@ Set the test server up with the default umask (022), unless the umask is what yo
 - [ ] **`box install nginx` again**: nothing a removed app left in `/srv` is served without the site password (`curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1/<app>/`), and apps on their own HTTPS port keep it. [config_rewrite, served_root_leftovers]
 - [ ] **App given a login**: as another local account, `curl` the app's local port without credentials → 401 for every user's instance (an app with a login form: on its API path, `/` redirects to the login page); `systemctl stop` of its unit leaves nothing in `systemctl --failed`; `box test` passes. [app_login_rollout, loopback_trust_multiuser, first_run_wizard]
 - [ ] **Change started from the web terminal** (port 4200): the session is not cut off halfway. [web_terminal_restart]
+
+## 7. Who can reach what
+
+Run with the master, `alice` and `bob` (`box adduser`), on each app the change touches. Use curl with `-w '%{http_code}'` only. Credentials go through `-K -` on stdin and are read from `/root/<user>.info` into variables, never printed. [multi-user access checklist of the review agent, #306, #308]
+
+- [ ] **Site password**: `https://127.0.0.1/<app>/` with the master's, alice's and no login. The codes must match the app's model in the wiki App catalog (Users column): a master-only app refuses alice (401), a per-user app shows each user their own instance.
+- [ ] **The app's own login**: the expected account gets in, every other one is refused.
+- [ ] **Owner chosen at install** (`<APP>_OWNER=alice`, `mylar_owner`, `CALIBRE_LIBRARY_USER`): alice gets in through nginx and in the app, the master does not. `box test <app>` passes. An owner who is not a swizzin user is refused at install.
+- [ ] **`box chpasswd`**:
+  - [ ] the user's new password works everywhere that user logs in, and the old one is refused;
+  - [ ] `box chpasswd <master>` leaves alice's apps alone, and the reverse;
+  - [ ] as alice, `sudo box chpasswd alice <new>` changes no shared or admin account that is not hers (point the role key at alice first, e.g. `swizdb set calibre/library_user alice`).
+- [ ] **Per-user instances**: as alice, the URL or port of bob's instance answers 401 or 403, never bob's data.
+- [ ] **`box deluser alice`** while alice owns an app: refused.
 
 ## Checks at the end of each test
 
