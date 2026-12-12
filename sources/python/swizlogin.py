@@ -173,17 +173,6 @@ def calibreweb_admin_default(db: str) -> bool:
     return bool(row and check_password_hash(row[0] or '', 'admin123'))
 
 
-def calibreweb_kepubify(db: str, folder: str) -> None:
-    """Sets calibre-web's kepubify folder when it is empty: it only looks for one at its first start."""
-    con = sqlite3.connect(db, timeout=30)
-    try:
-        with con:
-            con.execute("UPDATE settings SET config_kepubifypath = ? WHERE COALESCE(config_kepubifypath, '') = ''",
-                        (folder,))
-    finally:
-        con.close()
-
-
 def configobj_login(path: str, section: str, ukey: str, pkey: str, user: str, mode: str, password: str) -> None:
     """The login of a ConfigObj ini (SABnzbd, Medusa, SickChill, SickGear), written with the configobj the app reads,
     which quotes any password right. mode "set", or "own" (fails when the login is someone else's). Without configobj
@@ -225,7 +214,6 @@ COMMANDS: dict[str, tuple[int, Callable[[list[str]], None]]] = {
     'shinkro': (2, lambda a: shinkro_login(a[0], a[1], _stdin().decode('utf-8'))),
     'calibreweb-set-admin': (2, lambda a: calibreweb_set_admin(a[0], a[1], _stdin().decode('utf-8'))),
     'calibreweb-admin-state': (1, lambda a: print('default' if calibreweb_admin_default(a[0]) else 'changed')),
-    'calibreweb-kepubify': (2, lambda a: calibreweb_kepubify(a[0], a[1])),
     'configobj': (6, lambda a: configobj_login(*a[:6], _stdin().decode('utf-8'))),
 }
 

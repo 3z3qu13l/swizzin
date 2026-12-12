@@ -152,7 +152,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | swizdash | port 8444 | ☐ | ☐ | ☐ | ☐ | | | unreachable | | | Needs nginx; Install buttons come from its catalog |
 | syncthing | `/syncthing/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | `SYNCTHING_PURGE` | `box upgrade syncthing` upgrades it from its stable-v2 apt channel; not in `--all`; its web page asks for the master's login (nginx passes it on); off nginx on `http://<server>:8384/` with its own login, stays on 127.0.0.1 while it has none; box remove asks before deleting `~/.local/state/syncthing` and `~/.config/syncthing` of the users it ran for (default no), their synced folders stay |
 | tailscale | | ☐ | — | ☐ | ☐ | | | | amd64, arm64 | `TAILSCALE_AUTHKEY` | VPN; unit `tailscaled`; apt updates it; without the key, the install starts no login: run `tailscale up --reset --accept-dns=false` over SSH (needed after a dashboard install too); the test fails until the server is logged in and up |
-| tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | ☐ | | own port | | | Needs Plex to be useful; login is the master's; runs on the system Python; box update moves an install on pyenv's Python 3.11 to it and deletes `/opt/pyenv` |
+| tautulli | `/tautulli/` | ☐ | — | ☐ | gen. | ☐ | | own port | | | Needs Plex to be useful; login is the master's; runs on the system Python |
 | transfersh | `/transfersh/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | amd64, arm64 | `TRANSFERSH_PURGE` | Needs nginx |
 | transmission | `/transmission/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | own port | | `TRANSMISSION_PURGE`, `TRANSMISSION_SOURCE` | Unit `transmission@<user>`; asks Repo or PPA on Ubuntu 24.04/26.04 only; test: fails when a user with `~/.config/transmission-daemon/settings.json` has `transmission@<user>` not enabled; box remove deletes `settings.json` and asks before deleting the rest of `~/.config/transmission-daemon` (default no), `~/transmission` stays |
 | uptimekuma | port | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | | | |
@@ -164,11 +164,10 @@ Legend: ☐ to test, — not provided, gen. generic test.
 
 ## Removed applications
 
-These can no longer be installed. Only `box remove` remains, for servers that still have them: filebrowser, rapidleech, xmrig.
+These can no longer be installed. Only `box remove` remains, for servers that still have them: rapidleech, xmrig.
 
 - [ ] On a server that has one (`/install/.<app>.lock`), `box remove <app>` removes it and leaves nothing behind.
 - [ ] `box install <app>` answers "Package <app> not found" (with a hint for filebrowser, rapidleech and xmrig) and exits with `1`.
-- [ ] filebrowser: `box update` warns it gets no security fixes and names `box remove filebrowser` then `box install filebrowserquantum`. Until it is removed, `box chpasswd <master>` still changes its password, and `box install nginx`, `box upgrade nginx` and `box remove nginx` still move it behind nginx and back to `https://<server>:<port>/filebrowser`.
 
 ## Commands that are not about one app
 

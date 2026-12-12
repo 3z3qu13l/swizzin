@@ -522,7 +522,7 @@ if [[ -f /install/.calibreweb.lock ]] && grep -q '^ExecStart=.* -i 127\.0\.0\.1'
         systemctl try-restart calibreweb
         _now_open calibre-web "http://<your server>:8083/"
     elif [[ $cw_state == default ]]; then
-        echo_warn "calibre-web's admin still has the default password admin123, so it stays on 127.0.0.1: run box update to give it one"
+        echo_warn "calibre-web's admin still has the default password admin123, so it stays on 127.0.0.1: change it in calibre-web's settings, then run box remove nginx again"
     else
         echo_warn "Could not check calibre-web's admin password (see $log), so it stays on 127.0.0.1: once admin123 no longer logs in, remove -i 127.0.0.1 from ExecStart in /etc/systemd/system/calibreweb.service, then run systemctl daemon-reload && systemctl restart calibreweb"
     fi
@@ -575,23 +575,6 @@ for app in autobrr netronome qui shinkro; do
         fi
     done
 done
-
-# File Browser at the same path on its own HTTPS port, once the master has an account in it
-if [[ -f /install/.filebrowser.lock ]]; then
-    fb=(_as_user "$master" "/home/${master}/bin/filebrowser")
-    fbdb=/home/${master}/.config/Filebrowser/filebrowser.db
-    active=$(systemctl is-active filebrowser)
-    # it locks its database while it runs
-    systemctl stop filebrowser
-    if ! "${fb[@]}" users find "$master" -d "$fbdb" > /dev/null 2>&1; then
-        echo_warn "File Browser has no account for ${master}, so it stays on 127.0.0.1: run box chpasswd ${master} to create it, then box install nginx"
-    elif "${fb[@]}" config set -a 0.0.0.0 -d "$fbdb" >> "$log" 2>&1; then
-        echo_warn "File Browser is now on https://<your server>:$("${fb[@]}" config cat -d "$fbdb" 2>> "$log" | awk '/Port:/ {print $2}')/filebrowser, open to the network with a self-signed certificate and its own login"
-    else
-        echo_warn "File Browser still only listens on 127.0.0.1 (see $log)"
-    fi
-    [[ $active == active ]] && systemctl start filebrowser
-fi
 
 # Jellyfin at the same path on its own HTTPS port, once its first-run wizard is done: whoever finishes it is admin
 if [[ -f /install/.jellyfin.lock ]] && grep -q '<string>127\.0\.0\.1</string>' /etc/jellyfin/network.xml; then
