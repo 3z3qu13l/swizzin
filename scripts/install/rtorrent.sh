@@ -83,7 +83,6 @@ WorkingDirectory=/home/%i/
 [Install]
 WantedBy=multi-user.target
 EOF
-    systemctl enable -q --now rtorrent@${user} 2>> $log
 }
 
 export DEBIAN_FRONTEND=noninteractive
@@ -117,13 +116,19 @@ else
     echo_info "Installing rtorrent with apt-get"
     rtorrent_apt
 fi
-echo_progress_start "Making ${user} directory structure"
-_makedirs
-echo_progress_done
-echo_progress_start "setting up rtorrent.rc"
-_rconf
 _systemd
-echo_progress_done
+# every swizzin user gets an instance, as box adduser gives one to a user added later; each its own port range
+for user in $(_get_user_list); do
+    echo_progress_start "Setting up rTorrent for ${user}"
+    port=$((RANDOM % 64025 + 1024))
+    portend=$((port + 1500))
+    if _makedirs && _rconf; then
+        systemctl enable -q --now rtorrent@${user} 2>> $log
+        echo_progress_done "rTorrent set up for ${user}"
+    else
+        echo_warn "rTorrent is not set up for ${user} and is not started"
+    fi
+done
 
 echo_success "rTorrent installed"
 touch /install/.rtorrent.lock
