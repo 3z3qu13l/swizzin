@@ -373,7 +373,7 @@ function apt_key_install() {
     key=$(mktemp) || return 1
     if curl -fsSL --connect-timeout 15 --max-time 60 "$url" -o "$tmp" >> "$log" 2>&1 && gpg --show-keys "$tmp" > /dev/null 2>> "$log"; then
         # the keyring's folder is created only when missing: install -d also resets the mode of one that exists
-        # (x2go's keyring in /tmp made it 755)
+        # (a keyring given in /tmp made it 755)
         if grep -q -- '-----BEGIN PGP' "$tmp"; then
             gpg --dearmor --yes -o "$key" "$tmp" >> "$log" 2>&1
         else
