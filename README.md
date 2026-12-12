@@ -1,6 +1,6 @@
 ![swizzin](http://i.imgur.com/JZlDKP1.png)
 
-[![CodeFactor](https://www.codefactor.io/repository/github/liaralabs/swizzin/badge)](https://www.codefactor.io/repository/github/liaralabs/swizzin) [![Discord](https://img.shields.io/discord/577667871727943696?logo=discord&logoColor=white)](https://discord.gg/sKjs9UM)  ![GitHub](https://img.shields.io/github/license/liaralabs/swizzin) ![GitHub commit activity](https://img.shields.io/github/commit-activity/m/liaralabs/swizzin) ![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/liaralabs/swizzin)
+[![Discord](https://img.shields.io/discord/577667871727943696?logo=discord&logoColor=white)](https://discord.gg/sKjs9UM)  ![GitHub](https://img.shields.io/github/license/3z3qu13l/swizzin) ![GitHub commit activity](https://img.shields.io/github/commit-activity/m/3z3qu13l/swizzin) ![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/3z3qu13l/swizzin)
 
 # 3.15.0 Stable
 
@@ -32,10 +32,6 @@ Box has been revamped to reduce and consolidate the amount of commands you need 
 You can either use the quick installation method (recommended) or you can wile out with installations options using the advanced setup.
 ### Quick Start
 Just paste this in your terminal as root and go! This will ask you all the necessary questions to get you set up. Use your arrow keys, tab (to go to next field), space (to select) and enter (to confirm) to navigate the interactive boxes.
-
-You can see what that looks like here:
-
-<!-- [![asciicast](https://asciinema.org/a/iz7DBvcNXcgbYWddIJmzoWMCv.svg)](https://asciinema.org/a/iz7DBvcNXcgbYWddIJmzoWMCv) -->
 
 Using `wget`:
 ```shell
