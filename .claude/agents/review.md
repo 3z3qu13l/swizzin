@@ -89,6 +89,26 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 6. **Docs**: commands in `README`, `docs/` or `CHANGELOG` that would fail or hurt a server if copied as written, and claims the code does not back.
 7. **Maintainability**: only if it really hurts readability or duplicates a function from `sources/functions`.
 
+## Multi-user access: checklist
+
+Run it on every diff that touches a login, a password, an owner, nginx auth, `box adduser|deluser|chpasswd`, sudoers or a test that logs in. Issues #306 and #308 passed earlier reviews and were found by chance.
+
+1. **Name the app's model** from its install script, read in full: one instance per user, one instance with an account per user, master only, or one owner chosen at install (`<APP>_OWNER`, a swizdb `<app>/owner` or `library_user` key). Every later check uses that identity.
+2. **Same identity everywhere.** For that identity, list where it is used and check they all agree:
+   - the nginx file (`htpasswd.<who>` or `/etc/htpasswd`, which holds every user);
+   - the app's own login;
+   - the `_chpasswd` branch;
+   - the login `box test` uses (`check_nginx` takes a user: the master is only the default);
+   - `box adduser`/`deluser`;
+   - `box remove nginx` (the login the app falls back on).
+   One of them still on the master while the app follows an owner is the #306 bug.
+3. **Shared account tied to a role that can move.** An admin account several people can be given (calibre-web's `admin`, an app's owner) may be changed only by a step that proves the old password. Every non-master user may run `sudo box chpasswd <self>` with a password of their choice (`_write_user_sudoers` in `sources/functions/users`). A role key can also be rewritten by another install (`CALIBRE_LIBRARY_USER`). This is the #308 bug.
+4. **Single instance behind `/etc/htpasswd`.** Every swizzin user passes that file. The app must then have a login of its own limited to the right account, or hold nothing personal.
+5. **An owner or role must be a swizzin user** (`/root/<user>.info` exists). Otherwise nginx has no password file for them, and the app gets no login.
+6. **Per-user instances.** A user must never reach another user's instance: check the nginx routing by `$remote_user`, the sockets, and the ports on 127.0.0.1 with the app's own login.
+
+The report then carries a table built from the source: app → model → nginx file → app login → `box chpasswd` → test login → affected. It covers the changed apps and every other app with the same model. Grep only locates them; read each one.
+
 ## A login added or changed: checklist
 
 The VM tests of December 2026 found these after the reviews had passed:
