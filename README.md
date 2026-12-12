@@ -1,27 +1,26 @@
 ![swizzin](http://i.imgur.com/JZlDKP1.png)
 
-[![Discord](https://img.shields.io/discord/577667871727943696?logo=discord&logoColor=white)](https://discord.gg/sKjs9UM)  ![GitHub](https://img.shields.io/github/license/3z3qu13l/swizzin) ![GitHub commit activity](https://img.shields.io/github/commit-activity/m/3z3qu13l/swizzin) ![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/3z3qu13l/swizzin)
+[![Release](https://img.shields.io/github/v/release/3z3qu13l/swizzin)](https://github.com/3z3qu13l/swizzin/releases/latest) ![GitHub](https://img.shields.io/github/license/3z3qu13l/swizzin) ![GitHub commit activity](https://img.shields.io/github/commit-activity/m/3z3qu13l/swizzin) ![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/3z3qu13l/swizzin)
 
-# 3.15.0 Stable
+# 4.0.0
 
-[website](https://swizzin.ltd) \| [docs](https://swizzin.ltd/getting-started) \| [discord](https://discord.gg/bDFqAUF)
+[release notes](https://github.com/3z3qu13l/swizzin/releases/latest) \| [changelog](CHANGELOG.md) \| [app catalog](https://github.com/3z3qu13l/swizzin/wiki/App-catalog) \| [upstream docs](https://swizzin.ltd/getting-started)
 
-Please use [Discord](https://discord.gg/bDFqAUF) for all community functions, and [GitHub discussions](https://github.com/swizzin/swizzin/discussions) for feature requests and to raise issues.
+For this fork, report bugs and ask for apps or features in its [GitHub issues](https://github.com/3z3qu13l/swizzin/issues). Upstream swizzin's Discord and discussions support upstream swizzin only.
 
 ## About this fork
 
-This is [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), a fork of [swizzin/swizzin](https://github.com/swizzin/swizzin). Changes are made and reviewed here, nothing is pushed upstream. Compared to upstream it adds:
+This is [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), a fork of [swizzin/swizzin](https://github.com/swizzin/swizzin) 3.15.0. Changes are made and reviewed here, nothing is pushed upstream. Version 4.0.0 is its first release; the [release notes](https://github.com/3z3qu13l/swizzin/releases/tag/v4.0.0) sum it up and the [changelog](CHANGELOG.md) has every detail. Compared to upstream:
 
--   **swizdash** (`box install swizdash`): a web dashboard from [3z3qu13l/swizzin-dashboard](https://github.com/3z3qu13l/swizzin-dashboard) on its own HTTPS port (8444 by default). Every user logs in with their own password: the master manages the whole server, each other user only their own apps (see [swizdash, the web dashboard](#swizdash-the-web-dashboard)). It starts, stops and opens the apps, installs and removes them with `box`, lists every torrent of rTorrent, qBittorrent, Transmission and Deluge, and shows the system: live usage, 30 days of history, traffic, hardware, RAID and SMART, Fail2Ban, pending updates. It runs unprivileged, with a root helper that checks every request.
--   **rTorrent / libtorrent 0.16.28** in the version menu. `.rtorrent.rc` is converted to the renamed commands, and back, on `box upgrade rtorrent` ([#3](https://github.com/3z3qu13l/swizzin/pull/3)).
--   **rTorrent 0.15 and 0.16 only**: 0.9.6 to 0.10.0 are no longer offered (`RTORRENT_VERSION` must name one of the menu's versions), and `box rtx` supports ruTorrent 5 and later.
--   **Pending upstream pull requests**: security fixes, a new fancyindex theme and File Browser fixes ([#1](https://github.com/3z3qu13l/swizzin/pull/1)).
--   **File Browser retired**: archived upstream with no more security fixes, it is no longer installed; `box install filebrowserquantum` replaces it ([#5](https://github.com/3z3qu13l/swizzin/pull/5), swizzin/swizzin#1243).
--   **Ubuntu 26.04** (resolute) support: nginx no longer asks for `php-opcache`, which PHP 8.5 builds in, and Deluge's libtorrent links the jitterentropy library that Ubuntu's OpenSSL needs.
--   **Ombi 4.53**: the package's install script fails on every OS, since it still looks for a file the package moved. `box install ombi` works around it. After an `apt upgrade` of an existing Ombi to 4.53, run `box update` to finish it.
--   **`box rtx` without svn**: plugins and themes install again, since GitHub [shut down svn in 2024](https://github.blog/changelog/2024-01-08-subversion-has-been-sunset/). ruTorrent's own ones are restored from its local copy ([#7](https://github.com/3z3qu13l/swizzin/pull/7), swizzin/swizzin#1193, swizzin/swizzin#1233).
--   **ruTorrent theme**: [club-QuickBox](https://github.com/QuickBox/club-QuickBox) is installed with ruTorrent, and each user can pick it in ruTorrent's settings (the default theme is unchanged). It comes from swizzin's fork, [3z3qu13l/club-QuickBox](https://github.com/3z3qu13l/club-QuickBox) (branch `main`), which keeps the torrent list from jumping back up when the system asks for reduced motion. Existing installs can add it with `box rtx`, and `box update` moves a theme cloned from QuickBox to the fork. If GitHub cannot provide it, the copy kept in `sources/vendor` is installed instead, and `box update` switches back to GitHub once it is reachable.
--   **No `/<user>` XMLRPC location**: it let every PHP app behind nginx drive each user's rTorrent, which runs any command it is sent. External rTorrent clients (Sonarr, Radarr, autobrr, Transdroid, nzb360) use `https://<host>/rutorrent/plugins/httprpc/action.php` with the user's login, ruTorrent being required. Without ruTorrent, only the user (and Flood, which runs as them) reaches the socket.
+-   **swizdash replaces the swizzin panel**: a web dashboard from [3z3qu13l/swizzin-dashboard](https://github.com/3z3qu13l/swizzin-dashboard) where every user logs in with their own password (see [swizdash, the web dashboard](#swizdash-the-web-dashboard)).
+-   **Security**: apps that let the first visitor create the admin, or answered without a login, get the master's login at install, and `box chpasswd` keeps it in sync. Other local accounts can no longer use another user's apps on 127.0.0.1, see passwords in the process list, or make root write through a link in their home.
+-   **Who gets what**: the torrent clients, ruTorrent, Flood, qui, autobrr and WireGuard run once per user; every other app serves the master only. The [app catalog](https://github.com/3z3qu13l/swizzin/wiki/App-catalog) says it for each app.
+-   **New apps**: Decluttarr, Dispatcharr, Gotify, Listenarr, Maintainerr, Notifiarr, Requestrr, Seerr, Sportarr, Superstation IPTV, Tailscale, transfer.sh and Uptime Kuma.
+-   **Versions**: rTorrent / libtorrent 0.15 and 0.16 only (0.16.28 in the menu; `.rtorrent.rc` is converted on `box upgrade rtorrent`), qBittorrent 5.2, Syncthing v2, FileBrowser Quantum in place of File Browser, which is archived upstream.
+-   **ruTorrent**: `box rtx` works without svn and with ruTorrent 5; the [club-QuickBox](https://github.com/3z3qu13l/club-QuickBox) theme is installed for each user to pick; peer countries come from DB-IP's free database. There is no `/<user>` XMLRPC location: it let every PHP app behind nginx drive each user's rTorrent. External rTorrent clients (Sonarr, Radarr, autobrr, Transdroid, nzb360) use `https://<host>/rutorrent/plugins/httprpc/action.php` with the user's login.
+-   **Platforms**: Debian 12/13 and Ubuntu 24.04/26.04, on amd64 and arm64 only.
+-   **Ombi 4.53**: its package's install script fails on every OS; `box install ombi` works around it, and after an `apt upgrade` of an existing Ombi to 4.53, `box update` finishes it.
+-   **New box commands**: `box upgrade --all`, `box uninstall`, `box fix-downloads`, `box media-access`.
 
 ## What is swizzin?
 Swizzin is a light, modular seedbox solution that can be installed on Debian 12/13 or Ubuntu 24.04/26.04. The QuickBox package repo has been ported over for your installing pleasure.
@@ -68,8 +67,6 @@ swizdash is for every user, each with their own password. The master manages the
 It replaces the original swizzin panel.
 
 ### Advanced setup
-
-_This feature is fresh AF! If you'd like to help us improve this, please chat with us in the Discord_
 
 There's a whole bunch of options for the setup.sh to achieve custom/unattended setups, which you can read all about [in this article](https://swizzin.ltd/guides/advanced-setup). Here are a couple of examples what you can do with it.
 
@@ -126,9 +123,9 @@ What stays: the users, their homes and files (the master keeps sudo), and the pa
 
 ## Support and Help
 
-If you have any questions, please read the [documentation](https://swizzin.ltd/getting-started) first. If you still have questions or would like to bounce some ideas off other humans, feel free to join us in [discord](https://discord.gg/bDFqAUF).
+Upstream swizzin's [documentation](https://swizzin.ltd/getting-started) still describes most commands; this README, the [app catalog](https://github.com/3z3qu13l/swizzin/wiki/App-catalog) and the [changelog](CHANGELOG.md) cover what the fork changed.
 
-Do not use GitHub issues for technical support or feature requests. GitHub issues are only to be used to report bugs and other issues with the project
+For this fork, open a [GitHub issue](https://github.com/3z3qu13l/swizzin/issues) for a bug, an app or a feature. Upstream's Discord supports upstream swizzin only.
 
 ## This is my box. There are many like it, but this one is mine
 Box is a great tool, but it didn't quite do everything I wanted it to. That's why I've upgraded it and added a few commands intended to make your life a bit easier.
@@ -166,6 +163,4 @@ Box functions:
 
 
 ## Contributing
-We welcome any bug fixes, improvements or new applications submitted through Pull Requests. We have a short [Contributing guideline](CONTRIBUTING.md) that we'd like you to consult before so that we can keep our code clean and organized and keep your submissions supported properly.
-
-We're more than happy to talk about any changes to our codebase on the Discord server which you can find an invite link to on the top of this page.
+Bug fixes, improvements and new applications are welcome as Pull Requests on this fork. Please read the [Contributing guideline](CONTRIBUTING.md) first: it keeps the code clean and the scripts safe on shared servers. To discuss a change, open an issue.
