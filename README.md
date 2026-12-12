@@ -12,7 +12,7 @@ Please use [Discord](https://discord.gg/bDFqAUF) for all community functions, an
 
 This is [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), a fork of [swizzin/swizzin](https://github.com/swizzin/swizzin). Changes are made and reviewed here, nothing is pushed upstream. Compared to upstream it adds:
 
--   **swizdash** (`box install swizdash`): a web dashboard from [3z3qu13l/swizzin-dashboard](https://github.com/3z3qu13l/swizzin-dashboard) on its own HTTPS port (8444 by default, master login). It starts, stops and opens the apps, installs and removes them with `box`, lists every torrent of rTorrent, qBittorrent, Transmission and Deluge, and shows the system: live usage, 30 days of history, traffic, hardware, RAID and SMART, Fail2Ban, pending updates. It runs unprivileged, with a root helper that checks every request.
+-   **swizdash** (`box install swizdash`): a web dashboard from [3z3qu13l/swizzin-dashboard](https://github.com/3z3qu13l/swizzin-dashboard) on its own HTTPS port (8444 by default). Only the master account can log in: it installs and removes apps as root (see [swizdash or the panel](#swizdash-or-the-panel)). It starts, stops and opens the apps, installs and removes them with `box`, lists every torrent of rTorrent, qBittorrent, Transmission and Deluge, and shows the system: live usage, 30 days of history, traffic, hardware, RAID and SMART, Fail2Ban, pending updates. It runs unprivileged, with a root helper that checks every request.
 -   **rTorrent / libtorrent 0.16.28** in the version menu. `.rtorrent.rc` is converted to the renamed commands, and back, on `box upgrade rtorrent` ([#3](https://github.com/3z3qu13l/swizzin/pull/3)).
 -   **rTorrent 0.15 and 0.16 only**: 0.9.6 to 0.10.0 are no longer offered (`RTORRENT_VERSION` must name one of the menu's versions), and `box rtx` supports ruTorrent 5 and later.
 -   **Pending upstream pull requests**: security fixes, a new fancyindex theme and File Browser fixes ([#1](https://github.com/3z3qu13l/swizzin/pull/1)).
@@ -61,6 +61,12 @@ Since the inclusion of mandatory cracklib checks, we've seen an uptick in users 
 
 More info [here](https://unix.stackexchange.com/questions/7013/why-do-we-use-su-and-not-just-su)
 
+
+### swizdash or the panel
+
+-   **swizdash** is for the server's admin: only the master account logs in, and it manages the whole server (install, remove, upgrade, start and stop any app, logs, system health). It keeps its own port (8444 by default): it runs actions as root and refuses requests that do not come from its own address, which the apps on the main site must not share.
+-   **The panel** (`box install panel`, the original swizzin web panel) is for every user: each one logs in with their own password, sees their own apps, and can restart them. It cannot install or remove apps. It serves `https://<server>/`.
+-   On a server with other users, install both.
 
 ### Advanced setup
 
