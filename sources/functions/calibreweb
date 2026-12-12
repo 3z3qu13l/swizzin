@@ -37,12 +37,12 @@ function kepubify_install() {
     tmp_cleanup_add "$kepubify"
     if ! url=$(github_release_asset pgaskin/kepubify "/kepubify-linux-${arch}$") ||
         ! curl -fsSL --connect-timeout 10 --max-time 120 "$url" -o "$kepubify" >> "$log" 2>&1; then
-        echo_warn "Could not download kepubify, Kobo conversion is not available"
+        echo_warn "Could not download kepubify, Kobo conversion is not available: install it as /opt/kepubify/kepubify-linux-64bit, then set /opt/kepubify in calibre-web's Admin page, Edit Basic Configuration, External binaries"
         return 1
     fi
     # calibre-web only runs a kepubify named kepubify-linux-64bit or -32bit, whatever the architecture
     if ! install -D -o root -g root -m 755 "$kepubify" /opt/kepubify/kepubify-linux-64bit >> "$log" 2>&1; then
-        echo_warn "Could not install kepubify in /opt/kepubify, Kobo conversion is not available"
+        echo_warn "Could not install kepubify in /opt/kepubify, Kobo conversion is not available (see $log)"
         return 1
     fi
     ln -sfn /opt/kepubify/kepubify-linux-64bit /usr/local/bin/kepubify

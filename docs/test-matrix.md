@@ -167,7 +167,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 These can no longer be installed. Only `box remove` remains, for servers that still have them: rapidleech, xmrig.
 
 - [ ] On a server that has one (`/install/.<app>.lock`), `box remove <app>` removes it and leaves nothing behind.
-- [ ] `box install <app>` answers "Package <app> not found" (with a hint for filebrowser, rapidleech and xmrig) and exits with `1`.
+- [ ] `box install <app>` answers "Package <app> not found" (with a hint for rapidleech and xmrig; filebrowser and homepage, no longer listed, also answer with a hint) and exits with `1`.
 
 ## Commands that are not about one app
 
