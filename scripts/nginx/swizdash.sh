@@ -21,9 +21,11 @@ master=$(_get_master_username)
 # Every swizzin user logs in from 0.1.27, which shows a user their own apps only and the rest to the master.
 # An older swizdash trusts whoever nginx lets in: it keeps the master's password file
 # (a box install letsencrypt or nginx runs this script without upgrading swizdash).
-logins=/etc/htpasswd
-if [[ $(printf '%s\n' 0.1.27 "$(jq -r .version /opt/swizdash/package.json 2> /dev/null)" | sort -V | head -1) != 0.1.27 ]]; then
-    logins=/etc/htpasswd.d/htpasswd.${master}
+# A version it cannot read counts as older.
+logins=/etc/htpasswd.d/htpasswd.${master}
+version=$(jq -r .version /opt/swizdash/package.json 2> /dev/null)
+if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $(printf '%s\n' 0.1.27 "$version" | sort -V | head -1) == 0.1.27 ]]; then
+    logins=/etc/htpasswd
 fi
 # box remove nginx deletes it with /etc/nginx: written again from swizdash's own token
 if [[ ! -s /etc/nginx/swizdash-token.conf ]]; then
