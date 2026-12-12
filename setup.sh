@@ -369,6 +369,9 @@ function _post() {
         if [[ ! -f /install/.panel.lock ]]; then
             echo_info "Expect a 403 forbidden error on the root domain, since you did not install the panel."
         fi
+        if [[ -f /install/.swizdash.lock ]]; then
+            echo_info "swizdash is at https://${ip}:$(grep -oP 'listen \K[0-9]+' /etc/nginx/sites-enabled/swizdash | head -1), only ${user} can log in to it"
+        fi
     fi
 
     if [[ -f /install/.deluge.lock ]]; then
