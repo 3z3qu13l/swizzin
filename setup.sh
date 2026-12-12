@@ -370,7 +370,7 @@ function _post() {
             echo_info "Expect a 403 forbidden error on the root domain, since you did not install the panel."
         fi
         if [[ -f /install/.swizdash.lock ]]; then
-            echo_info "swizdash is at https://${ip}:$(grep -oP 'listen \K[0-9]+' /etc/nginx/sites-enabled/swizdash | head -1), only ${user} can log in to it"
+            echo_info "swizdash is at https://${ip}:$(grep -oP 'listen \K[0-9]+' /etc/nginx/sites-enabled/swizdash | head -1), every user logs in to it with their own password"
         fi
     fi
 

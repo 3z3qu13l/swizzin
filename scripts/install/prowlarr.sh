@@ -22,7 +22,6 @@ app_binary="${app_name^}"
 #Remove any dashes in appname per FS
 app_lockname="${app_name//-/}"
 app_branch="master"
-#ToDo: Update branch
 
 _install_prowlarr() {
     apt_install "${app_reqs[@]}"

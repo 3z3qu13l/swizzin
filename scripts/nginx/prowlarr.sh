@@ -36,6 +36,4 @@ location ~ ^/$app_baseurl(/[0-9]+)?/api(/|\$) {
 }
 ARRNGINX
 
-# Set to Debug as this is alpha software
-# ToDo: Logs back to Info
-servarr_nginx_config "$app_name" "$app_port" "$app_sslport" "$app_branch" debug
+servarr_nginx_config "$app_name" "$app_port" "$app_sslport" "$app_branch" info

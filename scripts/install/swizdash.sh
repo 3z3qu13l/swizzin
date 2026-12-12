@@ -40,4 +40,4 @@ echo_progress_done
 
 touch /install/.swizdash.lock
 echo_success "swizdash installed"
-echo_info "swizdash is available at https://<your server>:$(grep -oP 'listen \K[0-9]+' /etc/nginx/sites-enabled/swizdash | head -1), log in with your swizzin master credentials"
+echo_info "swizdash is available at https://<your server>:$(grep -oP 'listen \K[0-9]+' /etc/nginx/sites-enabled/swizdash | head -1), every user logs in with their own swizzin password, the master manages the server"
