@@ -12,7 +12,7 @@ What "fresh install that succeeds" tests do not see. Drawn from the checklists o
 | passwords, accounts | 3, 4 |
 | an app's login (added or changed) | 4, 6 |
 | nginx, listen address, proxy | 5, 6, 7 |
-| a login, an owner, `box adduser`, `deluser` or `chpasswd` | 4, 7 |
+| a login, `box adduser`, `deluser` or `chpasswd` | 4, 7 |
 | apt sources, keys, OS versions | 2, 3, 6 |
 
 ## 1. Starting state of the server
@@ -75,13 +75,11 @@ Run with the master, `alice` and `bob` (`box adduser`), on each app the change t
 
 - [ ] **Site password**: `https://127.0.0.1/<app>/` with the master's, alice's and no login. The codes must match the app's model in the wiki App catalog (Users column): a master-only app refuses alice (401), a per-user app shows each user their own instance.
 - [ ] **The app's own login**: the expected account gets in, every other one is refused.
-- [ ] **Owner chosen at install** (`<APP>_OWNER=alice`, `mylar_owner`, `CALIBRE_LIBRARY_USER`): alice gets in through nginx and in the app, the master does not. `box test <app>` passes. An owner who is not a swizzin user is refused at install.
 - [ ] **`box chpasswd`**:
   - [ ] the user's new password works everywhere that user logs in, and the old one is refused;
   - [ ] `box chpasswd <master>` leaves alice's apps alone, and the reverse;
-  - [ ] as alice, `sudo box chpasswd alice <new>` changes no shared or admin account that is not hers (point the role key at alice first, e.g. `swizdb set calibre/library_user alice`).
+  - [ ] as alice, `sudo box chpasswd alice <new>` changes no shared or admin account that is not hers.
 - [ ] **Per-user instances**: as alice, the URL or port of bob's instance answers 401 or 403, never bob's data.
-- [ ] **`box deluser alice`** while alice owns an app: refused.
 
 ## Checks at the end of each test
 

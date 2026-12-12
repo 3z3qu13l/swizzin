@@ -3,9 +3,7 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-if ! user="$(swizdb get sonarr/owner)"; then
-    user=$(grep User= /etc/systemd/system/sonarr.service | cut -d= -f2)
-fi
+user=$(_get_master_username)
 # its series database and settings stay unless the master asks; SONARR_PURGE=yes answers without a question
 if [[ $SONARR_PURGE == yes ]] || { [[ -z $SONARR_PURGE ]] && ask "Delete Sonarr's database and settings in /home/${user}/.config/Sonarr?" N; }; then purge=true; fi
 
@@ -18,5 +16,4 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx >> "$log" 2>&1
 fi
 
-swizdb clear sonarr/owner
 rm /install/.sonarr.lock

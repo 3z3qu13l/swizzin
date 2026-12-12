@@ -14,21 +14,16 @@ if [[ ! -f /install/.nginx.lock ]]; then
 fi
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
-#shellcheck source=sources/functions/organizr
-. /etc/swizzin/sources/functions/organizr
 
 ###################################
 
 phpv=$(php_service_version)
 sock="php${phpv}-fpm"
 
-# Until its setup is done, the master's site password stays in front. --setup: while the install runs the setup
-# itself, only the server reaches it
-auth=""
+# The master's site password in front. --setup: while the install runs the setup itself, only the server reaches it
+auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);"
 if [[ $1 == --setup ]]; then
     auth="allow 127.0.0.1; allow ::1; deny all;"
-elif ! organizr_setup_done; then
-    auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);"
 fi
 
 cat > /etc/nginx/apps/organizr.conf << ORGNGINX

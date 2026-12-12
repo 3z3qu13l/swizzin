@@ -12,10 +12,8 @@ remove_unit mylar
 rm_if_exists /opt/mylar
 rm_if_exists /opt/.venv/mylar
 rm_if_exists /install/.mylar.lock
-mylar_owner=$(swizdb get mylar/owner)
-[[ -n $mylar_owner ]] && rm_as_user "$mylar_owner" "/home/${mylar_owner}/.config/mylar"
-
-swizdb clear mylar/owner
+master=$(_get_master_username)
+rm_as_user "$master" "/home/${master}/.config/mylar"
 
 if [[ -f /install/.nginx.lock ]]; then
     rm_if_exists /etc/nginx/apps/mylar.conf

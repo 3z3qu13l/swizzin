@@ -10,7 +10,7 @@
 _install_radarr() {
     apt_install curl mediainfo sqlite3 python3
 
-    radarrConfDir="/home/$RADARR_OWNER/.config/Radarr"
+    radarrConfDir="/home/$user/.config/Radarr"
 
     echo_progress_start "Downloading release archive"
     dlurl=$(servarr_url "https://radarr.servarr.com/v1/update/master/updatefile?os=linux&runtime=netcore") || exit 1
@@ -37,13 +37,13 @@ After=syslog.target network.target
 
 [Service]
 # Change the user and group variables here.
-User=${RADARR_OWNER}
-Group=${RADARR_OWNER}
+User=${user}
+Group=${user}
 
 Type=simple
 
 # Change the path to Radarr here if it is in a different location for you.
-ExecStart=/opt/Radarr/Radarr -nobrowser -data=/home/$RADARR_OWNER/.config/Radarr/
+ExecStart=/opt/Radarr/Radarr -nobrowser -data=/home/$user/.config/Radarr/
 TimeoutStopSec=20
 KillMode=process
 Restart=on-failure
@@ -58,7 +58,7 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 EOF
-    chown -R "$RADARR_OWNER":"$RADARR_OWNER" /opt/Radarr
+    chown -R "$user":"$user" /opt/Radarr
     systemctl -q daemon-reload
     systemctl enable --now -q radarr
     sleep 1
@@ -87,13 +87,14 @@ _nginx_radarr() {
         echo_progress_done "Nginx configured"
     else
         echo_info "Radarr will be available on port 7878"
-        # on every address without nginx: its own login, its owner's, is the only one
-        servarr_login_on radarr "$RADARR_OWNER" "$(_get_user_password "$RADARR_OWNER")" ||
+        # on every address without nginx: its own login, the master's, is the only one
+        servarr_login_on radarr "$user" "$(_get_user_password "$user")" ||
             echo_warn "Radarr has no login of its own (see $log): anyone reaching port 7878 can use it. Set one in its Settings > General"
     fi
 }
 
-RADARR_OWNER=$(servarr_install_owner radarr "$RADARR_OWNER") || exit 1
+servarr_config_dir radarr || exit 1
+user=$(_get_master_username)
 
 _install_radarr
 _nginx_radarr

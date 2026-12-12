@@ -15,10 +15,10 @@
 #shellcheck source=sources/functions/servarr
 . /etc/swizzin/sources/functions/servarr
 
-LIDARR_OWNER=$(servarr_install_owner lidarr "$LIDARR_OWNER") || exit 1
+servarr_config_dir lidarr || exit 1
+user=$(_get_master_username)
 
 _lidarr_install() {
-    user="$LIDARR_OWNER"
     apt_install mediainfo sqlite3 libchromaprint-tools python3
 
     echo_progress_start "Downloading release archive"
@@ -93,8 +93,8 @@ _lidarr_nginx() {
         echo_progress_done "Nginx configured"
     else
         echo_info "Lidarr will run on port 8686"
-        # on every address without nginx: its own login, its owner's, is the only one
-        servarr_login_on lidarr "$LIDARR_OWNER" "$(_get_user_password "$LIDARR_OWNER")" ||
+        # on every address without nginx: its own login, the master's, is the only one
+        servarr_login_on lidarr "$user" "$(_get_user_password "$user")" ||
             echo_warn "Lidarr has no login of its own (see $log): anyone reaching port 8686 can use it. Set one in its Settings > General"
     fi
 }

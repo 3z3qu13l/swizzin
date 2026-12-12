@@ -418,7 +418,7 @@ function _adduser() {
     echo "D /var/run/${user} 0750 ${user} ${user} -" >> /etc/tmpfiles.d/"${user}".conf
     systemd-tmpfiles /etc/tmpfiles.d/"${user}".conf --create >> $log 2>&1
 
-    for app in rtorrent rutorrent deluge autobrr shinkro flood netronome nzbget lounge transmission wireguard organizr qbittorrent qui; do
+    for app in rtorrent rutorrent deluge autobrr flood transmission wireguard qbittorrent qui; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 deluge)
@@ -429,8 +429,8 @@ function _adduser() {
                         echo_warn "Deluge was not set up for ${user} and is not started (see $log)"
                     fi
                     ;;
-                lounge | organizr | rutorrent | wireguard)
-                    # no <app>@user unit: The Lounge and ruTorrent serve every user, Wireguard starts its own interface
+                rutorrent | wireguard)
+                    # no <app>@user unit: ruTorrent serves every user, Wireguard starts its own interface
                     /usr/local/bin/swizzin/install/${app}.sh "${user}" || echo_warn "${app^} was not set up for ${user} (see $log)"
                     ;;
                 *)
@@ -476,18 +476,6 @@ function _deluser() {
         echo_error "Error: user ${user} not found. Exiting."
         exit 1
     fi
-    # Refused before anything is touched. An app that runs as them (an *arr, Mylar or Calibre owner) would restart
-    # forever, then run as the next account of that name on an empty config.
-    local key app
-    for key in /var/lib/swizzin/db/*/owner /var/lib/swizzin/db/calibre/library_user; do
-        [[ -f $key && $(head -c 64 "$key") == "$user" ]] || continue
-        app=${key#/var/lib/swizzin/db/}
-        app=${app%%/*}
-        if [[ $app == calibre ]] && compgen -G "/install/.calibre*.lock" > /dev/null || [[ -f /install/.${app}.lock ]]; then
-            echo_error "${user} owns ${app}: remove ${app}, or install it again for another user, then run box deluser again"
-            exit 1
-        fi
-    done
     # rm -r would go into a disk mounted in the home and delete what is on it. Their rclone mounts end with rclone@ below.
     local mounted
     mounted=$(findmnt -rno TARGET,FSTYPE | awk -v h="/home/${user}/" 'index($1, h) == 1 && $2 != "fuse.rclone" {print $1}' | head -3 | tr '\n' ' ')
@@ -509,7 +497,7 @@ function _deluser() {
         ask "Are you sure you want to continue?" N || exit 1
     fi
 
-    for app in rtorrent rutorrent deluge flood nzbget lounge transmission wireguard organizr qbittorrent autobrr shinkro netronome qui; do
+    for app in rtorrent rutorrent deluge flood transmission wireguard qbittorrent autobrr qui; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 deluge)
@@ -517,28 +505,6 @@ function _deluser() {
                     rm -rf /etc/nginx/conf.d/${user}.deluge.conf
                     eval systemctl disable ${app}@${user}
                     eval systemctl stop ${app}@${user}
-                    ;;
-                lounge)
-                    su -s /bin/sh lounge -c "thelounge remove ${user}" > /dev/null
-                    # Also when that failed: the next account of that name would get this login. thelounge remove keeps the
-                    # messages it logged (sqlite and text). Deleted as lounge, which owns the folders.
-                    runuser -u lounge -- rm -rf /opt/lounge/.thelounge/users/"${user:?}".json /opt/lounge/.thelounge/logs/"${user}" /opt/lounge/.thelounge/logs/"${user}".sqlite3 /opt/lounge/.thelounge/logs/"${user}".sqlite3-wal /opt/lounge/.thelounge/logs/"${user}".sqlite3-shm
-                    ;;
-                nzbget)
-                    systemctl disable -q --now nzbget@"${user}" >> "$log" 2>&1
-                    # the login nginx sent for them (root's file); its line is `  \<user> "Basic ..."`, . matches the \
-                    sed -i "/^  .${user} \"/d" /etc/nginx/conf.d/0-nzbget-auth.conf 2> /dev/null
-                    ;;
-                organizr)
-                    . /etc/swizzin/sources/functions/organizr
-                    if organizr_setup_done; then
-                        organizr_del_user "$user" >> "$log" 2>&1
-                        case $? in
-                            0) ;;
-                            2) echo_log_only "Organizr has no account swizzin made for $user" ;;
-                            *) echo_warn "Could not remove the Organizr account of $user (see $log)" ;;
-                        esac
-                    fi
                     ;;
                 rutorrent)
                     rm -rf /srv/rutorrent/conf/users/${user}
@@ -645,9 +611,9 @@ function _chpasswd() {
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 lidarr | prowlarr | radarr | sonarr)
-                    # the app's login is its owner's, with or without nginx; a login of another name is the admin's
-                    . /etc/swizzin/sources/functions/servarr
-                    if [[ $user == "$(servarr_owner "$app")" ]]; then
+                    # one login, the master's, with or without nginx; a login of another name is the admin's
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/servarr
                         servarr_set_login "$app" "$user" "$pass" own || echo_warn "${app^} keeps its password: its login may be another user's (see $log)"
                     fi
                     ;;
@@ -659,16 +625,15 @@ function _chpasswd() {
                     fi
                     ;;
                 calibrecs)
-                    # the library's owner is its swizzin account
-                    if [[ $user == "$(swizdb get calibre/library_user 2> /dev/null || echo "$master")" ]]; then
+                    # one account, the master's
+                    if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/calibrecs
                         calibrecs_set_login "$user" "$pass" || echo_warn "Could not change the Calibre content server password (see $log)"
                     fi
                     ;;
                 calibreweb)
-                    # its admin account has the library user's password: changed only from that user's old one, so a
-                    # user the library was given to later cannot take over an admin set up for someone else
-                    if [[ $user == "$(swizdb get calibre/library_user 2> /dev/null || echo "$master")" ]]; then
+                    # its admin account has the master's password: changed only from the old one, as one set by hand stays
+                    if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/calibreweb
                         cwactive=$(systemctl is-active calibreweb)
                         # it writes its settings back from memory: app.db is changed while it is stopped
@@ -686,8 +651,8 @@ function _chpasswd() {
                     fi
                     ;;
                 mylar)
-                    # one login, its owner's, the one nginx passes on
-                    if [[ $user == "$(swizdb get mylar/owner)" ]]; then
+                    # one login, the master's, the one nginx passes on
+                    if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/mylar
                         mylar_set_login "$user" "$pass" own || echo_warn "Mylar keeps its password: its login may be another user's (see $log)"
                     fi
@@ -844,8 +809,11 @@ function _chpasswd() {
                         echo_warn "Could not change the autobrr password (see $log)"
                     ;;
                 shinkro)
-                    . /etc/swizzin/sources/functions/shinkro
-                    shinkro_set_password "$user" "$pass" || echo_warn "Could not change the shinkro password (see $log)"
+                    # only the master has shinkro
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/shinkro
+                        shinkro_set_password "$user" "$pass" || echo_warn "Could not change the shinkro password (see $log)"
+                    fi
                     ;;
                 deluge)
                     dactive=$(systemctl is-active deluged@${user})
@@ -865,12 +833,18 @@ function _chpasswd() {
                     [[ $dwactive == active ]] && systemctl start deluge-web@${user} >> $log 2>&1
                     ;;
                 lounge)
-                    su -s /bin/sh lounge -c "thelounge reset $user " <<< "${pass}" >> $log 2>&1 ||
-                        echo_warn "Could not change the password of $user in The Lounge (see $log)"
+                    # only the master has a Lounge account
+                    if [[ $user == "$master" ]]; then
+                        su -s /bin/sh lounge -c "thelounge reset $user " <<< "${pass}" >> $log 2>&1 ||
+                            echo_warn "Could not change the password of $user in The Lounge (see $log)"
+                    fi
                     ;;
                 netronome)
-                    echo -n "$pass" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user" >> "$log" 2>&1 ||
-                        echo_warn "Could not change the netronome password (see $log)"
+                    # only the master has Netronome
+                    if [[ $user == "$master" ]]; then
+                        echo -n "$pass" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user" >> "$log" 2>&1 ||
+                            echo_warn "Could not change the netronome password (see $log)"
+                    fi
                     ;;
                 qui)
                     . /etc/swizzin/sources/functions/qui
@@ -883,14 +857,17 @@ function _chpasswd() {
                     fi
                     ;;
                 organizr)
-                    . /etc/swizzin/sources/functions/organizr
-                    if organizr_setup_done; then
-                        organizr_set_password "$user" "$pass" >> "$log" 2>&1
-                        case $? in
-                            0) ;;
-                            2) echo_log_only "Organizr has no account swizzin made for $user" ;;
-                            *) echo_warn "Could not change the Organizr password of $user (see $log)" ;;
-                        esac
+                    # its admin is the master
+                    if [[ $user == "$master" ]]; then
+                        . /etc/swizzin/sources/functions/organizr
+                        if organizr_setup_done; then
+                            organizr_set_password "$pass" >> "$log" 2>&1
+                            case $? in
+                                0) ;;
+                                2) echo_warn "Organizr has no account named $user: its password is unchanged" ;;
+                                *) echo_warn "Could not change the Organizr password of $user (see $log)" ;;
+                            esac
+                        fi
                     fi
                     ;;
                 qbittorrent)

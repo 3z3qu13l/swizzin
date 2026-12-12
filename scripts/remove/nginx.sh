@@ -130,12 +130,11 @@ if [[ -f /install/.deluge.lock ]]; then
     done
 fi
 
-# Each user's NZBGet back on its own port, open to the network, HTTPS too, as installed without nginx: it has its own
-# password
+# NZBGet back on its own port, open to the network, HTTPS too, as installed without nginx: it has its own password
 if [[ -f /install/.nzbget.lock ]]; then
     #shellcheck source=sources/functions/nzbget
     . /etc/swizzin/sources/functions/nzbget
-    for u in $(_get_user_list); do
+    for u in $(_get_master_username); do
         conf=/home/${u}/nzbget/nzbget.conf
         _as_user "$u" grep -qsx 'ControlIP=127.0.0.1' "$conf" || continue
         p=$(nzbget_password "$u") && [[ $p != tegbzn6789 ]]
@@ -396,8 +395,8 @@ if [[ -f /install/.jfago.lock ]]; then
     fi
 fi
 
-# The apps below back on every address, at the same path, once they have a login of their own: the master's (or the
-# owner's) is given to those that have none. Otherwise they stay on 127.0.0.1, out of reach
+# The apps below back on every address, at the same path, once they have a login of their own: the master's is given
+# to those that have none. Otherwise they stay on 127.0.0.1, out of reach
 master=$(_get_master_username)
 masterpass=$(_get_user_password "$master")
 # _now_open <app> <url>: says where the app is now
@@ -409,18 +408,17 @@ _now_open() {
 . /etc/swizzin/sources/functions/servarr
 for app in sonarr radarr lidarr prowlarr; do
     [[ -f /install/.${app}.lock ]] || continue
-    owner=$(servarr_owner "$app")
-    xml=/home/${owner}/.config/${app^}/config.xml
-    # its owner's login, as behind nginx, in place of none
+    xml=/home/${master}/.config/${app^}/config.xml
+    # the master's login, as behind nginx, in place of none
     if [[ $(servarr_login_method "$app") == None ]]; then
-        servarr_login_on "$app" "$owner" "$(_get_user_password "$owner")" ||
-            echo_warn "${app^} could not get the login of ${owner}, its owner (see $log)"
+        servarr_login_on "$app" "$master" "$masterpass" ||
+            echo_warn "${app^} could not get the login of ${master} (see $log)"
     fi
     if [[ $(servarr_login_method "$app") =~ ^(Forms|Basic)$ ]]; then
         active=$(systemctl is-active "$app")
         # it writes config.xml when it stops
         [[ $active == active ]] && systemctl stop "$app"
-        (cd / && runuser -u "$owner" -- sed -i 's#<BindAddress>127.0.0.1</BindAddress>#<BindAddress>*</BindAddress>#' "$xml")
+        (cd / && runuser -u "$master" -- sed -i 's#<BindAddress>127.0.0.1</BindAddress>#<BindAddress>*</BindAddress>#' "$xml")
         [[ $active == active ]] && systemctl start "$app"
         url=$(servarr_api "$app") && url=${url% *} && _now_open "${app^}" "${url/127.0.0.1/<your server>}/"
     else
@@ -474,14 +472,13 @@ done
 if [[ -f /install/.mylar.lock ]]; then
     #shellcheck source=sources/functions/mylar
     . /etc/swizzin/sources/functions/mylar
-    owner=$(swizdb get mylar/owner)
-    mylar_has_login "$owner" || mylar_set_login "$owner" "$(_get_user_password "$owner")" own
-    if mylar_has_login "$owner"; then
+    mylar_has_login "$master" || mylar_set_login "$master" "$masterpass" own
+    if mylar_has_login "$master"; then
         active=$(systemctl is-active mylar)
         [[ $active == active ]] && systemctl stop mylar
-        (cd / && runuser -u "$owner" -- sed -i 's/^http_host = .*/http_host = 0.0.0.0/' "/home/${owner}/.config/mylar/config.ini")
+        (cd / && runuser -u "$master" -- sed -i 's/^http_host = .*/http_host = 0.0.0.0/' "/home/${master}/.config/mylar/config.ini")
         [[ $active == active ]] && systemctl start mylar
-        _now_open Mylar "http://<your server>:$(mylar_port "$owner")/mylar/"
+        _now_open Mylar "http://<your server>:$(mylar_port "$master")/mylar/"
     else
         echo_warn "Mylar has no login of its own, so it stays on 127.0.0.1 (see $log)"
     fi
@@ -533,7 +530,7 @@ if [[ -f /install/.calibreweb.lock ]] && grep -q '^ExecStart=.* -i 127\.0\.0\.1'
     fi
 fi
 
-# The Lounge has its own login for each user
+# The Lounge has its own login, the master's
 if [[ -f /install/.lounge.lock ]] && _as_user lounge grep -qs 'host: "127.0.0.1",' /opt/lounge/.thelounge/config.js; then
     if _rewrite_file lounge /opt/lounge/.thelounge/config.js sed -e 's/host: "127\.0\.0\.1",/host: undefined,/' -e 's/reverseProxy: true,/reverseProxy: false,/'; then
         systemctl try-restart lounge
@@ -561,7 +558,7 @@ if [[ -f /install/.qbittorrent.lock ]]; then
     done
 fi
 
-# Each user's autobrr, Netronome, qui and shinkro have had their login since their install. autobrr goes to the root
+# Each user's autobrr and qui, and the master's Netronome and shinkro, have had their login since their install. autobrr goes to the root
 # of its port: its default (legacy) base URL mode only works behind a proxy that strips /autobrr/
 for app in autobrr netronome qui shinkro; do
     [[ -f /install/.${app}.lock ]] || continue

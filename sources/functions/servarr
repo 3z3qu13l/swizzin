@@ -1,5 +1,5 @@
 #!/bin/bash
-# *arr apps (Sonarr, Radarr, Lidarr, Prowlarr): download URL for this architecture, owner of the install,
+# *arr apps (Sonarr, Radarr, Lidarr, Prowlarr), run by the master: download URL for this architecture, config folder,
 # config.xml, local URL and API key (also Sportarr's), the login in the app, the settings swizzin enforces behind nginx
 
 # servarr_url <urlbase>: prints the download URL with &arch= for this architecture. Fails with a message on another architecture
@@ -14,51 +14,24 @@ function servarr_url() {
     esac
 }
 
-# servarr_owner <app> [<owner>]: prints the owner given, else the one stored in swizdb (<app>/owner), else the master. Returns 1 when the caller must store it (swizdb set): it never fails
-function servarr_owner() {
-    if [[ -n $2 ]]; then
-        echo "$2"
+# servarr_config_dir <app>: for an install: creates the master's ~/.config/<App> as the master. Fails with an error when
+# it cannot (a link planted there): the install stops before it downloads or writes anything
+function servarr_config_dir() {
+    local master
+    master=$(_get_master_username)
+    if ! _as_user "$master" mkdir -p "/home/${master}/.config/${1^}" >> "$log" 2>&1; then
+        echo_error "${master} cannot create /home/${master}/.config/${1^}: ${1^} was not installed"
         return 1
     fi
-    swizdb get "$1/owner" && return 0
-    _get_master_username
-    return 1
-}
-
-# servarr_install_owner <app> [<owner>]: for an install: prints the owner (servarr_owner), after creating its
-# ~/.config/<App> as the owner and storing the owner in swizdb. Fails with an error, nothing stored, when the owner is
-# not a swizzin user or cannot create that folder (a link planted there): the install stops before it downloads or
-# writes anything
-function servarr_install_owner() {
-    local owner store=0
-    owner=$(servarr_owner "$1" "$2") || store=1
-    # nginx asks for the owner's password (/etc/htpasswd.d), and the app gets it as its login
-    if [[ ! -f /root/${owner}.info ]]; then
-        echo_error "${owner} is not a swizzin user (box adduser): ${1^} was not installed" >&2
-        return 1
-    fi
-    if ! _as_user "$owner" mkdir -p "/home/${owner}/.config/${1^}" >> "$log" 2>&1; then
-        echo_error "${owner} cannot create /home/${owner}/.config/${1^}: ${1^} was not installed" >&2
-        return 1
-    fi
-    if ((store)); then
-        echo_info "Setting ${1^} owner = $owner" >&2
-        swizdb set "$1/owner" "$owner"
-    fi
-    echo "$owner"
 }
 
 # servarr_config <app>: prints the config.xml of an *arr app (lidarr, prowlarr, radarr, sonarr, sportarr),
-# read as its owner, so that root never follows a link planted there. Fails when it cannot be read
+# read as the master, so that root never follows a link planted there. Fails when it cannot be read
 function servarr_config() {
-    local owner
-    if [[ $1 == sportarr ]]; then
-        owner=$(_get_master_username)
-        _as_user "$owner" cat "/home/${owner}/.config/sportarr/config.xml" 2> /dev/null
-    else
-        owner=$(servarr_owner "$1")
-        _as_user "$owner" cat "/home/${owner}/.config/${1^}/config.xml" 2> /dev/null
-    fi
+    local master dir=${1^}
+    master=$(_get_master_username)
+    [[ $1 == sportarr ]] && dir=sportarr
+    _as_user "$master" cat "/home/${master}/.config/${dir}/config.xml" 2> /dev/null
 }
 
 # servarr_api <app>: prints "<local URL> <API key>" of an *arr app swizzin installed (lidarr, prowlarr, radarr,
@@ -78,16 +51,16 @@ function servarr_api() {
     echo "http://127.0.0.1:${port}${base:+/$base} ${key}"
 }
 
-# _servarr_login <app> <user> <mode> [<password>]: the login of an *arr app in its database, as the app's owner, mode
+# _servarr_login <app> <user> <mode> [<password>]: the login of an *arr app in its database, as the master, mode
 # "set" or "own" (swizlogin.py servarr_login)
 function _servarr_login() {
-    local owner code
-    owner=$(servarr_owner "$1")
+    local master code
+    master=$(_get_master_username)
     code=$(swizpy_code swizlogin) || return 1
     # 10000 rounds, as the releases swizzin installs (Sonarr main among them); a release that wants more hashes again
     # at the next login
-    printf '%s' "$4" | (cd / && runuser -u "$owner" -- python3 -I -c "$code" servarr \
-        "/home/${owner}/.config/${1^}/${1}.db" "$2" 10000 "$3") >> "$log" 2>&1
+    printf '%s' "$4" | (cd / && runuser -u "$master" -- python3 -I -c "$code" servarr \
+        "/home/${master}/.config/${1^}/${1}.db" "$2" 10000 "$3") >> "$log" 2>&1
 }
 
 # servarr_test_login <app>: for box test: fails unless the app refuses its interface data (initialize.json, which holds
@@ -141,15 +114,15 @@ function servarr_set_login() {
 # its settings (no nginx, or an install from before December 2026). Stops the app while it writes, starts it again if
 # it ran. Fails as servarr_set_login, config.xml then left alone
 function servarr_login_on() {
-    local app=$1 owner active ret=0
-    owner=$(servarr_owner "$app")
+    local app=$1 master active ret=0
+    master=$(_get_master_username)
     active=$(systemctl is-active "$app")
     # it writes config.xml when it stops
     [[ $active == active ]] && systemctl stop "$app"
     if servarr_set_login "$app" "$2" "$3"; then
-        (cd / && runuser -u "$owner" -- sed -i -e '/<AuthenticationMethod[ >/]/d' -e '/<AuthenticationRequired[ >/]/d' \
+        (cd / && runuser -u "$master" -- sed -i -e '/<AuthenticationMethod[ >/]/d' -e '/<AuthenticationRequired[ >/]/d' \
             -e 's#^</Config>#  <AuthenticationMethod>Forms</AuthenticationMethod>\n  <AuthenticationRequired>Enabled</AuthenticationRequired>\n</Config>#' \
-            "/home/${owner}/.config/${app^}/config.xml") || ret=1
+            "/home/${master}/.config/${app^}/config.xml") || ret=1
     else
         ret=1
     fi
@@ -159,11 +132,11 @@ function servarr_login_on() {
 
 # servarr_nginx_config <app> <port> <ssl port> <branch> <log level>: behind nginx, makes an *arr app swizzin
 # installed (lidarr, prowlarr, radarr, sonarr) answer on 127.0.0.1:<port> under /<app>, with an API key and a
-# login: its owner's (Forms), the one nginx asks, unless one is already on. config.xml is rewritten
+# login: the master's (Forms), the one nginx asks, unless one is already on. config.xml is rewritten
 # from these values only when one of them is wrong (UrlBase with or without slashes), the app restarted once if it ran
 function servarr_nginx_config() {
-    local app=$1 port=$2 owner xml apikey base auth active pass stopped="" config branch loglevel
-    owner=$(servarr_owner "$app")
+    local app=$1 port=$2 master xml apikey base auth active pass stopped="" config branch loglevel
+    master=$(_get_master_username)
     xml=$(servarr_config "$app")
     apikey=$(xml_value ApiKey <<< "$xml")
     # written back into config.xml: only the 32 hex characters the app makes, else the app makes a new key
@@ -174,15 +147,15 @@ function servarr_nginx_config() {
     auth=$(servarr_login_method "$app")
     active=$(systemctl is-active "$app")
     if [[ $auth != Forms && $auth != Basic ]]; then
-        # the owner's login in the app too: other local accounts reach 127.0.0.1 without going through nginx. Stopped
+        # the master's login in the app too: other local accounts reach 127.0.0.1 without going through nginx. Stopped
         # here for config.xml too, which the app writes when it stops; not without a password, which is refused
-        pass=$(_get_user_password "$owner")
+        pass=$(_get_user_password "$master")
         if [[ -n $pass && $active == active ]]; then
             systemctl stop -q "$app"
             stopped=1
         fi
         auth=Forms
-        if ! servarr_set_login "$app" "$owner" "$pass"; then
+        if ! servarr_set_login "$app" "$master" "$pass"; then
             auth=None
             echo_warn "${app^} has no login of its own (see $log): any local account can open it on 127.0.0.1. Set one in its Settings > General"
         fi
@@ -206,8 +179,8 @@ function servarr_nginx_config() {
         echo_log_only "Stopping $app"
         systemctl stop -q "$app"
     fi
-    # as the owner: root would follow a link planted in place of config.xml
-    printf '%s\n' "${config[@]}" | _as_user "$owner" tee "/home/${owner}/.config/${app^}/config.xml" > /dev/null
+    # as the master: root would follow a link planted in place of config.xml
+    printf '%s\n' "${config[@]}" | _as_user "$master" tee "/home/${master}/.config/${app^}/config.xml" > /dev/null
     if [[ $active == active ]]; then
         systemctl start -q "$app"
     fi

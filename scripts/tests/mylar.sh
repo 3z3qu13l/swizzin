@@ -10,12 +10,12 @@
 check_service "mylar" || BAD=true
 # nginx/mylar.sh writes the port from a variable, so get_port cannot read it there. Not curled: behind nginx
 # Mylar answers under /mylar only, and check_nginx queries that
-if ! port=$(mylar_port "$(swizdb get mylar/owner)"); then
+if ! port=$(mylar_port "$(_get_master_username)"); then
     echo_warn "Couldn't read Mylar's port"
     BAD=true
 elif ! check_port "$port"; then
     BAD=true
 fi
-check_nginx "mylar" "" "$(swizdb get mylar/owner)" || BAD=true
+check_nginx "mylar" || BAD=true
 
 evaluate_bad "mylar"

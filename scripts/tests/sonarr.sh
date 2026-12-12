@@ -6,7 +6,7 @@
 . /etc/swizzin/sources/functions/servarr
 
 check_service "sonarr" || BAD=true
-check_nginx "sonarr" "" "$(servarr_owner sonarr)" || BAD=true
+check_nginx "sonarr" || BAD=true
 servarr_test_login "sonarr" || BAD=true
 
 evaluate_bad "sonarr"
