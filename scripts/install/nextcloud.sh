@@ -51,7 +51,7 @@ _nextcloud_db_found() {
 inst=$(which mysql)
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ ! -f /install/.nginx.lock ]]; then
-    echo_error "Web server not detected. Please install nginx and restart panel install."
+    echo_error "Web server not detected. Install nginx, then install Nextcloud again."
     exit 1
 else
     master=$(_get_master_username)

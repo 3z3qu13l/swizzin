@@ -3,7 +3,7 @@
 # Author: hwcltjn
 
 if [[ ! -f /install/.nginx.lock ]]; then
-    echo_error "Web server not detected. Please install nginx and restart panel install."
+    echo_error "Web server not detected. Install nginx, then install LibreSpeed again."
     exit 1
 fi
 

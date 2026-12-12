@@ -12,7 +12,7 @@ Please use [Discord](https://discord.gg/bDFqAUF) for all community functions, an
 
 This is [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), a fork of [swizzin/swizzin](https://github.com/swizzin/swizzin). Changes are made and reviewed here, nothing is pushed upstream. Compared to upstream it adds:
 
--   **swizdash** (`box install swizdash`): a web dashboard from [3z3qu13l/swizzin-dashboard](https://github.com/3z3qu13l/swizzin-dashboard) on its own HTTPS port (8444 by default). Every user logs in with their own password: the master manages the whole server, each other user only their own apps (see [swizdash or the panel](#swizdash-or-the-panel)). It starts, stops and opens the apps, installs and removes them with `box`, lists every torrent of rTorrent, qBittorrent, Transmission and Deluge, and shows the system: live usage, 30 days of history, traffic, hardware, RAID and SMART, Fail2Ban, pending updates. It runs unprivileged, with a root helper that checks every request.
+-   **swizdash** (`box install swizdash`): a web dashboard from [3z3qu13l/swizzin-dashboard](https://github.com/3z3qu13l/swizzin-dashboard) on its own HTTPS port (8444 by default). Every user logs in with their own password: the master manages the whole server, each other user only their own apps (see [swizdash, the web dashboard](#swizdash-the-web-dashboard)). It starts, stops and opens the apps, installs and removes them with `box`, lists every torrent of rTorrent, qBittorrent, Transmission and Deluge, and shows the system: live usage, 30 days of history, traffic, hardware, RAID and SMART, Fail2Ban, pending updates. It runs unprivileged, with a root helper that checks every request.
 -   **rTorrent / libtorrent 0.16.28** in the version menu. `.rtorrent.rc` is converted to the renamed commands, and back, on `box upgrade rtorrent` ([#3](https://github.com/3z3qu13l/swizzin/pull/3)).
 -   **rTorrent 0.15 and 0.16 only**: 0.9.6 to 0.10.0 are no longer offered (`RTORRENT_VERSION` must name one of the menu's versions), and `box rtx` supports ruTorrent 5 and later.
 -   **Pending upstream pull requests**: security fixes, a new fancyindex theme and File Browser fixes ([#1](https://github.com/3z3qu13l/swizzin/pull/1)).
@@ -24,7 +24,7 @@ This is [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), a fork of [swiz
 -   **No `/<user>` XMLRPC location**: it let every PHP app behind nginx drive each user's rTorrent, which runs any command it is sent. External rTorrent clients (Sonarr, Radarr, autobrr, Transdroid, nzb360) use `https://<host>/rutorrent/plugins/httprpc/action.php` with the user's login, ruTorrent being required. Without ruTorrent, only the user (and Flood, which runs as them) reaches the socket.
 
 ## What is swizzin?
-Swizzin is a light, modular seedbox solution that can be installed on Debian 12/13 or Ubuntu 24.04/26.04. The QuickBox package repo has been ported over for your installing pleasure, including the panel -- if you so choose!
+Swizzin is a light, modular seedbox solution that can be installed on Debian 12/13 or Ubuntu 24.04/26.04. The QuickBox package repo has been ported over for your installing pleasure.
 
 Box has been revamped to reduce and consolidate the amount of commands you need to remember to manage your seedbox. More on this below. In addition to that, additional add-on packages can be installed during installation. No need to wait until the installer finishes! Now with unattended installs!
 
@@ -62,10 +62,10 @@ Since the inclusion of mandatory cracklib checks, we've seen an uptick in users 
 More info [here](https://unix.stackexchange.com/questions/7013/why-do-we-use-su-and-not-just-su)
 
 
-### swizdash or the panel
+### swizdash, the web dashboard
 
--   **swizdash** is for every user, each with their own password. The master manages the whole server: install, remove, upgrade, start and stop any app, logs, system health. Another user sees only their own apps (their rTorrent, Deluge, qBittorrent…, ruTorrent and the download listings), starts, stops and restarts them, reads their logs, and sees their own torrents and quota and the server's load. It keeps its own port (8444 by default): it runs actions as root and refuses requests that do not come from its own address, which the apps on the main site must not share.
--   **The panel** (`box install panel`, the original swizzin web panel) lets each user see and restart their own apps; it cannot install or remove apps. It serves `https://<server>/`.
+swizdash is for every user, each with their own password. The master manages the whole server: install, remove, upgrade, start and stop any app, logs, system health. Another user sees only their own apps (their rTorrent, Deluge, qBittorrent…, ruTorrent and the download listings), starts, stops and restarts them, reads their logs, and sees their own torrents and quota and the server's load. It keeps its own port (8444 by default): it runs actions as root and refuses requests that do not come from its own address, which the apps on the main site must not share.
+It replaces the original swizzin panel.
 
 ### Advanced setup
 
@@ -81,7 +81,7 @@ sudo bash swizzin/setup.sh --local
 
 Want to specify the user and their password? And the packages to have installed? Use the `--user` and `--pass` flags, and add packages as arguments!
 ```bash
-bash /etc/swizzin/setup.sh --unattend qbittorrent nginx panel --user tester --pass test1234
+bash /etc/swizzin/setup.sh --unattend qbittorrent nginx swizdash --user tester --pass test1234
 ```
 
 Want something a bit more complex, specify package install variables, don't want a super long command to type, and store the configuration? Use the `--env` flag with your custom `env` file! (see the [unattended.example.env](unattended.example.env) file for an example)
