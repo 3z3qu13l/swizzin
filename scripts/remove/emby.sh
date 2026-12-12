@@ -12,9 +12,6 @@ if [[ $(dpkg-query -W -f='${db:Status-Status}' emby-server 2> /dev/null) == inst
 fi
 # before the purge: it may delete the account, and its entries would stay under its uid, for the next account to get it
 _media_access_drop emby >> "$log" 2>&1
-if [[ -f /etc/apt/sources.list.d/emby-server.list ]]; then
-    rm /etc/apt/sources.list.d/emby-server.list
-fi
 rm -rf /opt/emby-server
 # its library database, metadata and settings stay, with the account that owns them, unless the master asks;
 # EMBY_PURGE=yes answers without a question

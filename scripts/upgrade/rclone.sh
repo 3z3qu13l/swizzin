@@ -6,6 +6,8 @@ if [[ ! -f /install/.rclone.lock ]]; then
     exit 1
 fi
 
+# box install rclone's answer, if still exported: rclone reads it as its --allow-other flag and fails on "yes"
+unset RCLONE_ALLOW_OTHER
 before=$(/usr/bin/rclone version 2> /dev/null | head -n 1)
 echo_progress_start "Updating rclone"
 if ! /usr/bin/rclone selfupdate >> "$log" 2>&1; then

@@ -1,5 +1,5 @@
 #!/bin/bash
-# LibreSpeed upgrader: the latest release, also in place of the git clone of master older installs made
+# LibreSpeed upgrader: the latest release
 
 if [[ ! -f /install/.librespeed.lock ]]; then
     echo_error "LibreSpeed doesn't appear to be installed!"

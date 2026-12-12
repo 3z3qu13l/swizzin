@@ -12,12 +12,6 @@ if [[ $(systemctl is-active lounge) == "active" ]]; then
     echo_progress_done
 fi
 
-if ! command -v yarn > /dev/null 2>&1; then
-    #shellcheck source=sources/functions/npm
-    . /etc/swizzin/sources/functions/npm
-    yarn_install
-fi
-
 if ! /usr/bin/yarn --non-interactive global upgrade thelounge >> "$log" 2>&1; then
     echo_error "Lounge failed to update, please investigate the logs"
     exit 1

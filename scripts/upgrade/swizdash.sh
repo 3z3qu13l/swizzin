@@ -14,8 +14,6 @@ if [[ -z $SWIZDASH_ARCHIVE && $(jq -r .version "${swizdash_dir}/package.json" 2>
     exit 0
 fi
 
-# ss checks who listens on a port before the helper sends a password there (0.1.21)
-command -v ss > /dev/null || apt_install iproute2
 swizdash_download
 swizdash_token
 swizdash_ptrace

@@ -4,9 +4,8 @@
 
 librespeed_dir=/srv/librespeed
 
-# Prints the release installed in $librespeed_dir (6.3.1), nothing for the git clone of master older installs made
+# Prints the release installed in $librespeed_dir (6.3.1)
 function librespeed_installed_version() {
-    [[ -d $librespeed_dir/.git ]] && return 0
     jq -r '.version // empty' "$librespeed_dir/package.json" 2> /dev/null
 }
 

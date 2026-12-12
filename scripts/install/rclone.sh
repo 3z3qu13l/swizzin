@@ -23,14 +23,18 @@ apt_install fuse
 
 # user_allow_other is system wide: any user could then mount a FUSE filesystem readable by nginx (www-data)
 # and use its fake links to get files www-data can read served to them.
-case $RCLONE_ALLOW_OTHER in
+# rclone reads every RCLONE_* variable as one of its own flags, and "yes" is no boolean to it: every rclone command
+# run with it exported fails
+answer=$RCLONE_ALLOW_OTHER
+unset RCLONE_ALLOW_OTHER
+case $answer in
     yes | no) ;;
     "")
         if whiptail --title "rclone: let other services read the mount" --defaultno --yesno "Do you want services such as Plex, Emby or Jellyfin to read the rclone mount (~/cloud)?\n\nWARNING: this sets user_allow_other in /etc/fuse.conf, which lets ANY user on this server mount a FUSE filesystem that other accounts can read. A user can use it to make the web server hand them files they should not see (other users' served folders, /etc/htpasswd).\n\nAnswer Yes only if every user of this server is trusted." 17 78; then
-            RCLONE_ALLOW_OTHER=yes
+            answer=yes
         fi
         ;;
-    *) echo_warn "RCLONE_ALLOW_OTHER must be yes or no; \"$RCLONE_ALLOW_OTHER\" is read as no" ;;
+    *) echo_warn "RCLONE_ALLOW_OTHER must be yes or no; \"$answer\" is read as no" ;;
 esac
 
 echo_progress_start "Downloading and installing rclone"
@@ -47,7 +51,7 @@ fi
 echo_progress_done
 
 allow_other=""
-if [[ $RCLONE_ALLOW_OTHER == yes ]]; then
+if [[ $answer == yes ]]; then
     allow_other=" --allow-other"
     if ! grep -qx 'user_allow_other' /etc/fuse.conf 2> /dev/null; then
         if grep -qx '#user_allow_other' /etc/fuse.conf 2> /dev/null; then

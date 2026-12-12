@@ -90,8 +90,6 @@ export DEBIAN_FRONTEND=noninteractive
 
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
-#shellcheck source=sources/functions/curl
-. /etc/swizzin/sources/functions/curl
 user=$(cut -d: -f1 < /root/.master.info)
 port=$((RANDOM % 64025 + 1024))
 portend=$((${port} + 1500))
@@ -106,7 +104,6 @@ fi
 whiptail_rtorrent
 
 tmp_exec
-curl_local_remove
 depends_rtorrent
 if [[ ! $rtorrentver == repo ]]; then
     configure_rtorrent

@@ -1,11 +1,5 @@
 #!/bin/bash
-# Python: the venvs the Python apps run in (python3_venv, python3_venv_run), their requirements, the login in their ConfigObj ini, and pyenv_remove for the pyenv Tautulli used to run on
-
-# pyenv_remove: deletes /opt/pyenv and the two lines its install added to /root/.bashrc
-function pyenv_remove() {
-    rm -rf /opt/pyenv
-    [[ -f /root/.bashrc ]] && sed -i -e '/^export PYENV_ROOT="\/opt\/pyenv"$/d' -e '/^export PATH="\$PYENV_ROOT\/bin:\$PATH"$/d' /root/.bashrc
-}
+# Python: the venvs the Python apps run in (python3_venv, python3_venv_run), their requirements, the login in their ConfigObj ini
 
 # Creates a `venv` with `python3`, using the right system binary
 # \

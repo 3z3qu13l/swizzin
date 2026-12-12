@@ -29,9 +29,4 @@ if [[ $QUASSEL_PURGE == yes ]] || { [[ -z $QUASSEL_PURGE ]] && ask "Delete the Q
 else
     apt_remove quassel-core
 fi
-# older installs moved the init script aside; systemd made a unit of it
-if [[ -f /etc/init.d/quasselcore.BAK ]]; then
-    rm -f /etc/init.d/quasselcore.BAK
-    systemctl daemon-reload
-fi
 rm /install/.quassel.lock

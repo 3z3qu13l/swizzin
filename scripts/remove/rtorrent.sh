@@ -17,7 +17,6 @@ done
 
 echo_progress_start "Removing old rTorrent binaries and libraries ... "
 remove_rtorrent
-remove_xmlrpc_c
 echo_progress_done
 
 for a in rutorrent flood; do

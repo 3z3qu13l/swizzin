@@ -7,8 +7,6 @@ if [ ! -f /install/.calibre.lock ]; then
     exit 1
 fi
 
-if ! check_installed libopengl0; then apt_install libopengl0; fi
-
 case "$(_os_arch)" in
     amd64)
         # a fixed /tmp file a local user made first is kept when wget cannot write it, and root would run it

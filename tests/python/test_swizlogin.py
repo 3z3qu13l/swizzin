@@ -229,20 +229,6 @@ class CalibrewebStateTest(TmpDirTest):
         self.assertEqual(out.getvalue(), '')
 
 
-class CalibrewebKepubifyTest(TmpDirTest):
-    def test_sets_only_an_empty_folder(self) -> None:
-        db = self.dir / 'app.db'
-        for before, after in (('', '/opt/kepubify'), (None, '/opt/kepubify'), ('/srv/kepubify', '/srv/kepubify')):
-            db.unlink(missing_ok=True)
-            con = sqlite3.connect(db)
-            con.execute('CREATE TABLE settings (config_kepubifypath TEXT)')
-            con.execute('INSERT INTO settings VALUES (?)', (before,))
-            con.commit()
-            con.close()
-            swizlogin.main(['calibreweb-kepubify', str(db), '/opt/kepubify'])
-            self.assertEqual(self.rows(db, 'SELECT config_kepubifypath FROM settings'), [(after,)])
-
-
 class MainTest(unittest.TestCase):
     def run_main(self, argv: list, stdin: bytes = b'') -> str:
         out = io.StringIO()

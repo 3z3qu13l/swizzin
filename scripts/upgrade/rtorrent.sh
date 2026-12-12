@@ -12,8 +12,6 @@ export DEBIAN_FRONTEND=noninteractive
 
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
-#shellcheck source=sources/functions/curl
-. /etc/swizzin/sources/functions/curl
 whiptail_rtorrent
 
 users=($(cut -d: -f1 < /etc/htpasswd))
@@ -21,7 +19,6 @@ users=($(cut -d: -f1 < /etc/htpasswd))
 # its EXIT trap is replaced by restore_old_rtorrent, which calls tmp_exit, once the old rTorrent is removed
 tmp_exec
 
-curl_local_remove
 echo_progress_start "Checking rTorrent Dependencies ... "
 depends_rtorrent
 echo_progress_done
@@ -77,7 +74,6 @@ if [[ $installed != "installed "* ]] || [[ $rtorrentver != repo && $installed !=
     exit 1
 fi
 trap tmp_exit EXIT
-remove_xmlrpc_c
 tmp_exec_restore
 
 for u in "${users[@]}"; do

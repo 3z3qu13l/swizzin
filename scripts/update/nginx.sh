@@ -137,41 +137,7 @@ function update_nginx() {
         echo_progress_done
     fi
 
-    # The /<user> XMLRPC location let nginx, hence every PHP app (both are www-data), drive each rTorrent,
-    # which runs any command it is sent. Clients outside swizzin go through ruTorrent, which refuses those
-    if compgen -G '/etc/nginx/apps/*.scgi.conf' > /dev/null; then
-        echo_progress_start "Removing the /<user> rTorrent XMLRPC locations"
-        used=()
-        for f in /etc/nginx/apps/*.scgi.conf; do
-            u=$(basename "$f" .scgi.conf)
-            if grep -qsE "\"POST /${u}[/? ]" /var/log/nginx/access.log /var/log/nginx/access.log.1; then used+=("$u"); fi
-            rm -f "$f"
-        done
-        echo_progress_done
-        if ((${#used[@]})); then
-            echo_warn "An rTorrent client used https://<this server>/<user> lately (${used[*]}), which is gone: point it to https://<this server>/rutorrent/plugins/httprpc/action.php with the same login"
-        fi
-    fi
-
     _nginx_http2_on
-
-    #shellcheck source=sources/functions/nginx
-    . /etc/swizzin/sources/functions/nginx
-    # nginx no longer knows http2_push_preload, which the jfa-go and qBittorrent confs set: nginx -t warned
-    grep -l 'http2_push_preload' /etc/nginx/apps/*.conf 2> /dev/null | xargs -r sed -i '/http2_push_preload/d'
-
-    if [[ ! -f $nginx_restart_dropin ]]; then
-        echo_progress_start "Letting systemd restart nginx after a crash"
-        nginx_unit_restart
-        echo_progress_done
-    fi
-
-    # the apps on a port of their own keep it across box remove nginx, which deletes their site file
-    local app p
-    for app in dispatcharr listenarr seerr superstation uptimekuma; do
-        p=$(grep -oP 'listen \K[0-9]+' "/etc/nginx/sites-enabled/$app" 2> /dev/null | head -1)
-        [[ -n $p ]] && ! swizdb get "$app/nginx-port" > /dev/null 2>&1 && swizdb set "$app/nginx-port" "$p"
-    done
 
     if [[ $(_nginx_conf_sum /etc/php) != "$php_before" ]]; then
         echo_progress_start "Restarting php-fpm"

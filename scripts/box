@@ -238,7 +238,6 @@ function _upgrade() {
             bash /usr/local/bin/swizzin/upgrade/"$app".sh || exit 1
         else
             echo_warn "Upgrade script for $app does not exist"
-            [[ $app == filebrowser ]] && echo_info "File Browser is archived upstream and gets no security fixes: box install filebrowserquantum"
         fi
     done
 }
@@ -597,7 +596,7 @@ function _chpasswd() {
     (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1) || webfail=1
     [[ -n $webfail ]] && echo_warn "Could not change the web password of $user (see $log)"
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr bazarr btsync calibrecs shinkro deluge dispatcharr filebrowser filebrowserquantum flood gotify jackett kavita komga lidarr listenarr lounge medusa mylar navidrome netronome notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr superstation syncthing tautulli transmission uptimekuma; do
+    for app in autobrr bazarr btsync calibrecs shinkro deluge dispatcharr filebrowserquantum flood gotify jackett kavita komga lidarr listenarr lounge medusa mylar navidrome netronome notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr superstation syncthing tautulli transmission uptimekuma; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 lidarr | prowlarr | radarr | sonarr)
@@ -779,18 +778,6 @@ function _chpasswd() {
                     if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/notifiarr
                         notifiarr_set_password "$user" "$pass" || echo_warn "Could not change the Notifiarr password (see $log)"
-                    fi
-                    ;;
-                filebrowser)
-                    # Only the master has File Browser. Other users may run this through sudo and own their
-                    # home, so nothing under it is trusted, and the CLI never runs as root.
-                    if [[ $user == "$master" && -f /home/$master/.config/Filebrowser/filebrowser.db ]]; then
-                        . /etc/swizzin/sources/functions/filebrowser
-                        fbactive=$(systemctl is-active filebrowser)
-                        systemctl stop filebrowser >> $log 2>&1
-                        filebrowser_set_password "$user" "$pass" || echo_warn "Could not change the File Browser password (see $log)"
-                        [[ $fbactive == active ]] && systemctl start filebrowser >> $log 2>&1
-                        echo_info "File Browser keeps its open sessions until they expire: move to FileBrowser Quantum (box install filebrowserquantum)"
                     fi
                     ;;
                 autobrr)
