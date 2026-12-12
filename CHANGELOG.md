@@ -70,6 +70,14 @@
 - The Superstation install ends by pointing to the public IPTV playlists of iptv-org (https://github.com/iptv-org/iptv/blob/master/PLAYLISTS.md), by country, language or category, to add to it (#270).
 
 ### Fixes
+- `box install rtorrent` sets up rTorrent for every swizzin user, as Deluge, qBittorrent, Transmission and the other per-user clients do: it set it up for the master only, so a user added before the install never got an `rtorrent@<user>`, only those added after (`box adduser`). A user's own `.rtorrent.rc` it replaces is kept as `.rtorrent.rc.bak`. `box update` does not change existing servers: to give such a user their rTorrent, as root: `. /etc/swizzin/sources/globals.sh; bash /usr/local/bin/swizzin/install/rtorrent.sh <user> && systemctl enable --now rtorrent@<user>`.
+- `box deluser`:
+  - stops and disables every instance of the user's, also those an admin enabled by hand (`rclone@<user>`, `syncthing@<user>`, `jackett@<user>`): their boot link started them for the next account of that name;
+  - deletes the user's The Lounge account even when `thelounge remove` fails, and the messages it logged for them (`/opt/lounge/.thelounge/logs/<user>`, `<user>.sqlite3`), which it kept;
+  - clears their disk quota, which stayed on the uid the next account may be given;
+  - refuses, before touching anything, a user who owns Sonarr, Radarr, Lidarr, Prowlarr, Mylar or the Calibre library (the app would run as the next account of that name), and a home with a disk mounted in it (deleting the home deleted what was on it). An rclone mount is let through: its unit ends it first, and a home still mounted is kept;
+  - no longer kills the admin's own shell and itself when run from inside the user's home;
+  - says which folders the home linked to on other disks: they stay.
 - `box test` right after `box install` no longer fails while the app is still starting (#298): an app opens its port a few seconds after systemd calls it active (webmin, ZNC). For a service started less than a minute ago, the shared port, local address and nginx checks of the tests try again every 2 seconds until that minute is over; a service running for longer fails at once, as before.
 - `RCLONE_ALLOW_OTHER=yes box install rclone` no longer leaves rclone failing: rclone reads every `RCLONE_*` variable as one of its own flags and rejects "yes", so every rclone command run with it still exported failed, `box upgrade rclone` included. The install and the upgrade now clear it before rclone runs. If you exported it in your own shell, run `unset RCLONE_ALLOW_OTHER` there too.
 - `box rtx install-plugin ratiocolor` (installed with ruTorrent by default) and `install-plugin filemanager` say "already installed" when the plugin is there: ratiocolor failed with "Could not download" and exit code 1, and filemanager reported success, also when its download failed.

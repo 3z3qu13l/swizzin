@@ -476,6 +476,27 @@ function _deluser() {
         echo_error "Error: user ${user} not found. Exiting."
         exit 1
     fi
+    # Refused before anything is touched. An app that runs as them (an *arr, Mylar or Calibre owner) would restart
+    # forever, then run as the next account of that name on an empty config.
+    local key app
+    for key in /var/lib/swizzin/db/*/owner /var/lib/swizzin/db/calibre/library_user; do
+        [[ -f $key && $(head -c 64 "$key") == "$user" ]] || continue
+        app=${key#/var/lib/swizzin/db/}
+        app=${app%%/*}
+        if [[ $app == calibre ]] && compgen -G "/install/.calibre*.lock" > /dev/null || [[ -f /install/.${app}.lock ]]; then
+            echo_error "${user} owns ${app}: remove ${app}, or install it again for another user, then run box deluser again"
+            exit 1
+        fi
+    done
+    # rm -r would go into a disk mounted in the home and delete what is on it. Their rclone mounts end with rclone@ below.
+    local mounted
+    mounted=$(findmnt -rno TARGET,FSTYPE | awk -v h="/home/${user}/" 'index($1, h) == 1 && $2 != "fuse.rclone" {print $1}' | head -3 | tr '\n' ' ')
+    if [[ -n $mounted ]]; then
+        echo_error "Something is mounted in /home/${user} (${mounted}): unmount it, then run box deluser again"
+        exit 1
+    fi
+    # box and the admin's shell would be killed below with the processes in the home
+    cd / || exit 1
 
     echo_warn "This will delete the user '${user}' and all associated configs and subdirectories.\nTHIS ACTION CANNOT BE UNDONE.\nRemoval will start as soon as you confirm this message."
     # without a terminal, DELUSER_CONFIRM=<user> confirms; the name, not yes, so a leftover value cannot delete someone else
@@ -499,6 +520,9 @@ function _deluser() {
                     ;;
                 lounge)
                     su -s /bin/sh lounge -c "thelounge remove ${user}" > /dev/null
+                    # Also when that failed: the next account of that name would get this login. thelounge remove keeps the
+                    # messages it logged (sqlite and text). Deleted as lounge, which owns the folders.
+                    runuser -u lounge -- rm -rf /opt/lounge/.thelounge/users/"${user:?}".json /opt/lounge/.thelounge/logs/"${user}" /opt/lounge/.thelounge/logs/"${user}".sqlite3 /opt/lounge/.thelounge/logs/"${user}".sqlite3-wal /opt/lounge/.thelounge/logs/"${user}".sqlite3-shm
                     ;;
                 nzbget)
                     systemctl disable -q --now nzbget@"${user}" >> "$log" 2>&1
@@ -535,16 +559,32 @@ function _deluser() {
         fi
     done
 
+    # every instance left, also those an admin enabled by hand (rclone, Syncthing, Jackett): their boot link would start
+    # them for the next account of that name. One call per unit: a template another server lacks must not stop the others
+    local unit
+    while read -r unit; do
+        systemctl disable -q --now "$unit" >> "$log" 2>&1
+    done < <({
+        systemctl list-units --all --plain --no-legend "*@${user}.service" | awk '{print $1}'
+        find /etc/systemd/system -path "*.wants/*@${user}.service" -printf '%f\n'
+    } | sort -u)
+    # what the home links to on other disks (downloads moved elsewhere) stays: say where
+    local outside
+    outside=$(find /home/"${user}" -xdev -type l -lname '/*' ! -lname "/home/${user}/*" -printf '%l\n' 2> /dev/null | sort -u | head -5 | tr '\n' ' ')
+    [[ -n $outside ]] && echo_info "Kept, outside /home/${user}, owned by an account that will no longer exist: ${outside}"
+
     if [[ -z $(which lsof) ]]; then
         apt_install lsof
     fi
 
-    lsof -t /home/${user} | xargs -I % kill -9 %
+    lsof -t /home/${user} | grep -vx -e "$$" -e "$PPID" | xargs -r -I % kill -9 %
     _www_acl_drop_all "$user" >> $log 2>&1
     # deluser dropped --force (Debian 13) and then removes nothing; userdel -f works on every release.
     # It leaves the group while another account (Plex, Jellyfin...) is in it, groupdel below removes it. The home is removed below.
     # A process, crontab or mailbox left behind would belong to the next account given the same uid or name
     uid=$(id -u "${user}")
+    # a quota is kept on the uid, which the next account may be given
+    [[ -f /install/.quota.lock ]] && setquota -u "${user}" 0 0 0 0 -a >> "$log" 2>&1
     crontab -r -u "${user}" >> $log 2>&1
     pkill -KILL -u "${user}" >> $log 2>&1
     userdel -f "${user}" >> $log 2>&1
@@ -565,7 +605,12 @@ function _deluser() {
     rm -f /etc/sudoers.d/${user}
     rm -rf /run/screen/S-${user}
     rm -rf /var/run/${user}
-    rm -rf /home/"${user:?}"
+    # still mounted (an rclone mount its unit did not end): the home is kept, never deleted through it
+    if findmnt -rno TARGET | grep -q "^/home/${user}/"; then
+        echo_warn "/home/${user} is kept: something is still mounted in it. Unmount it, then delete the folder"
+    else
+        rm -rf /home/"${user:?}"
+    fi
     swizdb clear "www-acl/${user}" > /dev/null 2>&1
     rm /root/${user}.info
     [[ -f /install/.nginx.lock ]] && systemctl reload nginx

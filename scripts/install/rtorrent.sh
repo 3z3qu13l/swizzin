@@ -14,6 +14,15 @@ function _rconf() {
     local piece_mem
     # rTorrent's default ignores the RAM (32 GB on 0.16): a quarter of it per user, from 256 MB to 4 GB
     piece_mem=$(awk '/^MemTotal:/ {m = int($2 / 4096); print (m < 256 ? 256 : m > 4096 ? 4096 : m)}' /proc/meminfo)
+    # a config the user wrote, for an rTorrent of their own, is kept aside
+    # (never over an earlier copy: a second run would save swizzin's own config over the user's)
+    if [[ -e /home/${user}/.rtorrent.rc && ! -e /home/${user}/.rtorrent.rc.bak ]]; then
+        if ! _as_user "${user}" cp -p /home/${user}/.rtorrent.rc /home/${user}/.rtorrent.rc.bak; then
+            echo_warn "Could not save ${user}'s .rtorrent.rc, it is left as it is"
+            return 1
+        fi
+        echo_info "${user}'s .rtorrent.rc is saved as .rtorrent.rc.bak"
+    fi
     _as_user "${user}" tee /home/${user}/.rtorrent.rc > /dev/null << EOF || {
 # -- START HERE --
 directory.default.set = /home/${user}/torrents/rtorrent
@@ -83,19 +92,16 @@ WorkingDirectory=/home/%i/
 [Install]
 WantedBy=multi-user.target
 EOF
-    systemctl enable -q --now rtorrent@${user} 2>> $log
 }
 
 export DEBIAN_FRONTEND=noninteractive
 
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
-user=$(cut -d: -f1 < /root/.master.info)
-port=$((RANDOM % 64025 + 1024))
-portend=$((${port} + 1500))
-
 if [[ -n $1 ]]; then
     user=$1
+    port=$((RANDOM % 64025 + 1024))
+    portend=$((port + 1500))
     _makedirs || exit 1
     _rconf || exit 1
     exit 0
@@ -117,13 +123,19 @@ else
     echo_info "Installing rtorrent with apt-get"
     rtorrent_apt
 fi
-echo_progress_start "Making ${user} directory structure"
-_makedirs
-echo_progress_done
-echo_progress_start "setting up rtorrent.rc"
-_rconf
 _systemd
-echo_progress_done
+# every swizzin user gets an instance, as box adduser gives one to a user added later; each its own port range
+for user in $(_get_user_list); do
+    echo_progress_start "Setting up rTorrent for ${user}"
+    port=$((RANDOM % 64025 + 1024))
+    portend=$((port + 1500))
+    if _makedirs && _rconf; then
+        systemctl enable -q --now rtorrent@${user} 2>> $log
+        echo_progress_done "rTorrent set up for ${user}"
+    else
+        echo_warn "rTorrent is not set up for ${user} and is not started"
+    fi
+done
 
 echo_success "rTorrent installed"
 touch /install/.rtorrent.lock
