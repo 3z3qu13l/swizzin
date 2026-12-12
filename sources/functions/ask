@@ -33,7 +33,7 @@ ask() {
         if [ -n "$why" ]; then
             echo
             if [ -z "$default" ]; then
-                echo_error "$why cannot answer \"$1\": run it on its own from a terminal, or set its variable (unattended.example.env)"
+                echo_error "$why: \"$1\" has no default answer: run it from a terminal, or set its variable (unattended.example.env)"
                 exit 1
             fi
             echo_info "$why: answered $default"
