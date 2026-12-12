@@ -1,5 +1,5 @@
 #!/bin/bash
-# calibre-web: the password of its admin account in app.db
+# calibre-web: the password of its admin account in app.db, and kepubify for its Kobo conversion
 
 # calibreweb_set_admin <library>: sets the password of calibre-web's admin to the one on stdin, hashed as calibre-web
 # does, and its library folder when <library> is not empty. As the calibreweb account; calibre-web must be stopped:
@@ -17,4 +17,41 @@ function calibreweb_admin_state() {
     local code
     code=$(swizpy_code swizlogin) || return 1
     _as_user calibreweb /opt/.venv/calibreweb/bin/python3 -I -c "$code" calibreweb-admin-state /opt/calibreweb/app.db 2>> "$log"
+}
+
+# calibreweb_kepubify_path: sets calibre-web's kepubify folder to /opt/kepubify in app.db when it is empty. As the
+# calibreweb account; calibre-web must be stopped: it writes its settings back from memory
+function calibreweb_kepubify_path() {
+    local code
+    code=$(swizpy_code swizlogin) || return 1
+    _as_user calibreweb /opt/.venv/calibreweb/bin/python3 -I -c "$code" calibreweb-kepubify /opt/calibreweb/app.db /opt/kepubify < /dev/null
+}
+
+# kepubify_install: installs the latest kepubify release for this server's architecture as
+# /opt/kepubify/kepubify-linux-64bit, where calibre-web finds it to convert books for Kobo readers, linked from
+# /usr/local/bin/kepubify. Needs sources/functions/utils; warns and returns 1 when it cannot
+function kepubify_install() {
+    local arch url kepubify
+    case "$(_os_arch)" in
+        amd64) arch=64bit ;;
+        arm64) arch=arm64 ;;
+        *)
+            echo_warn "kepubify has no build for $(_os_arch), Kobo conversion is not available"
+            return 1
+            ;;
+    esac
+    # a fixed /tmp file a local user made first is kept when curl cannot write it, and would land in /opt/kepubify
+    kepubify=$(mktemp) || return 1
+    tmp_cleanup_add "$kepubify"
+    if ! url=$(github_release_asset pgaskin/kepubify "/kepubify-linux-${arch}$") ||
+        ! curl -fsSL --connect-timeout 10 --max-time 120 "$url" -o "$kepubify" >> "$log" 2>&1; then
+        echo_warn "Could not download kepubify, Kobo conversion is not available: box update tries again"
+        return 1
+    fi
+    # calibre-web only runs a kepubify named kepubify-linux-64bit or -32bit, whatever the architecture
+    if ! install -D -o root -g root -m 755 "$kepubify" /opt/kepubify/kepubify-linux-64bit >> "$log" 2>&1; then
+        echo_warn "Could not install kepubify in /opt/kepubify, Kobo conversion is not available: box update tries again"
+        return 1
+    fi
+    ln -sfn /opt/kepubify/kepubify-linux-64bit /usr/local/bin/kepubify
 }
