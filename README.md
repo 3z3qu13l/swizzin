@@ -65,7 +65,7 @@ More info [here](https://unix.stackexchange.com/questions/7013/why-do-we-use-su-
 ### swizdash or the panel
 
 -   **swizdash** is for every user, each with their own password. The master manages the whole server: install, remove, upgrade, start and stop any app, logs, system health. Another user sees only their own apps (their rTorrent, Deluge, qBittorrent…, ruTorrent and the download listings), starts, stops and restarts them, reads their logs, and sees their own torrents and quota and the server's load. It keeps its own port (8444 by default): it runs actions as root and refuses requests that do not come from its own address, which the apps on the main site must not share.
--   **The panel** (`box install panel`, the original swizzin web panel) does the same for every user, with fewer features. It serves `https://<server>/`.
+-   **The panel** (`box install panel`, the original swizzin web panel) lets each user see and restart their own apps; it cannot install or remove apps. It serves `https://<server>/`.
 
 ### Advanced setup
 

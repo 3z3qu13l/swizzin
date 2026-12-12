@@ -18,13 +18,11 @@ fi
 cert=$(grep -m1 -oP '^\s*ssl_certificate\s+\K[^;]+' /etc/nginx/sites-enabled/default)
 key=$(grep -m1 -oP '^\s*ssl_certificate_key\s+\K[^;]+' /etc/nginx/sites-enabled/default)
 master=$(_get_master_username)
-# Every swizzin user logs in from 0.1.27, which shows a user their own apps only and the rest to the master.
-# An older swizdash trusts whoever nginx lets in: it keeps the master's password file
-# (a box install letsencrypt or nginx runs this script without upgrading swizdash).
-# A version it cannot read counts as older.
+# Every swizzin user logs in to a swizdash that says it limits them to their own apps ("features": ["users"]
+# in its package.json), the master sees the rest. An older swizdash trusts whoever nginx lets in: it keeps
+# the master's password file (box install letsencrypt or nginx run this script without upgrading swizdash).
 logins=/etc/htpasswd.d/htpasswd.${master}
-version=$(jq -r .version /opt/swizdash/package.json 2> /dev/null)
-if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $(printf '%s\n' 0.1.27 "$version" | sort -V | head -1) == 0.1.27 ]]; then
+if jq -e '.features | index("users")' /opt/swizdash/package.json > /dev/null 2>&1; then
     logins=/etc/htpasswd
 fi
 # box remove nginx deletes it with /etc/nginx: written again from swizdash's own token
