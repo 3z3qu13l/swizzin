@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (3z3qu13l fork)
+## [4.0.0] (Dec 12 2026)
 
 ### Removed
 - The original swizzin web panel (`box install panel`) and everything it used: swizdash replaces it, now that every user logs in to swizdash and sees their own apps. Its install, upgrade, nginx, test, update and remove scripts are gone, with its sudo rules, the ACLs `box adduser` and `box chpasswd` gave its `swizzin` account, and its slot in `setup.sh`, which offers swizdash instead. A server that still has it: run `box remove panel` before the `box update` that brings this version.
