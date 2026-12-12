@@ -6,22 +6,36 @@ The values below come from a production seedbox: Debian 13, 2 CPU cores, 4 GB of
 
 ## What swizzin already does
 
-New installs get all of them. On an existing server, `box update` adds the ones marked "yes", and skips a setting you already changed by hand. rTorrent reads the lines added to `~/.rtorrent.rc` at its next restart.
+New installs get all of them. On an existing server, `box update` adds only BBR; add the others yourself (below).
 
 | Setting | Where | Effect | Added by `box update` |
 |---|---|---|---|
 | BBR congestion control with the `fq` queue | `/etc/sysctl.d/60-swizzin-bbr.conf` | Keeps uploads fast to distant peers and on lines that lose a few packets. | Yes, once per server, and only while the kernel still uses its default (`cubic`) |
-| `pieces.preload.type.set = 1` | `~/.rtorrent.rc` | When a peer starts on a piece, rTorrent asks the kernel to read the rest of it. | Yes, if the `pieces.preload.min_rate.set` line is still there |
-| `close_low_diskspace` at 5 GB | `~/.rtorrent.rc` | Stops downloads before the disk fills. Seeding goes on. | Yes, if the `pieces.preload.min_rate.set` line is still there |
-| `Restart=always` | `rtorrent@.service` | systemd starts rTorrent again 10 seconds after a crash. | Yes |
+| `pieces.preload.type.set = 1` | `~/.rtorrent.rc` | When a peer starts on a piece, rTorrent asks the kernel to read the rest of it. | No |
+| `close_low_diskspace` at 5 GB | `~/.rtorrent.rc` | Stops downloads before the disk fills. Seeding goes on. | No |
+| `Restart=always` | `rtorrent@.service` | systemd starts rTorrent again 10 seconds after a crash. | No |
 | `pieces.memory.max.set` | `~/.rtorrent.rc` | A quarter of the RAM for each user's rTorrent, from 256 MB to 4 GB, instead of a fixed default that ignores the RAM. | No |
 | `pieces.hash.on_completion.set = no` | `~/.rtorrent.rc` | No second full read of each finished download. | No |
 
-On a server installed before these settings, add the last two yourself (1024M is a quarter of 4 GB of RAM):
+On a server installed before these settings, add the rTorrent lines yourself (1024M is a quarter of 4 GB of RAM; rTorrent reads them at its next restart):
 
 ```
+pieces.preload.type.set = 1
+schedule = low_diskspace,5,60,((close_low_diskspace,5120M))
 pieces.hash.on_completion.set = no
 pieces.memory.max.set = 1024M
+```
+
+For the crash restart, run `systemctl edit rtorrent@` as root and add:
+
+```
+[Unit]
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Restart=always
+RestartSec=10
 ```
 
 ## rTorrent settings
