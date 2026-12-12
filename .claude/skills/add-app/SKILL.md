@@ -18,7 +18,7 @@ Read the app's own docs for a non-Docker install. The user rejects Docker: serve
 
 ## 2. Write the swizzin scripts
 
-Follow `CONTRIBUTING.md`, section "Adding an application". It lists the scripts, the shared helpers, the env-var rule for questions, the `sources/lang_en` line and the rules for removing an app. Do not restate it; read it.
+Follow `CONTRIBUTING.md`, section "Adding an application". It lists the scripts, the shared helpers, the env-var rule for questions (each variable also goes in `unattended.example.env`, commented out, with what an empty value does), the `sources/lang_en` line and the rules for removing an app. Do not restate it; read it.
 
 An app without a page on swizzin.ltd gets its project URL in `app_docs` (`sources/functions/utils`), which `box install` prints.
 
