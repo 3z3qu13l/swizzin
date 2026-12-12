@@ -182,11 +182,6 @@ if [[ -f /install/.dispatcharr.lock ]]; then
     echo_warn "Dispatcharr cannot be reached without nginx: install nginx again, or remove Dispatcharr"
 fi
 
-# The panel, no longer maintained, keeps running on 127.0.0.1 with its sudo rules and no nginx script to bring it back
-if [[ -f /install/.panel.lock ]]; then
-    echo_warn "The panel cannot be reached without nginx: remove it (box remove panel), swizdash replaces it"
-fi
-
 # Maintainerr stays on its socket, for nginx only: it has no login, so on a port anyone could delete media through it
 if [[ -f /install/.maintainerr.lock ]]; then
     echo_warn "Maintainerr cannot be reached without nginx: install nginx again, or remove Maintainerr"

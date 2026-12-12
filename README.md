@@ -65,7 +65,7 @@ More info [here](https://unix.stackexchange.com/questions/7013/why-do-we-use-su-
 ### swizdash, the web dashboard
 
 swizdash is for every user, each with their own password. The master manages the whole server: install, remove, upgrade, start and stop any app, logs, system health. Another user sees only their own apps (their rTorrent, Deluge, qBittorrent…, ruTorrent and the download listings), starts, stops and restarts them, reads their logs, and sees their own torrents and quota and the server's load. It keeps its own port (8444 by default): it runs actions as root and refuses requests that do not come from its own address, which the apps on the main site must not share.
-It replaces the original swizzin panel, which swizzin no longer installs: on a server that still has it, `box update` says so, and `box remove panel` removes it.
+It replaces the original swizzin panel.
 
 ### Advanced setup
 

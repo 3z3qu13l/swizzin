@@ -41,9 +41,8 @@ if [[ -f /etc/swizzin/.dev.lock && ! -L /etc/swizzin ]]; then
 fi
 ask "Remove swizzin and all its apps?" N || exit 1
 
-# locks no app owns: older Deluge builds left libtorrent's, the panel of early 2020 delugeweb's
+# a lock no app owns: older Deluge builds left libtorrent's
 rm -f /install/.libtorrent.lock
-[[ -f /install/.deluge.lock ]] || rm -f /install/.delugeweb.lock
 apps=()
 for app in $(_get_installed_apps); do
     [[ $app == nginx ]] && continue

@@ -264,19 +264,14 @@ function _install_sudoers() {
 }
 export -f _install_sudoers
 
-# Web login files: nginx reads them as the www-data user, the panel also reads /etc/htpasswd as swizzin
-# (its branches here go with scripts/remove/panel.sh).
+# Web login files: nginx reads them as the www-data user.
 # Older installs put every swizzin user in the www-data group, so the group gets nothing and each reader is named in an ACL.
 # The ACL and the mode are set in one step: a file closed without its ACL would lock everyone out of the web
 # shellcheck disable=SC2154 # log is exported by globals.sh
 function _htpasswd_perms() {
     local f
     for f in "$@"; do
-        if [[ $f == /etc/htpasswd && -f /install/.panel.lock ]]; then
-            setfacl --set u::rw,g::-,o::-,u:www-data:r,u:swizzin:r "$f" >> "$log" 2>&1
-        else
-            setfacl --set u::rw,g::-,o::-,u:www-data:r "$f" >> "$log" 2>&1
-        fi || {
+        setfacl --set u::rw,g::-,o::-,u:www-data:r "$f" >> "$log" 2>&1 || {
             echo_warn "Could not set an ACL on $f, it stays readable as before"
             continue
         }
@@ -286,13 +281,10 @@ function _htpasswd_perms() {
 export -f _htpasswd_perms
 
 # Homes are 750 and www-data (nginx, PHP) is in no user's group. www-data lists the home, for ruTorrent's
-# folder picker, so it also reads the world-readable files there; the panel (group swizzin) only crosses
-# it, to read the free space of disks mounted inside it.
+# folder picker, so it also reads the world-readable files there.
 # setfacl runs as the user: a symlink they placed in their home never makes root change another file
 function _home_acl() {
-    local acl=u:www-data:rx
-    if getent group swizzin > /dev/null; then acl+=,g:swizzin:x; fi
-    (cd / && runuser -u "$1" -- setfacl -P -m "$acl" "/home/$1")
+    (cd / && runuser -u "$1" -- setfacl -P -m u:www-data:rx "/home/$1")
 }
 export -f _home_acl
 
