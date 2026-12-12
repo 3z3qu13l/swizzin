@@ -118,14 +118,7 @@ function _install_calibreweb() {
 
 _install_kepubify() {
     echo_progress_start "Installing kepubify"
-    # a fixed /tmp file a local user made first is kept when wget cannot write it, and would land in /usr/local/bin
-    kepubify=$(mktemp) || exit 1
-    tmp_cleanup_add "$kepubify"
-    if wget -q "https://github.com/pgaskin/kepubify/releases/download/v3.1.2/kepubify-linux-64bit" -O "$kepubify" >> $log 2>&1; then
-        install -o root -g root -m 755 "$kepubify" /usr/local/bin/kepubify
-    else
-        echo_warn "Could not download kepubify, Kobo conversion is not available"
-    fi
+    kepubify_install
     echo_progress_done
 }
 

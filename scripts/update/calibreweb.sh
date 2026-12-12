@@ -32,4 +32,13 @@ if [[ -f /install/.calibreweb.lock ]]; then
         fi
         echo_progress_done
     fi
+    # Installs before this fix have kepubify 3.1.2 for amd64, which arm64 cannot run; a failed download left none
+    kepubify_version=$(/usr/local/bin/kepubify --version 2> /dev/null)
+    if [[ -z $kepubify_version || $kepubify_version == *v3.1.2* ]]; then
+        #shellcheck source=sources/functions/utils
+        . /etc/swizzin/sources/functions/utils
+        echo_progress_start "Installing the latest kepubify"
+        kepubify_install
+        echo_progress_done
+    fi
 fi
