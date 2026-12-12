@@ -26,6 +26,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 - Conventions from `CONTRIBUTING.md`:
   - apt through swizzin's functions (`apt_install`, `apt_remove`…), never raw `apt-get`;
   - every question has an environment variable that answers it, prefixed with the app's name, so the install runs unattended;
+  - every variable a script reads as an answer (new or renamed in the diff) is in `unattended.example.env`, commented out, with what an empty value does; a removed one leaves it. Compare the diff's `$UPPER_CASE` reads with the file, and report any missing one as a finding;
   - software in `/opt`, configs in `~/.config/`, output to swizzin's logs in `/root/logs`.
 - The repository is public: no server address, account name or employer name in tracked files.
 - Rules of `CLAUDE.md` that a review checks:
