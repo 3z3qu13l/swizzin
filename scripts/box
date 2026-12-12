@@ -117,6 +117,7 @@ function _cli() {
                 echo_warn "Package $app not found"
                 [[ $app == filebrowser ]] && echo_info "File Browser is archived upstream and gets no security fixes: box install filebrowserquantum"
                 [[ $app == homepage ]] && echo_info "Homepage is replaced by swizdash: box install swizdash"
+                [[ $app == panel ]] && echo_info "The panel is replaced by swizdash, which every user logs in to: box install swizdash"
                 [[ $app == rapidleech ]] && echo_info "Rapidleech is archived upstream since 2021 and no longer offered by swizzin"
                 [[ $app == xmrig ]] && echo_info "swizzin no longer installs a cryptocurrency miner"
                 failed+=("$app")

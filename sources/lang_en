@@ -45,7 +45,6 @@ $L['NZBGET'] = 'NZBGet is an efficient, open-source Usenet software designed for
 $L['NZBHYDRA'] = 'NZBHydra is a meta search for NZB indexers. It provides easy access to a number of raw and newznab based indexers. You can search all your indexers from one place and use it as indexer source for tools like Sonarr or CouchPotato.';
 $L['OMBI'] = 'A TV, film and music request system with multi-user support which interfaces against other media managers in order to automate and facilitate unified access to other users.';
 $L['ORGANIZR'] = 'A Dashboard or a one-place-stop webpage for your applications which can heavily integrate into some installed media server and seedbox applications.';
-$L['PANEL'] = 'Homegrown homepage for your server, swizzin style.';
 $L['PLEX'] = 'Plex lets you stream your content to any Plex enabled device.';
 $L['PROWLARR'] = 'Prowlarr is an indexer manager/proxy built on the popular arr .net/reactjs base stack to integrate with your various PVR apps. Prowlarr supports management of both Torrent Trackers and Usenet Indexers.';
 $L['QBITTORRENT'] = 'qBittorrent is an open-source software alternative to µTorrent based on the Qt toolkit and libtorrent-rasterbar library.';

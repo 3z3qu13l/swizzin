@@ -1,8 +1,5 @@
-#! /bin/bash
-
+#!/bin/bash
+# The panel is no longer installed: swizdash replaces it, every user logs in to it. Removed only on the admin's word.
 if [[ -f /install/.panel.lock ]]; then
-    chown -R swizzin: /opt/swizzin
-    chown -R swizzin: /opt/.venv/swizzin
-    # Handles its own prints FYI
-    bash /usr/local/bin/swizzin/upgrade/panel.sh
+    echo_warn "The swizzin panel is no longer maintained: swizdash replaces it, every user logs in to it (box install swizdash). Then: box remove panel"
 fi

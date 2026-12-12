@@ -128,7 +128,6 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | nzbhydra | `/nzbhydra/` | ☐ | ☐ | ☐ | ☐ | ☐ | | own port | amd64, arm64 | | Java; its own basic login (the master's) on every area, which nginx passes on: one prompt; test: 401 without it on port 5076, at its `urlBase` (`/nzbhydra/` behind nginx and after `box remove nginx`) |
 | ombi | `/ombi/` | ☐ | ☐ | ☐ | gen. | ☐ | | own port | amd64, arm64 | `OMBI_PURGE` | Admin is the master; chpasswd only warns; box remove keeps `/etc/Ombi` unless answered yes (`OMBI_PURGE`) |
 | organizr | `/organizr/` | ☐ | — | ☐ | ☐ | ☐ | ☐ | removed | | | Needs nginx; no service, PHP-FPM serves it; site password in front until its setup is done; once its setup is done, `box adduser` creates the user's Organizr account (default group "User", email `<user>@localhost`, same password; warns when the name or email is taken), `box deluser` deletes it and its login tokens, `box chpasswd` changes its password: both only for an account swizzin made (that name and email, group below Co-Admin), the master's admin account for the master; `box remove nginx` moves its files to `/root/organizr-saved`; test fails while its setup page is open |
-| panel | `/` | ☐ | ☐ | ☐ | ☐ | | | unreachable | | | The swizzin web panel; needs nginx. Runs as the `swizzin` system account, which `box remove panel` deletes with its unit. After `box remove nginx` it keeps running on 127.0.0.1; `box install nginx` brings it back. Every user logs in with their own password |
 | plex | direct 32400 | ☐ | ☐ | ☐ | ☐ | | | | | `PLEX_CLAIM`, `PLEX_PURGE` | Claim the server at the first login; box remove takes back the `box media-access` entries recorded since this version; box remove asks before deleting `/var/lib/plexmediaserver` (default no) |
 | prowlarr | `/prowlarr/` | ☐ | — | ☐ | ☐ | ☐ | | own port | | `PROWLARR_OWNER`, `PROWLARR_PURGE` | Upgrades itself from its UI; API with its key, no site password; its own login: the master's behind nginx, after the site password, its owner's without; test: 401 without it; box remove asks before deleting `~/.config/Prowlarr` (default no) |
 | qbittorrent | `/qbittorrent/` | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | own port | | `QBITTORRENT_VERSION`, `LIBTORRENT_REBUILD` | Asks which version; test: fails when a user with `~/.config/qBittorrent/qBittorrent.conf` has `qbittorrent@<user>` not enabled |
@@ -164,9 +163,11 @@ Legend: ☐ to test, — not provided, gen. generic test.
 
 ## Removed applications
 
-None has a remove script left.
+| App | Remove | Notes |
+|---|---|---|
+| panel | ☐ | The original swizzin web panel, replaced by swizdash. `box update` warns while it is installed. `box remove panel` deletes its unit, `/opt/swizzin`, its nginx conf (`/`), its sudo rule and the `swizzin` system account, with its ACL on `/etc/htpasswd` and on each home. After it: `id swizzin` fails, `https://<server>/` answers 403, the other apps still open |
 
-- [ ] `box install <app>` answers "Package <app> not found" (with a hint for filebrowser, homepage, rapidleech and xmrig) and exits with `1`.
+- [ ] `box install <app>` answers "Package <app> not found" (with a hint for filebrowser, homepage, panel, rapidleech and xmrig) and exits with `1`.
 
 ## Commands that are not about one app
 

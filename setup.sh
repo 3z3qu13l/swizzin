@@ -248,7 +248,7 @@ function _choices() {
     packages=()
     extras=()
     guis=()
-    locks=(nginx rtorrent deluge qbittorrent panel autobrr vsftpd ffmpeg quota transmission)
+    locks=(nginx rtorrent deluge qbittorrent swizdash autobrr vsftpd ffmpeg quota transmission)
     for i in "${locks[@]}"; do
         app=${i}
         if [[ ! -f /install/.$app.lock ]]; then
@@ -366,9 +366,7 @@ function _post() {
     fi
     if [[ -f /install/.nginx.lock ]]; then
         echo_info "Seedbox can be accessed at https://${ip}"
-        if [[ ! -f /install/.panel.lock ]]; then
-            echo_info "Expect a 403 forbidden error on the root domain, since you did not install the panel."
-        fi
+        echo_info "The root address answers 403 forbidden: open each app at its own path, or swizdash below"
         if [[ -f /install/.swizdash.lock ]]; then
             echo_info "swizdash is at https://${ip}:$(grep -oP 'listen \K[0-9]+' /etc/nginx/sites-enabled/swizdash | head -1), every user logs in to it with their own password"
         fi
@@ -383,7 +381,7 @@ function _post() {
     if [[ -f /var/run/reboot-required ]]; then
         echo_warn "The server requires a reboot to finalise this installation. Please reboot now."
     else
-        echo_info "You can now use the box command to manage swizzin features, e.g. \`box install nginx panel\`"
+        echo_info "You can now use the box command to manage swizzin features, e.g. \`box install nginx swizdash\`"
     fi
     echo_docs getting-started/box-basics
     #
