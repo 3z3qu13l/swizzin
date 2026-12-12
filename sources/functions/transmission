@@ -39,10 +39,14 @@ function transmission_rpc_local() {
         jq --arg a "${2:-127.0.0.1}" '.["rpc-bind-address"] = $a | if has("rpc_bind_address") then .rpc_bind_address = $a else . end'
 }
 
+# The Transmission PPA builds for Ubuntu 24.04 (noble) and 26.04 (resolute) only
+function _transmission_ppa_available() {
+    [[ $(_os_codename) =~ ^(noble|resolute)$ ]]
+}
+
 function whiptail_transmission_source() {
     if [[ -z $TRANSMISSION_SOURCE ]]; then
-        # the Transmission PPA only builds for noble
-        if [[ $(_os_codename) == noble ]]; then
+        if _transmission_ppa_available; then
             TRANSMISSION_SOURCE=$(whiptail --title "Install Software" --menu "Choose which source to install Transmission from" --ok-button "Continue" --nocancel 10 50 2 \
                 PPA "(Directly from Transmission)" \
                 Repo "(Packaged and tested by Ubuntu)" \
@@ -59,7 +63,7 @@ function whiptail_transmission_source() {
 function _install_transmission() {
     whiptail_transmission_source
     if [[ $TRANSMISSION_SOURCE = "PPA" ]]; then
-        if [[ $(_os_codename) != noble ]]; then
+        if ! _transmission_ppa_available; then
             echo_warn "PPA not available on this system, using normal repo."
         else
             echo_progress_start "Adding Transmission PPA"
@@ -80,7 +84,8 @@ function _apparmor_transmission() {
     local profile=/etc/apparmor.d/transmission override=/etc/apparmor.d/local/transmission-daemon
     [[ -f $profile ]] || return 0
     # No owner qualifier: the daemon runs as the user, file permissions already limit it to what the user may use
-    local rules=('"@{HOME}/.config/transmission-daemon/{,**}" rw,')
+    # k: Transmission 4.1.5 and later lock their config folder, and exit when they cannot
+    local rules=('"@{HOME}/.config/transmission-daemon/{,**}" rwk,')
     local safe='^/[A-Za-z0-9 ._+/-]*$'
     local dir path top rule unit
     for dir in "$@"; do
