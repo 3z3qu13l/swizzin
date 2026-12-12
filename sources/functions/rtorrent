@@ -317,14 +317,6 @@ function remove_rtorrent() {
     apt-get autoremove -y >> $log 2>&1
 }
 
-# The xmlrpc-c swizzin built for rTorrent 0.9.6 to 0.10.0, which 0.15 and later do not use
-function remove_xmlrpc_c() {
-    if dpkg-query -W -f='${Description}' xmlrpc-c 2> /dev/null | grep -q 'compiled by swizzin'; then
-        apt-get remove -y -q xmlrpc-c >> "$log" 2>&1
-    fi
-    rm -f /root/dist/xmlrpc-c_*.deb
-}
-
 # rTorrent runs any command its socket is sent, as its user. Besides them only ruTorrent's PHP reaches it:
 # as www-data while nginx still sends ruTorrent to www-data's pool (which every PHP app shares), as
 # rutorrent once its account exists, not at all without ruTorrent. Flood runs as the user
