@@ -222,6 +222,46 @@ class CalibrewebStateTest(TmpDirTest):
         self.assertEqual(out.getvalue(), '')
 
 
+class CalibrewebChangeTest(TmpDirTest):
+    """calibreweb-change-admin changes the admin's password only from the old one given."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        security = mock.Mock(check_password_hash=lambda h, p: h == 'hash:' + p,
+                             generate_password_hash=lambda p: 'hash:' + p)
+        modules = {'werkzeug': mock.Mock(security=security), 'werkzeug.security': security}
+        patcher = mock.patch.dict(sys.modules, modules)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.db = self.dir / 'app.db'
+        con = sqlite3.connect(self.db)
+        con.execute('CREATE TABLE user (name TEXT, password TEXT)')
+        con.execute("INSERT INTO user VALUES ('admin', 'hash:old'), ('bob', 'hash:old')")
+        con.commit()
+        con.close()
+
+    def passwords(self) -> list:
+        con = sqlite3.connect(self.db)
+        try:
+            return con.execute('SELECT name, password FROM user ORDER BY name').fetchall()
+        finally:
+            con.close()
+
+    def change(self, stdin: bytes) -> None:
+        with mock.patch.object(sys, 'stdin', io.TextIOWrapper(io.BytesIO(stdin))):
+            swizlogin.main(['calibreweb-change-admin', str(self.db)])
+
+    def test_changes_from_the_old_password(self) -> None:
+        self.change(b'old\0n\xc3\xa9w pass')
+        self.assertEqual(self.passwords(), [('admin', 'hash:n\u00e9w pass'), ('bob', 'hash:old')])
+
+    def test_other_password_left_alone(self) -> None:
+        with self.assertRaises(SystemExit) as e:
+            self.change(b'wrong\0new')
+        self.assertIn('not the old one', str(e.exception.code))
+        self.assertEqual(self.passwords(), [('admin', 'hash:old'), ('bob', 'hash:old')])
+
+
 class MainTest(unittest.TestCase):
     def run_main(self, argv: list, stdin: bytes = b'') -> str:
         out = io.StringIO()
