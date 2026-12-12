@@ -32,13 +32,18 @@ if [[ -f /install/.calibreweb.lock ]]; then
         fi
         echo_progress_done
     fi
-    # Installs before this fix have kepubify 3.1.2 for amd64, which arm64 cannot run; a failed download left none
-    kepubify_version=$(/usr/local/bin/kepubify --version 2> /dev/null)
-    if [[ -z $kepubify_version || $kepubify_version == *v3.1.2* ]]; then
+    # Installs before this fix put kepubify 3.1.2 for amd64 in /usr/local/bin, where calibre-web never looks; a failed
+    # download left none. The old file is replaced, never run: it may not be root's
+    if [[ ! -f /opt/kepubify/kepubify-linux-64bit ]]; then
         #shellcheck source=sources/functions/utils
         . /etc/swizzin/sources/functions/utils
         echo_progress_start "Installing the latest kepubify"
-        kepubify_install
+        if kepubify_install && [[ -f /opt/calibreweb/app.db ]]; then
+            cw_active=$(systemctl is-active calibreweb)
+            systemctl stop calibreweb
+            calibreweb_kepubify_path >> "$log" 2>&1 || echo_warn "Could not set kepubify in calibre-web (see $log): set /opt/kepubify in its Admin page, Edit Basic Configuration, External binaries"
+            [[ $cw_active == active ]] && systemctl start calibreweb
+        fi
         echo_progress_done
     fi
 fi

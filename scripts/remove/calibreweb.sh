@@ -5,6 +5,7 @@
 
 rm -rf /opt/.venv/calibreweb
 rm -rf /opt/calibreweb
+rm -rf /opt/kepubify
 rm -f /usr/local/bin/kepubify
 
 remove_unit calibreweb
