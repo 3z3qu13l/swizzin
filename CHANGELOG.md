@@ -21,6 +21,7 @@
 - rTorrent gives each new user a block of 101 ports from 33000 up that nothing listens on and that no other user's rTorrent or Transmission uses (about 300 blocks). The random range of 1501 ports could overlap another user's (about one time in ten), Flood's or the 10000-32001 apps'. Existing users keep their range (#323).
 - Deluge picks a free daemon port and web port for each new user, instead of random ones that could be another app's or another user's. Existing users keep their ports (#323).
 - `box remove nginx` drops swizzin's domains from acme.sh, and acme.sh itself when it renews nothing else. It went on trying every day to renew a Let's Encrypt certificate into the deleted `/etc/nginx/ssl`. To get a certificate again: `box install nginx`, then `box install letsencrypt` (#330).
+- `box upgrade nginx` no longer empties `/etc/nginx/conf.d`: files put there by hand stay, and `swizzin.gzip.conf` (compression of scripts, styles and data), lost by an earlier upgrade, is written again. Run `box upgrade nginx` once to get it back (#330).
 
 ## [4.0.0] (Dec 12 2026)
 
