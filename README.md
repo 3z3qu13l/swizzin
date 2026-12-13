@@ -76,7 +76,7 @@ git clone https://github.com/<your-fork>/swizzin.git
 sudo bash swizzin/setup.sh --local
 ```
 
-Want to specify the user and their password? And the packages to have installed? Use the `--user` and `--pass` flags, and add packages as arguments!
+Want to specify the user and their password? And the packages to have installed? Use the `--user` and `--pass` flags, and add packages as arguments! On a server that already has other accounts, prefer the `--env` file below (`pass=`) or let setup ask: every account can read a `--pass` in the process list while the install runs.
 ```bash
 bash /etc/swizzin/setup.sh --unattend qbittorrent nginx swizdash --user tester --pass test1234
 ```
@@ -140,11 +140,13 @@ Box functions:
     -   Usage: `box remove sonarr radarr`
 -   adduser - adds a new user. Define a single user with the command.
     -   Usage: `box adduser freeloadingfriend`
+    -   Without a terminal, give the password in the environment: `BOX_PASSWORD=<password> box adduser freeloadingfriend`. A password given as a third argument still works, but every account on the server can read it in the process list while the command runs.
 -   deluser - deletes the specified user. Define a single user with the command.
     -   Usage: `box deluser exgirlfriend`
     -   Without a terminal (cron, `ssh` without `-t`), confirm with the user's name: `DELUSER_CONFIRM=exgirlfriend box deluser exgirlfriend`
 -   chpasswd - changes the password for a user. Define a single user with the command.
     -   Usage: `box chpasswd forgetfulfriend`
+    -   Without a terminal: `BOX_PASSWORD=<password> box chpasswd forgetfulfriend`.
 -   fix-downloads - makes files moved (`mv`) into a user's download folders openable from the web again: a moved file keeps its own permissions. Each user can run it with sudo and their own name.
     -   Usage: `sudo box fix-downloads freeloadingfriend`
 -   media-access - lets a media server (plex, emby, jellyfin, calibreweb) read a library folder and what is added to it later, and nothing else in the home (calibreweb may also write there). Run it again after moving files in from elsewhere.
