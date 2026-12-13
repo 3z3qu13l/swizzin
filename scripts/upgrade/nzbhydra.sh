@@ -28,7 +28,7 @@ if [[ -z $localversion ]] || dpkg --compare-versions ${localversion#v} lt ${late
     # downloaded first, so a failed download leaves the current install in place
     archive=$(mktemp) || exit 1
     tmp_cleanup_add "$archive"
-    wget -O "$archive" ${latest} >> ${log} 2>&1 || {
+    wget --timeout=30 --tries=3 -O "$archive" ${latest} >> ${log} 2>&1 || {
         echo_error "Failed to download NZBHydra ${latestversion}"
         exit 1
     }

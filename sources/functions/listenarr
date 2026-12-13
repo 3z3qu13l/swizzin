@@ -41,7 +41,7 @@ function listenarr_download() {
 
     echo_progress_start "Downloading Listenarr ${listenarr_version}"
     tmp=$(mktemp -d)
-    if ! curl -fsSL --retry 2 -o "${tmp}/listenarr.zip" "$listenarr_release" >> "$log" 2>&1; then
+    if ! curl -fsSL --retry 2 --connect-timeout 10 --max-time 600 -o "${tmp}/listenarr.zip" "$listenarr_release" >> "$log" 2>&1; then
         rm -rf "$tmp"
         echo_error "Could not download Listenarr"
         exit 1
@@ -75,7 +75,7 @@ function listenarr_download() {
 function _listenarr_answers() {
     for _ in {1..36}; do
         sleep 5
-        curl -fsS -o /dev/null "http://127.0.0.1:$(listenarr_port)/api/v1/system/ready" >> "$log" 2>&1 && return 0
+        curl -fsS --max-time 10 -o /dev/null "http://127.0.0.1:$(listenarr_port)/api/v1/system/ready" >> "$log" 2>&1 && return 0
     done
     return 1
 }

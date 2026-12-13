@@ -7,7 +7,7 @@ eval "$(grep '^subdomain=' /opt/duckdns/duck.sh | head -1)"
 eval "$(grep '^token=' /opt/duckdns/duck.sh | head -1)"
 
 echo_progress_start "Clearing set IP for $subdomain.duckdns.org... "
-echo url="https://www.duckdns.org/update?domains=$subdomain&token=$token&clear=true" | curl -sS -K - >> "$log" 2>&1
+echo url="https://www.duckdns.org/update?domains=$subdomain&token=$token&clear=true" | curl -sS --connect-timeout 10 --max-time 30 -K - >> "$log" 2>&1
 echo_progress_done
 
 rm -rf /opt/duckdns

@@ -72,7 +72,7 @@ function servarr_test_login() {
         return 1
     fi
     # an XHR gets 401, a page request a redirect to the login page
-    code=$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Requested-With: XMLHttpRequest' "${api% *}/initialize.json")
+    code=$(curl -s --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' -H 'X-Requested-With: XMLHttpRequest' "${api% *}/initialize.json")
     [[ $code == 401 ]] && return 0
     if [[ $code == 000 ]]; then
         echo_warn "${1^} did not answer on ${api% *}"

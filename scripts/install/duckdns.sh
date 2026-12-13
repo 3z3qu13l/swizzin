@@ -71,7 +71,7 @@ rm -f $duckLog
 subdomain=$subdomain
 token=$token
 
-echo url="https://www.duckdns.org/update?domains=\$subdomain&token=\$token&ip=" | curl -sS -o $duckLog -K -
+echo url="https://www.duckdns.org/update?domains=\$subdomain&token=\$token&ip=" | curl -sS --connect-timeout 10 --max-time 30 -o $duckLog -K -
 EOS
 )
 chmod 600 $duckScript

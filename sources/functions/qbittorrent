@@ -299,7 +299,7 @@ function install_qt_swizzin() {
         echo_progress_start "Installing latest qt6-swizzin"
         qt_deb=$(mktemp) || exit 1
         tmp_cleanup_add "$qt_deb"
-        wget -O "$qt_deb" https://github.com/swizzin/qt6_crossbuild/releases/download/${latest_qt_swizzin}/$(_os_distro)-$(_os_codename)-qt6-swizzin-$(_os_arch).deb >> ${log} 2>&1 || {
+        wget --timeout=30 --tries=3 -O "$qt_deb" https://github.com/swizzin/qt6_crossbuild/releases/download/${latest_qt_swizzin}/$(_os_distro)-$(_os_codename)-qt6-swizzin-$(_os_arch).deb >> ${log} 2>&1 || {
             echo_error "qt6-swizzin could not be downloaded from github. Setup will not proceed"
             exit 1
         }
@@ -324,7 +324,7 @@ function install_zlib_ng() {
         echo_progress_start "Installing latest zlib-ng"
         zlib_deb=$(mktemp) || exit 1
         tmp_cleanup_add "$zlib_deb"
-        wget -O "$zlib_deb" https://github.com/swizzin/zlib-ng-crossbuild/releases/download/${latest_zlib_ng}/$(_os_distro)-$(_os_codename)-zlib-ng-$(_os_arch).deb >> ${log} 2>&1 || {
+        wget --timeout=30 --tries=3 -O "$zlib_deb" https://github.com/swizzin/zlib-ng-crossbuild/releases/download/${latest_zlib_ng}/$(_os_distro)-$(_os_codename)-zlib-ng-$(_os_arch).deb >> ${log} 2>&1 || {
             echo_error "zlib-ng could not be downloaded from github. Setup will not proceed"
             exit 1
         }
@@ -423,7 +423,7 @@ function build_qbittorrent() {
         exit 1
     }
     tmp_cleanup_add "$qbittorrent_tmp"
-    wget -O "$qbittorrent_tmp/release.tar.gz" https://github.com/qbittorrent/qBittorrent/archive/release-${VERSION}.tar.gz >> "${log}" 2>&1 || {
+    wget --timeout=30 --tries=3 -O "$qbittorrent_tmp/release.tar.gz" https://github.com/qbittorrent/qBittorrent/archive/release-${VERSION}.tar.gz >> "${log}" 2>&1 || {
         echo_error "qBittorrent could not be downloaded. Setup will not proceed"
         exit 1
     }
@@ -493,7 +493,7 @@ function build_qbittorrent() {
     cd "$qbittorrent_tmp/dist/usr/bin"
     # the release archive holds the qbt binary at its root (goreleaser default layout)
     qbt_cli_url=https://github.com/ludviglundgren/qbittorrent-cli/releases/download/${qbt_cli_version}/qbittorrent-cli_${qbt_cli_version//v/}_linux_$(_os_arch).tar.gz
-    if ! wget -O qbtcli.tar.gz "$qbt_cli_url" >> ${log} 2>&1 ||
+    if ! wget --timeout=30 --tries=3 -O qbtcli.tar.gz "$qbt_cli_url" >> ${log} 2>&1 ||
         ! release_sum_ok qbtcli.tar.gz "$qbt_cli_url" "qbittorrent-cli_${qbt_cli_version//v/}_checksums.txt" ||
         ! tar xvf qbtcli.tar.gz --no-same-owner qbt >> ${log} 2>&1; then
         rm -f qbt
