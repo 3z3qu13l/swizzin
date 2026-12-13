@@ -261,6 +261,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
   - check a value read from it before use (for a port, `_user_conf_port` in a TOML config or `_valid_port` on the value); never `source` it, and never use it in `[[ … -lt … ]]`, `(( ))`, `$(( ))` or an array index, which bash evaluates as code;
   - root's downloads and builds go in `mktemp` paths registered with `tmp_cleanup_add`, never a fixed name in `/tmp`.
 - A downloaded release file is checked before use: `release_sum_ok` when its release publishes a sums file, a sha256 in the code for a pinned version.
+- A wait for the app (its port, a file it writes) has a limit (`timeout <seconds> bash -c '…'` or a try count), then an error.
 - A per-user setup exits non-zero when it fails, so `box adduser` does not start that instance. Output that can echo a password (mysql, an app's CLI) does not go to the log.
 - An app given a login: turn off its own "trust local addresses" setting (127.0.0.1 is every local account), and update what connects to it (its unit's stop command, its test, other apps' settings).
 - An app with its own login gets its branch in the `chpasswd` loop of `scripts/box`, so `box chpasswd` keeps its password in sync. Per-user apps also need their branch in adduser and deluser.
