@@ -24,6 +24,7 @@
 - `box remove nginx` drops swizzin's domains from acme.sh, and acme.sh itself when it renews nothing else. It went on trying every day to renew a Let's Encrypt certificate into the deleted `/etc/nginx/ssl`. To get a certificate again: `box install nginx`, then `box install letsencrypt` (#330).
 - `box upgrade nginx` no longer empties `/etc/nginx/conf.d`: files put there by hand stay, and `swizzin.gzip.conf` (compression of scripts, styles and data), lost by an earlier upgrade, is written again. Run `box upgrade nginx` once to get it back (#330).
 - Installing the Calibre content server no longer adds an `X-Forwarded-For` header to every other app's nginx location, which then stopped sending nginx's default proxy headers. Existing server: `box upgrade nginx` (#331).
+- `box remove wireguard` removes only swizzin's tunnels (`/etc/wireguard/wg<uid>.conf`) and the packages and folder its install added, where it deleted all of `/etc/wireguard` and purged wireguard, wireguard-tools and qrencode, tunnels and packages the admin had before included. An install from before this change keeps its packages on remove: `apt purge wireguard wireguard-tools qrencode` if nothing else uses them (#324).
 
 ## [4.0.0] (Dec 12 2026)
 
