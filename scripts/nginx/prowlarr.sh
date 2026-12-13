@@ -10,7 +10,7 @@ master=$(_get_master_username)
 app_port="9696"
 app_sslport="9797"
 app_baseurl="$app_name"
-app_branch="develop"
+app_branch="master"
 
 cat > /etc/nginx/apps/$app_name.conf << ARRNGINX
 location /$app_baseurl {
