@@ -180,10 +180,11 @@ Please use the functions exported from `sources/functions/color_echo` that are a
   * Please make sure your `apt` calls are not `-q/--quiet` when forwarding to the log file, for example
 
 ### Available functions and uses
-The file mentioned above has a function embedded to show a couple examples of how will the resulting echo look like, please consult these in your own terminal by running the following code below. Smaller test units are available for `echo_test_wrap` and `echo_test_basic`
+To see how a style looks, load the file in your own terminal and call the function with some text:
 ```bash
 . /etc/swizzin/sources/functions/color_echo
-echo_tests
+echo_success "Installation complete"
+echo_query "Can you tell me this please" "YES/no"
 ```
 There is a wide choice of "styles" to choose from, please use them appropriately. Here is a small guide on their use
 * Ensure you are correctly outputting to the log
