@@ -1,8 +1,8 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
-# nginx reload and compression, root-owned build trees, build resources, release swap with rollback, deletion as a
-# user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin and their download, app docs
-# links, exec /tmp for builds, temporary paths removed on exit
+# nginx reload and compression, root-owned build trees, build resources, wait for an HTTP answer, release swap with
+# rollback, deletion as a user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin and their
+# download, app docs links, exec /tmp for builds, temporary paths removed on exit
 
 # Installs unrar (and rar where the distribution has it), on amd64 and arm64
 function install_rar() {
@@ -194,6 +194,27 @@ function build_check_resources() {
     if ((disk < $3)); then
         echo_warn "Only ${disk} MB is free in /opt, the $1 build needs about $(awk -v m="$3" 'BEGIN { printf "%g", m / 1024 }') GB"
     fi
+}
+
+# wait_http [--status <code>] <url> <seconds> [<curl option>...]: tries the URL at once, then every 2 seconds, until
+# curl succeeds (any answer; with -f, a code below 400; with --status, that code only) or <seconds> have passed.
+# Returns 1 then, with the last try's error in $log
+function wait_http() {
+    local status='' url secs end out
+    if [[ $1 == --status ]]; then
+        status=$2
+        shift 2
+    fi
+    url=$1 secs=$2
+    shift 2
+    end=$((SECONDS + secs))
+    until out=$(curl -q -sS --max-time 10 -o /dev/null -w '%{http_code}' "$@" "$url" 2>&1) && [[ -z $status || $out == "$status" ]]; do
+        if ((SECONDS >= end)); then
+            echo "No answer from ${url} within ${secs} seconds, last try: ${out//$'\n'/ }" >> "$log"
+            return 1
+        fi
+        sleep 2
+    done
 }
 
 # release_swap <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...: puts the build in

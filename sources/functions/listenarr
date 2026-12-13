@@ -73,11 +73,7 @@ function listenarr_download() {
 
 # Waits up to 3 minutes, a long database migration included, for Listenarr to answer on its port
 function _listenarr_answers() {
-    for _ in {1..36}; do
-        sleep 5
-        curl -fsS --max-time 10 -o /dev/null "http://127.0.0.1:$(listenarr_port)/api/v1/system/ready" >> "$log" 2>&1 && return 0
-    done
-    return 1
+    wait_http "http://127.0.0.1:$(listenarr_port)/api/v1/system/ready" 180 -f
 }
 
 # listenarr_set_password <user> <password>: creates the user's Listenarr admin account with this password, or

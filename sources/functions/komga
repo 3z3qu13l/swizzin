@@ -82,13 +82,7 @@ function komga_download_latest() {
 
 # Waits for Komga to answer, up to 5 minutes: its first start migrates the database
 function _komga_wait() {
-    local i api
-    api=$(_komga_api)
-    for ((i = 0; i < 150; i++)); do
-        curl -sf --max-time 10 -o /dev/null "$api/api/v1/claim" && return 0
-        sleep 2
-    done
-    return 1
+    wait_http "$(_komga_api)/api/v1/claim" 300 -f
 }
 
 # The base of Komga's API on this server

@@ -87,11 +87,7 @@ function _dispatcharr_node_ok() {
 
 # Waits up to 3 minutes for Dispatcharr to answer on its port
 function _dispatcharr_answers() {
-    for _ in {1..36}; do
-        sleep 5
-        curl -fsS --max-time 10 -o /dev/null "http://127.0.0.1:$(dispatcharr_port)/api/accounts/initialize-superuser/" >> "$log" 2>&1 && return 0
-    done
-    return 1
+    wait_http "http://127.0.0.1:$(dispatcharr_port)/api/accounts/initialize-superuser/" 180 -f
 }
 
 # _dispatcharr_build <release dir> <version>: downloads the release into the dir and builds it there as the

@@ -86,7 +86,7 @@ echo_progress_done "Service installed and nzbhydra started"
 . /etc/swizzin/sources/functions/nzbhydra
 echo_progress_start "Setting the NZBHydra login (the master's)"
 # stopped only once its first start is over
-if ! timeout 120 bash -c -- "while ! curl -s -o /dev/null http://127.0.0.1:5076; do sleep 3; done"; then
+if ! wait_http http://127.0.0.1:5076 120; then
     echo_warn "NZBHydra did not answer within 120 seconds"
 fi
 # behind nginx too: other local accounts reach 127.0.0.1 without going through it

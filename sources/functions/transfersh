@@ -11,13 +11,7 @@ function _transfersh_port() {
 
 # Waits up to 30 seconds for transfer.sh to answer
 function _transfersh_wait() {
-    local i port
-    port=$(_transfersh_port)
-    for ((i = 0; i < 15; i++)); do
-        curl -sf --max-time 5 -o /dev/null "http://127.0.0.1:${port}/health.html" && return 0
-        sleep 2
-    done
-    return 1
+    wait_http "http://127.0.0.1:$(_transfersh_port)/health.html" 30 -f --max-time 5
 }
 
 # Downloads the latest transfer.sh release to $transfersh_bin, checked against its published sha256.
