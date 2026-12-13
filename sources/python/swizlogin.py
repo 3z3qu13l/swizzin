@@ -5,10 +5,8 @@ Run as root with swizpy, or as an app's account with python3 -I -c "$code", $cod
 (sources/functions/swizpy).
 Usage: swizlogin.py <command> [args], the password (or hash) on stdin, out of the process list. Prints the hash for the
 hash commands; the login commands exit 1 with a message on stderr when they leave the login as it is.
-Standard library only, Python 3.7 or newer: calibreweb and configobj run with the app's own venv.
+Standard library only, Python 3.11 or newer: calibreweb and configobj run with the app's own venv.
 """
-
-from __future__ import annotations
 
 import base64
 import datetime
@@ -20,7 +18,7 @@ import sys
 import tempfile
 import time
 import uuid
-from typing import Callable
+from collections.abc import Callable
 
 
 def _b64(data: bytes) -> str:
@@ -95,7 +93,7 @@ def listenarr_login(db: str, user: str, password: bytes, salt: bytes | None = No
         with con:
             updated = con.execute('UPDATE Users SET PasswordHash = ?, IsAdmin = 1 WHERE Username = ?', (pwhash, user))
             if updated.rowcount == 0:
-                now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+                now = datetime.datetime.now(datetime.UTC).strftime('%Y-%m-%d %H:%M:%S')
                 con.execute(
                     'INSERT INTO Users (Username, PasswordHash, IsAdmin, CreatedAt) VALUES (?, ?, 1, ?)',
                     (user, pwhash, now),

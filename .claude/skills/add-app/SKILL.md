@@ -55,7 +55,7 @@ Bash or Python: bash runs the commands (apt, systemctl, runuser, curl, nginx con
 - a value read from XML: `xml_value <tag>|@<attribute> < file`; from JSON: `jq` (`github_release_asset` for a GitHub release), never `grep | cut`;
 - anything else with a parser in the standard library (TOML, INI, SQLite) or more logic than a few lines: a function in a module of `sources/python`, with its tests in `tests/python`.
 
-Run as root with `swizpy`; as the app's account with `code=$(swizpy_code swizlogin) || return 1` then `runuser -u "$user" -- python3 -I -c "$code" ...`, since it cannot read `/etc/swizzin`. Standard library only, Python 3.7 syntax, type hints. Check with `python3 -m unittest discover -s tests/python` and `ruff check sources/python tests/python`.
+Run as root with `swizpy`; as the app's account with `code=$(swizpy_code swizlogin) || return 1` then `runuser -u "$user" -- python3 -I -c "$code" ...`, since it cannot read `/etc/swizzin`. Standard library only, Python 3.11 syntax, type hints. Check with `python3 -m unittest discover -s tests/python` and `ruff check sources/python tests/python`.
 
 The nginx lifecycle, which the reviews keep finding missing:
 
