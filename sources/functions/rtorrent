@@ -1,5 +1,5 @@
 #!/bin/bash
-# rTorrent: version menu, libtorrent and rTorrent builds (or apt packages), its config, socket and session ACLs
+# rTorrent: version menu, libtorrent and rTorrent builds (or apt packages), its config, port ranges, socket and session ACLs
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
@@ -116,6 +116,30 @@ function rtorrent_execstop() {
 # Seeding torrents write nothing and keep running; a closed torrent is started again by hand
 function rtorrent_low_diskspace() {
     echo "schedule = low_diskspace,5,60,((close_low_diskspace,5120M))"
+}
+
+# Sets port and portend to the 101 ports of a new rTorrent instance: a block from 33000 up, above port()'s ranges and
+# Plex, that no TCP socket listens on and that misses the other users' rTorrent ranges and Transmission's peer ports
+# (from 51314). Warns and fails when no block is left. A range wider than the 1501 ports swizzin ever gave is
+# ignored, and only the last range line of a .rtorrent.rc counts (the one rTorrent uses): a user could write wide or
+# many ranges there to leave no block for new users
+function rtorrent_port_range() {
+    local u
+    read -r port portend < <({
+        ss -Htln | awk '{sub(/.*:/, "", $4); print $4, $4}'
+        echo 51314 51414
+        for u in $(_get_user_list); do
+            _as_user "$u" timeout 5 sed -nE 's/^\s*network\.(port_range|listen\.port\.range)\.set\s*=\s*([0-9]+)-([0-9]+)\s*$/\2 \3/p' "/home/$u/.rtorrent.rc" 2> /dev/null | tail -n 1
+        done
+    } | awk '$2 - $1 <= 1500 {lo[NR] = $1; hi[NR] = $2} END {
+        for (s = 33000; s + 100 <= 65535; s += 101) {
+            free = 1
+            for (i in lo) if (lo[i] + 0 <= s + 100 && hi[i] + 0 >= s) free = 0
+            if (free) print s, s + 100
+        }
+    }' | shuf -n 1) && return 0
+    echo_warn "No port range is left for a new rTorrent instance"
+    return 1
 }
 
 # Print the rtorrent@.service lines that restart rTorrent after a crash. screen exits 0 when rTorrent dies,

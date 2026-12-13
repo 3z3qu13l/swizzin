@@ -18,6 +18,7 @@
 - `box update` stops with "Failed to update from git" when `git fetch` fails (GitHub unreachable), and points to `box update --dev` to run the local update scripts anyway. It used to reset to the copy of `origin/master` already on the server and report the repository as updated. The fetch also takes a release tag moved on GitHub.
 - `box adduser` refuses a name ending in `$`, which `box deluser` could not delete (an existing one is removed by hand with `deluser`); the error message already said no special characters.
 - A port used only by an IPv6 socket (`[::1]:3000`, `[::]:3000`) could be handed out again to the next app installed, and the one that started first at boot kept it (#323).
+- rTorrent gives each new user a block of 101 ports from 33000 up that nothing listens on and that no other user's rTorrent or Transmission uses (about 300 blocks). The random range of 1501 ports could overlap another user's (about one time in ten), Flood's or the 10000-32001 apps'. Existing users keep their range (#323).
 
 ## [4.0.0] (Dec 12 2026)
 

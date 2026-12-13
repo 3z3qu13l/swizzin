@@ -100,8 +100,7 @@ export DEBIAN_FRONTEND=noninteractive
 . /etc/swizzin/sources/functions/rtorrent
 if [[ -n $1 ]]; then
     user=$1
-    port=$((RANDOM % 64025 + 1024))
-    portend=$((port + 1500))
+    rtorrent_port_range || exit 1
     _makedirs || exit 1
     _rconf || exit 1
     exit 0
@@ -127,9 +126,7 @@ _systemd
 # every swizzin user gets an instance, as box adduser gives one to a user added later; each its own port range
 for user in $(_get_user_list); do
     echo_progress_start "Setting up rTorrent for ${user}"
-    port=$((RANDOM % 64025 + 1024))
-    portend=$((port + 1500))
-    if _makedirs && _rconf; then
+    if rtorrent_port_range && _makedirs && _rconf; then
         systemctl enable -q --now rtorrent@${user} 2>> $log
         echo_progress_done "rTorrent set up for ${user}"
     else
