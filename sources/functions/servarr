@@ -279,8 +279,10 @@ EOF
     # before nginx and the login: its first start creates the database the login is written to
     echo_progress_start "${app^} is loading..."
     # any answer: its login answers 401 once it runs
-    if ! wait_http "http://127.0.0.1:${servarr_port}" 30 -IL; then
-        echo_error "The ${app^} web server has taken longer than 30 seconds to start."
+    if ! wait_http "http://127.0.0.1:${servarr_port}" 120 -IL; then
+        # left enabled, it would start later with no lock (box remove refuses it) and, without nginx, no login yet
+        systemctl disable -q --now "$app"
+        echo_error "${app^} did not answer within 2 minutes of its first start, see journalctl -u ${app}. It was stopped and disabled: run box install ${app} again"
         return 1
     fi
     echo_progress_done "Loading finished"
