@@ -33,13 +33,11 @@ function listenarr_nginx_port() {
     grep -oP 'listen \K[0-9]+' "$listenarr_nginx_conf" 2> /dev/null | head -1
 }
 
-# Installs the pinned release in $listenarr_dir: the service, if it runs, stops for the swap only. Exits on
-# failure, the current version left in place, or put back with its database when the new one does not answer
+# Installs the pinned release in $listenarr_dir (release_swap): the service, if it runs, stops for the swap only. Exits
+# on failure, the current version left in place, or put back with its database when the new one does not answer
 function listenarr_download() {
-    local user datadir db tmp new="${listenarr_dir}.new" active='' backup='' f
+    local user tmp new="${listenarr_dir}.new"
     user=$(_get_master_username)
-    datadir=$(_listenarr_datadir)
-    db="${datadir}/config/database/listenarr.db"
 
     echo_progress_start "Downloading Listenarr ${listenarr_version}"
     tmp=$(mktemp -d)
@@ -69,49 +67,8 @@ function listenarr_download() {
     echo "$listenarr_version" > "$new/.swizzin_version"
     echo_progress_done
 
-    systemctl -q is-active listenarr && active=1 && systemctl stop listenarr
-    # the new version migrates the database on its first start: the last version's copy stays next to it
-    if [[ -f $db ]]; then
-        backup="${db}.bak"
-        rm -f "$db".bak*
-        for f in "$db" "${db}-wal" "${db}-shm"; do
-            [[ -f $f ]] || continue
-            if ! runuser -u "$user" -- cp -p "$f" "${backup}${f#"$db"}"; then
-                rm -rf "$new"
-                [[ -n $active ]] && systemctl start listenarr
-                echo_error "Could not back up the Listenarr database, nothing changed"
-                exit 1
-            fi
-        done
-    fi
-    rm -rf "${listenarr_dir}.old"
-    if [[ -d $listenarr_dir ]] && ! mv "$listenarr_dir" "${listenarr_dir}.old"; then
-        rm -rf "$new"
-        echo_error "Could not move the current Listenarr aside"
-        exit 1
-    fi
-    if ! mv "$new" "$listenarr_dir"; then
-        [[ -d ${listenarr_dir}.old ]] && mv "${listenarr_dir}.old" "$listenarr_dir"
-        echo_error "Could not install Listenarr in ${listenarr_dir}"
-        exit 1
-    fi
-    if [[ -n $active ]]; then
-        systemctl start listenarr
-        if ! _listenarr_answers && [[ -d ${listenarr_dir}.old && -n $backup ]]; then
-            systemctl stop listenarr
-            rm -rf "$listenarr_dir"
-            mv "${listenarr_dir}.old" "$listenarr_dir"
-            rm -f "${db}-wal" "${db}-shm"
-            for f in "$db" "${db}-wal" "${db}-shm"; do
-                [[ -f ${backup}${f#"$db"} ]] && runuser -u "$user" -- cp -p "${backup}${f#"$db"}" "$f"
-            done
-            systemctl start listenarr
-            echo_error "Listenarr ${listenarr_version} did not start (journalctl -u listenarr): the previous version and its database ${backup} are back"
-            exit 1
-        fi
-    fi
-    rm -rf "${listenarr_dir}.old"
-    return 0
+    release_swap Listenarr listenarr "$listenarr_dir" "$listenarr_version" "$(listenarr_installed_version)" _listenarr_answers "$user" \
+        "$(_listenarr_datadir)/config/database" listenarr.db listenarr.db-wal listenarr.db-shm
 }
 
 # Waits up to 3 minutes, a long database migration included, for Listenarr to answer on its port

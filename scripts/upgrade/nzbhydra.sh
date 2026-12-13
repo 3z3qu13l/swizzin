@@ -36,22 +36,34 @@ if [[ -z $localversion ]] || dpkg --compare-versions ${localversion#v} lt ${late
         echo_error "The downloaded NZBHydra archive is corrupt"
         exit 1
     }
-    cd /opt
-    rm_if_exists /opt/nzbhydra2
-    mkdir nzbhydra2
-    cd nzbhydra2
-    unzip "$archive" >> ${log} 2>&1 || {
-        echo_error "Failed to extract NZBHydra, reinstall it with: box remove nzbhydra && box install nzbhydra"
+    # extracted next to the current install, which keeps running until the swap
+    rm -rf /opt/nzbhydra2.new
+    mkdir /opt/nzbhydra2.new
+    unzip "$archive" -d /opt/nzbhydra2.new >> ${log} 2>&1 || {
+        rm -rf /opt/nzbhydra2.new
+        echo_error "Failed to extract NZBHydra ${latestversion}, the current version is left in place"
         exit 1
     }
 
-    chmod +x core nzbhydra2wrapperPy3.py
-    echo "$latestversion" > /opt/nzbhydra2/.swizzin_version
-    chown -R ${username}: /opt/nzbhydra2
+    chmod +x /opt/nzbhydra2.new/core /opt/nzbhydra2.new/nzbhydra2wrapperPy3.py
+    echo "$latestversion" > /opt/nzbhydra2.new/.swizzin_version
+    chown -R ${username}: /opt/nzbhydra2.new
 
-    if [[ $active == "active" ]]; then
-        systemctl restart nzbhydra
+    [[ $active == "active" ]] && systemctl stop nzbhydra
+    rm -rf /opt/nzbhydra2.old
+    if [[ -d /opt/nzbhydra2 ]] && ! mv /opt/nzbhydra2 /opt/nzbhydra2.old; then
+        rm -rf /opt/nzbhydra2.new
+        [[ $active == "active" ]] && systemctl start nzbhydra
+        echo_error "Could not move the current NZBHydra aside"
+        exit 1
     fi
+    if ! mv /opt/nzbhydra2.new /opt/nzbhydra2; then
+        [[ -d /opt/nzbhydra2.old ]] && mv /opt/nzbhydra2.old /opt/nzbhydra2 && [[ $active == "active" ]] && systemctl start nzbhydra
+        echo_error "Could not install NZBHydra in /opt/nzbhydra2"
+        exit 1
+    fi
+    rm -rf /opt/nzbhydra2.old
+    [[ $active == "active" ]] && systemctl start nzbhydra
     echo_progress_done "Installed"
     echo_success "NZBHydra upgraded to ${latestversion}"
 else

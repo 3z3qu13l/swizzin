@@ -30,11 +30,11 @@ function _uptimekuma_node_ok() {
     [[ -x /usr/bin/npm ]] && "$uptimekuma_node" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 20 || (a === 20 && b >= 4) ? 0 : 1)' 2> /dev/null
 }
 
-# Builds the latest stable release, as the master, then swaps it in place of $uptimekuma_dir:
+# Builds the latest stable release, as the master, then swaps it in place of $uptimekuma_dir (release_swap):
 # the service, if it runs, stops for the swap only. Exits on failure, the current version left in place,
 # or put back with its database when the new one does not answer after starting
 function uptimekuma_download_latest() {
-    local user datadir version old_version backup='' f tmp new="${uptimekuma_dir}.new" active=''
+    local user datadir version tmp new="${uptimekuma_dir}.new"
     user=$(_get_master_username)
     datadir=$(_uptimekuma_datadir)
     _uptimekuma_node_ok || npm_install
@@ -84,50 +84,9 @@ function uptimekuma_download_latest() {
     chmod -R u=rwX,go=rX "$new"
     echo_progress_done
 
-    systemctl -q is-active uptimekuma && active=1 && systemctl stop uptimekuma
-    # the new version migrates the database on its first start: the last version's copy stays next to it
-    if [[ -f $datadir/kuma.db ]]; then
-        old_version=$("$uptimekuma_node" -p "require('${uptimekuma_dir}/package.json').version" 2> /dev/null)
-        backup="$datadir/kuma.db.${old_version:-old}.bak"
-        rm -f "$datadir"/kuma.db.*.bak*
-        for f in kuma.db kuma.db-wal kuma.db-shm; do
-            [[ -f $datadir/$f ]] || continue
-            if ! runuser -u "$user" -- cp -p "$datadir/$f" "${backup}${f#kuma.db}"; then
-                rm -rf "$new"
-                [[ -n $active ]] && systemctl start uptimekuma
-                echo_error "Could not back up the Uptime Kuma database, nothing changed"
-                exit 1
-            fi
-        done
-    fi
-    rm -rf "${uptimekuma_dir}.old"
-    if [[ -d $uptimekuma_dir ]] && ! mv "$uptimekuma_dir" "${uptimekuma_dir}.old"; then
-        rm -rf "$new"
-        echo_error "Could not move the current Uptime Kuma aside"
-        exit 1
-    fi
-    if ! mv "$new" "$uptimekuma_dir"; then
-        [[ -d ${uptimekuma_dir}.old ]] && mv "${uptimekuma_dir}.old" "$uptimekuma_dir"
-        echo_error "Could not install Uptime Kuma in ${uptimekuma_dir}"
-        exit 1
-    fi
-    if [[ -n $active ]]; then
-        systemctl start uptimekuma
-        if ! _uptimekuma_answers && [[ -d ${uptimekuma_dir}.old && -n $backup ]]; then
-            systemctl stop uptimekuma
-            rm -rf "$uptimekuma_dir"
-            mv "${uptimekuma_dir}.old" "$uptimekuma_dir"
-            rm -f "$datadir"/kuma.db-wal "$datadir"/kuma.db-shm
-            for f in kuma.db kuma.db-wal kuma.db-shm; do
-                [[ -f ${backup}${f#kuma.db} ]] && runuser -u "$user" -- cp -p "${backup}${f#kuma.db}" "$datadir/$f"
-            done
-            systemctl start uptimekuma
-            echo_error "Uptime Kuma ${version} did not start (journalctl -u uptimekuma): ${old_version} and its database ${backup} are back"
-            exit 1
-        fi
-    fi
-    rm -rf "${uptimekuma_dir}.old"
-    return 0
+    release_swap "Uptime Kuma" uptimekuma "$uptimekuma_dir" "$version" \
+        "$("$uptimekuma_node" -p "require('${uptimekuma_dir}/package.json').version" 2> /dev/null)" _uptimekuma_answers "$user" "$datadir" \
+        kuma.db kuma.db-wal kuma.db-shm
 }
 
 # Waits up to 3 minutes, a long database migration included, for Uptime Kuma to answer on its port

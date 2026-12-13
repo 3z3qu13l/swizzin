@@ -110,11 +110,22 @@ function superstation_download_latest() {
     fi
     if [[ -n $active ]]; then
         systemctl start superstation
-        if ! _superstation_answers && [[ -d ${superstation_dir}.old && -n $backup ]]; then
+        if ! _superstation_answers; then
+            # without a copy of the data the old version would open data the new one may have changed
+            if [[ ! -d ${superstation_dir}.old || -z $backup ]]; then
+                echo_error "Superstation ${version} did not start (journalctl -u superstation), and there is no copy of its data to go back with: it is left in place"
+                exit 1
+            fi
             systemctl stop superstation
             rm -rf "$superstation_dir"
-            mv "${superstation_dir}.old" "$superstation_dir"
-            runuser -u "$user" -- tar -C "$datadir" -xf "$backup" >> "$log" 2>&1
+            if ! mv "${superstation_dir}.old" "$superstation_dir"; then
+                echo_error "Superstation ${version} did not start, and the previous version could not be put back: it is in ${superstation_dir}.old"
+                exit 1
+            fi
+            if ! runuser -u "$user" -- tar -C "$datadir" -xf "$backup" >> "$log" 2>&1; then
+                echo_error "Superstation ${version} did not start; ${old_version} is back, stopped, but its data could not be restored. Extract ${backup} into ${datadir} as ${user}, then systemctl start superstation"
+                exit 1
+            fi
             systemctl start superstation
             echo_error "Superstation ${version} did not start (journalctl -u superstation): ${old_version} and its data ${backup} are back"
             exit 1
