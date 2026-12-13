@@ -26,6 +26,7 @@
 - Installing the Calibre content server no longer adds an `X-Forwarded-For` header to every other app's nginx location, which then stopped sending nginx's default proxy headers. Existing server: `box upgrade nginx` (#331).
 - `box remove wireguard` removes only swizzin's tunnels (`/etc/wireguard/wg<uid>.conf`) and the packages and folder its install added, where it deleted all of `/etc/wireguard` and purged wireguard, wireguard-tools and qrencode, tunnels and packages the admin had before included. An install from before this change keeps its packages on remove: `apt purge wireguard wireguard-tools qrencode` if nothing else uses them (#324).
 - `box update` adds Debian's non-free component when the sources file already lists non-free-firmware (what `apt modernize-sources` writes on Debian 13): it was never added, so rar, unrar and the apps that need them did not install. The rewritten sources file keeps its own mode instead of becoming readable by root only (#325).
+- Moving to a new Node.js major version (`box update`, or an install that needs Node.js) upgrades the nodejs package only, where it ran a full `apt-get upgrade` that also upgraded and restarted the server's other services. Maintainerr, Seerr and Uptime Kuma are then checked, and a warning asks for `box upgrade <app>` when their native modules no longer load (#326).
 
 ## [4.0.0] (Dec 12 2026)
 
