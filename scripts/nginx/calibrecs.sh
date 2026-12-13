@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
 cat > /etc/nginx/apps/calibrecs.conf << EOF
-proxy_set_header X-Forwarded-For \$remote_addr;
 location /calibrecs/ {
+    proxy_set_header        X-Forwarded-For \$remote_addr;
     proxy_buffering         off;
     proxy_pass              http://127.0.0.1:8089\$request_uri;
     auth_basic              "What's the password?";
