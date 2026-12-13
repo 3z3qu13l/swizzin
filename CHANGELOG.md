@@ -46,6 +46,7 @@
 
 ### Changed
 - The upgrades of Sportarr and Requestrr go through the same swap as Listenarr, Uptime Kuma, Seerr and Maintainerr. Sportarr keeps its copies next to its files (`<file>.<version>.bak` in `~/.config/sportarr`): the old `~/.config/sportarr/swizzin-upgrade-backup` folder can be deleted by hand. When the new version does not start and there was no copy of the data (no `sportarr.db` or `settings.json` yet), they no longer put the previous version back, which would open data the new one may have written in its own format: the upgrade stops with an error and keeps it in `/opt/<app>.old`. For all of them, a previous version put back after a failed upgrade is checked again, and the error says when it does not answer either.
+- `box upgrade nzbhydra` copies NZBHydra's database and `nzbhydra.yml` before the swap (`<file>.<version>.bak`, next to them in `~/.config/nzbhydra2`), and when NZBHydra was running checks that the new version answers within 3 minutes: otherwise the previous version and those files are put back. It used to install the new version with neither, and print "upgraded" even when it did not start.
 
 ### Removed
 - `box go brr`, a hidden joke command that installed mpv and autobrr while playing a video in the terminal. `box install autobrr` installs autobrr (#344).

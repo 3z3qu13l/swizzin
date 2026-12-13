@@ -1,9 +1,20 @@
 #!/bin/bash
-# NZBHydra2: its login (basic, the one nginx passes on) in ~/.config/nzbhydra2/nzbhydra.yml of the master
+# NZBHydra2: its login (basic, the one nginx passes on) in ~/.config/nzbhydra2/nzbhydra.yml of the master, whether it
+# answers
 
 # nzbhydra_config <user>: prints the path of the user's nzbhydra.yml
 function nzbhydra_config() {
     echo "/home/$1/.config/nzbhydra2/nzbhydra.yml"
+}
+
+# _nzbhydra_answers: waits up to 3 minutes, a database migration included, for NZBHydra to answer on its port. Its
+# login (401) counts: it only answers once started. Not wait_http: its rules count a 500, which must not pass here
+function _nzbhydra_answers() {
+    for _ in {1..36}; do
+        sleep 5
+        [[ $(curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:5076/) == [234]* ]] && return 0
+    done
+    return 1
 }
 
 # nzbhydra_has_login <user>: true when the user's NZBHydra asks for a login (authType other than NONE)
