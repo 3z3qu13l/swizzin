@@ -559,10 +559,6 @@ function _deluser() {
     outside=$(find /home/"${user}" -xdev -type l -lname '/*' ! -lname "/home/${user}/*" -printf '%l\n' 2> /dev/null | sort -u | head -5 | tr '\n' ' ')
     [[ -n $outside ]] && echo_info "Kept, outside /home/${user}, owned by an account that will no longer exist: ${outside}"
 
-    if [[ -z $(which lsof) ]]; then
-        apt_install lsof
-    fi
-
     lsof -t /home/${user} | grep -vx -e "$$" -e "$PPID" | xargs -r -I % kill -9 %
     _www_acl_drop_all "$user" >> $log 2>&1
     # deluser dropped --force (Debian 13) and then removes nothing; userdel -f works on every release.

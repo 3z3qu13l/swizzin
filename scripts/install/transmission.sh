@@ -73,16 +73,9 @@ _setenv_transmission() {
 }
 
 _unsetenv_transmission() {
-    # unset download_dir
-    # unset incomplete_dir
-    # unset incomplete_dir_enabled
-    # unset rpc_whitelist
-    # unset rpc_whitelist_enabled
     unset rpc_port
     unset peer_port
     unset rpc_password
-    # unset watch_dir
-    # unset watch_dir_enabled
 }
 
 _mkdir_transmission() {
@@ -219,7 +212,6 @@ _nginx_transmission() {
 
 export DEBIAN_FRONTEND=noninteractive
 
-user=$(cut -d: -f1 < /root/.master.info)
 readarray -t users < <(_get_user_list)
 
 # Extra-user-only functions
@@ -251,7 +243,6 @@ for user in ${users[@]}; do
         continue
     fi
     _apparmor_transmission "/home/${user}/${download_dir}" "/home/${user}/${incomplete_dir}" "/home/${user}/${watch_dir}"
-    # _start_transmission
     _unsetenv_transmission
     echo_progress_done "Transmission set up for $user"
 done
