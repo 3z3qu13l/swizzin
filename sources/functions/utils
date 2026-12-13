@@ -346,7 +346,7 @@ function remove_peruser_app() {
 
 # install_release_bins <archive> <binary>...: extracts only the named binaries of a release archive in a private folder,
 # then installs them in /usr/bin as root:root 755; returns 1 if one is missing.
-# tar run as root keeps the owner recorded in the archive, a UID that can be a user of this server.
+# --no-same-owner: without it, tar run as root would keep the owner recorded in the archive, a UID that can be a user of this server.
 function install_release_bins() {
     local archive=$1 tmp bin
     shift
