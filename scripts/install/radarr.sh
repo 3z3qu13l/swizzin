@@ -10,8 +10,6 @@
 _install_radarr() {
     apt_install curl mediainfo sqlite3 python3
 
-    radarrConfDir="/home/$user/.config/Radarr"
-
     echo_progress_start "Downloading release archive"
     dlurl=$(servarr_url "https://radarr.servarr.com/v1/update/master/updatefile?os=linux&runtime=netcore") || exit 1
 
@@ -61,18 +59,7 @@ EOF
     chown -R "$user":"$user" /opt/Radarr
     systemctl -q daemon-reload
     systemctl enable --now -q radarr
-    sleep 1
     echo_progress_done "Radarr service installed and enabled"
-
-    if [[ -f $radarrConfDir/update_required ]]; then
-        echo_progress_start "Radarr is installing an internal upgrade..."
-        while [[ -f $radarrConfDir/update_required ]]; do
-            sleep 1
-            echo_log_only "Upgrade file is still here"
-        done
-        echo_progress_done "Upgrade finished"
-    fi
-
 }
 
 _nginx_radarr() {
