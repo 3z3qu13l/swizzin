@@ -41,6 +41,7 @@
 - `box upgrade` exits with an error ("Not upgraded: ...") when a named app has no upgrade script, like `box install` and `box remove`; the other apps named with it are still upgraded. `box upgrade --all` is unchanged (#340).
 - The `debug <service>` command announced by `box update` exists for root: `/etc/profile.d/debug` was never loaded (no `.sh`). `box update` replaces it with `/etc/profile.d/swizzin-debug.sh`, which loads it for root only, from the next login. `debug_user`, which could not show swizzin's services, is removed (#340).
 - The Transmission install, the Transmission, Deluge, rTorrent and NZBGet removals, the rTorrent update and upgrade steps and the Deluge and Transmission nginx scripts take swizzin's users instead of `/etc/htpasswd`, which can hold logins added by hand or miss a user (#340).
+- A ruTorrent share link that finds nothing answers "File not found", followed by the file name when the shared file is gone, instead of an empty page. `box update` installs the corrected share plugin (#344).
 
 ### Removed
 - `box go brr`, a hidden joke command that installed mpv and autobrr while playing a video in the terminal. `box install autobrr` installs autobrr (#344).
