@@ -1,10 +1,6 @@
 #!/bin/bash
-# debug and debug_user: follow a service journal in colour (linked into /etc/profile.d by update/debug.sh)
+# debug <service>: follows a service journal in colour (loaded for root by /etc/profile.d/swizzin-debug.sh, see update/debug.sh)
 
 debug() {
     journalctl -e -u "${1}" | ccze -Ao nolookups
-}
-
-debug_user() {
-    journalctl -e --user -u "${1}" | ccze -Ao nolookups
 }
