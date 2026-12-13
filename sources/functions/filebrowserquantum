@@ -44,6 +44,11 @@ function fbq_download_latest() {
 # The server holds its database: stop it first.
 function fbq_set_password() {
     local user=$1 pass=$2
+    # empty: a missing or damaged .info, the account would take any password
+    if [[ -z $pass ]]; then
+        echo "FileBrowser Quantum: no password found for $user, refused" >> "$log"
+        return 1
+    fi
     # the CLI trims what it reads: that account would never log in
     if [[ $pass != "${pass#[[:space:]]}" || $pass != "${pass%[[:space:]]}" ]]; then
         echo "FileBrowser Quantum refuses a password that starts or ends with a space" >> "$log"
