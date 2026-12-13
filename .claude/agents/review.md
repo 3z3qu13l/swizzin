@@ -73,9 +73,11 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
    - Root using a fixed name in `/tmp` (a local user can create it first): downloads, build trees, packages. They belong in `mktemp`, registered with `tmp_cleanup_add` so failed runs clean up too.
    - Secrets as command arguments (visible in `/proc` to other accounts), world-readable secret files, passwords in logs.
    - Services exposed on `0.0.0.0` instead of `127.0.0.1` behind nginx; access without authentication during an install window; nginx locations that skip the password for more paths than intended.
+   - A release file (binary, archive, package) downloaded and installed unchecked. When its release publishes a sums file (goreleaser `checksums.txt`, `<asset>.sha256`), the download goes through `release_sum_ok` (`sources/functions/utils`, #318); a pinned version carries its sha256 in the code (Listenarr, swizdash). Source tarballs (`archive/refs/tags`) have none. List the other downloads of the diff's apps in the app table, with whether their upstream publishes sums.
 2. **Data loss / broken server**
    - `rm -rf` before the replacement is ready, unchecked `mv`, staging in `/tmp` (tmpfs on Debian 13).
-   - Ignored return codes: `a && b || c`, `| tee`, `local x=$(cmd)`, no `pipefail`, `sed -i` whose anchor is not found.
+   - Ignored return codes: `a && b || c`, `{ a; b; } || err` (only `b` counts: `box update` reported a failed `git fetch` as an update, #320), `| tee`, `local x=$(cmd)`, no `pipefail`, `sed -i` whose anchor is not found.
+   - A wait with no limit (`while`/`until` … `sleep` with no `timeout` or try count): an app that never starts hangs `box install` forever. Also check what it waits for is not something the script already did itself: such a loop is dead code to delete, not to bound (#320).
    - Unquoted or empty variables that change a path (`rm -rf "$dir/"` with an empty `$dir`).
    - A change that leaves nginx, systemd, sudoers or apt broken for every app: check the `nginx -t`, `visudo -c` or `daemon-reload` that guards it.
 3. **Full app lifecycle**
@@ -86,6 +88,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
    - Each supported codename and architecture, packages missing or renamed depending on the distribution, apt keys refused (SHA1 on Debian 13), Rust coreutils on recent Ubuntu.
    - Tools assumed present on a fresh server (`jq`, `lsof`, `gpg`, `curl`, `iostat`).
 5. **Bugs and consistency**: logic, edge cases, departures from the conventions of neighbouring scripts and existing shared functions.
+   - Two checks of the same input must accept the same values: a user name `box adduser` accepts and `box deluser` refuses cannot be deleted (#320). Find the other checks of that input and compare them.
    - Shell parsing a structured format (`grep -oP '<Tag>…'`, `grep "key":`, `cut -d '"'`) or computing a hash: it breaks silently on a comment, an entity, a reordered key or an empty answer. Point to the Python or `jq` helper that replaces it. For a module of `sources/python`: standard library only, Python 3.7 syntax (app venvs run it), a test in `tests/python` for each command, and run through `swizpy` / `swizpy_code`, never with the path of the file under another account (it cannot read `/etc/swizzin`).
 6. **Docs**: commands in `README`, `docs/` or `CHANGELOG` that would fail or hurt a server if copied as written, and claims the code does not back.
 7. **Maintainability**: only if it really hurts readability or duplicates a function from `sources/functions`.
