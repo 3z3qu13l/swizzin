@@ -8,7 +8,10 @@ _install() {
     npm_install
 
     echo_progress_start "Installing flood"
-    npm install --global flood >> "${log}" 2>&1
+    npm install --global flood >> "${log}" 2>&1 || {
+        echo_error "Flood failed to install, see ${log}"
+        exit 1
+    }
     echo_progress_done "Flood installed"
 }
 
@@ -19,7 +22,6 @@ Description=Flood Web UI
 After=network.target
 
 [Service]
-EnvironmentFile=/home/%i/.config/flood/env
 ExecStart=/usr/bin/env flood -p \${FLOOD_PORT} -d /home/%i/.config/flood --allowedpath=/home/%i
 User=%i
 Restart=on-failure
@@ -44,7 +46,7 @@ _nginx() {
 _flood_port() {
     flood_port=$(port 3300 3400)
     _as_user "${user}" mkdir -p /home/${user}/.config/flood &&
-        echo "FLOOD_PORT=${flood_port}" | _as_user "${user}" tee /home/${user}/.config/flood/env > /dev/null || {
+        flood_set_port "$user" "$flood_port" || {
         echo_warn "Could not write Flood's port for ${user}: Flood is not started for ${user}"
         return 1
     }

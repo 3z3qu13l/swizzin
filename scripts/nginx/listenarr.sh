@@ -63,10 +63,12 @@ $(nginx_ssl_listen "${listen_port}")
   }
 }
 NGINX
-
 # installed before nginx: it listened on every address
 if grep -q '^Environment=ASPNETCORE_URLS=http://0.0.0.0:' "$listenarr_unit"; then
     sed -i 's|^Environment=ASPNETCORE_URLS=http://0.0.0.0:|Environment=ASPNETCORE_URLS=http://127.0.0.1:|' "$listenarr_unit"
     systemctl daemon-reload
     systemctl -q is-active listenarr && systemctl restart listenarr
 fi
+
+# after the move to 127.0.0.1: a refused config elsewhere would otherwise leave it on every address
+nginx_site_check "$listenarr_nginx_conf" "Listenarr" || exit 1

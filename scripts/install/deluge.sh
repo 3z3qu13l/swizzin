@@ -23,8 +23,6 @@
 . /etc/swizzin/sources/functions/fpm
 
 users=($(_get_user_list))
-master=$(_get_master_username)
-pass=$(_get_user_password ${master})
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 
 if [[ -n $1 ]]; then

@@ -177,6 +177,16 @@ function password_check() {
     fi
 }
 
+# _system_account <user>: true when the account exists with a uid outside UID_MIN-UID_MAX of /etc/login.defs
+# (root, www-data, backup, nobody...): never a swizzin user
+function _system_account() {
+    local uid min max
+    uid=$(id -u "$1" 2> /dev/null) || return 1
+    min=$(awk '$1 == "UID_MIN" {print $2}' /etc/login.defs 2> /dev/null)
+    max=$(awk '$1 == "UID_MAX" {print $2}' /etc/login.defs 2> /dev/null)
+    ((uid < ${min:-1000} || uid > ${max:-60000}))
+}
+
 # Will recurse while $user isn't set or isn't valid
 function username_check() {
     local ui=
@@ -214,6 +224,14 @@ function username_check() {
     # no trailing $ (which useradd allows): box deluser refuses it, and the name goes into unit, file and nginx names
     if ! [[ $user =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
         error_message+="Usernames must contain no capitals or special characters, start with a letter and be no longer than 32 characters"
+        badUsername=true
+    fi
+    # a system account would get a web login and per-user apps; useradd refuses a name a group already has
+    if _system_account "$user"; then
+        error_message+="$user is a system account -- please use something else.\n"
+        badUsername=true
+    elif ! id -u "$user" > /dev/null 2>&1 && getent group "$user" > /dev/null 2>&1; then
+        error_message+="$user is the name of a group -- please use something else.\n"
         badUsername=true
     fi
     ## Recurse if error found

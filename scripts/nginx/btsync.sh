@@ -64,3 +64,4 @@ $(nginx_ssl_listen "${btsync_port}")
   }
 }
 NGINX
+nginx_site_check "$btsync_nginx_conf" "Resilio Sync" || exit 1

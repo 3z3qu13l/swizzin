@@ -15,14 +15,23 @@ apt_install $LIST
 python3_venv ${user} sickchill
 
 echo_progress_start "Cloning SickChill"
-git clone https://github.com/SickChill/SickChill.git /opt/sickchill >> ${log} 2>&1
+git clone https://github.com/SickChill/SickChill.git /opt/sickchill >> ${log} 2>&1 || {
+    # a folder left by an earlier install that failed later makes git clone refuse
+    echo_error "Could not clone SickChill into /opt/sickchill, see ${log}. If /opt/sickchill is left from an earlier attempt, delete it, then run box install sickchill again"
+    exit 1
+}
 chown -R $user: /opt/sickchill
 echo_progress_done
 
 echo_progress_start "Installing SickChill dependencies with pip"
-sudo -u ${user} bash -c "/opt/.venv/sickchill/bin/pip3 install 'setuptools<71'" >> $log 2>&1
-sudo -u ${user} bash -c "/opt/.venv/sickchill/bin/pip3 install 'stevedore<5.2'" >> $log 2>&1
-sudo -u ${user} bash -c "/opt/.venv/sickchill/bin/pip3 install appdirs /opt/sickchill/" >> $log 2>&1
+{
+    sudo -u ${user} bash -c "/opt/.venv/sickchill/bin/pip3 install 'setuptools<71'" &&
+        sudo -u ${user} bash -c "/opt/.venv/sickchill/bin/pip3 install 'stevedore<5.2'" &&
+        sudo -u ${user} bash -c "/opt/.venv/sickchill/bin/pip3 install appdirs /opt/sickchill/"
+} >> $log 2>&1 || {
+    echo_error "SickChill's python dependencies failed to install, see $log"
+    exit 1
+}
 echo_progress_done
 
 install_rar

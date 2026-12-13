@@ -4,8 +4,6 @@
 # Changes nothing when nginx -t already fails, and puts every site back when nginx -t rejects the result
 function _nginx_http2_on() {
     local h2confs f i orig bak copied=1 restored=1
-    #shellcheck source=sources/functions/nginx
-    . /etc/swizzin/sources/functions/nginx
     readarray -t h2confs < <(grep -lsE '^\s*listen\s.*\sssl\s+http2\b' /etc/nginx/sites-enabled/*)
     ((${#h2confs[@]})) && nginx_http2_directive || return 0
     if ! nginx -t >> "$log" 2>&1; then
@@ -77,6 +75,8 @@ function _nginx_conf_sum() {
 
 function update_nginx() {
     local php_before nginx_before
+    #shellcheck source=sources/functions/nginx
+    . /etc/swizzin/sources/functions/nginx
     php_before=$(_nginx_conf_sum /etc/php)
     nginx_before=$(_nginx_conf_sum /etc/nginx)
     # Install missing nginx packages
@@ -145,9 +145,13 @@ function update_nginx() {
         echo_progress_done
     fi
     if [[ $(_nginx_conf_sum /etc/nginx) != "$nginx_before" ]]; then
-        echo_progress_start "Reloading nginx"
-        systemctl reload nginx
-        echo_progress_done
+        if nginx_config_ok; then
+            echo_progress_start "Reloading nginx"
+            systemctl reload nginx
+            echo_progress_done
+        else
+            echo_warn "nginx refused its config (above) and was not reloaded: fix it, then run systemctl reload nginx"
+        fi
     fi
 }
 

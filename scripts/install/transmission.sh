@@ -112,6 +112,10 @@ _mkdir_transmission() {
 }
 
 _mkconf_transmission() {
+    if [[ -z $rpc_password ]]; then
+        echo_warn "No password found for ${user}: Transmission would have no login"
+        return 1
+    fi
     echo_progress_start "Creating config for ${bold}$user"
     # removed and written as the user: Transmission can read it under any umask, and a symlink placed there only reaches the user's own files
     runuser -u ${user} -- rm -f /home/${user}/.config/transmission-daemon/settings.json
@@ -216,7 +220,7 @@ _nginx_transmission() {
 export DEBIAN_FRONTEND=noninteractive
 
 user=$(cut -d: -f1 < /root/.master.info)
-users=($(cut -d: -f1 < /etc/htpasswd))
+readarray -t users < <(_get_user_list)
 
 # Extra-user-only functions
 if [[ -n $1 ]]; then

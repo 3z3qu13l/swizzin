@@ -89,7 +89,7 @@ function _dispatcharr_node_ok() {
 function _dispatcharr_answers() {
     for _ in {1..36}; do
         sleep 5
-        curl -fsS -o /dev/null "http://127.0.0.1:$(dispatcharr_port)/api/accounts/initialize-superuser/" >> "$log" 2>&1 && return 0
+        curl -fsS --max-time 10 -o /dev/null "http://127.0.0.1:$(dispatcharr_port)/api/accounts/initialize-superuser/" >> "$log" 2>&1 && return 0
     done
     return 1
 }
@@ -110,8 +110,8 @@ function _dispatcharr_build() {
     mkdir -p "$build"
     # uv installs the Python packages, and Python 3.13 where the distribution's is older, as upstream does
     uv=$(github_latest_version astral-sh/uv) && uv=https://github.com/astral-sh/uv/releases/download/${uv}/uv-${arch}-unknown-linux-gnu.tar.gz
-    if ! curl -fsSL --retry 2 "https://github.com/Dispatcharr/Dispatcharr/archive/refs/tags/${version}.tar.gz" | tar -xz -C "$dir" --strip-components=1 --no-same-owner >> "$log" 2>&1 ||
-        [[ -z $uv ]] || ! curl -fsSL --retry 2 -o "$build/uv.tar.gz" "$uv" >> "$log" 2>&1 ||
+    if ! curl -fsSL --retry 2 --connect-timeout 10 --max-time 600 "https://github.com/Dispatcharr/Dispatcharr/archive/refs/tags/${version}.tar.gz" | tar -xz -C "$dir" --strip-components=1 --no-same-owner >> "$log" 2>&1 ||
+        [[ -z $uv ]] || ! curl -fsSL --retry 2 --connect-timeout 10 --max-time 600 -o "$build/uv.tar.gz" "$uv" >> "$log" 2>&1 ||
         ! release_sum_ok "$build/uv.tar.gz" "$uv" "${uv##*/}.sha256" ||
         ! tar -xzf "$build/uv.tar.gz" -C "$build" --strip-components=1 --no-same-owner >> "$log" 2>&1; then
         echo "Could not download Dispatcharr ${version} or uv" >> "$log"

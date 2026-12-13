@@ -95,6 +95,7 @@ fi
 for f in /etc/bash_completion.d/box /etc/profile.d/debug; do
     if [[ $(readlink "$f") == /etc/swizzin/* ]]; then rm -f "$f"; fi
 done
+rm -f /etc/profile.d/swizzin-debug.sh
 sed -i '/^export PATH=\$PATH:\/usr\/local\/bin\/swizzin$/d' /root/.bashrc
 echo_progress_done
 

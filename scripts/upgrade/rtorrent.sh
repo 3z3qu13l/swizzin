@@ -14,7 +14,7 @@ export DEBIAN_FRONTEND=noninteractive
 . /etc/swizzin/sources/functions/rtorrent
 whiptail_rtorrent
 
-users=($(cut -d: -f1 < /etc/htpasswd))
+readarray -t users < <(_get_user_list)
 
 # its EXIT trap is replaced by restore_old_rtorrent, which calls tmp_exit, once the old rTorrent is removed
 tmp_exec

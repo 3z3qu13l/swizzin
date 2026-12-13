@@ -3,7 +3,7 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-mapfile -t users < <(cut -d: -f1 < /etc/htpasswd)
+mapfile -t users < <(_get_user_list)
 
 for u in "${users[@]}"; do
     systemctl stop -q nzbget@"$u"

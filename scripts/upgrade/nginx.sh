@@ -14,7 +14,8 @@ fi
 for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then
-        rm -f /etc/nginx/apps/$app.conf
+        # the per-user upstreams in conf.d too: the app's script writes them again. Other files there stay
+        rm -f /etc/nginx/apps/$app.conf /etc/nginx/conf.d/*."$app".conf
     fi
 done
 
@@ -22,9 +23,10 @@ rm -f /etc/nginx/apps/dindex.conf
 rm -f /etc/nginx/apps/rindex.conf
 
 rm -f /etc/nginx/sites-enabled/default
-rm -f /etc/nginx/conf.d/*
 rm -f /etc/nginx/snippets/{ssl-params,proxy,fancyindex}.conf
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
 #shellcheck source=sources/functions/php
@@ -69,6 +71,8 @@ for i in "${locks[@]}"; do
         echo_progress_done
     fi
 done
+# an earlier upgrade deleted it with the rest of conf.d; checked once every app's config is back
+nginx_gzip_conf
 
 # the package upgrade restarts nginx: check the config first
 nginx -t > /dev/null 2>&1 || {

@@ -45,7 +45,7 @@ function swizdash_download() {
         }
     else
         echo_progress_start "Downloading swizdash ${swizdash_version}"
-        if ! curl -fsSL --retry 2 -o "${tmp}/swizdash.tar.gz" "$swizdash_release" >> "$log" 2>&1; then
+        if ! curl -fsSL --retry 2 --connect-timeout 10 --max-time 600 -o "${tmp}/swizdash.tar.gz" "$swizdash_release" >> "$log" 2>&1; then
             echo_error "Failed to download swizdash"
             rm -rf "$tmp"
             exit 1

@@ -43,7 +43,7 @@ _add_users() {
         password=$(_get_user_password "$user")
         # checked before anything is written: qui would start with no account
         if ! qui_password_ok "$password"; then
-            echo_warn "qui cannot take a password with a space from a script: qui is not set up for $user. Give $user one without (box chpasswd $user), then run /usr/local/bin/swizzin/install/qui.sh $user"
+            echo_warn "qui cannot take an empty password, or one with a space, from a script: qui is not set up for $user. Give $user one without (box chpasswd $user), then run /usr/local/bin/swizzin/install/qui.sh $user"
             skipped=1
             continue
         fi

@@ -85,10 +85,4 @@ $(nginx_ssl_listen "${listen_port}")
   }
 }
 NGINX
-
-# a server block nginx refuses would stop every app at its next reload
-if ! nginx -t >> "$log" 2>&1; then
-    rm -f "$dispatcharr_nginx_conf"
-    echo_error "nginx refused the Dispatcharr config (see $log), not written"
-    exit 1
-fi
+nginx_site_check "$dispatcharr_nginx_conf" Dispatcharr || exit 1

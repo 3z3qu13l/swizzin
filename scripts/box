@@ -236,13 +236,19 @@ function _upgrade() {
         _upgrade_all
         return
     fi
+    local missing=()
     for app in "${packages[@]}"; do
         if [[ $app =~ ^[A-Za-z0-9_-]+$ && -f /usr/local/bin/swizzin/upgrade/"$app".sh ]]; then
             bash /usr/local/bin/swizzin/upgrade/"$app".sh || exit 1
         else
             echo_warn "Upgrade script for $app does not exist"
+            missing+=("$app")
         fi
     done
+    if ((${#missing[@]})); then
+        echo_error "Not upgraded: ${missing[*]}"
+        return 1
+    fi
 }
 
 function _upgrade_all() {
@@ -394,10 +400,11 @@ function _adduser() {
 
     password_check
 
-    _write_info "$user" "$pass" /root/"${user}".info
-    if [[ $existing != "true" ]]; then
-        useradd "${user}" -m -s /bin/bash >> $log 2>&1
+    if [[ $existing != "true" ]] && ! useradd "${user}" -m -s /bin/bash >> $log 2>&1; then
+        echo_error "Could not create the user ${user} (see $log)"
+        exit 1
     fi
+    _write_info "$user" "$pass" /root/"${user}".info
     chpasswd <<< "${user}:${pass}" >> $log 2>&1
     if [[ -f /etc/htpasswd ]]; then
         echo_log_only "htpasswd file exists"
@@ -481,6 +488,11 @@ function _deluser() {
         echo_error "Error: user ${user} not found. Exiting."
         exit 1
     fi
+    # deleting www-data or root would take the web server or the whole server down
+    if _system_account "$user"; then
+        echo_error "${user} is a system account, not deleted: remove /root/${user}.info and its web logins by hand"
+        exit 1
+    fi
     # rm -r would go into a disk mounted in the home and delete what is on it. Their rclone mounts end with rclone@ below.
     local mounted
     mounted=$(findmnt -rno TARGET,FSTYPE | awk -v h="/home/${user}/" 'index($1, h) == 1 && $2 != "fuse.rclone" {print $1}' | head -3 | tr '\n' ' ')
@@ -539,6 +551,9 @@ function _deluser() {
         systemctl list-units --all --plain --no-legend "*@${user}.service" | awk '{print $1}'
         find /etc/systemd/system -path "*.wants/*@${user}.service" -printf '%f\n'
     } | sort -u)
+    # their drop-ins (Flood's port) would apply to the next account of that name
+    rm -rf /etc/systemd/system/*@"${user}".service.d
+    systemctl daemon-reload
     # what the home links to on other disks (downloads moved elsewhere) stays: say where
     local outside
     outside=$(find /home/"${user}" -xdev -type l -lname '/*' ! -lname "/home/${user}/*" -printf '%l\n' 2> /dev/null | sort -u | head -5 | tr '\n' ' ')
@@ -590,8 +605,9 @@ function _deluser() {
 
 function _chpasswd() {
     user="$2"
-    if ! id "$user" > /dev/null 2>&1; then
-        echo_error "User $user does not exist."
+    # any other account (root, www-data) would become a swizzin user with a web login
+    if ! _get_user_list | grep -qxF -- "$user"; then
+        echo_error "$user is not a swizzin user"
         exit 1
     fi
 
@@ -1115,7 +1131,7 @@ case "$1" in
             exit 1
         fi
         _update $dev
-        _upgrade "$@"
+        _upgrade "$@" || box_rc=1
         ;;
     "list")
         _list

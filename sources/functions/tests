@@ -46,23 +46,24 @@ _retry_fresh() {
 }
 
 # _curl_local <port> <extra curl options> <curl config>: GETs http://127.0.0.1:<port>, the config (a login) given on stdin
-# again at each try when there is one
+# again at each try when there is one. The time limits here and below: an app that takes the connection but never
+# answers would hold box test forever
 _curl_local() {
     if [[ -n $3 ]]; then
-        printf '%s\n' "$3" | curl -sSfLk $2 http://127.0.0.1:"$1" -o /dev/null
+        printf '%s\n' "$3" | curl -sSfLk --connect-timeout 10 --max-time 30 $2 http://127.0.0.1:"$1" -o /dev/null
     else
-        curl -sSfLk $2 http://127.0.0.1:"$1" -o /dev/null
+        curl -sSfLk --connect-timeout 10 --max-time 30 $2 http://127.0.0.1:"$1" -o /dev/null
     fi
 }
 
 # _curl_user_url <user> <url>: GETs the URL with the user's login
 _curl_user_url() {
-    _curl_user_config "$1" | curl -sSfLk -K - "$2" -o /dev/null
+    _curl_user_config "$1" | curl -sSfLk --connect-timeout 10 --max-time 30 -K - "$2" -o /dev/null
 }
 
 # _curl_nginx <path> <extra curl options> [<user>]: GETs https://127.0.0.1/<path> with the user's login, the master's by default
 _curl_nginx() {
-    _curl_user_config "${3:-$(_get_master_username)}" | curl -K - $2 -sSfLk https://127.0.0.1/"$1" -o /dev/null
+    _curl_user_config "${3:-$(_get_master_username)}" | curl --connect-timeout 10 --max-time 30 -K - $2 -sSfLk https://127.0.0.1/"$1" -o /dev/null
 }
 
 # set_up_for <app> <user> <file>: true when the file the app's install writes for this user exists (checked as the user),
@@ -170,7 +171,7 @@ check_user_url() {
 # it would to another local account (or the network, off nginx)
 check_login_asked() {
     local code
-    code=$(curl -s -o /dev/null -w '%{http_code}' "$2")
+    code=$(curl -s --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "$2")
     [[ $code == 401 ]] && return 0
     if [[ $code == 000 ]]; then
         echo_warn "$1 did not answer on $2"

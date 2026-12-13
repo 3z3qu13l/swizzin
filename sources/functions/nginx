@@ -1,6 +1,7 @@
 #!/bin/bash
 # nginx helpers: HTTPS listen lines with HTTP/2 in the form the installed nginx expects, its systemd restart policy,
-# whether a script changed the config of an app behind it, whether an app still listens on every address
+# whether a script changed the config of an app behind it, whether an app still listens on every address, whether
+# nginx accepts its config
 
 # read before systemctl edit's override.conf, which keeps the admin's own settings on top
 nginx_restart_dropin=/etc/systemd/system/nginx.service.d/10-swizzin-restart.conf
@@ -71,4 +72,31 @@ function nginx_filter_changes() {
 # [::1]. A run stopped between writing an app's config and restarting it left the app there, config already right
 function nginx_listens_public() {
     ss -Hltn "sport = :$1" | awk '{print $4}' | grep -qvE "^(127\.0\.0\.1|\[::1\]):$1\$"
+}
+
+# nginx_config_ok: succeeds when nginx -t accepts the whole config, else shows nginx's error (also in $log) and fails.
+# A restart on a config nginx refuses leaves it stopped; a reload keeps the old config and reports nothing
+function nginx_config_ok() {
+    local out
+    out=$(nginx -t 2>&1) && return 0
+    printf '%s\n' "$out" | tee -a "$log" >&2
+    return 1
+}
+
+# nginx_site_check <file> <app name>: run right after an app script wrote its server block to <file>. Succeeds when
+# nginx accepts the config. Else deletes <file> when nginx accepts the config without it (a block nginx refuses would
+# stop every app at nginx's next restart), or keeps it when the error is in another file, and fails
+function nginx_site_check() {
+    # out of sites-enabled: nginx loads every file there, whatever its name
+    local aside="/etc/nginx/${1##*/}.refused"
+    nginx_config_ok && return 0
+    mv -f "$1" "$aside"
+    if nginx -t > /dev/null 2>&1; then
+        rm -f "$aside"
+        echo_error "nginx refused the $2 config, not written"
+    else
+        mv -f "$aside" "$1"
+        echo_error "nginx refuses another file (above): the $2 config is kept, fix that file then reload nginx"
+    fi
+    return 1
 }

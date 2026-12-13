@@ -182,10 +182,10 @@ function _itplugs() {
             ratiocolor)
                 if [[ -e /srv/rutorrent/plugins/ratiocolor ]]; then
                     echo_warn "ratiocolor is already installed"
-                elif git clone --depth 1 https://github.com/Gyran/rutorrent-ratiocolor ratiocolor > /dev/null 2>&1; then
+                elif git clone --depth 1 https://github.com/Gyran/rutorrent-ratiocolor ratiocolor >> "$log" 2>&1; then
                     sed -i "s/changeWhat = \"cell-background\";/changeWhat = \"font\";/g" /srv/rutorrent/plugins/ratiocolor/init.js
                 else
-                    echo_error "Could not download ratiocolor"
+                    echo_error "Could not download ratiocolor (see $log)"
                     rc=1
                 fi
                 ;;

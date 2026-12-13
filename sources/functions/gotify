@@ -27,7 +27,7 @@ function gotify_download_latest() {
     echo_progress_start "Downloading Gotify ${version}"
     mkdir -p "${gotify_bin%/*}"
     tmp=$(mktemp -d)
-    if ! curl -fsSL "https://github.com/gotify/server/releases/download/${version}/gotify-linux-${arch}.zip" -o "$tmp/gotify.zip" >> "$log" 2>&1 ||
+    if ! curl -fsSL --connect-timeout 10 --max-time 600 "https://github.com/gotify/server/releases/download/${version}/gotify-linux-${arch}.zip" -o "$tmp/gotify.zip" >> "$log" 2>&1 ||
         ! unzip -q "$tmp/gotify.zip" "gotify-linux-${arch}" -d "$tmp" >> "$log" 2>&1; then
         rm -rf "$tmp"
         echo_error "Could not download Gotify"

@@ -17,14 +17,12 @@ if grep -qs '^rsa_cert_file=/etc/nginx/ssl/' /etc/vsftpd.conf; then
     sed -i -e 's|^rsa_cert_file=/etc/nginx/ssl/.*|rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem|' \
         -e 's|^rsa_private_key_file=/etc/nginx/ssl/.*|rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key|' /etc/vsftpd.conf
     systemctl try-restart vsftpd
-    le_posthook_drop "systemctl restart vsftpd"
     echo_warn "vsftpd now uses a self-signed certificate for FTPS: run box install letsencrypt after box install nginx to give it back the Let's Encrypt one"
 fi
 # ZNC keeps its own copy, in znc.pem, but the renewals no longer reach it
 if [[ -f /install/.znc.lock ]] && le_cert_ready "$(awk '/server_name/ {sub(/;/, "", $2); print $2; exit}' /etc/nginx/sites-enabled/default 2> /dev/null)"; then
     echo_warn "ZNC keeps its copy of the Let's Encrypt certificate, no longer renewed: run box install letsencrypt after box install nginx before it expires"
 fi
-
 # ssl-cert stays: cups and postgresql-common depend on it, vsftpd uses its certificate, and apt would remove
 # what depends on it
 nginx_dependants=$(apt_dependants nginx libnginx-mod-http-fancyindex | grep -vE '^(nginx|libnginx-mod-|python3-certbot-nginx$)')
@@ -63,6 +61,10 @@ if [[ -f /install/.rutorrent.lock ]]; then
 fi
 
 rm -rf /etc/nginx
+# acme.sh would go on renewing into /etc/nginx/ssl and fail each time. After the apt removal, which can stop this
+# script with nginx still there. This also drops the post-hooks of vsftpd and ZNC. box install letsencrypt after
+# box install nginx asks for the certificate again
+le_uninstall
 
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
@@ -578,14 +580,16 @@ for app in autobrr netronome qui shinkro; do
     done
 done
 
-# Jellyfin at the same path on its own HTTPS port, once its first-run wizard is done: whoever finishes it is admin
+# Jellyfin at the same path on its own HTTPS port, once its first-run wizard is done: whoever finishes it is admin.
+# nginx's 127.0.0.1 is no longer one of its known proxies
 if [[ -f /install/.jellyfin.lock ]] && grep -q '<string>127\.0\.0\.1</string>' /etc/jellyfin/network.xml; then
     #shellcheck source=sources/functions/jellyfin
     . /etc/swizzin/sources/functions/jellyfin
     if systemctl -q is-active jellyfin && jellyfin_finish_wizard; then
         # it writes its config when it stops
         systemctl -q stop jellyfin
-        sed -z -i 's|<LocalNetworkAddresses>\s*<string>127\.0\.0\.1</string>\s*</LocalNetworkAddresses>|<LocalNetworkAddresses />|' /etc/jellyfin/network.xml
+        sed -z -i -e 's|<LocalNetworkAddresses>\s*<string>127\.0\.0\.1</string>\s*</LocalNetworkAddresses>|<LocalNetworkAddresses />|' \
+            -e 's|\(<KnownProxies>\(\s*<string>[^<]*</string>\)*\)\s*<string>127\.0\.0\.1</string>|\1|' -e 's|<KnownProxies>\s*</KnownProxies>|<KnownProxies />|' /etc/jellyfin/network.xml
         systemctl -q start jellyfin
         base=$(xml_value BaseUrl 2> /dev/null < /etc/jellyfin/network.xml)
         echo_warn "Jellyfin is now on https://<your server>:8920${base}/, open to the network with a self-signed certificate and its own login. It also answers on http://<your server>:8096${base}/, plain HTTP: a password sent there crosses the network unencrypted, use the HTTPS address"

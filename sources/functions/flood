@@ -4,11 +4,23 @@
 
 flood_unit=/etc/systemd/system/flood@.service
 
-# flood_port <user>: prints the port of the user's Flood, read as the user (they write the file); fails unless it is a
-# port number
+# flood_port_conf <user>: prints the path of the drop-in that gives the user's Flood its port. Root's, out of their
+# home: systemd reads it as root
+function flood_port_conf() {
+    echo "/etc/systemd/system/flood@${1}.service.d/swizzin-port.conf"
+}
+
+# flood_set_port <user> <port>: writes the port of the user's Flood into its drop-in and reloads systemd
+function flood_set_port() {
+    local conf
+    conf=$(flood_port_conf "$1")
+    mkdir -p "${conf%/*}" && printf '[Service]\nEnvironment=FLOOD_PORT=%s\n' "$2" > "$conf" && systemctl daemon-reload
+}
+
+# flood_port <user>: prints the port of the user's Flood; fails unless it is a port number
 function flood_port() {
     local port
-    port=$(_as_user "$1" timeout 5 sed -n 's/^FLOOD_PORT=//p' "/home/${1}/.config/flood/env" 2> /dev/null | head -1)
+    port=$(sed -n 's/^Environment=FLOOD_PORT=//p' "$(flood_port_conf "$1")" 2> /dev/null | head -1)
     _valid_port "$port" || return 1
     echo "$port"
 }
@@ -26,7 +38,7 @@ function _flood_api() {
     port=$(flood_port "$u") || return 1
     grep -q -- '--baseuri=/flood' "$flood_unit" && base=/flood
     printf 'data = "%s"\n' "$(_curl_quote "$(cat)")" |
-        curl -fsS -K - -H 'Content-Type: application/json' "$@" "http://127.0.0.1:${port}${base}/api/auth/${path}"
+        curl -fsS --connect-timeout 10 --max-time 30 -K - -H 'Content-Type: application/json' "$@" "http://127.0.0.1:${port}${base}/api/auth/${path}"
 }
 
 # flood_register <user>: unless it has one, gives the user's Flood its account, their swizzin login (admin, rTorrent on
@@ -47,7 +59,7 @@ function flood_register() {
     fi
     if systemctl start flood@"$u"; then
         for _ in {1..30}; do
-            curl -s -o /dev/null "http://127.0.0.1:${port}/" && break
+            curl -s --max-time 5 -o /dev/null "http://127.0.0.1:${port}/" && break
             sleep 1
         done
         printf '%s' "$pass" | jq -Rcj --arg u "$u" --arg s "/var/run/${u}/.rtorrent.sock" \

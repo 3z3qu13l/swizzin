@@ -10,7 +10,7 @@
 #   under the GPL along with build & install instructions.
 #shellcheck source=sources/functions/deluge
 . /etc/swizzin/sources/functions/deluge
-users=($(cut -d: -f1 < /etc/htpasswd))
+users=($(_get_user_list))
 
 if [[ -n $1 ]]; then
     users=($1)

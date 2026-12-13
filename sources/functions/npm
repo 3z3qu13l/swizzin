@@ -7,17 +7,42 @@ function node_package_field() {
     /usr/bin/node -e 'const p = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(p[process.argv[2]] ?? "")' "$1" "$2" 2> /dev/null
 }
 
+# The NodeSource major version npm_install sets up, and npm_update moves an older one to
+nodesource_major=26
+
+# _nodesource_repo: points apt at NodeSource's Node.js $nodesource_major repository. Returns 1 when its signing
+# key cannot be downloaded
+function _nodesource_repo() {
+    apt_update
+    apt_install ca-certificates curl gnupg
+    apt_key_install https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key /etc/apt/keyrings/nodesource.gpg || return 1
+    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${nodesource_major}.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
+    apt_update
+}
+
+# _node_native_check: after a Node.js major upgrade, warns about each installed app whose native modules, built
+# for the previous Node.js, no longer load: the app would fail at its next restart. box upgrade builds it again
+function _node_native_check() {
+    local app dir modules
+    while read -r app dir modules; do
+        [[ -f /install/.$app.lock && -d $dir ]] || continue
+        # shellcheck disable=SC2086 # one module per word
+        if ! (cd "$dir" && runuser -u "$(_get_master_username)" -- /usr/bin/node -e 'for (const m of process.argv.slice(1)) require(m)' $modules) >> "$log" 2>&1; then
+            echo_warn "${app} was built for the previous Node.js and will not start again: run box upgrade ${app} before its next restart"
+        fi
+    done << EOF
+maintainerr /opt/maintainerr/apps/server better-sqlite3 canvas sharp
+seerr /opt/seerr sqlite3 bcrypt sharp
+uptimekuma /opt/uptimekuma @louislam/sqlite3
+EOF
+}
+
 function npm_install() {
     if [[ ! -f /etc/apt/sources.list.d/nodesource.list ]]; then
-        apt_update
-        apt_install ca-certificates curl gnupg
-        apt_key_install https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key /etc/apt/keyrings/nodesource.gpg || {
+        _nodesource_repo || {
             echo_error "The NodeSource signing key could not be downloaded"
             exit 1
         }
-        NODE_MAJOR=26
-        echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_$NODE_MAJOR.x nodistro main" | sudo tee /etc/apt/sources.list.d/nodesource.list
-        apt_update
         apt_install nodejs
     else
         npm_update
@@ -33,19 +58,17 @@ function npm_install() {
 
 function npm_update() {
     if [[ -f /etc/apt/sources.list.d/nodesource.list ]]; then
-        if [[ $(grep -m1 -oP 'node_\d+' /etc/apt/sources.list.d/nodesource.list | sed 's/node_//g') -lt "26" ]]; then
-            echo_progress_start "Upgrading nodejs to version 26 LTS"
-            apt_update
-            apt_install ca-certificates curl gnupg
-            apt_key_install https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key /etc/apt/keyrings/nodesource.gpg || {
+        # the installed version, not the list: a failed upgrade is tried again at the next box update
+        if (($(/usr/bin/node -p 'process.versions.node.split(".")[0]' 2> /dev/null || echo 0) < nodesource_major)); then
+            echo_progress_start "Upgrading nodejs to version $nodesource_major LTS"
+            _nodesource_repo || {
                 echo_warn "The NodeSource signing key could not be downloaded, Node.js is left as it is"
                 return 0
             }
-            NODE_MAJOR=26
-            echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_$NODE_MAJOR.x nodistro main" | sudo tee /etc/apt/sources.list.d/nodesource.list
-            apt_update
-            apt_upgrade
+            # nodejs alone: a full apt upgrade would also upgrade and restart the server's other services
+            apt_install --only-upgrade nodejs
             echo_progress_done "Npm upgraded"
+            _node_native_check
         fi
     fi
 }

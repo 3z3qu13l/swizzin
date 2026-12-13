@@ -102,11 +102,17 @@ function _install_calibreweb() {
     echo_progress_done
 
     echo_progress_start "Installing python dependencies"
-    sudo -u ${clbWebUser} bash -c "/opt/.venv/calibreweb/bin/pip3 install -r $calibrewebdir/requirements.txt" >> $log 2>&1
+    sudo -u ${clbWebUser} bash -c "/opt/.venv/calibreweb/bin/pip3 install -r $calibrewebdir/requirements.txt" >> $log 2>&1 || {
+        echo_error "calibreweb's python dependencies failed to install, see $log. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
+        exit 1
+    }
     #fuck ldap. all my homies hate ldap
     sed '/ldap/Id' -i $calibrewebdir/optional-requirements.txt
     # held to requirements.txt: the optional ones moved certifi out of its range, which box update then reinstalled
-    sudo -u ${clbWebUser} bash -c "/opt/.venv/calibreweb/bin/pip3 install -r $calibrewebdir/optional-requirements.txt -c $calibrewebdir/requirements.txt" >> $log 2>&1
+    sudo -u ${clbWebUser} bash -c "/opt/.venv/calibreweb/bin/pip3 install -r $calibrewebdir/optional-requirements.txt -c $calibrewebdir/requirements.txt" >> $log 2>&1 || {
+        echo_error "calibreweb's optional python dependencies failed to install, see $log. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
+        exit 1
+    }
     echo_progress_done
 }
 

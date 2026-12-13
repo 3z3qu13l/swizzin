@@ -5,10 +5,15 @@
 users=($(_get_user_list))
 for u in ${users[@]}; do
     systemctl disable --now -q wg-quick@wg$(id -u $u)
+    rm -f "/etc/wireguard/wg$(id -u "$u").conf"
     rm_as_user "$u" "/home/$u/.wireguard"
 done
 
-rm -rf /etc/wireguard/
+# only swizzin's tunnels are gone: the admin's own ones stay, and with them the folder
+if [[ $(swizdb get wireguard/created-dir 2> /dev/null) == yes ]]; then
+    rmdir /etc/wireguard 2>> "$log" || echo_info "/etc/wireguard stays: it holds tunnels that swizzin did not create"
+    swizdb clear wireguard/created-dir
+fi
 
 echo_progress_start "Removing the wireguard IP forwarding setting"
 rm -f /etc/sysctl.d/60-swizzin-wireguard.conf
@@ -28,6 +33,18 @@ else
 fi
 echo_progress_done
 
-apt_remove --purge wireguard wireguard-tools qrencode
+if ! added=$(swizdb get wireguard/packages 2> /dev/null); then
+    echo_info "WireGuard's packages stay: this install did not record which ones swizzin added. If nothing else uses them: apt purge wireguard wireguard-tools qrencode"
+elif [[ -n $added ]]; then
+    # shellcheck disable=SC2086 # one package per word
+    others=$(apt_dependants $added)
+    if [[ -n $others ]]; then
+        echo_warn "WireGuard's packages ($added) stay, removing them would also remove: ${others//$'\n'/ }"
+    else
+        # shellcheck disable=SC2086
+        apt_remove --purge $added
+    fi
+fi
+swizdb clear wireguard/packages > /dev/null 2>&1
 
 rm /install/.wireguard.lock

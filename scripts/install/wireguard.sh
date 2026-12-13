@@ -217,6 +217,9 @@ if [[ -z $started ]]; then
     _undo_wg
     exit 1
 fi
+# for box remove: what the admin had before swizzin stays, and iptables, which fail2ban may ban with
+swizdb set wireguard/packages "$(printf '%s\n' "${wg_added[@]}" | grep -vx iptables | xargs)"
+[[ -n $wg_dir_before ]] || swizdb set wireguard/created-dir yes
 masteruser=$(_get_master_username)
 echo_success "Wireguard installed"
 echo_info "Configuration QR code can be generated with the following command:\n${bold}qrencode -t ansiutf8 < /home/$masteruser/.wireguard/$masteruser.conf"

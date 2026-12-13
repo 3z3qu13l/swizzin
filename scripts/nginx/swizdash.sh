@@ -72,3 +72,4 @@ $(nginx_ssl_listen "${listen_port}")
   }
 }
 NGINX
+nginx_site_check "/etc/nginx/sites-enabled/swizdash" "swizdash" || exit 1
