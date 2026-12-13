@@ -293,6 +293,10 @@ class FileManagerShare extends WebController
         }
 
         foreach ($items as $id) {
+            // a share file name only: rCache would unlink any path it is given
+            if (!is_string($id) || !preg_match('/^[A-Za-z0-9]{32}\.' . self::DATA_FILE_EXT . '$/', $id)) {
+                die('Invalid link id');
+            }
             $item = (object)['hash' => $id];
             $this->storage->remove($item);
         }
