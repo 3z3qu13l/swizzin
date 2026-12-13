@@ -580,14 +580,16 @@ for app in autobrr netronome qui shinkro; do
     done
 done
 
-# Jellyfin at the same path on its own HTTPS port, once its first-run wizard is done: whoever finishes it is admin
+# Jellyfin at the same path on its own HTTPS port, once its first-run wizard is done: whoever finishes it is admin.
+# nginx's 127.0.0.1 is no longer one of its known proxies
 if [[ -f /install/.jellyfin.lock ]] && grep -q '<string>127\.0\.0\.1</string>' /etc/jellyfin/network.xml; then
     #shellcheck source=sources/functions/jellyfin
     . /etc/swizzin/sources/functions/jellyfin
     if systemctl -q is-active jellyfin && jellyfin_finish_wizard; then
         # it writes its config when it stops
         systemctl -q stop jellyfin
-        sed -z -i 's|<LocalNetworkAddresses>\s*<string>127\.0\.0\.1</string>\s*</LocalNetworkAddresses>|<LocalNetworkAddresses />|' /etc/jellyfin/network.xml
+        sed -z -i -e 's|<LocalNetworkAddresses>\s*<string>127\.0\.0\.1</string>\s*</LocalNetworkAddresses>|<LocalNetworkAddresses />|' \
+            -e 's|\(<KnownProxies>\(\s*<string>[^<]*</string>\)*\)\s*<string>127\.0\.0\.1</string>|\1|' -e 's|<KnownProxies>\s*</KnownProxies>|<KnownProxies />|' /etc/jellyfin/network.xml
         systemctl -q start jellyfin
         base=$(xml_value BaseUrl 2> /dev/null < /etc/jellyfin/network.xml)
         echo_warn "Jellyfin is now on https://<your server>:8920${base}/, open to the network with a self-signed certificate and its own login. It also answers on http://<your server>:8096${base}/, plain HTTP: a password sent there crosses the network unencrypted, use the HTTPS address"
