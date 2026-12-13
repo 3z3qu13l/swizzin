@@ -200,8 +200,8 @@ function build_check_resources() {
 # release_swap <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...: puts the build in
 # <dir>.new in place of <dir>; the unit, if it runs, stops for the swap only. When the first <file> (relative to the
 # data dir) exists, each one is first copied as the owner to <file>.<old version>.bak, the last copies replaced. The
-# unit then starts again and must pass the function <answers>, else the previous build and the copies are put back.
-# Exits on failure, the previous build left in place or put back
+# unit then starts again and must pass the function <answers>, else the previous build and the copies are put back,
+# and must answer again. Exits on failure, the previous build left in place or put back
 function release_swap() {
     local name=$1 unit=$2 dir=$3 version=$4 old_version=$5 answers=$6 user=$7 datadir=$8 backup='' f failed active=''
     shift 8
@@ -262,7 +262,11 @@ function release_swap() {
                 exit 1
             fi
             systemctl start "$unit"
-            echo_error "${name} ${version} did not start (journalctl -u ${unit}): ${old_version} and its data are back"
+            if "$answers"; then
+                echo_error "${name} ${version} did not start (journalctl -u ${unit}): ${old_version} and its data are back"
+            else
+                echo_error "${name} ${version} did not start, nor did ${old_version} put back with its data (journalctl -u ${unit})"
+            fi
             exit 1
         fi
     fi

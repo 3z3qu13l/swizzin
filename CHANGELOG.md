@@ -42,6 +42,10 @@
 - The `debug <service>` command announced by `box update` exists for root: `/etc/profile.d/debug` was never loaded (no `.sh`). `box update` replaces it with `/etc/profile.d/swizzin-debug.sh`, which loads it for root only, from the next login. `debug_user`, which could not show swizzin's services, is removed (#340).
 - The Transmission install, the Transmission, Deluge, rTorrent and NZBGet removals, the rTorrent update and upgrade steps and the Deluge and Transmission nginx scripts take swizzin's users instead of `/etc/htpasswd`, which can hold logins added by hand or miss a user (#340).
 - A ruTorrent share link that finds nothing answers "File not found", followed by the file name when the shared file is gone, instead of an empty page. `box update` installs the corrected share plugin (#344).
+- `box upgrade requestrr` stops, nothing changed, when it cannot copy Requestrr's settings before the swap; it went on, and a failed upgrade then put back an older copy from an earlier upgrade, or none. The copies are now named `<file>.<version>.bak`: the older `settings.json.bak`, `notifications.json.bak` and `approval_requests.json.bak` in `~/.config/requestrr` can be deleted by hand. (#345)
+
+### Changed
+- The upgrades of Sportarr and Requestrr go through the same swap as Listenarr, Uptime Kuma, Seerr and Maintainerr. Sportarr keeps its copies next to its files (`<file>.<version>.bak` in `~/.config/sportarr`): the old `~/.config/sportarr/swizzin-upgrade-backup` folder can be deleted by hand. When the new version does not start and there was no copy of the data (no `sportarr.db` or `settings.json` yet), they no longer put the previous version back, which would open data the new one may have written in its own format: the upgrade stops with an error and keeps it in `/opt/<app>.old`. For all of them, a previous version put back after a failed upgrade is checked again, and the error says when it does not answer either.
 
 ### Removed
 - `box go brr`, a hidden joke command that installed mpv and autobrr while playing a video in the terminal. `box install autobrr` installs autobrr (#344).

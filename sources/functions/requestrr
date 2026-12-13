@@ -30,11 +30,11 @@ function _requestrr_answers() {
     return 1
 }
 
-# Downloads the latest release and swaps it in place of $requestrr_dir: the service, if it runs, stops for the
-# swap only. Exits on failure, the current version left in place, or put back with its settings when the new
-# one does not answer after starting
+# Downloads the latest release and swaps it in place of $requestrr_dir (release_swap): the service, if it runs,
+# stops for the swap only. Exits on failure, the current version left in place, or put back with its settings
+# when the new one does not answer after starting
 function requestrr_download_latest() {
-    local arch version tmp user confdir f active='' old="${requestrr_dir}.old"
+    local arch version tmp new="${requestrr_dir}.new"
     case "$(_os_arch)" in
         amd64) arch=x64 ;;
         arm64) arch=arm64 ;;
@@ -64,44 +64,16 @@ function requestrr_download_latest() {
     echo "${version#[vV]}" > "$tmp/requestrr-linux-${arch}/VERSION"
     echo_progress_done
 
-    user=$(_get_master_username)
-    confdir=$(_requestrr_confdir)
-    systemctl -q is-active requestrr && active=1 && systemctl stop requestrr
-    # the new version upgrades settings.json on its first start
-    for f in settings.json notifications.json approval_requests.json; do
-        [[ -f $confdir/$f ]] && runuser -u "$user" -- cp -p "$confdir/$f" "$confdir/$f.bak"
-    done
-    rm -rf "$old"
-    if [[ -d $requestrr_dir ]] && ! mv "$requestrr_dir" "$old"; then
-        rm -rf "$tmp"
-        [[ -n $active ]] && systemctl start requestrr
-        echo_error "Could not move the current Requestrr aside"
-        exit 1
-    fi
-    if ! mv "$tmp/requestrr-linux-${arch}" "$requestrr_dir"; then
-        [[ -d $old ]] && mv "$old" "$requestrr_dir"
-        rm -rf "$tmp"
-        [[ -n $active ]] && systemctl start requestrr
-        echo_error "Could not install Requestrr in ${requestrr_dir}"
+    rm -rf "$new"
+    if ! mv "$tmp/requestrr-linux-${arch}" "$new"; then
+        rm -rf "$tmp" "$new"
+        echo_error "Could not install Requestrr in ${new}"
         exit 1
     fi
     rm -rf "$tmp"
-    if [[ -n $active ]]; then
-        systemctl start requestrr
-        if ! _requestrr_answers && [[ -d $old ]]; then
-            systemctl stop requestrr
-            rm -rf "$requestrr_dir"
-            mv "$old" "$requestrr_dir"
-            for f in settings.json notifications.json approval_requests.json; do
-                [[ -f $confdir/$f.bak ]] && runuser -u "$user" -- cp -p "$confdir/$f.bak" "$confdir/$f"
-            done
-            systemctl start requestrr
-            echo_error "Requestrr ${version} did not start (journalctl -u requestrr): the previous version and its settings are back"
-            exit 1
-        fi
-    fi
-    rm -rf "$old"
-    return 0
+    # the new version upgrades settings.json on its first start
+    release_swap Requestrr requestrr "$requestrr_dir" "$version" "$(cat "$requestrr_dir/VERSION" 2> /dev/null)" _requestrr_answers \
+        "$(_get_master_username)" "$(_requestrr_confdir)" settings.json notifications.json approval_requests.json
 }
 
 # requestrr_set_password <user> <password>: makes <user> Requestrr's admin with this password, creating

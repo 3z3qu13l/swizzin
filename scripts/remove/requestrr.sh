@@ -9,6 +9,7 @@
 remove_unit requestrr
 rm_if_exists "$requestrr_dir"
 rm_if_exists "${requestrr_dir}.old"
+rm_if_exists "${requestrr_dir}.new"
 rm_if_exists "$(_requestrr_confdir)"
 if [[ -f /etc/nginx/apps/requestrr.conf ]]; then
     rm -f /etc/nginx/apps/requestrr.conf
