@@ -35,7 +35,7 @@ function _notifiarr_answers() {
 # Downloads the latest Notifiarr release, checked against the release's checksums, to $notifiarr_bin. A running
 # Notifiarr restarts on it, and gets the previous binary back if it does not answer. Exits on failure
 function notifiarr_download_latest() {
-    local arch version asset url tmp sum active
+    local arch version asset url tmp active
     case "$(_os_arch)" in
         amd64 | arm64) arch=$(_os_arch) ;;
         *)
@@ -54,14 +54,12 @@ function notifiarr_download_latest() {
 
     echo_progress_start "Downloading Notifiarr ${version}"
     tmp=$(mktemp -d)
-    if ! curl -fsSL --retry 2 -o "$tmp/$asset" "$url/$asset" >> "$log" 2>&1 ||
-        ! curl -fsSL --retry 2 -o "$tmp/sums" "$url/checksums.sha256.txt" >> "$log" 2>&1; then
+    if ! curl -fsSL --retry 2 -o "$tmp/$asset" "$url/$asset" >> "$log" 2>&1; then
         rm -rf "$tmp"
         echo_error "Could not download Notifiarr"
         exit 1
     fi
-    sum=$(awk -v f="$asset" '$2 == f' "$tmp/sums")
-    if [[ -z $sum ]] || ! (cd "$tmp" && sha256sum -c --status <<< "$sum") || ! gunzip "$tmp/$asset" >> "$log" 2>&1; then
+    if ! release_sum_ok "$tmp/$asset" "$url/$asset" checksums.sha256.txt || ! gunzip "$tmp/$asset" >> "$log" 2>&1; then
         rm -rf "$tmp"
         echo_error "The Notifiarr download does not match its checksum"
         exit 1

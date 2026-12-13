@@ -98,7 +98,7 @@ function _dispatcharr_answers() {
 # master: its venv, without the PyTorch EPG matching (about 1 GB; Dispatcharr then matches by name only), its web
 # interface, its static files. Then root owns it. Returns 1 on failure, the dir deleted
 function _dispatcharr_build() {
-    local dir=$1 version=$2 user arch build
+    local dir=$1 version=$2 user arch build uv
     user=$(_get_master_username)
     build=$dir/.build
     case "$(_os_arch)" in
@@ -109,8 +109,11 @@ function _dispatcharr_build() {
     rm -rf "$dir"
     mkdir -p "$build"
     # uv installs the Python packages, and Python 3.13 where the distribution's is older, as upstream does
+    uv=$(github_latest_version astral-sh/uv) && uv=https://github.com/astral-sh/uv/releases/download/${uv}/uv-${arch}-unknown-linux-gnu.tar.gz
     if ! curl -fsSL --retry 2 "https://github.com/Dispatcharr/Dispatcharr/archive/refs/tags/${version}.tar.gz" | tar -xz -C "$dir" --strip-components=1 --no-same-owner >> "$log" 2>&1 ||
-        ! curl -fsSL --retry 2 "https://github.com/astral-sh/uv/releases/latest/download/uv-${arch}-unknown-linux-gnu.tar.gz" | tar -xz -C "$build" --strip-components=1 --no-same-owner >> "$log" 2>&1; then
+        [[ -z $uv ]] || ! curl -fsSL --retry 2 -o "$build/uv.tar.gz" "$uv" >> "$log" 2>&1 ||
+        ! release_sum_ok "$build/uv.tar.gz" "$uv" "${uv##*/}.sha256" ||
+        ! tar -xzf "$build/uv.tar.gz" -C "$build" --strip-components=1 --no-same-owner >> "$log" 2>&1; then
         echo "Could not download Dispatcharr ${version} or uv" >> "$log"
         rm -rf "$dir"
         echo_progress_done
