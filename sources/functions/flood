@@ -38,7 +38,7 @@ function _flood_api() {
     port=$(flood_port "$u") || return 1
     grep -q -- '--baseuri=/flood' "$flood_unit" && base=/flood
     printf 'data = "%s"\n' "$(_curl_quote "$(cat)")" |
-        curl -fsS -K - -H 'Content-Type: application/json' "$@" "http://127.0.0.1:${port}${base}/api/auth/${path}"
+        curl -fsS --connect-timeout 10 --max-time 30 -K - -H 'Content-Type: application/json' "$@" "http://127.0.0.1:${port}${base}/api/auth/${path}"
 }
 
 # flood_register <user>: unless it has one, gives the user's Flood its account, their swizzin login (admin, rTorrent on
@@ -59,7 +59,7 @@ function flood_register() {
     fi
     if systemctl start flood@"$u"; then
         for _ in {1..30}; do
-            curl -s -o /dev/null "http://127.0.0.1:${port}/" && break
+            curl -s --max-time 5 -o /dev/null "http://127.0.0.1:${port}/" && break
             sleep 1
         done
         printf '%s' "$pass" | jq -Rcj --arg u "$u" --arg s "/var/run/${u}/.rtorrent.sock" \
