@@ -1,20 +1,9 @@
 #!/bin/bash
+# Radarr removal; RADARR_PURGE=yes deletes its database and settings without a question
+
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/servarr
+. /etc/swizzin/sources/functions/servarr
 
-user=$(_get_master_username)
-# its movies database and settings stay unless the master asks; RADARR_PURGE=yes answers without a question
-if [[ $RADARR_PURGE == yes ]] || { [[ -z $RADARR_PURGE ]] && ask "Delete Radarr's database and settings in /home/${user}/.config/Radarr?" N; }; then
-    purge=1
-fi
-
-remove_unit radarr
-rm -rf /opt/Radarr
-[[ -n $purge ]] && rm_as_user "$user" "/home/${user}/.config/Radarr"
-
-if [[ -f /install/.nginx.lock ]]; then
-    rm /etc/nginx/apps/radarr.conf
-    systemctl reload nginx
-fi
-
-rm /install/.radarr.lock
+servarr_remove radarr
