@@ -1,8 +1,8 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
 # nginx reload and compression, root-owned build trees, build resources, release swap with rollback, deletion as a
-# user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin, app docs links, exec /tmp for
-# builds, temporary paths removed on exit
+# user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin and their download, app docs
+# links, exec /tmp for builds, temporary paths removed on exit
 
 # Installs unrar (and rar where the distribution has it), on amd64 and arm64
 function install_rar() {
@@ -376,6 +376,51 @@ function install_release_bins() {
         fi
     done
     rm -rf "$tmp"
+}
+
+# release_bins_latest <app> <owner/repo> <amd64 name> <asset end> <sums name> <binary>...: downloads the repo's latest
+# release asset matching linux_<arch><asset end> (regex; amd64 is called <amd64 name>, arm64 arm64), checks it against
+# the sums file <sums name> ({version}: the tag without its v), installs the binaries (install_release_bins) and writes
+# the tag to /install/.<app>.tag, so box upgrade skips that release next time. Exits on failure
+function release_bins_latest() {
+    local app=$1 repo=$2 amd64=$3 end=$4 sums=$5 arch latest archive tag
+    shift 5
+    echo_progress_start "Downloading ${app} release archive"
+
+    case "$(_os_arch)" in
+        "amd64") arch=$amd64 ;;
+        "arm64") arch="arm64" ;;
+        *)
+            echo_error "$(_os_arch) is not supported by ${app}"
+            exit 1
+            ;;
+    esac
+
+    latest=$(github_release_asset "$repo" "linux_${arch}${end}") || {
+        echo_error "Failed to query GitHub for latest version"
+        exit 1
+    }
+
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
+    if ! curl -fsSL --connect-timeout 10 --max-time 600 "$latest" -o "$archive" >> "$log" 2>&1; then
+        echo_error "Download failed, exiting"
+        exit 1
+    fi
+    tag=$(grep -oP '/download/\K[^/]+' <<< "$latest")
+    if ! release_sum_ok "$archive" "$latest" "${sums//\{version\}/${tag#v}}"; then
+        echo_error "The ${app} download does not match its published checksum"
+        exit 1
+    fi
+    echo_progress_done "Archive downloaded"
+
+    echo_progress_start "Extracting archive"
+    install_release_bins "$archive" "$@" || {
+        echo_error "Failed to extract"
+        exit 1
+    }
+    echo "$tag" > "/install/.${app}.tag"
+    echo_progress_done "Archive extracted"
 }
 
 # app_docs <app>: prints the docs of <app> for echo_docs: its project page when swizzin.ltd has no page for it, else applications/<app>

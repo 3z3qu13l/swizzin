@@ -7,43 +7,5 @@ function qui_password_ok() {
 }
 
 function qui_download_latest() {
-    echo_progress_start "Downloading qui release archive"
-
-    case "$(_os_arch)" in
-        "amd64") arch='x86_64' ;;
-        "arm64") arch="arm64" ;;
-        *)
-            echo_error "$(_os_arch) is not supported by qui"
-            exit 1
-            ;;
-    esac
-
-    latest=$(github_release_asset autobrr/qui "linux_${arch}\.tar\.gz$") || {
-        echo_error "Failed to query GitHub for latest version"
-        exit 1
-    }
-
-    archive=$(mktemp) || exit 1
-    tmp_cleanup_add "$archive"
-    if ! curl -fsSL --connect-timeout 10 --max-time 600 "$latest" -o "$archive" >> "$log" 2>&1; then
-        echo_error "Download failed, exiting"
-        exit 1
-    fi
-    # the release tag, from its download URL: box upgrade skips that release next time
-    local tag
-    tag=$(grep -oP '/download/\K[^/]+' <<< "$latest")
-    if ! release_sum_ok "$archive" "$latest" "checksums.txt"; then
-        echo_error "The qui download does not match its published checksum"
-        exit 1
-    fi
-    echo_progress_done "Archive downloaded"
-
-    echo_progress_start "Extracting archive"
-
-    install_release_bins "$archive" qui || {
-        echo_error "Failed to extract"
-        exit 1
-    }
-    echo "$tag" > "/install/.qui.tag"
-    echo_progress_done "Archive extracted"
+    release_bins_latest qui autobrr/qui x86_64 '\.tar\.gz$' checksums.txt qui
 }
