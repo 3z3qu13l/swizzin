@@ -41,6 +41,12 @@ _nginx() {
 _add_users() {
     for user in "${users[@]}"; do
         echo_progress_start "Enabling autobrr for $user"
+        if [[ -z $(_get_user_password "$user") ]]; then
+            echo_warn "No password found for $user: autobrr is not set up for $user"
+            echo_progress_done
+            skipped=1
+            continue
+        fi
 
         # get random available port
         port=$(port 10000 12000)
@@ -101,6 +107,7 @@ CFG
         echo_progress_done "Started autobrr for $user"
 
     done
+    [[ -z $skipped ]]
 }
 
 ##############################
@@ -108,7 +115,7 @@ CFG
 # If `box adduser` is running, only do _add_users and then exit. Otherwise, run the whole installer
 if [ -n "$1" ]; then
     users=("$1")
-    _add_users
+    _add_users || exit 1
     _nginx
     exit 0
 fi

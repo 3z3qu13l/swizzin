@@ -1,9 +1,9 @@
 #!/bin/bash
 # qui: download its latest release for this architecture, password check
 
-# qui_password_ok <password>: true when qui can take it. qui reads the password from stdin as one word and fails on a space
+# qui_password_ok <password>: true when qui can take it: not empty (a missing .info), and one word, as qui reads it from stdin
 function qui_password_ok() {
-    [[ ! $1 =~ [[:space:]] ]]
+    [[ -n $1 && ! $1 =~ [[:space:]] ]]
 }
 
 function qui_download_latest() {

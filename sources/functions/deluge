@@ -376,10 +376,12 @@ function _dconf() {
     for u in "${users[@]}"; do
         ok=1
         echo_progress_start "Configuring Deluge for $u"
-        if [[ ${u} == ${master} ]]; then
-            pass=$(cut -d: -f2- < /root/.master.info)
-        else
-            pass=$(cut -d: -f2- < /root/${u}.info)
+        pass=$(_get_user_password "$u")
+        if [[ -z $pass ]]; then
+            echo_warn "No password found for $u: Deluge is not set up for $u"
+            failed+=("$u")
+            echo_progress_done
+            continue
         fi
         # port() sees only what listens: the daemons of a full install start once every user is configured
         DPORT= DWPORT=

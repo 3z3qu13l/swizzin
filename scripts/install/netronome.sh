@@ -42,6 +42,10 @@ _nginx() {
 # _add_master: writes the master's config and login, then starts their netronome
 _add_master() {
     echo_progress_start "Enabling netronome for $user"
+    if [[ -z $(_get_user_password "$user") ]]; then
+        echo_error "No password found for $user: netronome would have no login"
+        exit 1
+    fi
 
     # get random available port
     port=$(port 10000 10200)
