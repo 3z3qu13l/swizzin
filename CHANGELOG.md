@@ -17,6 +17,7 @@
 ### Fixed
 - `box update` stops with "Failed to update from git" when `git fetch` fails (GitHub unreachable), and points to `box update --dev` to run the local update scripts anyway. It used to reset to the copy of `origin/master` already on the server and report the repository as updated. The fetch also takes a release tag moved on GitHub.
 - `box adduser` refuses a name ending in `$`, which `box deluser` could not delete (an existing one is removed by hand with `deluser`); the error message already said no special characters.
+- A port used only by an IPv6 socket (`[::1]:3000`, `[::]:3000`) could be handed out again to the next app installed, and the one that started first at boot kept it (#323).
 
 ## [4.0.0] (Dec 12 2026)
 
