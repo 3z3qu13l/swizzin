@@ -1,5 +1,5 @@
 #!/bin/bash
-# ruTorrent installation and nginx configuration
+# Organizr nginx configuration
 # Author: flying_sausages
 # Licensed under GNU General Public License v3.0 GPL-3 (in short)
 #

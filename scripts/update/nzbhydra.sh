@@ -1,7 +1,7 @@
 #!/bin/bash
-# Installs before December 2026 left NZBHydra without a login (authType NONE): any local account, or the network
-# without nginx, used it and read its indexer API keys. It gets the master's, once (swizdb nzbhydra/login-migrated), so
-# that a login the admin turns off later is left off
+# Gives NZBHydra the master's login when it has none (authType NONE): any local account, or the network without nginx,
+# could use it and read its indexer API keys. The retry the install points to when it could not set the login (and the
+# fix for installs before December 2026). Done once (swizdb nzbhydra/login-migrated): a login turned off later stays off
 [[ -f /install/.nzbhydra.lock ]] || exit 0
 #shellcheck source=sources/functions/nzbhydra
 . /etc/swizzin/sources/functions/nzbhydra
