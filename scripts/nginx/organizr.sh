@@ -45,6 +45,11 @@ location /organizr {
     try_files \$uri /organizr/api/v2/index.php\$is_args\$args;
   }
 }
+
+# /organizr also matches /organizr_db, Organizr's database (user hashes, API keys): never served
+location ^~ /organizr_db {
+  deny all;
+}
 ORGNGINX
 
 reload_php_fpm

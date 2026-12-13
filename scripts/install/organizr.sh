@@ -42,6 +42,8 @@ function organizr_nginx() {
 function organizr_setup() {
     mkdir ${organizr_dir}_db -p
     chown -R www-data:www-data ${organizr_dir}_db
+    # the database: every Organizr user's hash and API key
+    chmod 700 ${organizr_dir}_db
     chmod 0700 -R $organizr_dir
 
     user=$(cut -d: -f1 < /root/.master.info)
