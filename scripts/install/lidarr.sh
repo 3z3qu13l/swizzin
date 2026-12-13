@@ -50,16 +50,6 @@ config() {
         echo_error "Could not create /home/${user}/.tmp"
         exit 1
     }
-    _as_user "${user}" tee "/home/${user}/.config/Lidarr/config.xml" > /dev/null << LID
-<Config>
-  <Port>8686</Port>
-  <UrlBase>lidarr</UrlBase>
-  <BindAddress>*</BindAddress>
-  <EnableSsl>False</EnableSsl>
-  <LogLevel>Info</LogLevel>
-  <LaunchBrowser>False</LaunchBrowser>
-</Config>
-LID
 }
 _lidarr_systemd() {
     cat > /etc/systemd/system/lidarr.service << LID
