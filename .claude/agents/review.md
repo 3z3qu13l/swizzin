@@ -42,7 +42,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 
 ## CI and tests
 
-- `lint` runs `pre-commit` on the files the PR changes only (`.pre-commit-config.yaml`, `.shellcheckrc`, `ruff.toml`): `shellcheck --severity=error`, `shfmt`, `ruff check` on Python, and `check-executables-have-shebangs`. Warnings below `error` do not fail the CI, so read them yourself.
+- `lint` runs `pre-commit` on every file of the repository, on each PR and push to master (`.pre-commit-config.yaml`, `.shellcheckrc`, `ruff.toml`): `shellcheck --severity=error`, `shfmt`, `ruff check` on Python, and `check-executables-have-shebangs`. Warnings below `error` do not fail the CI, so read them yourself.
 - Its `python` job runs `python3 -m unittest discover -s tests/python` on Python 3.11 and the latest, over the whole tree: the tests of the modules in `sources/python`.
 - `check-permissions` runs on every push, over the whole tree: every file and folder under `scripts/` at 755, every file under `sources/` at 644 and its folders at 755. Commits made from Windows record new files as 644: check `git ls-files -s` for new scripts, fixed with `git update-index --chmod=+x <file>`. A new file under `scripts/` also needs a shebang (`#!/bin/bash`).
 - Manual tests run on one Debian 13 VM, from a fresh install that succeeds. Debian 12, Ubuntu and arm64 are rarely tested. Your review is worth most on what that VM does not see:
@@ -60,7 +60,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 2. **Read the full context**: each changed file in full, then its neighbours (the same app in `install`, `remove`, `update`, `upgrade`, `nginx`, `tests`) and the `sources/functions` functions it calls. `grep` locates callers, it does not replace reading.
 3. **Check your memory**: open the checklists whose subject touches the diff and apply them.
 4. **Verify what can be verified**:
-   - Run `python -m pre_commit run --files <changed files>`: it replays the CI with its pinned versions. On Windows, pip installs `shellcheck`, `shfmt` and `pre-commit` in the Python user `Scripts` folder, which is not on the PATH: a failing `which` does not mean they are missing.
+   - Run `python -m pre_commit run --all-files`: it replays the CI, on every file, with its pinned versions. On Windows, pip installs `shellcheck`, `shfmt` and `pre-commit` in the Python user `Scripts` folder, which is not on the PATH: a failing `which` does not mean they are missing.
    - For warnings below `error`, run `shellcheck` from that folder without `--severity`.
    - Mark each finding **verified** (read, tested) or **assumed**.
 5. **Return the report.**
@@ -89,7 +89,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
    - Tools assumed present on a fresh server (`jq`, `lsof`, `gpg`, `curl`, `iostat`).
 5. **Bugs and consistency**: logic, edge cases, departures from the conventions of neighbouring scripts and existing shared functions.
    - Two checks of the same input must accept the same values: a user name `box adduser` accepts and `box deluser` refuses cannot be deleted (#320). Find the other checks of that input and compare them.
-   - Shell parsing a structured format (`grep -oP '<Tag>…'`, `grep "key":`, `cut -d '"'`) or computing a hash: it breaks silently on a comment, an entity, a reordered key or an empty answer. Point to the Python or `jq` helper that replaces it. For a module of `sources/python`: standard library only, Python 3.7 syntax (app venvs run it), a test in `tests/python` for each command, and run through `swizpy` / `swizpy_code`, never with the path of the file under another account (it cannot read `/etc/swizzin`).
+   - Shell parsing a structured format (`grep -oP '<Tag>…'`, `grep "key":`, `cut -d '"'`) or computing a hash: it breaks silently on a comment, an entity, a reordered key or an empty answer. Point to the Python or `jq` helper that replaces it. For a module of `sources/python`: standard library only, Python 3.11 syntax (app venvs, made from the system Python, run it), a test in `tests/python` for each command, and run through `swizpy` / `swizpy_code`, never with the path of the file under another account (it cannot read `/etc/swizzin`).
 6. **Docs**: commands in `README`, `docs/` or `CHANGELOG` that would fail or hurt a server if copied as written, and claims the code does not back.
 7. **Maintainability**: only if it really hurts readability or duplicates a function from `sources/functions`.
 

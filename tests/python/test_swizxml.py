@@ -1,7 +1,5 @@
 """Tests of sources/python/swizxml.py: python3 -m unittest discover -s tests/python"""
 
-from __future__ import annotations
-
 import importlib.util
 import io
 import sys

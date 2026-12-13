@@ -13,7 +13,7 @@ insert_final_newline = true
 indent_size = 2
 
 [*.md]
-trim_trailing_whitespace = false
+trim_trailing_whitespace = unset
 
 # use 2 spaces for YML
 [*.{yml,yaml}]
@@ -28,3 +28,8 @@ shell_variant      = bash
 switch_case_indent = true
 # -sr
 space_redirects    = true
+
+# third-party copies stay byte for byte (sources/vendor/README.md)
+[sources/vendor/**]
+trim_trailing_whitespace = unset
+insert_final_newline = unset

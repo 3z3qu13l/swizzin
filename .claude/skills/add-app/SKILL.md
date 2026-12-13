@@ -55,7 +55,7 @@ Bash or Python: bash runs the commands (apt, systemctl, runuser, curl, nginx con
 - a value read from XML: `xml_value <tag>|@<attribute> < file`; from JSON: `jq` (`github_release_asset` for a GitHub release), never `grep | cut`;
 - anything else with a parser in the standard library (TOML, INI, SQLite) or more logic than a few lines: a function in a module of `sources/python`, with its tests in `tests/python`.
 
-Run as root with `swizpy`; as the app's account with `code=$(swizpy_code swizlogin) || return 1` then `runuser -u "$user" -- python3 -I -c "$code" ...`, since it cannot read `/etc/swizzin`. Standard library only, Python 3.7 syntax, type hints. Check with `python3 -m unittest discover -s tests/python` and `ruff check sources/python tests/python`.
+Run as root with `swizpy`; as the app's account with `code=$(swizpy_code swizlogin) || return 1` then `runuser -u "$user" -- python3 -I -c "$code" ...`, since it cannot read `/etc/swizzin`. Standard library only, Python 3.11 syntax, type hints. Check with `python3 -m unittest discover -s tests/python` and `ruff check sources/python tests/python`.
 
 The nginx lifecycle, which the reviews keep finding missing:
 
@@ -88,7 +88,7 @@ Giving an app a login (also when a fix adds one to an existing app), check what 
 
 Check on the VM before writing the code that depends on it, not after: a config's real layout (indentation, quoting, which file the app actually reads), the HTTP codes the app gives with and without a login, the folder its CLI runs from. Docs and upstream source say what should happen; the VM says what does. Fixes written from reading alone are where the VM-only bugs of the December 2026 campaign came from.
 
-Branch `feat/<app>` from master. Commits are conventional (`feat(<app>): …`), signed with `git commit -S`, and never carry a `Co-Authored-By` line. Before every push, run `python -m pre_commit run --from-ref origin/master --to-ref HEAD` (CONTRIBUTING, "Before pushing"): it is the CI's own check, on every file the branch changed (commit first). `shfmt -d -i 4 -ci -sr` alone (on Windows, `pip install shfmt-py`; the binary lands in the Python user `Scripts` folder) is only a quick check while editing.
+Branch `feat/<app>` from master. Commits are conventional (`feat(<app>): …`), signed with `git commit -S`, and never carry a `Co-Authored-By` line. Before every push, run `python -m pre_commit run --all-files` (CONTRIBUTING, "Before pushing"): it is the CI's own check, on every tracked file (commit first). `shfmt -d -i 4 -ci -sr` alone (on Windows, `pip install shfmt-py`; the binary lands in the Python user `Scripts` folder) is only a quick check while editing.
 
 On Windows, git does not keep the executable bit: every new file committed from Windows is recorded as 644 (also after `git reset` and a new `add`), and the `check-permissions` CI wants 755 under `scripts/` and 644 under `sources/`. Before pushing, check `git ls-files -s scripts/*/<app>.sh` shows `100755`, else `git update-index --chmod=+x <files>`.
 

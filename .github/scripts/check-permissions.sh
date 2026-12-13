@@ -1,4 +1,5 @@
 #!/bin/bash
+# The modes git records for swizzin's files: executables 755, sourced files 644, folders 755
 exit_code=0
 
 check_permission() {
@@ -12,19 +13,19 @@ check_permission() {
     fi
 }
 
-# Check so that all scripts has --rwxr-xr-x = 755
-for file in $(find scripts); do
-    check_permission 755 "$file" || exit_code=1
-done
+# check_all <mode> <find arguments...>: checks every path find prints; NUL-separated, so a name with a space is one path
+check_all() {
+    local expected=$1 file
+    shift
+    while IFS= read -r -d '' file; do
+        check_permission "$expected" "$file" || exit_code=1
+    done < <(find "$@" -print0)
+}
 
-# Check so that all sources has --rw-r--r-- = 644
-for file in $(find sources -type f); do
-    check_permission 644 "$file" || exit_code=1
-done
-
-# Check so that all directories in sources has --rwxr-xr-x = 755
-for folder in $(find sources -type d); do
-    check_permission 755 "$folder" || exit_code=1
-done
+# the scripts, setup.sh and the CI's own scripts are run: --rwxr-xr-x = 755
+check_all 755 scripts setup.sh .github/scripts
+# sources are sourced or read: --rw-r--r-- = 644, their folders 755
+check_all 644 sources -type f
+check_all 755 sources -type d
 
 exit "$exit_code"

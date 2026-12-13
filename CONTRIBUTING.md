@@ -6,7 +6,7 @@
     - If your PR doesn't meet the criteria, mark it as "Draft PR" and optionally prepend the title with `WIP:`.
 1. Follow the 4-space indentation style in bash code, use `shellcheck` to catch errors, and add helpful comments for reusable code.
     - Use recommended VSCode extensions, and install required plugins/tools using `pre-commit install`.
-    - Before every `git push`, run the CI's own check on the whole branch: `pre-commit run --from-ref origin/master --to-ref HEAD` (see "Before pushing").
+    - Before every `git push`, run the CI's own check on every file: `pre-commit run --all-files` (see "Before pushing").
 1. Place new software installations in `/opt`, configurations in `~/.config/`, and logs in `/root/logs`.
 1. Ensure scripts are compatible with unattended installations through environment variables.
 1. Use the provided `apt` handling functions and override default behaviors using available options.
@@ -29,7 +29,7 @@ This fork works on `master`: branch from it and target it with your PR. `box upd
 ## Requirements for consideration
 We expect the following criteria from a PR. You're more than welcome to ask us how to achieve any of these that you are not familiar with, and we'll be happy to help.
 - A completed checklist
-- No `shellcheck`/`shfmt` errors: `pre-commit run --from-ref origin/master --to-ref HEAD` passes. It only fails on shellcheck errors: also read the warnings (`shellcheck <file>` without `--severity`) and fix those in your code.
+- No `shellcheck`/`shfmt` errors: `pre-commit run --all-files` passes. It only fails on shellcheck errors: also read the warnings (`shellcheck <file>` without `--severity`) and fix those in your code.
 - A proof of the changes being tested
 
 You are welcome to submit PRs that do not fit this spec, but they are required to be marked as Draft PRs and preferrably pre-pended with `WIP: ` at the beginning of the PR title. If that is the case, please mention what your outstanding TODOs for the PR are.
@@ -69,11 +69,11 @@ These are just some super useful ones we really like that you should give a shot
 We are a 4-space gang. Please make sure to run your code through `shfmt` with the right flags specified. Check the first chapter here.
 
 ### Before pushing
-Run `pre-commit run --from-ref origin/master --to-ref HEAD` before every `git push`, not only before opening the PR, and after every fix commit.
+Run `pre-commit run --all-files` before every `git push`, not only before opening the PR, and after every fix commit.
 
 - It is the command the `lint` workflow runs, with the versions pinned in `.pre-commit-config.yaml`: shfmt, shellcheck following the files a script sources (`external-sources=true` in `.shellcheckrc`), ruff and the shebang check. The workflow also runs `python3 -m unittest discover -s tests/python`: run it too when `sources/python` or `tests/python` changes.
-- Commit first: it takes the list of files from the commits that differ from `master`, then checks them as they are on disk. An uncommitted change or a new file not yet committed is not what the CI will see.
-- It checks every file the branch changed since `master`, not only the last commit: a fix in one file can break the check of another that sources it (a function defined twice, a helper sourced after its first use).
+- Commit first: it checks the files git tracks as they are on disk. An uncommitted change is not what the CI will see, and a new file not yet added is not checked at all.
+- It checks every file, not only the ones your branch changed: a change in one file can break the check of another that sources it (a function defined twice, a helper sourced after its first use), and a change to `.shellcheckrc` reaches them all.
 - `bash -n` and `shfmt` alone do not replace it: they miss what shellcheck reports.
 - On Windows, `pip install pre-commit` and run it as `python -m pre_commit ...`; the hooks install their own shellcheck and shfmt.
 
@@ -229,7 +229,7 @@ Bash calls the programs; whatever has to parse a structured file or compute a ha
 - `swizlogin.py`: the password hashes and logins of the apps (Deluge, qBittorrent, the *arr apps, Sportarr, Tautulli, Listenarr, Requestrr, shinkro, calibre-web, the ConfigObj apps), each written as the app does. The password comes on stdin, never on a command line.
 - `swizxml.py`: one value of an XML document (`config.xml`, Plex's `Preferences.xml`), through `xml_value <tag>|@<attribute> < file`. JSON stays with `jq`.
 
-`sources/functions/swizpy` (sourced by `globals.sh`) runs them: `swizpy <module> [args]` as root, and as an app's account `code=$(swizpy_code swizlogin) || return 1` then `runuser -u <user> -- python3 -I -c "$code" ...`, since that account cannot read `/etc/swizzin`. Modules use the standard library only and run on Python 3.7 or newer (an app's venv may run them), with type hints and `from __future__ import annotations`. Each module has tests in `tests/python` (`python3 -m unittest discover -s tests/python`, run by the CI), and `ruff check` runs in pre-commit (`ruff.toml`).
+`sources/functions/swizpy` (sourced by `globals.sh`) runs them: `swizpy <module> [args]` as root, and as an app's account `code=$(swizpy_code swizlogin) || return 1` then `runuser -u <user> -- python3 -I -c "$code" ...`, since that account cannot read `/etc/swizzin`. Modules use the standard library only and run on Python 3.11 or newer (Debian 12's; an app's venv, made from the system Python, may run them), with type hints. Each module has tests in `tests/python` (`python3 -m unittest discover -s tests/python`, run by the CI), and `ruff check` runs in pre-commit (`ruff.toml`).
 
 ## Service files
 Please include service files for application management. Use the `%i` feature for multi-user applications, avoid for single-instance applications.

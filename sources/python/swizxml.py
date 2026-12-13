@@ -7,8 +7,6 @@ element; entities (&amp;...) decoded. Prints nothing and exits 1 when there is n
 Run with xml_value (sources/functions/swizpy). Standard library only: expat loads no external entity.
 """
 
-from __future__ import annotations
-
 import sys
 import xml.etree.ElementTree as ET
 

@@ -1,7 +1,5 @@
 """Tests of sources/python/swizlogin.py: python3 -m unittest discover -s tests/python"""
 
-from __future__ import annotations
-
 import base64
 import hashlib
 import importlib.util
