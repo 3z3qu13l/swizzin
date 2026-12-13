@@ -236,13 +236,19 @@ function _upgrade() {
         _upgrade_all
         return
     fi
+    local missing=()
     for app in "${packages[@]}"; do
         if [[ $app =~ ^[A-Za-z0-9_-]+$ && -f /usr/local/bin/swizzin/upgrade/"$app".sh ]]; then
             bash /usr/local/bin/swizzin/upgrade/"$app".sh || exit 1
         else
             echo_warn "Upgrade script for $app does not exist"
+            missing+=("$app")
         fi
     done
+    if ((${#missing[@]})); then
+        echo_error "Not upgraded: ${missing[*]}"
+        return 1
+    fi
 }
 
 function _upgrade_all() {
@@ -1125,7 +1131,7 @@ case "$1" in
             exit 1
         fi
         _update $dev
-        _upgrade "$@"
+        _upgrade "$@" || box_rc=1
         ;;
     "list")
         _list

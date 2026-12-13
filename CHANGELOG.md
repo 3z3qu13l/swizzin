@@ -36,6 +36,7 @@
 - `box` no longer waits forever on a Flood that does not answer during install, `box adduser` or `box chpasswd` (#329).
 - `box install nginx`, `box update`, `box install letsencrypt`, `box install jellyfin` and `box install jfago` check the nginx config (`nginx -t`) before restarting or reloading it, and show nginx's error instead; Jellyfin and jfa-go now reload nginx instead of restarting it. Resilio Sync, Listenarr, Seerr, Superstation, Uptime Kuma, swizdash and Dispatcharr delete the server block they just wrote when nginx refuses it, and keep it, naming the other file, when the error is elsewhere; Listenarr, Superstation and Uptime Kuma move to 127.0.0.1 first, so a refused config no longer leaves them on every address. A broken config was restarted anyway, which stopped every app (#330).
 - Netdata's nginx location only matches addresses that start with `/netdata/`: a downloads folder named netdata (under `/deluge.downloads/`, `/transmission.downloads/`) opened Netdata instead of the files. Existing server: `box upgrade nginx` (#331).
+- `box upgrade` exits with an error ("Not upgraded: ...") when a named app has no upgrade script, like `box install` and `box remove`; the other apps named with it are still upgraded. `box upgrade --all` is unchanged (#340).
 
 ## [4.0.0] (Dec 12 2026)
 
