@@ -1,5 +1,5 @@
 #!/bin/bash
-# libtorrent-rasterbar: find and resolve the shared-library conflict between Deluge and qBittorrent builds, clone and build its dependencies
+# libtorrent-rasterbar: find and resolve the shared-library conflict between Deluge and qBittorrent builds, choose its branch, clone and build its dependencies
 
 function detect_libtorrent_rasterbar_conflict() {
     called_by=$1
@@ -112,12 +112,27 @@ function check_shared_libtorrent_rasterbar() {
     fi
 }
 
+# whiptail_skip_libtorrent_rasterbar: asks whether to skip the libtorrent build; true when the admin says yes
 function whiptail_skip_libtorrent_rasterbar() {
-    if (whiptail --title "Skip Libtorrent?" --yesno "Setup has determined that you can skip compiling/reinstalling libtorrent. Do you want to?" 12 50); then
-        true
-    else
-        false
+    whiptail --title "Skip Libtorrent?" --yesno "Setup has determined that you can skip compiling/reinstalling libtorrent. Do you want to?" 12 50
+}
+
+# libtorrent_set_branch: sets libtorrent_branch from LIBTORRENT_VERSION (RC_1_2 or RC_2_0, RC_1_2 when empty), exits on another value
+function libtorrent_set_branch() {
+    if [[ -z ${LIBTORRENT_VERSION} ]]; then
+        libtorrent_branch=RC_1_2
+        return
     fi
+    case $LIBTORRENT_VERSION in
+        RC_1_2 | RC_2_0)
+            libtorrent_branch=$LIBTORRENT_VERSION
+            ;;
+        *)
+            echo_error "LIBTORRENT_VERSION must be either RC_1_2 or RC_2_0. You entered ${LIBTORRENT_VERSION}."
+            exit 1
+            ;;
+    esac
+    echo_info "Overriding libtorrent version with ${LIBTORRENT_VERSION}"
 }
 
 function cleanup_repo_libtorrent() {

@@ -1,5 +1,5 @@
 #!/bin/bash
-# install_fpm: the fpm tool the builds use to package what they compile as .deb
+# Build helpers: install_fpm (the fpm tool the builds use to package what they compile as .deb) and apply_root_patch
 
 # fpm runs on the Ruby it was installed with. After a distribution upgrade that Ruby is an old one apt
 # autoremoves (remove_rtorrent does) in the middle of a build: fpm is reinstalled on the current Ruby first
@@ -12,5 +12,20 @@ function install_fpm() {
             exit 1
         }
         echo_progress_done
+    fi
+}
+
+# apply_root_patch <file> <label>: applies the admin's own patch /root/<file> to the source tree in the current folder
+# when it exists, exits when it does not apply
+function apply_root_patch() {
+    local file=/root/$1 label=$2
+    if [[ -f $file ]]; then
+        patch -p1 < "$file" >> "${log}" 2>&1 || {
+            echo_error "Something went wrong when patching ${label}"
+            exit 1
+        }
+        echo_info "${label} patch found and applied!"
+    else
+        echo_log_only "No ${label} patch found at ${file}"
     fi
 }
