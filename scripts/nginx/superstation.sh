@@ -12,11 +12,8 @@ port=$(superstation_port)
 # kept across box remove nginx, which deletes the site file
 listen_port=$(nginx_own_port superstation "$(superstation_nginx_port)" "$port")
 
-# same certificate as the main site, so Let's Encrypt is reused when present
-cert=$(grep -m1 -oP '^\s*ssl_certificate\s+\K[^;]+' /etc/nginx/sites-enabled/default)
-key=$(grep -m1 -oP '^\s*ssl_certificate_key\s+\K[^;]+' /etc/nginx/sites-enabled/default)
 # a broken server block would take the whole nginx down
-if [[ -z $port || -z $cert || -z $key ]]; then
+if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
     echo_error "Could not find the Superstation port or the nginx certificate, Superstation nginx config not written"
     exit 1
 fi
@@ -24,12 +21,7 @@ fi
 # no basic auth: Superstation has its own site password, and TVs and players fetch its signed stream links
 cat > "$superstation_nginx_conf" << NGINX
 server {
-$(nginx_ssl_listen "${listen_port}")
-  server_name _;
-  ssl_certificate ${cert};
-  ssl_certificate_key ${key};
-  include snippets/ssl-params.conf;
-  server_tokens off;
+${head}
 
   location / {
     proxy_pass http://127.0.0.1:${port};

@@ -14,9 +14,6 @@ if [[ -z $listen_port ]]; then
     fi
 fi
 
-# same certificate as the main site, so Let's Encrypt is reused when present
-cert=$(grep -m1 -oP '^\s*ssl_certificate\s+\K[^;]+' /etc/nginx/sites-enabled/default)
-key=$(grep -m1 -oP '^\s*ssl_certificate_key\s+\K[^;]+' /etc/nginx/sites-enabled/default)
 master=$(_get_master_username)
 # Every swizzin user logs in to a swizdash that says it limits them to their own apps ("features": ["users"]
 # in its package.json), the master sees the rest. An older swizdash trusts whoever nginx lets in: it keeps
@@ -32,7 +29,7 @@ if [[ ! -s /etc/nginx/swizdash-token.conf ]]; then
     swizdash_token
 fi
 # a broken server block would take the whole nginx down; without the password file, nobody logs in
-if [[ -z $cert || -z $key || ! -s /etc/nginx/swizdash-token.conf || -z $master || ! -f $logins ]]; then
+if [[ ! -s /etc/nginx/swizdash-token.conf || -z $master || ! -f $logins ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
     echo_error "Could not find the nginx certificate, the swizdash token or the password file, swizdash nginx config not written"
     exit 1
 fi
@@ -42,12 +39,7 @@ cat > /etc/nginx/sites-enabled/swizdash << NGINX
 limit_req_zone \$binary_remote_addr zone=swizdash:1m rate=5r/s;
 
 server {
-$(nginx_ssl_listen "${listen_port}")
-  server_name _;
-  ssl_certificate ${cert};
-  ssl_certificate_key ${key};
-  include snippets/ssl-params.conf;
-  server_tokens off;
+${head}
 
   auth_basic "What's the password?";
   auth_basic_user_file ${logins};

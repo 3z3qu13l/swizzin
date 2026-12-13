@@ -12,12 +12,9 @@ port=$(seerr_port)
 # kept across box remove nginx, which deletes the site file
 listen_port=$(nginx_own_port seerr "$(seerr_nginx_port)" "$port")
 
-# same certificate as the main site, so Let's Encrypt is reused when present
-cert=$(grep -m1 -oP '^\s*ssl_certificate\s+\K[^;]+' /etc/nginx/sites-enabled/default)
-key=$(grep -m1 -oP '^\s*ssl_certificate_key\s+\K[^;]+' /etc/nginx/sites-enabled/default)
 master=$(_get_master_username)
 # a broken server block would take the whole nginx down
-if [[ -z $port || -z $cert || -z $key || -z $master ]]; then
+if [[ -z $port || -z $master ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
     echo_error "Could not find the Seerr port, the nginx certificate or the master, Seerr nginx config not written"
     exit 1
 fi
@@ -36,12 +33,7 @@ fi
 # Seerr takes the client address from X-Client-IP, then X-Forwarded-For: both are nginx's, never the client's
 cat > "$seerr_nginx_conf" << NGINX
 server {
-$(nginx_ssl_listen "${listen_port}")
-  server_name _;
-  ssl_certificate ${cert};
-  ssl_certificate_key ${key};
-  include snippets/ssl-params.conf;
-  server_tokens off;
+${head}
 
   ${auth}
 
