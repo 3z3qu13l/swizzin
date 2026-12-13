@@ -51,6 +51,9 @@
 ### Removed
 - `box go brr`, a hidden joke command that installed mpv and autobrr while playing a video in the terminal. `box install autobrr` installs autobrr (#344).
 
+### Changed
+- The download listings of Deluge, qBittorrent and Transmission (`/deluge.downloads`, `/qbittorrent.downloads`, `/transmission.downloads`) keep an address with a path after a `.php` file inside the listing, as ruTorrent's already did, instead of handing it to the server's PHP. Existing server: `box upgrade nginx` writes the Deluge one again; delete `/etc/nginx/apps/qbtindex.conf` and `/etc/nginx/apps/tmsindex.conf` first to get the other two.
+
 ## [4.0.0] (Dec 12 2026)
 
 ### Removed

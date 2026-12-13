@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# swizzin users: names and passwords, curl logins on stdin, sudoers, home and web-server ACLs, running a command as another user
+# swizzin users: names and passwords, curl logins on stdin, sudoers, home and web-server ACLs, download listings, running a command as another user
 
 # Returns a password for a user in case one exists.
 # If password is not found, returns with error code 1
@@ -419,6 +419,41 @@ function _acl_tree() {
 }
 export -f _acl_tree
 
+# _download_listings: the names of the download listing confs (/etc/nginx/apps/<name>.conf), one per line
+function _download_listings() {
+    printf '%s\n' rindex dindex qbtindex tmsindex
+}
+export -f _download_listings
+
+# _download_listing_conf <name> <location> <folder>: writes /etc/nginx/apps/<name>.conf, the listing at /<location> of
+# each user's ~/<folder>, when it is missing. Succeeds only when it wrote it
+function _download_listing_conf() {
+    [[ ! -f /etc/nginx/apps/$1.conf ]] || return 1
+    # \.php($|/), like the default site's PHP location: no PHP file or path after one reaches PHP from a listing
+    cat > "/etc/nginx/apps/$1.conf" << DIN
+location /$2 {
+  alias /home/\$remote_user/$3;
+  disable_symlinks if_not_owner from=/home/\$remote_user;
+  include /etc/nginx/snippets/fancyindex.conf;
+  auth_basic "What's the password?";
+  auth_basic_user_file /etc/htpasswd;
+
+  location ~* \.php(\$|/) {
+
+  }
+  # Files that a browser opens as a document able to run scripts (HTML, XML, SVG...,
+  # following nginx's mime.types) are sandboxed: their scripts cannot act as the
+  # dashboard. An add_header here replaces the server's, so those are repeated.
+  location ~* \.(s?html?|xhtml|xml|svgz?|atom|rss|mml|kml|xspf)\$ {
+    add_header Content-Security-Policy "sandbox" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options SAMEORIGIN always;
+  }
+}
+DIN
+}
+export -f _download_listing_conf
+
 # The folder a download listing conf serves, e.g. /home/$remote_user/torrents/rtorrent
 # shellcheck disable=SC2016 # nginx's $remote_user, literally
 function _served_root() {
@@ -490,7 +525,7 @@ export -f _www_acl_served
 function _www_acl_drop() {
     local u=$1 rel=$2 all=$3 recs kind r p f root c part parts keep="" left=""
     recs=$(swizdb get "www-acl/$u" 2> /dev/null) || return 0
-    for f in rindex dindex qbtindex tmsindex; do
+    for f in $(_download_listings); do
         [[ -z $all ]] || break
         root=$(_served_root /etc/nginx/apps/"$f".conf) || continue
         c=/home/$u

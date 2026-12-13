@@ -917,7 +917,7 @@ function _fix_downloads() {
         echo_error "$u is not a swizzin user"
         exit 1
     fi
-    for f in rindex dindex qbtindex tmsindex; do
+    for f in $(_download_listings); do
         root=$(_served_root /etc/nginx/apps/"${f}".conf) || continue
         [[ -n $root ]] || continue
         rel=${root#/home/\$remote_user/}
