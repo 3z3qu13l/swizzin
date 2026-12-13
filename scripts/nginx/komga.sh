@@ -12,15 +12,7 @@ config=$(_komga_config)
 port=$(sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config/application.yml")
 
 edit=(sed -e 's|^  address: .*|  address: 127.0.0.1|' -e 's|^    context-path: .*|    context-path: /komga|')
-if nginx_filter_changes "$(_get_master_username)" "$config/application.yml" "${edit[@]}"; then
-    active=$(systemctl is-active komga)
-    [[ $active == "active" ]] && systemctl stop komga
-    _rewrite_file "$(_get_master_username)" "$config/application.yml" "${edit[@]}" ||
-        echo_warn "Could not move Komga to 127.0.0.1 under /komga, see $log"
-    if [[ $active == "active" ]]; then
-        systemctl start komga
-    fi
-fi
+nginx_rewrite_stopped komga "$(_get_master_username)" "$config/application.yml" "Could not set Komga's address and base URL" "${edit[@]}"
 
 # the master's nginx password stays in front until Komga is claimed (komga_claim)
 if [[ -f $config/.swizzin-open ]]; then

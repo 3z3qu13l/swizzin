@@ -25,11 +25,5 @@ location /netronome/ {
 NETRONOME
 
 # change listening addr to 127.0.0.1
-before=$(nginx_sum "$user" "$conf")
-_rewrite_file "$user" "$conf" sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g' ||
-    echo_warn "Could not move netronome to 127.0.0.1, it may still answer on its own port (see $log)"
-
-if [[ $(nginx_sum "$user" "$conf") != "$before" ]]; then
-    echo_log_only "Restarting netronome"
-    systemctl try-restart "netronome@${user}"
-fi
+nginx_rewrite_restart "netronome@${user}" "$user" "$conf" "Could not move netronome to 127.0.0.1, it may still answer on its own port" \
+    sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g'

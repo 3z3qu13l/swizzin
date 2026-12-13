@@ -100,3 +100,33 @@ function nginx_site_check() {
     fi
     return 1
 }
+
+# nginx_rewrite_stopped <unit> <owner> <file> <warning> <filter...>: for an app that writes its config when it stops.
+# When the filter would change the file (nginx_filter_changes), stops the unit if it runs, rewrites the file as the
+# owner (_rewrite_file, <warning> if that fails) and starts the unit again
+function nginx_rewrite_stopped() {
+    local unit=$1 owner=$2 file=$3 warning=$4 active
+    shift 4
+    nginx_filter_changes "$owner" "$file" "$@" || return 0
+    active=$(systemctl is-active "$unit")
+    if [[ $active == "active" ]]; then
+        systemctl -q stop "$unit"
+    fi
+    _rewrite_file "$owner" "$file" "$@" || echo_warn "${warning} (see $log)"
+    if [[ $active == "active" ]]; then
+        systemctl -q start "$unit"
+    fi
+}
+
+# nginx_rewrite_restart <unit> <owner> <file> <warning> <filter...>: rewrites the file as the owner (_rewrite_file,
+# <warning> if that fails), then restarts the unit if it runs and the file changed (nginx_sum)
+function nginx_rewrite_restart() {
+    local unit=$1 owner=$2 file=$3 warning=$4 before
+    shift 4
+    before=$(nginx_sum "$owner" "$file")
+    _rewrite_file "$owner" "$file" "$@" || echo_warn "${warning} (see $log)"
+    if [[ $(nginx_sum "$owner" "$file") != "$before" ]]; then
+        echo_log_only "Restarting ${unit}"
+        systemctl try-restart "$unit"
+    fi
+}

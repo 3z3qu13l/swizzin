@@ -22,11 +22,4 @@ conf=/opt/tautulli/config.ini
 # Tautulli writes it back unquoted, maybe with slashes: those forms are right as they are
 edit=(sed -e '/http_root = "\?\/\?tautulli\/\?"\?$/!s/http_root.*/http_root = "tautulli"/g' -e "s/http_host.*/http_host = 127.0.0.1/g")
 # it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
-if nginx_filter_changes tautulli "$conf" "${edit[@]}"; then
-    isactive=$(systemctl is-active tautulli)
-    [[ $isactive == "active" ]] && systemctl stop tautulli
-    _rewrite_file tautulli "$conf" "${edit[@]}" || echo_warn "Could not set Tautulli's address and base URL (see $log)"
-    if [[ $isactive == "active" ]]; then
-        systemctl start tautulli
-    fi
-fi
+nginx_rewrite_stopped tautulli tautulli "$conf" "Could not set Tautulli's address and base URL" "${edit[@]}"

@@ -40,13 +40,7 @@ upstream ${user}.qui {
 quiUC
 
     # change listening addr to 127.0.0.1
-    before=$(nginx_sum "$user" "/home/${user}/.config/qui/config.toml")
-    _rewrite_file "$user" "/home/${user}/.config/qui/config.toml" sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g' ||
-        echo_warn "Could not move qui of ${user} to 127.0.0.1, it may still answer on its own port (see $log)"
-
-    if [[ $(nginx_sum "$user" "/home/${user}/.config/qui/config.toml") != "$before" ]]; then
-        echo_log_only "Restarting qui for ${user}"
-        systemctl try-restart qui@${user}
-    fi
+    nginx_rewrite_restart "qui@${user}" "$user" "/home/${user}/.config/qui/config.toml" "Could not move qui of ${user} to 127.0.0.1, it may still answer on its own port" \
+        sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g'
 
 done

@@ -24,11 +24,4 @@ fi
 conf=/opt/sickgear/config.ini
 edit=(sed -e "s/web_root.*/web_root = \/sickgear/g" -e "s/web_host.*/web_host = 127.0.0.1/g")
 # it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
-if nginx_filter_changes "$user" "$conf" "${edit[@]}"; then
-    isactive=$(systemctl is-active sickgear)
-    [[ $isactive == "active" ]] && systemctl stop sickgear
-    _rewrite_file "$user" "$conf" "${edit[@]}" || echo_warn "Could not set SickGear's address and base URL (see $log)"
-    if [[ $isactive == "active" ]]; then
-        systemctl start sickgear
-    fi
-fi
+nginx_rewrite_stopped sickgear "$user" "$conf" "Could not set SickGear's address and base URL" "${edit[@]}"

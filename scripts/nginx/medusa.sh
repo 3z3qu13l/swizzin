@@ -39,11 +39,4 @@ conf=/opt/medusa/config.ini
 # Medusa writes it back as /medusa, unquoted: the forms with or without quotes and slashes are right as they are
 edit=(sed -e '/web_root = "\?\/\?medusa\/\?"\?$/!s/web_root.*/web_root = "medusa"/g' -e "s/web_host.*/web_host = 127.0.0.1/g")
 # it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
-if nginx_filter_changes "$user" "$conf" "${edit[@]}"; then
-    isactive=$(systemctl is-active medusa)
-    [[ $isactive == "active" ]] && systemctl stop medusa
-    _rewrite_file "$user" "$conf" "${edit[@]}" || echo_warn "Could not set Medusa's address and base URL (see $log)"
-    if [[ $isactive == "active" ]]; then
-        systemctl start medusa
-    fi
-fi
+nginx_rewrite_stopped medusa "$user" "$conf" "Could not set Medusa's address and base URL" "${edit[@]}"
