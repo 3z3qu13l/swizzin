@@ -596,8 +596,9 @@ function _deluser() {
 
 function _chpasswd() {
     user="$2"
-    if ! id "$user" > /dev/null 2>&1; then
-        echo_error "User $user does not exist."
+    # any other account (root, www-data) would become a swizzin user with a web login
+    if ! _get_user_list | grep -qxF -- "$user"; then
+        echo_error "$user is not a swizzin user"
         exit 1
     fi
 
