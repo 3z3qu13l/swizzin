@@ -19,7 +19,7 @@ servarr_config_dir lidarr || exit 1
 user=$(_get_master_username)
 
 _lidarr_install() {
-    apt_install mediainfo sqlite3 libchromaprint-tools python3
+    apt_install curl mediainfo sqlite3 libchromaprint-tools python3
 
     echo_progress_start "Downloading release archive"
 
@@ -43,32 +43,38 @@ _lidarr_install() {
     echo_progress_done "Archive extracted"
 }
 
-config() {
-
-    echo_progress_start "Creating configuration and service files"
-    _as_user "${user}" mkdir -p "/home/${user}/.tmp" || {
-        echo_error "Could not create /home/${user}/.tmp"
-        exit 1
-    }
-}
 _lidarr_systemd() {
+    echo_progress_start "Installing Systemd service"
     cat > /etc/systemd/system/lidarr.service << LID
 [Unit]
-Description=Lidarr
+Description=Lidarr Daemon
 After=syslog.target network.target
 
 [Service]
-Type=simple
+# Change the user and group variables here.
 User=${user}
 Group=${user}
-Environment="TMPDIR=/home/${user}/.tmp"
-ExecStart=/opt/Lidarr/Lidarr -nobrowser -data=/home/${user}/.config/Lidarr/
+
+Type=simple
+
+# Change the path to Lidarr here if it is in a different location for you.
+ExecStart=/opt/Lidarr/Lidarr -nobrowser -data=/home/${user}/.config/Lidarr
+TimeoutStopSec=20
+KillMode=process
 Restart=on-failure
+
+# These lines optionally isolate (sandbox) Lidarr from the rest of the system.
+# Make sure to add any paths it might use to the list below (space-separated).
+#ReadWritePaths=/opt/Lidarr /path/to/media/folder
+#ProtectSystem=strict
+#PrivateDevices=true
+#ProtectHome=true
 
 [Install]
 WantedBy=multi-user.target
 LID
-    echo_progress_done "Services configured"
+    systemctl -q daemon-reload
+    echo_progress_done "Lidarr service installed"
 }
 
 _lidarr_nginx() {
@@ -91,7 +97,6 @@ _lidarr_nginx() {
 }
 
 _lidarr_install
-config
 _lidarr_systemd
 
 # before nginx: its first start creates the database the login is written to
