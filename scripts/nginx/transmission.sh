@@ -45,7 +45,6 @@ location /transmission/ {
     proxy_http_version 1.1;
     proxy_set_header Connection "";
     proxy_pass_header X-Transmission-Session-Id;
-    add_header   Front-End-Https   on;
     auth_basic "What's the password?";
     auth_basic_user_file /etc/htpasswd;
     proxy_pass http://\$remote_user.transmission;
