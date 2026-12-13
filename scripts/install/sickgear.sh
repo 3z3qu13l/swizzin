@@ -24,7 +24,11 @@ echo_progress_done
 install_rar
 
 echo_progress_start "Cloning Sickgear"
-git clone https://github.com/SickGear/SickGear.git /opt/sickgear >> ${log} 2>&1
+git clone https://github.com/SickGear/SickGear.git /opt/sickgear >> ${log} 2>&1 || {
+    # a folder left by an earlier install that failed later makes git clone refuse
+    echo_error "Could not clone SickGear into /opt/sickgear, see ${log}. If /opt/sickgear is left from an earlier attempt, delete it, then run box install sickgear again"
+    exit 1
+}
 chown -R $user:$user /opt/sickgear
 echo_progress_done
 

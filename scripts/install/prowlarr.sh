@@ -33,7 +33,7 @@ _install_prowlarr() {
 
     archive=$(mktemp) || exit 1
     tmp_cleanup_add "$archive"
-    if ! curl "$dlurl" -L -o "$archive" >> "$log" 2>&1; then
+    if ! curl -fL "$dlurl" -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
     fi

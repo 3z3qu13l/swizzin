@@ -197,7 +197,10 @@ function build_libtorrent_rakshasa() {
     auto_patch_libtorrent_rakshasa
 
     if [[ ${libtorrentver} == "0.15.3" ]]; then
-        patch -p1 < /etc/swizzin/sources/patches/rtorrent/libtorrent-0.15.3-resume-fix.patch >> "$log" 2>&1
+        patch -p1 < /etc/swizzin/sources/patches/rtorrent/libtorrent-0.15.3-resume-fix.patch >> "$log" 2>&1 || {
+            echo_error "The resume fix for libtorrent 0.15.3 did not apply, see $log"
+            exit 1
+        }
     fi
 
     autoreconf -vfi >> $log 2>&1

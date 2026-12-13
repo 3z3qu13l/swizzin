@@ -29,7 +29,11 @@ python3_venv tautulli tautulli
 
 cd /opt
 echo_progress_start "Cloning latest Tautulli repo"
-git clone https://github.com/Tautulli/Tautulli.git tautulli >> "${log}" 2>&1
+git clone https://github.com/Tautulli/Tautulli.git tautulli >> "${log}" 2>&1 || {
+    # a folder left by an earlier install that failed later makes git clone refuse
+    echo_error "Could not clone Tautulli into /opt/tautulli, see ${log}. If /opt/tautulli is left from an earlier attempt, delete it, then run box install tautulli again"
+    exit 1
+}
 echo_progress_done
 
 echo_progress_start "Setting up Tautulli"

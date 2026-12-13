@@ -39,10 +39,11 @@ function rutorrent_install() {
     fi
 
     if [[ ! -d /srv/rutorrent/plugins/ratiocolor ]]; then
-        git clone https://github.com/Gyran/rutorrent-ratiocolor /srv/rutorrent/plugins/ratiocolor >> "$log" 2>&1
-        sed -i "s/changeWhat = \"cell-background\";/changeWhat = \"font\";/g" /srv/rutorrent/plugins/ratiocolor/init.js || {
-            echo_error "git of ratio plugin to main plugins seems to have failed"
-        }
+        if git clone https://github.com/Gyran/rutorrent-ratiocolor /srv/rutorrent/plugins/ratiocolor >> "$log" 2>&1; then
+            sed -i "s/changeWhat = \"cell-background\";/changeWhat = \"font\";/g" /srv/rutorrent/plugins/ratiocolor/init.js
+        else
+            echo_error "Could not clone the ratiocolor plugin, see $log. To retry: box rtx"
+        fi
     fi
 
     if rutorrent_geoip_wanted; then

@@ -8,7 +8,10 @@ _install() {
     npm_install
 
     echo_progress_start "Installing flood"
-    npm install --global flood >> "${log}" 2>&1
+    npm install --global flood >> "${log}" 2>&1 || {
+        echo_error "Flood failed to install, see ${log}"
+        exit 1
+    }
     echo_progress_done "Flood installed"
 }
 

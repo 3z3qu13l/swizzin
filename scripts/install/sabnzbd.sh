@@ -36,7 +36,11 @@ wget -O "$sab_dir/sabnzbd.tar.gz" "$latest" >> "${log}" 2>&1 || {
     rm -rf "$sab_dir"
     exit 1
 }
-tar xzf "$sab_dir/sabnzbd.tar.gz" --strip-components=1 -C /opt/sabnzbd >> "${log}" 2>&1
+tar xzf "$sab_dir/sabnzbd.tar.gz" --strip-components=1 -C /opt/sabnzbd >> "${log}" 2>&1 || {
+    echo_error "Failed to extract archive"
+    rm -rf "$sab_dir"
+    exit 1
+}
 rm -rf "$sab_dir"
 # before pip, which reads requirements.txt as the master
 chown -R ${user}: /opt/sabnzbd

@@ -15,17 +15,18 @@ _install_radarr() {
 
     archive=$(mktemp) || exit 1
     tmp_cleanup_add "$archive"
-    if ! curl "$dlurl" -L -o "$archive" >> "$log" 2>&1; then
+    if ! curl -fL "$dlurl" -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         exit 1
     fi
     echo_progress_done "Archive downloaded"
 
     echo_progress_start "Extracting archive"
-    tar -xvf "$archive" -C /opt --no-same-owner >> "$log" 2>&1
+    tar -xvf "$archive" -C /opt --no-same-owner >> "$log" 2>&1 || {
+        echo_error "Failed to extract"
+        exit 1
+    }
     echo_progress_done "Archive extracted"
-
-    touch /install/.radarr.lock
 
     echo_progress_start "Installing Systemd service"
     cat > /etc/systemd/system/radarr.service << EOF
@@ -98,4 +99,5 @@ if [[ -f /install/.bazarr.lock ]]; then
     echo_info "Please adjust your Bazarr setup accordingly"
 fi
 
+touch /install/.radarr.lock
 echo_success "Radarr installed"

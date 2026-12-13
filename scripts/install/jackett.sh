@@ -31,7 +31,10 @@ case "$(_os_arch)" in
         ;;
 esac
 
-version=$(github_latest_version "Jackett/Jackett")
+version=$(github_latest_version "Jackett/Jackett") || {
+    echo_error "Failed to query GitHub for the latest Jackett version"
+    exit 1
+}
 password=$(_get_user_password "$username")
 if [[ -z $password ]]; then
     echo_error "No password found for ${username}: Jackett would have no admin password"
