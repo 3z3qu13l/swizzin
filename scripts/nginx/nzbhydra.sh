@@ -27,11 +27,4 @@ fi
 conf=/home/${user}/.config/nzbhydra2/nzbhydra.yml
 edit=(sed -e "s/urlBase.*/urlBase: \"\/nzbhydra\"/g" -e "s/host: \"0.0.0.0\"/host: \"127.0.0.1\"/g")
 # stopped only when there is something to change
-if nginx_filter_changes "$user" "$conf" "${edit[@]}"; then
-    active=$(systemctl is-active nzbhydra)
-    [[ $active == "active" ]] && systemctl stop nzbhydra
-    _rewrite_file "$user" "$conf" "${edit[@]}" || echo_warn "Could not set NZBHydra's address and base URL (see $log)"
-    if [[ $active == "active" ]]; then
-        systemctl start nzbhydra
-    fi
-fi
+nginx_rewrite_stopped nzbhydra "$user" "$conf" "Could not set NZBHydra's address and base URL" "${edit[@]}"

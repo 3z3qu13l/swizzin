@@ -248,7 +248,7 @@ class FileManagerShare extends WebController
         }
         header("HTTP/1.1 404 Not Found");
         CachedEcho::send(
-            'File not found' . is_null($file) ? '' : ': ' . basename($file),
+            'File not found' . (is_null($file) ? '' : ': ' . htmlspecialchars(basename($file))),
             "text/html"
         );
     }

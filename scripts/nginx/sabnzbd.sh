@@ -26,11 +26,4 @@ fi
 conf=/home/${user}/.config/sabnzbd/sabnzbd.ini
 edit=(sed -e "s|^host = .*|host = 127.0.0.1|g" -e 's/^\s*url_base\s*=\s*""\s*$/url_base = "\/sabnzbd"/')
 # it writes its config when it stops: stopped only when there is something to change
-if nginx_filter_changes "$user" "$conf" "${edit[@]}"; then
-    active=$(systemctl is-active sabnzbd)
-    [[ $active == "active" ]] && systemctl stop sabnzbd
-    _rewrite_file "$user" "$conf" "${edit[@]}" || echo_warn "Could not set SABnzbd's address and base URL (see $log)"
-    if [[ $active == "active" ]]; then
-        systemctl start sabnzbd
-    fi
-fi
+nginx_rewrite_stopped sabnzbd "$user" "$conf" "Could not set SABnzbd's address and base URL" "${edit[@]}"

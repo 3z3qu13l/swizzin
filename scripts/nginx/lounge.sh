@@ -17,10 +17,5 @@ auth_basic "What's the password?";
 auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);
 }
 EOF
-before=$(nginx_sum lounge /opt/lounge/.thelounge/config.js)
-_rewrite_file lounge /opt/lounge/.thelounge/config.js sed -e 's/host: undefined,/host: "127.0.0.1",/g' -e 's/reverseProxy: false,/reverseProxy: true,/g' ||
-    echo_warn "Could not move The Lounge to 127.0.0.1, it may still answer on port 9000 (see $log)"
-
-if [[ $(nginx_sum lounge /opt/lounge/.thelounge/config.js) != "$before" ]]; then
-    systemctl try-restart lounge
-fi
+nginx_rewrite_restart lounge lounge /opt/lounge/.thelounge/config.js "Could not move The Lounge to 127.0.0.1, it may still answer on port 9000" \
+    sed -e 's/host: undefined,/host: "127.0.0.1",/g' -e 's/reverseProxy: false,/reverseProxy: true,/g'

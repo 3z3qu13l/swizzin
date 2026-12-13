@@ -29,11 +29,5 @@ location /shinkro/ {
 SHINKRO
 
 # change listening addr to 127.0.0.1
-before=$(nginx_sum "$user" "$conf")
-_rewrite_file "$user" "$conf" sed 's|Host = "0.0.0.0"|Host = "127.0.0.1"|g' ||
-    echo_warn "Could not move shinkro to 127.0.0.1, it may still answer on its own port (see $log)"
-
-if [[ $(nginx_sum "$user" "$conf") != "$before" ]]; then
-    echo_log_only "Restarting shinkro"
-    systemctl try-restart "shinkro@${user}"
-fi
+nginx_rewrite_restart "shinkro@${user}" "$user" "$conf" "Could not move shinkro to 127.0.0.1, it may still answer on its own port" \
+    sed 's|Host = "0.0.0.0"|Host = "127.0.0.1"|g'

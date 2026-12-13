@@ -16,32 +16,9 @@ if [[ -n $1 ]]; then
     users=($1)
 fi
 
-if [[ ! -f /etc/nginx/apps/dindex.conf ]]; then
-    cat > /etc/nginx/apps/dindex.conf << DIN
-location /deluge.downloads {
-  alias /home/\$remote_user/torrents/deluge;
-  disable_symlinks if_not_owner from=/home/\$remote_user;
-  include /etc/nginx/snippets/fancyindex.conf;
-  auth_basic "What's the password?";
-  auth_basic_user_file /etc/htpasswd;
-
-  location ~* \.php$ {
-
-  }
-  # Files that a browser opens as a document able to run scripts (HTML, XML, SVG...,
-  # following nginx's mime.types) are sandboxed: their scripts cannot act as the
-  # dashboard. An add_header here replaces the server's, so those are repeated.
-  location ~* \.(s?html?|xhtml|xml|svgz?|atom|rss|mml|kml|xspf)\$ {
-    add_header Content-Security-Policy "sandbox" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header X-Frame-Options SAMEORIGIN always;
-  }
-}
-DIN
-fi
+_download_listing_conf dindex deluge.downloads torrents/deluge
 
 for u in "${users[@]}"; do
-    if [[ -f /etc/nginx/apps/${u}.dindex.conf ]]; then rm -f /etc/nginx/apps/${u}.dindex.conf; fi
     [[ -f /home/$u/.config/deluge/web.conf ]] || continue
 
     # nginx proxies over http to 127.0.0.1; any other address than all interfaces is an admin's choice, kept as is.

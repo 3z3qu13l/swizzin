@@ -14,11 +14,8 @@ ws_port=$(_dispatcharr_env DISPATCHARR_WS_PORT)
 # kept across box remove nginx, which deletes the site file
 listen_port=$(nginx_own_port dispatcharr "$(dispatcharr_nginx_port)" "$port" "$ws_port" "$(_dispatcharr_env REDIS_PORT)")
 
-# same certificate as the main site, so Let's Encrypt is reused when present
-cert=$(grep -m1 -oP '^\s*ssl_certificate\s+\K[^;]+' /etc/nginx/sites-enabled/default)
-key=$(grep -m1 -oP '^\s*ssl_certificate_key\s+\K[^;]+' /etc/nginx/sites-enabled/default)
 # a broken server block would take the whole nginx down
-if [[ -z $port || -z $ws_port || -z $cert || -z $key ]]; then
+if [[ -z $port || -z $ws_port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
     echo_error "Could not find the Dispatcharr ports or the nginx certificate, Dispatcharr nginx config not written"
     exit 1
 fi
@@ -28,12 +25,7 @@ fi
 # clients a user's XC password, and the M3U and EPG links answer local networks only until allowed in its settings
 cat > "$dispatcharr_nginx_conf" << NGINX
 server {
-$(nginx_ssl_listen "${listen_port}")
-  server_name _;
-  ssl_certificate ${cert};
-  ssl_certificate_key ${key};
-  include snippets/ssl-params.conf;
-  server_tokens off;
+${head}
   client_max_body_size 0;
   # redirect stream profiles answer with the provider's URL in Location, up to 8 KB: a smaller buffer gives a 502
   proxy_buffer_size 16k;

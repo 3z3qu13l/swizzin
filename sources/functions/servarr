@@ -1,6 +1,35 @@
 #!/bin/bash
-# *arr apps (Sonarr, Radarr, Lidarr, Prowlarr), run by the master: download URL for this architecture, config folder,
-# config.xml, local URL and API key (also Sportarr's), the login in the app, the settings swizzin enforces behind nginx
+# *arr apps (Sonarr, Radarr, Lidarr, Prowlarr), run by the master: their install, nginx config, remove and test, download
+# URL for this architecture, config folder, config.xml, local URL and API key (also Sportarr's), the login in the app,
+# the settings swizzin enforces behind nginx
+
+# _servarr_app <app>: sets what differs between the *arr apps (lidarr, prowlarr, radarr, sonarr): servarr_port,
+# servarr_ssl_port (in config.xml, SSL stays off), servarr_branch, servarr_feed (the version of its calendar feed's API,
+# none for Prowlarr), servarr_download (release URL without the architecture), servarr_packages. Fails on another app
+function _servarr_app() {
+    servarr_packages=(curl sqlite3 python3)
+    servarr_feed=v3
+    servarr_branch=master
+    servarr_download="https://${1}.servarr.com/v1/update/master/updatefile?os=linux&runtime=netcore"
+    case $1 in
+        sonarr)
+            servarr_port=8989 servarr_ssl_port=9898 servarr_branch=main
+            servarr_download="https://services.sonarr.tv/v1/download/main/latest?version=4&os=linux"
+            ;;
+        radarr)
+            servarr_port=7878 servarr_ssl_port=9898
+            servarr_packages+=(mediainfo)
+            ;;
+        lidarr)
+            servarr_port=8686 servarr_ssl_port=7979 servarr_feed=v1
+            servarr_packages+=(mediainfo libchromaprint-tools)
+            ;;
+        prowlarr)
+            servarr_port=9696 servarr_ssl_port=9797 servarr_feed=
+            ;;
+        *) return 1 ;;
+    esac
+}
 
 # servarr_url <urlbase>: prints the download URL with &arch= for this architecture. Fails with a message on another architecture
 function servarr_url() {
@@ -184,4 +213,173 @@ function servarr_nginx_config() {
     if [[ $active == active ]]; then
         systemctl start -q "$app"
     fi
+}
+
+# servarr_install <app>: installs an *arr app (lidarr, prowlarr, radarr, sonarr) for the master: its packages, its
+# release in /opt/<App>, its unit, started, then its nginx config or, without nginx, its own login, then its lock.
+# Fails with an error, before the lock, when a step fails or the app does not answer within 30 seconds of its first start
+function servarr_install() {
+    local app=$1 user url archive
+    _servarr_app "$app" || return 1
+    servarr_config_dir "$app" || return 1
+    user=$(_get_master_username)
+    apt_install "${servarr_packages[@]}"
+
+    echo_progress_start "Downloading release archive"
+    url=$(servarr_url "$servarr_download") || return 1
+    archive=$(mktemp) || return 1
+    tmp_cleanup_add "$archive"
+    if ! curl -fL "$url" -o "$archive" >> "$log" 2>&1; then
+        echo_error "Download failed, exiting"
+        return 1
+    fi
+    echo_progress_done "Archive downloaded"
+
+    echo_progress_start "Extracting archive"
+    if ! tar xfv "$archive" --directory /opt/ --no-same-owner >> "$log" 2>&1; then
+        echo_error "Failed to extract"
+        return 1
+    fi
+    chown -R "${user}": "/opt/${app^}"
+    echo_progress_done "Archive extracted"
+
+    echo_progress_start "Installing Systemd service"
+    cat > "/etc/systemd/system/${app}.service" << EOF
+[Unit]
+Description=${app^} Daemon
+After=syslog.target network.target
+
+[Service]
+# Change the user and group variables here.
+User=${user}
+Group=${user}
+
+Type=simple
+
+# Change the path to ${app^} here if it is in a different location for you.
+ExecStart=/opt/${app^}/${app^} -nobrowser -data=/home/${user}/.config/${app^}
+TimeoutStopSec=20
+KillMode=process
+Restart=on-failure
+
+# These lines optionally isolate (sandbox) ${app^} from the rest of the system.
+# Make sure to add any paths it might use to the list below (space-separated).
+#ReadWritePaths=/opt/${app^} /path/to/media/folder
+#ProtectSystem=strict
+#PrivateDevices=true
+#ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl -q daemon-reload
+    systemctl enable --now -q "$app"
+    echo_progress_done "${app^} service installed and enabled"
+
+    # before nginx and the login: its first start creates the database the login is written to
+    echo_progress_start "${app^} is loading..."
+    # any answer: its login answers 401 once it runs
+    if ! wait_http "http://127.0.0.1:${servarr_port}" 120 -IL; then
+        # left enabled, it would start later with no lock (box remove refuses it) and, without nginx, no login yet
+        systemctl disable -q --now "$app"
+        echo_error "${app^} did not answer within 2 minutes of its first start, see journalctl -u ${app}. It was stopped and disabled: run box install ${app} again"
+        return 1
+    fi
+    echo_progress_done "Loading finished"
+
+    if [[ -f /install/.nginx.lock ]]; then
+        echo_progress_start "Configuring nginx"
+        bash "/etc/swizzin/scripts/nginx/${app}.sh"
+        systemctl reload nginx
+        echo_progress_done "Nginx configured"
+    else
+        echo_info "${app^} will run on port ${servarr_port}"
+        # on every address without nginx: its own login, the master's, is the only one
+        servarr_login_on "$app" "$user" "$(_get_user_password "$user")" ||
+            echo_warn "${app^} has no login of its own (see $log): anyone reaching port ${servarr_port} can use it. Set one in its Settings > General"
+    fi
+
+    touch "/install/.${app}.lock"
+    echo_success "${app^} installed"
+}
+
+# servarr_nginx <app>: writes /etc/nginx/apps/<app>.conf of an *arr app (lidarr, prowlarr, radarr, sonarr): /<app>
+# behind the master's site password, its API and calendar feed with its API key instead, then the config.xml settings
+# behind nginx (servarr_nginx_config). The caller reloads nginx
+function servarr_nginx() {
+    local app=$1 master match="^~ " api note="The API"
+    _servarr_app "$app" || return 1
+    master=$(_get_master_username)
+    api="^~ /${app}/api/"
+    if [[ $app == prowlarr ]]; then
+        match=""
+        api="~ ^/${app}(/[0-9]+)?/api(/|\$)"
+        note="The API and the indexer feeds (/<id>/api)"
+    fi
+    cat > "/etc/nginx/apps/${app}.conf" << ARRNGINX
+location ${match}/${app} {
+    proxy_pass http://127.0.0.1:${servarr_port};
+    proxy_set_header Host \$host;
+    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Host \$host;
+    proxy_set_header X-Forwarded-Proto \$scheme;
+    proxy_redirect off;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade \$http_upgrade;
+    proxy_set_header Connection \$http_connection;
+
+    auth_basic "What's the password?";
+    auth_basic_user_file /etc/htpasswd.d/htpasswd.${master};
+}
+
+# ${note}, with the app's API key instead of the site password
+location ${api} {
+    auth_basic off;
+    proxy_pass http://127.0.0.1:${servarr_port};
+    # Extend read timeout to allow long "Interactive Searches" to complete
+    proxy_read_timeout 900;
+}
+ARRNGINX
+    if [[ -n $servarr_feed ]]; then
+        cat >> "/etc/nginx/apps/${app}.conf" << ARRNGINX
+
+# The calendar feed, with the app's API key instead of the site password
+location ^~ /${app}/feed/${servarr_feed}/calendar/ {
+    auth_basic off;
+    proxy_pass http://127.0.0.1:${servarr_port};
+}
+ARRNGINX
+    fi
+    servarr_nginx_config "$app" "$servarr_port" "$servarr_ssl_port" "$servarr_branch" info
+}
+
+# servarr_remove <app>: box remove of an *arr app (lidarr, prowlarr, radarr, sonarr): its unit, /opt/<App>, its nginx
+# config and lock. Its database and settings in the master's ~/.config/<App> go only with <APP>_PURGE=yes, or when
+# that variable is empty and the master answers yes
+function servarr_remove() {
+    local app=$1 user var purge
+    user=$(_get_master_username)
+    var=${app^^}_PURGE
+    purge=${!var}
+    if [[ $purge == yes ]] || { [[ -z $purge ]] && ask "Delete ${app^}'s database and settings in /home/${user}/.config/${app^}?" N; }; then
+        purge=yes
+    fi
+
+    remove_unit "$app"
+    rm -rf "/opt/${app^}"
+    [[ $purge == yes ]] && rm_as_user "$user" "/home/${user}/.config/${app^}"
+    rm -f "/etc/nginx/apps/${app}.conf"
+    nginx_reload
+    rm -f "/install/.${app}.lock"
+}
+
+# servarr_test <app>: box test of an *arr app (lidarr, prowlarr, radarr, sonarr), with sources/functions/tests sourced:
+# its unit, its page through nginx and its own login (servarr_test_login). Exits non-zero when one fails (evaluate_bad
+# reads BAD)
+#shellcheck disable=SC2034
+function servarr_test() {
+    check_service "$1" || BAD=true
+    check_nginx "$1" || BAD=true
+    servarr_test_login "$1" || BAD=true
+    evaluate_bad "$1"
 }

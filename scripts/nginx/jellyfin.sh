@@ -9,14 +9,7 @@ owner=$(stat -c %U /etc/jellyfin)
 edit=(sed -z -e 's|<LocalNetworkAddresses />|<LocalNetworkAddresses>\n    <string>127.0.0.1</string>\n  </LocalNetworkAddresses>|g' -e 's#<BaseUrl />#<BaseUrl>/jellyfin</BaseUrl>#g'
     -e 's|<KnownProxies />|<KnownProxies>\n    <string>127.0.0.1</string>\n  </KnownProxies>|'
     -e '/<string>127\.0\.0\.1<\/string>\s*\(<string>[^<]*<\/string>\s*\)*<\/KnownProxies>/! s|<KnownProxies>|<KnownProxies>\n    <string>127.0.0.1</string>|')
-if nginx_filter_changes "$owner" /etc/jellyfin/network.xml "${edit[@]}"; then
-    active=$(systemctl is-active jellyfin)
-    [[ $active == "active" ]] && systemctl -q stop jellyfin.service
-    _rewrite_file "$owner" /etc/jellyfin/network.xml "${edit[@]}" || echo_warn "Could not set Jellyfin's address, base URL and known proxy (see $log)"
-    if [[ $active == "active" ]]; then
-        systemctl -q start jellyfin.service
-    fi
-fi
+nginx_rewrite_stopped jellyfin "$owner" /etc/jellyfin/network.xml "Could not set Jellyfin's address, base URL and known proxy" "${edit[@]}"
 #
 # Create our nginx application conf for jellyfin
 cat > /etc/nginx/apps/jellyfin.conf <<- NGINXCONF

@@ -19,8 +19,10 @@ for i in "${locks[@]}"; do
     fi
 done
 
-rm -f /etc/nginx/apps/dindex.conf
-rm -f /etc/nginx/apps/rindex.conf
+# the client scripts write their downloads listing again only when it is missing
+for listing in $(_download_listings); do
+    rm -f "/etc/nginx/apps/${listing}.conf"
+done
 
 rm -f /etc/nginx/sites-enabled/default
 rm -f /etc/nginx/snippets/{ssl-params,proxy,fancyindex}.conf

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
-# nginx reload and compression, root-owned build trees, build resources, release swap with rollback, deletion as a
-# user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin, app docs links, exec /tmp for
-# builds, temporary paths removed on exit
+# nginx reload and compression, root-owned build trees, build resources, wait for an HTTP answer, release swap with
+# rollback, deletion as a user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin and their
+# download, app docs links, exec /tmp for builds, temporary paths removed on exit
 
 # Installs unrar (and rar where the distribution has it), on amd64 and arm64
 function install_rar() {
@@ -25,15 +25,14 @@ function install_rar() {
     fi
 }
 
-# Removes a file or a directory in case it exists
-#\
-# Parameters:
-# $1 = Full path of directory, fath or link to remove
+# rm_if_exists <path>...: removes each file, folder or link given that exists
 function rm_if_exists() {
-    path="$1"
-    if [[ -e "$path" ]]; then
-        rm -rf "$path"
-    fi
+    local path
+    for path in "$@"; do
+        if [[ -e "$path" ]]; then
+            rm -rf "$path"
+        fi
+    done
 }
 
 # Finds a random free port between a range
@@ -58,12 +57,9 @@ function check_ram() {
         echo_error "Must specify a value to compare"
         return 1
     fi
-    if ! dpkg -s bc > /dev/null 2>&1; then
-        apt_install bc
-    fi
     ramtotal=$(grep MemTotal /proc/meminfo | awk '{print $2}')
     swaptotal=$(grep SwapTotal /proc/meminfo | awk '{print $2}')
-    total=$(echo "$swaptotal + $ramtotal" | bc -l | numfmt --from-unit=1024)
+    total=$(((swaptotal + ramtotal) * 1024))
     needs=$(echo $1 | numfmt --from=iec)
     if [[ $needs -gt $total ]]; then
         false
@@ -200,11 +196,32 @@ function build_check_resources() {
     fi
 }
 
+# wait_http [--status <code>] <url> <seconds> [<curl option>...]: tries the URL at once, then every 2 seconds, until
+# curl succeeds (any answer; with -f, a code below 400; with --status, that code only) or <seconds> have passed.
+# Returns 1 then, with the last try's error in $log
+function wait_http() {
+    local status='' url secs end out
+    if [[ $1 == --status ]]; then
+        status=$2
+        shift 2
+    fi
+    url=$1 secs=$2
+    shift 2
+    end=$((SECONDS + secs))
+    until out=$(curl -q -sS --max-time 10 -o /dev/null -w '%{http_code}' "$@" "$url" 2>&1) && [[ -z $status || $out == "$status" ]]; do
+        if ((SECONDS >= end)); then
+            echo "No answer from ${url} within ${secs} seconds, last try: ${out//$'\n'/ }" >> "$log"
+            return 1
+        fi
+        sleep 2
+    done
+}
+
 # release_swap <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...: puts the build in
 # <dir>.new in place of <dir>; the unit, if it runs, stops for the swap only. When the first <file> (relative to the
 # data dir) exists, each one is first copied as the owner to <file>.<old version>.bak, the last copies replaced. The
-# unit then starts again and must pass the function <answers>, else the previous build and the copies are put back.
-# Exits on failure, the previous build left in place or put back
+# unit then starts again and must pass the function <answers>, else the previous build and the copies are put back,
+# and must answer again. Exits on failure, the previous build left in place or put back
 function release_swap() {
     local name=$1 unit=$2 dir=$3 version=$4 old_version=$5 answers=$6 user=$7 datadir=$8 backup='' f failed active=''
     shift 8
@@ -265,7 +282,11 @@ function release_swap() {
                 exit 1
             fi
             systemctl start "$unit"
-            echo_error "${name} ${version} did not start (journalctl -u ${unit}): ${old_version} and its data are back"
+            if "$answers"; then
+                echo_error "${name} ${version} did not start (journalctl -u ${unit}): ${old_version} and its data are back"
+            else
+                echo_error "${name} ${version} did not start, nor did ${old_version} put back with its data (journalctl -u ${unit})"
+            fi
             exit 1
         fi
     fi
@@ -379,6 +400,51 @@ function install_release_bins() {
         fi
     done
     rm -rf "$tmp"
+}
+
+# release_bins_latest <app> <owner/repo> <amd64 name> <asset end> <sums name> <binary>...: downloads the repo's latest
+# release asset matching linux_<arch><asset end> (regex; amd64 is called <amd64 name>, arm64 arm64), checks it against
+# the sums file <sums name> ({version}: the tag without its v), installs the binaries (install_release_bins) and writes
+# the tag to /install/.<app>.tag, so box upgrade skips that release next time. Exits on failure
+function release_bins_latest() {
+    local app=$1 repo=$2 amd64=$3 end=$4 sums=$5 arch latest archive tag
+    shift 5
+    echo_progress_start "Downloading ${app} release archive"
+
+    case "$(_os_arch)" in
+        "amd64") arch=$amd64 ;;
+        "arm64") arch="arm64" ;;
+        *)
+            echo_error "$(_os_arch) is not supported by ${app}"
+            exit 1
+            ;;
+    esac
+
+    latest=$(github_release_asset "$repo" "linux_${arch}${end}") || {
+        echo_error "Failed to query GitHub for latest version"
+        exit 1
+    }
+
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
+    if ! curl -fsSL --connect-timeout 10 --max-time 600 "$latest" -o "$archive" >> "$log" 2>&1; then
+        echo_error "Download failed, exiting"
+        exit 1
+    fi
+    tag=$(grep -oP '/download/\K[^/]+' <<< "$latest")
+    if ! release_sum_ok "$archive" "$latest" "${sums//\{version\}/${tag#v}}"; then
+        echo_error "The ${app} download does not match its published checksum"
+        exit 1
+    fi
+    echo_progress_done "Archive downloaded"
+
+    echo_progress_start "Extracting archive"
+    install_release_bins "$archive" "$@" || {
+        echo_error "Failed to extract"
+        exit 1
+    }
+    echo "$tag" > "/install/.${app}.tag"
+    echo_progress_done "Archive extracted"
 }
 
 # app_docs <app>: prints the docs of <app> for echo_docs: its project page when swizzin.ltd has no page for it, else applications/<app>

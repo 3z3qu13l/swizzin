@@ -7,29 +7,7 @@ users=($(_get_user_list))
 #shellcheck source=sources/functions/transmission
 . /etc/swizzin/sources/functions/transmission
 
-if [[ ! -f /etc/nginx/apps/tmsindex.conf ]]; then
-    cat > /etc/nginx/apps/tmsindex.conf << DIN
-location /transmission.downloads {
-    alias /home/\$remote_user/transmission/downloads;
-    disable_symlinks if_not_owner from=/home/\$remote_user;
-    include /etc/nginx/snippets/fancyindex.conf;
-    auth_basic "What's the password?";
-    auth_basic_user_file /etc/htpasswd;
-
-  location ~* \.php\$ {
-
-  }
-  # Files that a browser opens as a document able to run scripts (HTML, XML, SVG...,
-  # following nginx's mime.types) are sandboxed: their scripts cannot act as the
-  # dashboard. An add_header here replaces the server's, so those are repeated.
-  location ~* \.(s?html?|xhtml|xml|svgz?|atom|rss|mml|kml|xspf)\$ {
-    add_header Content-Security-Policy "sandbox" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header X-Frame-Options SAMEORIGIN always;
-  }
-}
-DIN
-fi
+_download_listing_conf tmsindex transmission.downloads transmission/downloads
 
 if [[ ! -f /etc/nginx/apps/transmission.conf ]]; then
     cat > /etc/nginx/apps/transmission.conf << TCONF

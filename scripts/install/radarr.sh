@@ -1,103 +1,11 @@
 #!/bin/bash
 # radarr v3 installer
 # Flying sauasges for swizzin 2020
+# The steps it shares with the other *arr apps are in sources/functions/servarr
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/servarr
 . /etc/swizzin/sources/functions/servarr
 
-_install_radarr() {
-    apt_install curl mediainfo sqlite3 python3
-
-    echo_progress_start "Downloading release archive"
-    dlurl=$(servarr_url "https://radarr.servarr.com/v1/update/master/updatefile?os=linux&runtime=netcore") || exit 1
-
-    archive=$(mktemp) || exit 1
-    tmp_cleanup_add "$archive"
-    if ! curl -fL "$dlurl" -o "$archive" >> "$log" 2>&1; then
-        echo_error "Download failed, exiting"
-        exit 1
-    fi
-    echo_progress_done "Archive downloaded"
-
-    echo_progress_start "Extracting archive"
-    tar -xvf "$archive" -C /opt --no-same-owner >> "$log" 2>&1 || {
-        echo_error "Failed to extract"
-        exit 1
-    }
-    echo_progress_done "Archive extracted"
-
-    echo_progress_start "Installing Systemd service"
-    cat > /etc/systemd/system/radarr.service << EOF
-[Unit]
-Description=Radarr Daemon
-After=syslog.target network.target
-
-[Service]
-# Change the user and group variables here.
-User=${user}
-Group=${user}
-
-Type=simple
-
-# Change the path to Radarr here if it is in a different location for you.
-ExecStart=/opt/Radarr/Radarr -nobrowser -data=/home/$user/.config/Radarr/
-TimeoutStopSec=20
-KillMode=process
-Restart=on-failure
-
-# These lines optionally isolate (sandbox) Radarr from the rest of the system.
-# Make sure to add any paths it might use to the list below (space-separated).
-#ReadWritePaths=/opt/Radarr /path/to/movies/folder
-#ProtectSystem=strict
-#PrivateDevices=true
-#ProtectHome=true
-
-[Install]
-WantedBy=multi-user.target
-EOF
-    chown -R "$user":"$user" /opt/Radarr
-    systemctl -q daemon-reload
-    systemctl enable --now -q radarr
-    echo_progress_done "Radarr service installed and enabled"
-}
-
-_nginx_radarr() {
-    # its first start creates the database the login is written to
-    if ! timeout 30 bash -c -- "while ! curl -sIL http://127.0.0.1:7878 >> \"$log\" 2>&1; do sleep 2; done"; then
-        echo_warn "Radarr did not answer within 30 seconds"
-    fi
-    if [[ -f /install/.nginx.lock ]]; then
-        echo_progress_start "Installing nginx configuration"
-        bash /usr/local/bin/swizzin/nginx/radarr.sh
-        systemctl -q reload nginx
-        echo_progress_done "Nginx configured"
-    else
-        echo_info "Radarr will be available on port 7878"
-        # on every address without nginx: its own login, the master's, is the only one
-        servarr_login_on radarr "$user" "$(_get_user_password "$user")" ||
-            echo_warn "Radarr has no login of its own (see $log): anyone reaching port 7878 can use it. Set one in its Settings > General"
-    fi
-}
-
-servarr_config_dir radarr || exit 1
-user=$(_get_master_username)
-
-_install_radarr
-_nginx_radarr
-
-if [[ -f /install/.ombi.lock ]]; then
-    echo_info "Please adjust your Ombi setup accordingly"
-fi
-
-if [[ -f /install/.tautulli.lock ]]; then
-    echo_info "Please adjust your Tautulli setup accordingly"
-fi
-
-if [[ -f /install/.bazarr.lock ]]; then
-    echo_info "Please adjust your Bazarr setup accordingly"
-fi
-
-touch /install/.radarr.lock
-echo_success "Radarr installed"
+servarr_install radarr || exit 1

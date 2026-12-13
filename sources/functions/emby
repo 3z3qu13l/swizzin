@@ -5,14 +5,11 @@
 # first-run wizard is done, anyone who reaches the server can create Emby's admin. This finishes the wizard with
 # the master's credentials. The password goes to Emby's API on 127.0.0.1 through stdin, never on a command line.
 function emby_finish_wizard() {
-    local api=http://127.0.0.1:8096/emby conf=/var/lib/emby/config/system.xml user pw i
+    local api=http://127.0.0.1:8096/emby conf=/var/lib/emby/config/system.xml user pw
     # a stopped Emby exposes nothing; the next box update finishes the wizard once it runs
     systemctl -q is-active emby-server || return 0
     # on a first start system.xml is only written once Emby is up
-    for ((i = 0; i < 60; i++)); do
-        curl -sf --max-time 10 -o /dev/null "$api/System/Info/Public" && break
-        sleep 2
-    done
+    wait_http "$api/System/Info/Public" 120 -f
     grep -q '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' "$conf" 2> /dev/null && return 0
     user=$(_get_master_username)
     pw=$(_get_user_password "$user")

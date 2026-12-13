@@ -1,7 +1,7 @@
 #!/bin/bash
-# Ombi used to be installed without an admin, open to the network: whoever opened its setup wizard first became the
-# admin. The master is made its admin when it still has none, while Ombi runs; an Ombi that has one is only recorded
-# in swizdb. Until then it stays behind the site password, or on 127.0.0.1 without nginx
+# Makes the master Ombi's admin when it still has none, while Ombi runs; an Ombi that has one is only recorded in
+# swizdb. Until then it stays behind the site password, or on 127.0.0.1 without nginx. The retry the install points to
+# when it could not make the admin ("run box update to try again"), and the fix for older installs, open to the network
 [[ -f /install/.ombi.lock ]] || exit 0
 #shellcheck source=sources/functions/ombi
 . /etc/swizzin/sources/functions/ombi

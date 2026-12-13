@@ -36,6 +36,9 @@ function _log_args() {
 echo_log_only ">>>> \`box $(_log_args "$@")\`"
 echo_log_only "git @ $(git --git-dir=/etc/swizzin/.git rev-parse --short HEAD) 2>&1"
 normal=$(tput sgr0)
+# The apps set up for each user: box adduser sets them up in this order (ruTorrent after rTorrent, qui after
+# qBittorrent), box deluser takes them away
+peruser_apps=(rtorrent rutorrent deluge autobrr flood transmission wireguard qbittorrent qui)
 
 function _intro() {
     whiptail --title "Swizzin Package Manager" --msgbox "Welcome to the Box! Using this script you can choose to install and remove the packages contained within the package repository. Use the arrow keys to navigate, spacebar to toggle the currently selected item and enter to continue." 15 50
@@ -430,7 +433,7 @@ function _adduser() {
     echo "D /var/run/${user} 0750 ${user} ${user} -" >> /etc/tmpfiles.d/"${user}".conf
     systemd-tmpfiles /etc/tmpfiles.d/"${user}".conf --create >> $log 2>&1
 
-    for app in rtorrent rutorrent deluge autobrr flood transmission wireguard qbittorrent qui; do
+    for app in "${peruser_apps[@]}"; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 deluge)
@@ -514,7 +517,7 @@ function _deluser() {
         ask "Are you sure you want to continue?" N || exit 1
     fi
 
-    for app in rtorrent rutorrent deluge flood transmission wireguard qbittorrent autobrr qui; do
+    for app in "${peruser_apps[@]}"; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 deluge)
@@ -558,10 +561,6 @@ function _deluser() {
     local outside
     outside=$(find /home/"${user}" -xdev -type l -lname '/*' ! -lname "/home/${user}/*" -printf '%l\n' 2> /dev/null | sort -u | head -5 | tr '\n' ' ')
     [[ -n $outside ]] && echo_info "Kept, outside /home/${user}, owned by an account that will no longer exist: ${outside}"
-
-    if [[ -z $(which lsof) ]]; then
-        apt_install lsof
-    fi
 
     lsof -t /home/${user} | grep -vx -e "$$" -e "$PPID" | xargs -r -I % kill -9 %
     _www_acl_drop_all "$user" >> $log 2>&1
@@ -921,7 +920,7 @@ function _fix_downloads() {
         echo_error "$u is not a swizzin user"
         exit 1
     fi
-    for f in rindex dindex qbtindex tmsindex; do
+    for f in $(_download_listings); do
         root=$(_served_root /etc/nginx/apps/"${f}".conf) || continue
         [[ -n $root ]] || continue
         rel=${root#/home/\$remote_user/}
@@ -963,22 +962,6 @@ function _media_access() {
         echo_error "$out"
         exit 1
     fi
-}
-
-function _gobrr() {
-    app=$2
-    if [[ $app != brr ]]; then
-        echo_error "You can only go brr"
-        exit 1
-    fi
-
-    apt_install --no-recommends mpv
-    mpv --vo=tct --really-quiet https://media.tenor.co/videos/36c2c191bf4e05338e48c83a9a81ce35/mp4 --loop-file=2 &
-    if [[ ! -f /install/.autobrr.lock ]]; then
-        bash /etc/swizzin/scripts/install/autobrr.sh >> ${log} 2>&1
-    fi
-    wait
-    echo_success "BOX WENT BRR"
 }
 
 _run_tests() {
@@ -1140,9 +1123,6 @@ case "$1" in
     "test")
         _run_tests "$@"
         exit 0 # No need to double-run tests
-        ;;
-    "go")
-        _gobrr "$@"
         ;;
     *)
         echo_error "Invalid command: $1"

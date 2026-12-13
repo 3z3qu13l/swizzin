@@ -61,23 +61,7 @@ function deluge_version_info() {
     case $DELUGE_VERSION in
         2.0.x)
             cryptography=openssl
-            if [[ -n ${LIBTORRENT_VERSION} ]]; then
-                case $LIBTORRENT_VERSION in
-                    RC_2_0)
-                        libtorrent_branch=RC_2_0
-                        ;;
-                    RC_1_2)
-                        libtorrent_branch=RC_1_2
-                        ;;
-                    *)
-                        echo_error "LIBTORRENT_VERSION must be either RC_1_2 or RC_2_0. You entered ${LIBTORRENT_VERSION}."
-                        exit 1
-                        ;;
-                esac
-                echo_info "Overriding libtorrent version with ${LIBTORRENT_VERSION}"
-            else
-                libtorrent_branch=RC_1_2
-            fi
+            libtorrent_set_branch
             libtorrent_minimum_version=1.2.0
             pythonver=python3
             pythonmajor=$(get_candidate_version python3 | cut -d. -f1-2)
@@ -86,23 +70,7 @@ function deluge_version_info() {
             ;;
         2.1.x)
             cryptography=openssl
-            if [[ -n ${LIBTORRENT_VERSION} ]]; then
-                case $LIBTORRENT_VERSION in
-                    RC_2_0)
-                        libtorrent_branch=RC_2_0
-                        ;;
-                    RC_1_2)
-                        libtorrent_branch=RC_1_2
-                        ;;
-                    *)
-                        echo_error "LIBTORRENT_VERSION must be either RC_1_2 or RC_2_0. You entered ${LIBTORRENT_VERSION}."
-                        exit 1
-                        ;;
-                esac
-                echo_info "Overriding libtorrent version with ${LIBTORRENT_VERSION}"
-            else
-                libtorrent_branch=RC_1_2
-            fi
+            libtorrent_set_branch
             libtorrent_minimum_version=1.2.0
             pythonver=python3
             pythonmajor=$(get_candidate_version python3 | cut -d. -f1-2)
@@ -111,23 +79,7 @@ function deluge_version_info() {
             ;;
         2.2.x)
             cryptography=openssl
-            if [[ -n ${LIBTORRENT_VERSION} ]]; then
-                case $LIBTORRENT_VERSION in
-                    RC_2_0)
-                        libtorrent_branch=RC_2_0
-                        ;;
-                    RC_1_2)
-                        libtorrent_branch=RC_1_2
-                        ;;
-                    *)
-                        echo_error "LIBTORRENT_VERSION must be either RC_1_2 or RC_2_0. You entered ${LIBTORRENT_VERSION}."
-                        exit 1
-                        ;;
-                esac
-                echo_info "Overriding libtorrent version with ${LIBTORRENT_VERSION}"
-            else
-                libtorrent_branch=RC_1_2
-            fi
+            libtorrent_set_branch
             libtorrent_minimum_version=1.2.0
             pythonver=python3
             pythonmajor=$(get_candidate_version python3 | cut -d. -f1-2)
@@ -173,21 +125,12 @@ function build_libtorrent_deluge() {
     echo "using gcc : : : <cflags>\"-O3 -march=native -std=c++17\" <cxxflags>\"-O3 -march=native -std=c++17\" <linkflags>\"-Wl,--no-as-needed -lzstd${jitterentropy} -Wl,--as-needed\" ;" > /root/user-config.jam
     echo "using python : ${pythonmajor} : /usr/bin/${pythonver} : /usr/include/python${pythonmajor} : /usr/lib/python${pythonmajor} ;" >> /root/user-config.jam
 
-    export "${libtorrent_branch}"
     libtorrent_clone
 
     cd "$libtorrent_tmp/libtorrent"
     VERSION=$(grep -oP "VERSION\ = \K\d\.\d\.\d+" Jamfile)
 
-    if [[ -f /root/libtorrent-${libtorrent_branch}.patch ]]; then
-        patch -p1 < /root/libtorrent-${libtorrent_branch}.patch >> ${log} 2>&1 || {
-            echo_error "Something went wrong when patching libtorrent"
-            exit 1
-        }
-        echo_info "Libtorrent patch found and applied!"
-    else
-        echo_log_only "No libtorrent patch found at /root/libtorrent-${libtorrent_branch}.patch"
-    fi
+    apply_root_patch "libtorrent-${libtorrent_branch}.patch" libtorrent
 
     #The following sed command is a settings change in the python binding to "force on" force reannounce in the python binding
     #If not enabled, Deluge may not properly reannounce on unregistered torrents.

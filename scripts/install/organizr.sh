@@ -6,6 +6,12 @@ if [[ ! -f /install/.nginx.lock ]]; then
     exit 1
 fi
 
+# its admin is the master with their swizzin password: an empty one (missing or damaged .info) would be accepted
+if [[ -z $(cut -d: -f2- /root/.master.info 2> /dev/null) ]]; then
+    echo_error "No password found for the master in /root/.master.info: Organizr's admin would have none"
+    exit 1
+fi
+
 #This won't recurse into the nginx setup, please change that there manually if you wish to move it. I just found this convenient.
 organizr_dir="/srv/organizr"
 

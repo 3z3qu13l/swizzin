@@ -5,45 +5,7 @@
 if [[ -z $log ]]; then export log="/root/logs/swizzin.log"; fi
 
 function shinkro_download_latest() {
-    echo_progress_start "Downloading shinkro release archive"
-
-    case "$(_os_arch)" in
-        "amd64") arch='amd64' ;;
-        "arm64") arch="arm64" ;;
-        *)
-            echo_error "$(_os_arch) is not supported by shinkro"
-            exit 1
-            ;;
-    esac
-
-    latest=$(github_release_asset shinkro/shinkro "linux_${arch}.*\.tar\.gz$") || {
-        echo_error "Failed to query GitHub for latest version"
-        exit 1
-    }
-
-    archive=$(mktemp) || exit 1
-    tmp_cleanup_add "$archive"
-    if ! curl -fsSL --connect-timeout 10 --max-time 600 "$latest" -o "$archive" >> "$log" 2>&1; then
-        echo_error "Download failed, exiting"
-        exit 1
-    fi
-    # the release tag, from its download URL: box upgrade skips that release next time
-    local tag
-    tag=$(grep -oP '/download/\K[^/]+' <<< "$latest")
-    if ! release_sum_ok "$archive" "$latest" "shinkro_${tag#v}_checksums.txt"; then
-        echo_error "The shinkro download does not match its published checksum"
-        exit 1
-    fi
-    echo_progress_done "Archive downloaded"
-
-    echo_progress_start "Extracting archive"
-
-    install_release_bins "$archive" shinkro || {
-        echo_error "Failed to extract"
-        exit 1
-    }
-    echo "$tag" > "/install/.shinkro.tag"
-    echo_progress_done "Archive extracted"
+    release_bins_latest shinkro shinkro/shinkro amd64 '.*\.tar\.gz$' "shinkro_{version}_checksums.txt" shinkro
 }
 
 # shinkro_deps: installs argon2, which hashes the passwords, at install time only. Marks it as installed for shinkro

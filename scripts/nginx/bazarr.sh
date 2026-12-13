@@ -49,13 +49,8 @@ elif [[ -f $config/config.yaml ]]; then
     edit=(sed -e '/^general:$/,/^[^ ]/ s|^  ip: .*|  ip: 127.0.0.1|' -e '/^general:$/,/^[^ ]/ s|^  base_url: .*|  base_url: /bazarr|')
 fi
 # stopped only when there is something to change
-if [[ -n $conf ]] && nginx_filter_changes "$user" "$conf" "${edit[@]}"; then
-    isactive=$(systemctl is-active bazarr)
-    [[ $isactive == "active" ]] && systemctl stop bazarr
-    _rewrite_file "$user" "$conf" "${edit[@]}" || echo_warn "Could not set Bazarr's address and base URL (see $log)"
-    if [[ $isactive == "active" ]]; then
-        systemctl start bazarr
-    fi
+if [[ -n $conf ]]; then
+    nginx_rewrite_stopped bazarr "$user" "$conf" "Could not set Bazarr's address and base URL" "${edit[@]}"
 fi
 if [[ $conf == *.yaml ]] && ! runuser -u "$user" -- sed -n '/^general:$/,/^[^ ]/p' "$conf" | grep -q '^  base_url: /bazarr$'; then
     echo_warn "Could not set Bazarr's base URL: set base_url to /bazarr and ip to 127.0.0.1 under general in $conf"

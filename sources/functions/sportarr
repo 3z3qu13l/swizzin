@@ -18,11 +18,11 @@ function sportarr_port() {
     echo "$port"
 }
 
-# Downloads the latest stable release for this architecture and swaps it in place of $sportarr_dir: the service,
-# if it runs, stops for the swap only. Exits on failure, the current version left in place, or put back with its
-# database when the new one does not answer after starting
+# Downloads the latest stable release for this architecture and swaps it in place of $sportarr_dir (release_swap):
+# the service, if it runs, stops for the swap only. Exits on failure, the current version left in place, or put back
+# with its database and config.xml when the new one does not answer after starting
 function sportarr_download_latest() {
-    local arch version tmp new="${sportarr_dir}.new" user datadir backup='' f active=''
+    local arch version tmp new="${sportarr_dir}.new"
     case "$(_os_arch)" in
         amd64) arch=x64 ;;
         arm64) arch=arm64 ;;
@@ -60,73 +60,14 @@ function sportarr_download_latest() {
     echo "${version#v}" > "$new/VERSION"
     echo_progress_done
 
-    user=$(_get_master_username)
-    datadir=$(_sportarr_datadir)
-    systemctl -q is-active sportarr && active=1 && systemctl stop sportarr
-    # the new version migrates the database on its first start: the last version's copy stays next to it
-    if [[ -f $datadir/sportarr.db ]]; then
-        backup="$datadir/swizzin-upgrade-backup"
-        runuser -u "$user" -- rm -rf "$backup"
-        runuser -u "$user" -- mkdir -m 700 "$backup"
-        for f in sportarr.db sportarr.db-wal sportarr.db-shm config.xml; do
-            [[ -f $datadir/$f ]] || continue
-            if ! runuser -u "$user" -- cp -p "$datadir/$f" "$backup/"; then
-                rm -rf "$new"
-                [[ -n $active ]] && systemctl start sportarr
-                echo_error "Could not back up the Sportarr database, nothing changed"
-                exit 1
-            fi
-        done
-    fi
-    rm -rf "${sportarr_dir}.old"
-    if [[ -d $sportarr_dir ]] && ! mv "$sportarr_dir" "${sportarr_dir}.old"; then
-        rm -rf "$new"
-        [[ -n $active ]] && systemctl start sportarr
-        echo_error "Could not move the current Sportarr aside"
-        exit 1
-    fi
-    if ! mv "$new" "$sportarr_dir"; then
-        [[ -d ${sportarr_dir}.old ]] && mv "${sportarr_dir}.old" "$sportarr_dir"
-        [[ -n $active ]] && systemctl start sportarr
-        echo_error "Could not install Sportarr in ${sportarr_dir}"
-        exit 1
-    fi
-    if [[ -n $active ]]; then
-        systemctl start sportarr
-        if ! sportarr_answers; then
-            systemctl stop sportarr
-            if [[ ! -d ${sportarr_dir}.old ]]; then
-                echo_error "Sportarr ${version} did not start (journalctl -u sportarr), and no previous version is left to put back"
-                exit 1
-            fi
-            rm -rf "$sportarr_dir"
-            mv "${sportarr_dir}.old" "$sportarr_dir"
-            if [[ -n $backup ]]; then
-                runuser -u "$user" -- rm -f "$datadir"/sportarr.db-wal "$datadir"/sportarr.db-shm
-                for f in sportarr.db sportarr.db-wal sportarr.db-shm config.xml; do
-                    [[ -f $backup/$f ]] && runuser -u "$user" -- cp -p "$backup/$f" "$datadir/$f"
-                done
-            fi
-            systemctl start sportarr
-            if sportarr_answers; then
-                echo_error "Sportarr ${version} did not start (journalctl -u sportarr): the previous version${backup:+ and its database} are back"
-            else
-                echo_error "Sportarr ${version} did not start, nor did the previous version put back (journalctl -u sportarr)${backup:+. The database from before the upgrade is in ${backup}}"
-            fi
-            exit 1
-        fi
-    fi
-    rm -rf "${sportarr_dir}.old"
-    return 0
+    # the new version migrates the database on its first start
+    release_swap Sportarr sportarr "$sportarr_dir" "$version" "$(cat "$sportarr_dir/VERSION" 2> /dev/null)" sportarr_answers \
+        "$(_get_master_username)" "$(_sportarr_datadir)" sportarr.db sportarr.db-wal sportarr.db-shm config.xml
 }
 
 # sportarr_answers: waits up to 3 minutes, a long database migration included, for Sportarr to answer on its port
 function sportarr_answers() {
-    for _ in {1..36}; do
-        sleep 5
-        curl -fsS --max-time 10 -o /dev/null "http://127.0.0.1:$(sportarr_port)/ping" >> "$log" 2>&1 && return 0
-    done
-    return 1
+    wait_http "http://127.0.0.1:$(sportarr_port)/ping" 180 -f
 }
 
 # sportarr_warn_no_nginx: tells the admin what Sportarr on its own port leaves open

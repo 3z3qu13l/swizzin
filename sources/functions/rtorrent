@@ -194,7 +194,7 @@ function depends_rtorrent() {
 
 function build_libtorrent_rakshasa() {
     download_libtorrent_rakshasa
-    auto_patch_libtorrent_rakshasa
+    apply_root_patch "libtorrent-rakshasa-${libtorrentver}.patch" libtorrent-rakshasa
 
     if [[ ${libtorrentver} == "0.15.3" ]]; then
         patch -p1 < /etc/swizzin/sources/patches/rtorrent/libtorrent-0.15.3-resume-fix.patch >> "$log" 2>&1 || {
@@ -232,18 +232,6 @@ function download_libtorrent_rakshasa() {
     cd "$libtorrent_tmp/src"
 }
 
-function auto_patch_libtorrent_rakshasa() {
-    if [[ -f /root/libtorrent-rakshasa-${libtorrentver}.patch ]]; then
-        patch -p1 < /root/libtorrent-rakshasa-${libtorrentver}.patch >> ${log} 2>&1 || {
-            echo_error "Something went wrong when patching libtorrent-rakshasa"
-            exit 1
-        }
-        echo_info "Libtorrent-rakshasa patch found and applied!"
-    else
-        echo_log_only "No libtorrent-rakshasa patch found at /root/libtorrent-rakshasa-${libtorrentver}.patch"
-    fi
-}
-
 function install_libtorrent_rakshasa() {
     VERSION=$libtorrentver
     make DESTDIR="$libtorrent_tmp/dist" install >> $log 2>&1 || {
@@ -265,7 +253,7 @@ function install_libtorrent_rakshasa() {
 
 function build_rtorrent() {
     download_rtorrent
-    auto_patch_rtorrent
+    apply_root_patch "rtorrent-${rtorrentver}.patch" rTorrent
 
     autoreconf -vfi >> $log 2>&1
     ./configure --prefix=/usr --with-xmlrpc-tinyxml2 >> $log 2>&1 || {
@@ -293,18 +281,6 @@ function download_rtorrent() {
         exit 1
     }
     cd "$rtorrent_tmp/src"
-}
-
-function auto_patch_rtorrent() {
-    if [[ -f /root/rtorrent-${rtorrentver}.patch ]]; then
-        patch -p1 < /root/rtorrent-${rtorrentver}.patch >> ${log} 2>&1 || {
-            echo_error "Something went wrong when patching rTorrent"
-            exit 1
-        }
-        echo_info "rTorrent patch found and applied!"
-    else
-        echo_log_only "No rTorrent patch found at /root/rtorrent-${rtorrentver}.patch"
-    fi
 }
 
 function install_rtorrent() {

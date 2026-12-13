@@ -95,23 +95,7 @@ function qbittorrent_version_info() {
             build_type=autotools
             ;;
         4.4.*)
-            if [[ -n ${LIBTORRENT_VERSION} ]]; then
-                case $LIBTORRENT_VERSION in
-                    RC_2_0)
-                        libtorrent_branch=RC_2_0
-                        ;;
-                    RC_1_2)
-                        libtorrent_branch=RC_1_2
-                        ;;
-                    *)
-                        echo_error "LIBTORRENT_VERSION must be either RC_1_2 or RC_2_0. You entered ${LIBTORRENT_VERSION}."
-                        exit 1
-                        ;;
-                esac
-                echo_info "Overriding libtorrent version with ${LIBTORRENT_VERSION}"
-            else
-                libtorrent_branch=RC_1_2
-            fi
+            libtorrent_set_branch
             libtorrent_minimum_version=1.2.14
             stdcver="c++17"
             qt_minimum_version=6.0
@@ -120,23 +104,7 @@ function qbittorrent_version_info() {
             build_type=cmake
             ;;
         4.5.*)
-            if [[ -n ${LIBTORRENT_VERSION} ]]; then
-                case $LIBTORRENT_VERSION in
-                    RC_2_0)
-                        libtorrent_branch=RC_2_0
-                        ;;
-                    RC_1_2)
-                        libtorrent_branch=RC_1_2
-                        ;;
-                    *)
-                        echo_error "LIBTORRENT_VERSION must be either RC_1_2 or RC_2_0. You entered ${LIBTORRENT_VERSION}."
-                        exit 1
-                        ;;
-                esac
-                echo_info "Overriding libtorrent version with ${LIBTORRENT_VERSION}"
-            else
-                libtorrent_branch=RC_1_2
-            fi
+            libtorrent_set_branch
             libtorrent_minimum_version=1.2.18
             stdcver="c++17"
             qt_minimum_version=6.2
@@ -145,23 +113,7 @@ function qbittorrent_version_info() {
             build_type=cmake
             ;;
         4.6.*)
-            if [[ -n ${LIBTORRENT_VERSION} ]]; then
-                case $LIBTORRENT_VERSION in
-                    RC_2_0)
-                        libtorrent_branch=RC_2_0
-                        ;;
-                    RC_1_2)
-                        libtorrent_branch=RC_1_2
-                        ;;
-                    *)
-                        echo_error "LIBTORRENT_VERSION must be either RC_1_2 or RC_2_0. You entered ${LIBTORRENT_VERSION}."
-                        exit 1
-                        ;;
-                esac
-                echo_info "Overriding libtorrent version with ${LIBTORRENT_VERSION}"
-            else
-                libtorrent_branch=RC_1_2
-            fi
+            libtorrent_set_branch
             libtorrent_minimum_version=1.2.19
             stdcver="c++17"
             qt_minimum_version=6.4
@@ -170,23 +122,7 @@ function qbittorrent_version_info() {
             build_type=cmake
             ;;
         5.0.*)
-            if [[ -n ${LIBTORRENT_VERSION} ]]; then
-                case $LIBTORRENT_VERSION in
-                    RC_2_0)
-                        libtorrent_branch=RC_2_0
-                        ;;
-                    RC_1_2)
-                        libtorrent_branch=RC_1_2
-                        ;;
-                    *)
-                        echo_error "LIBTORRENT_VERSION must be either RC_1_2 or RC_2_0. You entered ${LIBTORRENT_VERSION}."
-                        exit 1
-                        ;;
-                esac
-                echo_info "Overriding libtorrent version with ${LIBTORRENT_VERSION}"
-            else
-                libtorrent_branch=RC_1_2
-            fi
+            libtorrent_set_branch
             libtorrent_minimum_version=1.2.19
             stdcver="c++20"
             qt_minimum_version=6.5
@@ -195,23 +131,7 @@ function qbittorrent_version_info() {
             build_type=cmake
             ;;
         5.1.*)
-            if [[ -n ${LIBTORRENT_VERSION} ]]; then
-                case $LIBTORRENT_VERSION in
-                    RC_2_0)
-                        libtorrent_branch=RC_2_0
-                        ;;
-                    RC_1_2)
-                        libtorrent_branch=RC_1_2
-                        ;;
-                    *)
-                        echo_error "LIBTORRENT_VERSION must be either RC_1_2 or RC_2_0. You entered ${LIBTORRENT_VERSION}."
-                        exit 1
-                        ;;
-                esac
-                echo_info "Overriding libtorrent version with ${LIBTORRENT_VERSION}"
-            else
-                libtorrent_branch=RC_1_2
-            fi
+            libtorrent_set_branch
             libtorrent_minimum_version=1.2.20
             stdcver="c++20"
             qt_minimum_version=6.5
@@ -220,23 +140,7 @@ function qbittorrent_version_info() {
             build_type=cmake
             ;;
         5.2.* | 5.3.*)
-            if [[ -n ${LIBTORRENT_VERSION} ]]; then
-                case $LIBTORRENT_VERSION in
-                    RC_2_0)
-                        libtorrent_branch=RC_2_0
-                        ;;
-                    RC_1_2)
-                        libtorrent_branch=RC_1_2
-                        ;;
-                    *)
-                        echo_error "LIBTORRENT_VERSION must be either RC_1_2 or RC_2_0. You entered ${LIBTORRENT_VERSION}."
-                        exit 1
-                        ;;
-                esac
-                echo_info "Overriding libtorrent version with ${LIBTORRENT_VERSION}"
-            else
-                libtorrent_branch=RC_1_2
-            fi
+            libtorrent_set_branch
             libtorrent_minimum_version=1.2.20
             # qBittorrent 5.2/5.3 require libtorrent >= 2.0.10 on the 2.0 branch
             if [[ $libtorrent_branch == RC_2_0 ]]; then libtorrent_minimum_version=2.0.10; fi
@@ -343,19 +247,10 @@ function build_libtorrent_qbittorrent() {
     booststrap
     apt_install libssl-dev
 
-    export "${libtorrent_branch}"
     libtorrent_clone
 
     cd "$libtorrent_tmp/libtorrent"
-    if [[ -f /root/libtorrent-${libtorrent_branch}.patch ]]; then
-        patch -p1 < /root/libtorrent-${libtorrent_branch}.patch >> ${log} 2>&1 || {
-            echo_error "Something went wrong when patching libtorrent"
-            exit 1
-        }
-        echo_info "Libtorrent patch found and applied!"
-    else
-        echo_log_only "No libtorrent patch found at /root/libtorrent-${libtorrent_branch}.patch"
-    fi
+    apply_root_patch "libtorrent-${libtorrent_branch}.patch" libtorrent
     VERSION=$(grep -oP "VERSION\ = \K\d\.\d\.\d+" Jamfile)
     case $build_type in
         cmake)

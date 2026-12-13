@@ -26,22 +26,14 @@ function _installLibreSpeed2() {
 }
 
 function _installLibreSpeed3() {
-    if [[ -f /install/.nginx.lock ]]; then
-        echo_progress_start "Configuring nginx"
-        bash /usr/local/bin/swizzin/nginx/librespeed.sh
-        systemctl reload nginx
-        echo_progress_done "nginx configured"
-    fi
+    echo_progress_start "Configuring nginx"
+    bash /usr/local/bin/swizzin/nginx/librespeed.sh
+    systemctl reload nginx
+    echo_progress_done "nginx configured"
 }
 
 function _installLibreSpeed4() {
     echo_success "LibreSpeed installed"
-    sleep 5
-    systemctl reload nginx
-}
-
-function _installLibreSpeed5() {
-    exit
 }
 
 # the conf first: without it, the default site would serve /srv/librespeed as plain files
@@ -49,4 +41,3 @@ _installLibreSpeed3
 _installLibreSpeed1
 _installLibreSpeed2
 _installLibreSpeed4
-_installLibreSpeed5

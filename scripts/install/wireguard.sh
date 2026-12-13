@@ -126,15 +126,6 @@ PublicKey = $peerpub
 AllowedIPs = ${subnet}2/32
 EOWGS
 
-    #[Interface]
-    #Address = ${subnet}1
-    #PrivateKey = $serverpriv
-    #ListenPort = 5$(id -u $u)
-
-    #[Peer]
-    #PublicKey = $peerpub
-    #AllowedIPs = ${subnet}2/32
-
     _as_user "$u" tee /home/$u/.wireguard/$u.conf > /dev/null << EOWGC
 [Interface]
 Address = ${subnet}2/24

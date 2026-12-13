@@ -12,11 +12,8 @@ port=$(uptimekuma_port)
 # kept across box remove nginx, which deletes the site file
 listen_port=$(nginx_own_port uptimekuma "$(uptimekuma_nginx_port)" "$port")
 
-# same certificate as the main site, so Let's Encrypt is reused when present
-cert=$(grep -m1 -oP '^\s*ssl_certificate\s+\K[^;]+' /etc/nginx/sites-enabled/default)
-key=$(grep -m1 -oP '^\s*ssl_certificate_key\s+\K[^;]+' /etc/nginx/sites-enabled/default)
 # a broken server block would take the whole nginx down
-if [[ -z $port || -z $cert || -z $key ]]; then
+if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
     echo_error "Could not find the Uptime Kuma port or the nginx certificate, Uptime Kuma nginx config not written"
     exit 1
 fi
@@ -24,12 +21,7 @@ fi
 # no basic auth: Uptime Kuma has its own login, and its status pages, badges and push URLs are public
 cat > "$uptimekuma_nginx_conf" << NGINX
 server {
-$(nginx_ssl_listen "${listen_port}")
-  server_name _;
-  ssl_certificate ${cert};
-  ssl_certificate_key ${key};
-  include snippets/ssl-params.conf;
-  server_tokens off;
+${head}
 
   location / {
     proxy_pass http://127.0.0.1:${port};
@@ -37,7 +29,8 @@ $(nginx_ssl_listen "${listen_port}")
     # with its port: Uptime Kuma compares it to the Origin of the WebSocket
     proxy_set_header Host \$http_host;
     proxy_set_header X-Real-IP \$remote_addr;
-    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    # the client's own address only: with Trust Proxy on, Uptime Kuma takes the first address of this header
+    proxy_set_header X-Forwarded-For \$remote_addr;
     proxy_set_header X-Forwarded-Proto \$scheme;
     proxy_set_header Upgrade \$http_upgrade;
     proxy_set_header Connection \$http_connection;

@@ -33,11 +33,7 @@ function _maintainerr_node_ok() {
 
 # Waits up to 3 minutes, its database migrations included, for Maintainerr to answer on its socket
 function _maintainerr_answers() {
-    for _ in {1..36}; do
-        sleep 5
-        curl -fsS --max-time 10 -o /dev/null --unix-socket "$maintainerr_socket" "http://localhost${maintainerr_base}/api/health/ready" >> "$log" 2>&1 && return 0
-    done
-    return 1
+    wait_http "http://localhost${maintainerr_base}/api/health/ready" 180 -f --unix-socket "$maintainerr_socket"
 }
 
 # Builds the latest release, as the master, then swaps it in place of $maintainerr_dir (release_swap): the service, if

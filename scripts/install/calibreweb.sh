@@ -160,7 +160,7 @@ _setup_calibreweb() {
     local library=""
     echo_progress_start "Setting the admin password and the library"
     # calibre-web creates app.db before it answers
-    timeout 60 bash -c 'while [[ "$(curl -q -L --insecure -s -o /dev/null -w ''%{http_code}'' http://127.0.0.1:8083)" != "200" ]]; do sleep 1; echo_log_only "waiting on calibreweb to come up..."; done' || {
+    wait_http --status 200 http://127.0.0.1:8083 60 -L --insecure || {
         systemctl disable -q --now calibreweb
         echo_error "calibreweb did not start within 60 seconds, see journalctl -u calibreweb. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
         exit 1
