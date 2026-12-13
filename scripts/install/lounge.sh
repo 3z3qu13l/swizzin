@@ -502,6 +502,8 @@ module.exports = {
 EOF
 
     chown -R lounge: /opt/lounge
+    # users/*.json hold the bcrypt hash of the master's swizzin password
+    chmod 700 /opt/lounge
 
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"

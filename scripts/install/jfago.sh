@@ -28,6 +28,8 @@ useradd -r jfago -s /usr/sbin/nologin > /dev/null 2>&1
 echo_progress_start "Setting up systemd service"
 mkdir -p "$jfago_dir"
 chown jfago: /opt/jfago -R
+# its config.ini holds the Jellyfin admin login and its database the invites
+chmod 700 /opt/jfago
 
 # No config written here: jfa-go only opens its setup page when it writes its default config itself, at its first start
 cat > /etc/systemd/system/jfago.service << EOF

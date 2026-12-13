@@ -90,6 +90,8 @@ function _install_calibreweb() {
     echo_progress_start "Creating users and setting permissions"
     useradd $clbWebUser --system -d "$calibrewebdir" >> $log 2>&1
     chown -R $clbWebUser:$clbWebUser $calibrewebdir
+    # app.db holds the admin hash and the mail settings
+    chmod 700 "$calibrewebdir"
     chown -R ${clbWebUser}: /opt/.venv/calibreweb
     # Calibre-web edits the library, and gets nothing else of the home
     if [[ -d $CALIBRE_LIBRARY_PATH ]]; then

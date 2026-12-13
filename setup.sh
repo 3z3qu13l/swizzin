@@ -234,7 +234,8 @@ function _intro() {
 function _adduser() {
     echo_info "Creating master user"
     export SETUP_USER=true # This sets whiptail in box adduser
-    UNATTEND="${unattend}" bash /etc/swizzin/scripts/box adduser "$user" "$pass" || {
+    # in the environment: an argument would show the password in the process list for the whole install
+    BOX_PASSWORD="$pass" UNATTEND="${unattend}" bash /etc/swizzin/scripts/box adduser "$user" || {
         echo_error "Installation aborted!"
         exit 1
     }

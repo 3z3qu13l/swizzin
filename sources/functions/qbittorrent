@@ -435,7 +435,11 @@ function build_qbittorrent() {
     #Ensure boost variables are loaded (i.e. libtorrent skipped)
     if [[ $VERSION = "4.6.7" ]]; then
         echo_info "Applying security patch for qBittorrent 4.6.7"
-        curl -s https://github.com/qbittorrent/qBittorrent/commit/91943e4815ae40a273b39432340357a4ce879f3b.patch | git apply -v >> $log 2>&1
+        # upstream commit 91943e4 (SSL errors no longer ignored), kept in the repo so the build never goes on without it
+        git apply -v /etc/swizzin/sources/patches/qbittorrent/qbittorrent-4.6.7-ssl-errors.patch >> "$log" 2>&1 || {
+            echo_error "The security patch for qBittorrent 4.6.7 did not apply, see $log"
+            exit 1
+        }
     fi
     booststrap
     case $build_type in

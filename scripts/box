@@ -16,6 +16,10 @@
 
 #shellcheck source=sources/globals.sh
 . /etc/swizzin/sources/globals.sh
+# adduser and chpasswd: a password in the environment stays out of the process list, which every account can read.
+# Unset at once, so no program box starts inherits it
+box_password=${BOX_PASSWORD-}
+unset BOX_PASSWORD
 # The arguments as logged: a password given to adduser or chpasswd would stay in the log and its backups
 function _log_args() {
     local a cmd="" n=0 out=()
@@ -300,6 +304,7 @@ function _help() {
     printf "${sgformat}" "adduser"
     echo -e "The adduser function requires a single user to be specified, this user will be created" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               Example: box adduser freeloadingfriend" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "               Without a terminal: BOX_PASSWORD=<password> box adduser freeloadingfriend (a password given as an argument shows in the process list)" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "deluser"
     echo -e "The deluser function requires a single user to be specified, this user will be removed" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
@@ -309,6 +314,7 @@ function _help() {
     printf "${sgformat}" "chpasswd"
     echo -e "The chpasswd function requires a single user to be specified, their password will be changed" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               Example: box chpasswd forgetfulfriend" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "               Without a terminal: BOX_PASSWORD=<password> box chpasswd forgetfulfriend" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "fix-downloads"
     echo -e "Makes files moved into a user's download folders openable from the web again (a moved file keeps its own permissions). Users run it themselves with sudo and their own name" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
@@ -361,7 +367,7 @@ function _write_info() {
 
 function _adduser() {
     user=$2
-    [[ -n $3 ]] && pass=$3
+    pass=${3:-$box_password}
 
     username_check
 
@@ -589,7 +595,7 @@ function _chpasswd() {
         exit 1
     fi
 
-    [[ -n $3 ]] && pass="$3"
+    pass=${3:-$box_password}
     . /etc/swizzin/sources/functions/utils
     password_check
     # Flood changes its password only for a caller logged in with the old one, calibre-web's admin only from it

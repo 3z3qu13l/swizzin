@@ -38,15 +38,36 @@ case $answer in
 esac
 
 echo_progress_start "Downloading and installing rclone"
-# One-liner to check arch/os type, as well as download latest rclone for relevant system.
-# a fixed /tmp file a local user made first is kept when wget cannot write it, and root would run it
-installer=$(mktemp) || exit 1
-tmp_cleanup_add "$installer"
-
-# Make sure rclone downloads and installs without error before proceeding
-if ! wget -q https://rclone.org/install.sh -O "$installer" >> $log 2>&1 || ! bash "$installer"; then
-    echo_error "Rclone installer failed"
+case "$(_os_arch)" in
+    amd64 | arm64) ;;
+    *)
+        echo_error "$(_os_arch) is not supported by rclone"
+        exit 1
+        ;;
+esac
+if ! version=$(github_latest_version rclone/rclone); then
+    echo_error "Could not find rclone's latest release on GitHub"
     exit 1
+fi
+rclone_tmp=$(mktemp -d) || exit 1
+tmp_cleanup_add "$rclone_tmp"
+asset="rclone-${version}-linux-$(_os_arch)"
+url="https://github.com/rclone/rclone/releases/download/${version}/${asset}.zip"
+# the release archive checked against its published SHA256SUMS, where rclone.org/install.sh ran unchecked as root
+if ! curl -fsSL --connect-timeout 10 --max-time 600 "$url" -o "$rclone_tmp/rclone.zip" >> "$log" 2>&1 ||
+    ! release_sum_ok "$rclone_tmp/rclone.zip" "$url" SHA256SUMS ||
+    ! unzip -q "$rclone_tmp/rclone.zip" -d "$rclone_tmp" >> "$log" 2>&1; then
+    echo_error "Could not download a verified rclone ${version}, see $log"
+    exit 1
+fi
+if ! install -m 755 "$rclone_tmp/$asset/rclone" /usr/bin/rclone ||
+    ! install -D -m 644 "$rclone_tmp/$asset/rclone.1" /usr/local/share/man/man1/rclone.1; then
+    echo_error "Could not install rclone ${version}"
+    exit 1
+fi
+# man -k finds the page only once man-db's index lists it; not every server has man-db
+if command -v mandb > /dev/null; then
+    mandb -q >> "$log" 2>&1
 fi
 echo_progress_done
 

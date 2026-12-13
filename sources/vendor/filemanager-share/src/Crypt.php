@@ -77,16 +77,12 @@ class Crypt
 
     public static function randomChars($length = "32") {
 
+        $chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
         $rnd = '';
 
+        // random_int: rand() can be predicted from the tokens a user sees, and a token opens a share
         for ($i=0; $i<$length; $i++) {
-            $lists[1] = rand(48,57);
-            $lists[2] = rand(65,90);
-            $lists[3] = rand(97,122);
-
-            $randchar = $lists[rand(1,3)];
-
-            $rnd .= chr($randchar);
+            $rnd .= $chars[random_int(0, strlen($chars) - 1)];
         }
 
         return $rnd;

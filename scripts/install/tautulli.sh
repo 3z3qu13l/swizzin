@@ -34,6 +34,8 @@ echo_progress_done
 
 echo_progress_start "Setting up Tautulli"
 chown tautulli:nogroup -R /opt/tautulli
+# its config holds the Plex token and API key, its database the watch history
+chmod 700 /opt/tautulli
 # the master's login from the first start: Tautulli has none, or a random one it only writes in its log
 #shellcheck source=sources/functions/tautulli
 . /etc/swizzin/sources/functions/tautulli
