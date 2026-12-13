@@ -21,6 +21,7 @@
 - Uptime Kuma behind nginx gets the client's own address in `X-Forwarded-For`, as Resilio Sync, Dispatcharr, Listenarr, Seerr and Superstation do. nginx kept the header the client sent and added the real address after it, and Uptime Kuma, once its Trust Proxy setting is on, takes the first address: anyone could put another address in its login and connection log lines. Existing server: `box upgrade nginx`.
 
 ### Fixed
+- calibre-web installs and starts again: its Google Drive packages (PyDrive2) need a cryptography older than the one calibre-web 0.6.28 requires, so pip picked an old pyOpenSSL that crashed calibre-web at start ("module 'lib' has no attribute"). The install no longer adds PyDrive2, so calibre-web turns its Google Drive support off, and `box update` removes PyDrive2 and pyOpenSSL from a calibre-web whose pyOpenSSL no longer loads, then restarts it (#351).
 - `box update` stops with "Failed to update from git" when `git fetch` fails (GitHub unreachable), and points to `box update --dev` to run the local update scripts anyway. It used to reset to the copy of `origin/master` already on the server and report the repository as updated. The fetch also takes a release tag moved on GitHub.
 - `box adduser` refuses a name ending in `$`, which `box deluser` could not delete (an existing one is removed by hand with `deluser`); the error message already said no special characters.
 - A port used only by an IPv6 socket (`[::1]:3000`, `[::]:3000`) could be handed out again to the next app installed, and the one that started first at boot kept it (#323).
