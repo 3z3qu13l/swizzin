@@ -32,7 +32,6 @@ EOF
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
     if [[ ! -f /etc/nginx/conf.d/${user}.flood.conf ]]; then
-        # read, not sourced: the user writes this file
         if ! FLOOD_PORT=$(flood_port "$user"); then
             echo_warn "Could not determine flood port for ${user}, skipped"
             continue

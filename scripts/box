@@ -545,6 +545,9 @@ function _deluser() {
         systemctl list-units --all --plain --no-legend "*@${user}.service" | awk '{print $1}'
         find /etc/systemd/system -path "*.wants/*@${user}.service" -printf '%f\n'
     } | sort -u)
+    # their drop-ins (Flood's port) would apply to the next account of that name
+    rm -rf /etc/systemd/system/*@"${user}".service.d
+    systemctl daemon-reload
     # what the home links to on other disks (downloads moved elsewhere) stays: say where
     local outside
     outside=$(find /home/"${user}" -xdev -type l -lname '/*' ! -lname "/home/${user}/*" -printf '%l\n' 2> /dev/null | sort -u | head -5 | tr '\n' ' ')
