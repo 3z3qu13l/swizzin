@@ -14,12 +14,16 @@ function _navidrome_download_latest() {
     esac
 
     github_tag="$(timeout 60 git ls-remote -q -t --refs https://github.com/navidrome/navidrome.git | awk '{sub("refs/tags/", ""); print $2 }' | awk '!/^$/' | sort -rV | head -n 1)"
-    latest="https://github.com/navidrome/navidrome/releases/download/${github_tag}/navidrome_${github_tag#v}_Linux_${arch}.tar.gz"
+    latest="https://github.com/navidrome/navidrome/releases/download/${github_tag}/navidrome_${github_tag#v}_linux_${arch}.tar.gz"
 
     archive=$(mktemp) || exit 1
     tmp_cleanup_add "$archive"
     if ! curl "${latest}" -f -L -o "$archive" &>> "${log}"; then
         echo_error "Download failed, exiting"
+        exit 1
+    fi
+    if ! release_sum_ok "$archive" "$latest" navidrome_checksums.txt; then
+        echo_error "The Navidrome download does not match its published checksum"
         exit 1
     fi
     echo_progress_done "Archive downloaded"

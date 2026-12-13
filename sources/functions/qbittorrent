@@ -488,7 +488,9 @@ function build_qbittorrent() {
     qbt_cli_version=$(github_latest_version ludviglundgren/qbittorrent-cli)
     cd "$qbittorrent_tmp/dist/usr/bin"
     # the release archive holds the qbt binary at its root (goreleaser default layout)
-    if ! wget -O qbtcli.tar.gz https://github.com/ludviglundgren/qbittorrent-cli/releases/download/${qbt_cli_version}/qbittorrent-cli_${qbt_cli_version//v/}_linux_$(_os_arch).tar.gz >> ${log} 2>&1 ||
+    qbt_cli_url=https://github.com/ludviglundgren/qbittorrent-cli/releases/download/${qbt_cli_version}/qbittorrent-cli_${qbt_cli_version//v/}_linux_$(_os_arch).tar.gz
+    if ! wget -O qbtcli.tar.gz "$qbt_cli_url" >> ${log} 2>&1 ||
+        ! release_sum_ok qbtcli.tar.gz "$qbt_cli_url" "qbittorrent-cli_${qbt_cli_version//v/}_checksums.txt" ||
         ! tar xvf qbtcli.tar.gz --no-same-owner qbt >> ${log} 2>&1; then
         rm -f qbt
         echo_warn "Could not add qbittorrent-cli (qbt) ${qbt_cli_version} to the package, qBittorrent is built without it (see $log)"

@@ -28,7 +28,7 @@ function komga_dependencies() {
 
 # Downloads the latest Komga release to $komga_dir/komga.jar, checked against its published sha256
 function komga_download_latest() {
-    local version tmp sum active=
+    local version tmp url active=
     version=$(github_latest_version gotson/komga)
     if [[ -z $version ]]; then
         echo_error "Could not find the latest Komga release"
@@ -37,10 +37,8 @@ function komga_download_latest() {
     echo_progress_start "Downloading Komga ${version}"
     mkdir -p "$komga_dir"
     tmp=$(mktemp "$komga_dir/komga.jar.XXXXXX")
-    sum=$(curl -fsSL "https://github.com/gotson/komga/releases/download/${version}/checksums_sha256.txt" 2>> "$log" |
-        awk -v f="komga-${version}.jar" '$2 == f { print $1 }')
-    if [[ -z $sum ]] || ! curl -fsSL "https://github.com/gotson/komga/releases/download/${version}/komga-${version}.jar" -o "$tmp" >> "$log" 2>&1 ||
-        ! echo "${sum}  ${tmp}" | sha256sum -c --status; then
+    url="https://github.com/gotson/komga/releases/download/${version}/komga-${version}.jar"
+    if ! curl -fsSL "$url" -o "$tmp" >> "$log" 2>&1 || ! release_sum_ok "$tmp" "$url" checksums_sha256.txt; then
         rm -f "$tmp"
         echo_error "Could not download Komga"
         exit 1

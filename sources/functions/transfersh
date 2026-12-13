@@ -23,7 +23,7 @@ function _transfersh_wait() {
 # Downloads the latest transfer.sh release to $transfersh_bin, checked against its published sha256.
 # A release that does not start goes back to the previous one.
 function transfersh_download_latest() {
-    local arch version name tmp sum active= dir=${transfersh_bin%/*}
+    local arch version url tmp active= dir=${transfersh_bin%/*}
     case "$(_os_arch)" in
         amd64) arch=amd64 ;;
         arm64) arch=arm64-v8a ;;
@@ -37,14 +37,12 @@ function transfersh_download_latest() {
         echo_error "Could not find the latest transfer.sh release"
         exit 1
     fi
-    name="transfersh-${version}-linux-${arch}"
+    url="https://github.com/dutchcoders/transfer.sh/releases/download/${version}/transfersh-${version}-linux-${arch}"
 
     echo_progress_start "Downloading transfer.sh ${version}"
     mkdir -p "$dir"
     tmp=$(mktemp "${transfersh_bin}.XXXXXX")
-    sum=$(curl -fsSL "https://github.com/dutchcoders/transfer.sh/releases/download/${version}/${name}.sha256sum" 2>> "$log" | awk '{ print $1 }')
-    if [[ -z $sum ]] || ! curl -fsSL "https://github.com/dutchcoders/transfer.sh/releases/download/${version}/${name}" -o "$tmp" >> "$log" 2>&1 ||
-        ! echo "${sum}  ${tmp}" | sha256sum -c --status; then
+    if ! curl -fsSL "$url" -o "$tmp" >> "$log" 2>&1 || ! release_sum_ok "$tmp" "$url" "${url##*/}.sha256sum"; then
         rm -f "$tmp"
         echo_error "Could not download transfer.sh"
         exit 1

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- autobrr, Netronome, qui, shinkro, Navidrome, qbittorrent-cli (in the qBittorrent build) and uv (in the Dispatcharr build) check their download against the sha256 that their release publishes, as Komga, Notifiarr and transfer.sh already did, now through one shared check (`release_sum_ok`). A corrupted or swapped file stops the install or upgrade (qbittorrent-cli: qBittorrent is built without it, with a warning). It cannot catch a release whose publisher account was taken over, which swaps both. The other apps downloaded as GitHub release files have no sums file upstream.
+
 ## [4.0.0] (Dec 12 2026)
 
 ### Removed
