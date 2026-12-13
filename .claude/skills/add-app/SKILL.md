@@ -77,6 +77,7 @@ Security rules for every app:
 - Output that can echo a secret (mysql echoes the failed statement, `curl -v`, an app's CLI) goes to `/dev/null` or through a filter, never into `$log`.
 - A per-user setup (the install run by `box adduser` for one user) exits non-zero when any step fails, so `box adduser` does not start an instance left on its defaults.
 - An upgrade that swaps code or migrates a database backs up the database first, keeps the old version until the new one answers, and puts both back if it does not.
+- A downloaded release file is checked before use: `release_sum_ok` (`sources/functions/utils`) when its release publishes a sums file, a sha256 in the code for a pinned version. Say in the PR when the upstream publishes none.
 
 Giving an app a login (also when a fix adds one to an existing app), check what else talks to it:
 

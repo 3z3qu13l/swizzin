@@ -73,6 +73,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
    - Root using a fixed name in `/tmp` (a local user can create it first): downloads, build trees, packages. They belong in `mktemp`, registered with `tmp_cleanup_add` so failed runs clean up too.
    - Secrets as command arguments (visible in `/proc` to other accounts), world-readable secret files, passwords in logs.
    - Services exposed on `0.0.0.0` instead of `127.0.0.1` behind nginx; access without authentication during an install window; nginx locations that skip the password for more paths than intended.
+   - A release file (binary, archive, package) downloaded and installed unchecked. When its release publishes a sums file (goreleaser `checksums.txt`, `<asset>.sha256`), the download goes through `release_sum_ok` (`sources/functions/utils`, #318); a pinned version carries its sha256 in the code (Listenarr, swizdash). Source tarballs (`archive/refs/tags`) have none. List the other downloads of the diff's apps in the app table, with whether their upstream publishes sums.
 2. **Data loss / broken server**
    - `rm -rf` before the replacement is ready, unchecked `mv`, staging in `/tmp` (tmpfs on Debian 13).
    - Ignored return codes: `a && b || c`, `| tee`, `local x=$(cmd)`, no `pipefail`, `sed -i` whose anchor is not found.
