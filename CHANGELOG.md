@@ -44,16 +44,15 @@
 - The Transmission install, the Transmission, Deluge, rTorrent and NZBGet removals, the rTorrent update and upgrade steps and the Deluge and Transmission nginx scripts take swizzin's users instead of `/etc/htpasswd`, which can hold logins added by hand or miss a user (#340).
 - A ruTorrent share link that finds nothing answers "File not found", followed by the file name when the shared file is gone, instead of an empty page. `box update` installs the corrected share plugin (#344).
 - `box upgrade requestrr` stops, nothing changed, when it cannot copy Requestrr's settings before the swap; it went on, and a failed upgrade then put back an older copy from an earlier upgrade, or none. The copies are now named `<file>.<version>.bak`: the older `settings.json.bak`, `notifications.json.bak` and `approval_requests.json.bak` in `~/.config/requestrr` can be deleted by hand. (#345)
+- The Radarr and Lidarr installs stop with an error when the app does not answer within 30 seconds of its first start, as Sonarr and Prowlarr already did. They warned and went on: without the database that first start creates, the app got no login, and the install reported success with a service that was not running.
 
 ### Changed
 - The upgrades of Sportarr and Requestrr go through the same swap as Listenarr, Uptime Kuma, Seerr and Maintainerr. Sportarr keeps its copies next to its files (`<file>.<version>.bak` in `~/.config/sportarr`): the old `~/.config/sportarr/swizzin-upgrade-backup` folder can be deleted by hand. When the new version does not start and there was no copy of the data (no `sportarr.db` or `settings.json` yet), they no longer put the previous version back, which would open data the new one may have written in its own format: the upgrade stops with an error and keeps it in `/opt/<app>.old`. For all of them, a previous version put back after a failed upgrade is checked again, and the error says when it does not answer either.
 - `box upgrade nzbhydra` copies NZBHydra's database and `nzbhydra.yml` before the swap (`<file>.<version>.bak`, next to them in `~/.config/nzbhydra2`), and when NZBHydra was running checks that the new version answers within 3 minutes: otherwise the previous version and those files are put back. It used to install the new version with neither, and print "upgraded" even when it did not start.
+- The download listings of Deluge, qBittorrent and Transmission (`/deluge.downloads`, `/qbittorrent.downloads`, `/transmission.downloads`) keep an address with a path after a `.php` file inside the listing, as ruTorrent's already did, instead of handing it to the server's PHP. Existing server: `box upgrade nginx` writes them again; it used to rewrite only the Deluge and ruTorrent ones.
 
 ### Removed
 - `box go brr`, a hidden joke command that installed mpv and autobrr while playing a video in the terminal. `box install autobrr` installs autobrr (#344).
-
-### Changed
-- The download listings of Deluge, qBittorrent and Transmission (`/deluge.downloads`, `/qbittorrent.downloads`, `/transmission.downloads`) keep an address with a path after a `.php` file inside the listing, as ruTorrent's already did, instead of handing it to the server's PHP. Existing server: `box upgrade nginx` writes them again; it used to rewrite only the Deluge and ruTorrent ones.
 
 ## [4.0.0] (Dec 12 2026)
 

@@ -84,7 +84,8 @@ LID
 _lidarr_nginx() {
     # its first start creates the database the login is written to
     if ! timeout 30 bash -c -- "while ! curl -sIL http://127.0.0.1:8686 >> \"$log\" 2>&1; do sleep 2; done"; then
-        echo_warn "Lidarr did not answer within 30 seconds"
+        echo_error "The Lidarr web server has taken longer than 30 seconds to start."
+        exit 1
     fi
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
