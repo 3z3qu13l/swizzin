@@ -36,6 +36,9 @@ function _log_args() {
 echo_log_only ">>>> \`box $(_log_args "$@")\`"
 echo_log_only "git @ $(git --git-dir=/etc/swizzin/.git rev-parse --short HEAD) 2>&1"
 normal=$(tput sgr0)
+# The apps set up for each user: box adduser sets them up in this order (ruTorrent after rTorrent, qui after
+# qBittorrent), box deluser takes them away
+peruser_apps=(rtorrent rutorrent deluge autobrr flood transmission wireguard qbittorrent qui)
 
 function _intro() {
     whiptail --title "Swizzin Package Manager" --msgbox "Welcome to the Box! Using this script you can choose to install and remove the packages contained within the package repository. Use the arrow keys to navigate, spacebar to toggle the currently selected item and enter to continue." 15 50
@@ -430,7 +433,7 @@ function _adduser() {
     echo "D /var/run/${user} 0750 ${user} ${user} -" >> /etc/tmpfiles.d/"${user}".conf
     systemd-tmpfiles /etc/tmpfiles.d/"${user}".conf --create >> $log 2>&1
 
-    for app in rtorrent rutorrent deluge autobrr flood transmission wireguard qbittorrent qui; do
+    for app in "${peruser_apps[@]}"; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 deluge)
@@ -514,7 +517,7 @@ function _deluser() {
         ask "Are you sure you want to continue?" N || exit 1
     fi
 
-    for app in rtorrent rutorrent deluge flood transmission wireguard qbittorrent autobrr qui; do
+    for app in "${peruser_apps[@]}"; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 deluge)
