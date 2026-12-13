@@ -198,14 +198,13 @@ We URGE you to migrate to a supported release if/while you still have the chance
                 git -C /etc/swizzin reset --hard >> $log 2>&1
                 git -C /etc/swizzin checkout "${git_ref}" >> $log 2>&1
             }
-        {
-            #shellcheck disable=SC2129
-            git -C /etc/swizzin fetch --all --tags --prune >> $log 2>&1
-            git -C /etc/swizzin reset --hard "${git_ref}" >> $log 2>&1
-        } || {
-            echo_error "Failed to update from git"
+        # reset only after a fetch that worked: else it moves to the copy of ${git_ref} already here and reports an update
+        # --force: a release tag moved on GitHub would otherwise fail every fetch
+        if ! git -C /etc/swizzin fetch --all --tags --prune --force >> $log 2>&1 ||
+            ! git -C /etc/swizzin reset --hard "${git_ref}" >> $log 2>&1; then
+            echo_error "Failed to update from git (see $log). box update --dev runs the local update scripts without git"
             exit 1
-        }
+        fi
         echo_progress_done "Local repository updated using: ${git_ref}"
         echo_info "HEAD is now set to $(git -C /etc/swizzin log --pretty=format:'%h' -n1)"
     else
