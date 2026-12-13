@@ -278,7 +278,8 @@ EOF
 
     # before nginx and the login: its first start creates the database the login is written to
     echo_progress_start "${app^} is loading..."
-    if ! timeout 30 bash -c -- "while ! curl -sIL http://127.0.0.1:${servarr_port} >> \"$log\" 2>&1; do sleep 2; done"; then
+    # any answer: its login answers 401 once it runs
+    if ! wait_http "http://127.0.0.1:${servarr_port}" 30 -IL; then
         echo_error "The ${app^} web server has taken longer than 30 seconds to start."
         return 1
     fi
