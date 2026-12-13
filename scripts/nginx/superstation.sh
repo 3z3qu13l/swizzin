@@ -48,7 +48,6 @@ $(nginx_ssl_listen "${listen_port}")
   }
 }
 NGINX
-
 # installed before nginx: it listened on every address and did not trust the forwarded client address
 if grep -q '^Environment=HOST=0.0.0.0$' "$superstation_unit"; then
     sed -i -e 's/^Environment=HOST=.*/Environment=HOST=127.0.0.1/' \
@@ -56,3 +55,6 @@ if grep -q '^Environment=HOST=0.0.0.0$' "$superstation_unit"; then
     systemctl daemon-reload
     systemctl -q is-active superstation && systemctl restart superstation
 fi
+
+# after the move to 127.0.0.1: a refused config elsewhere would otherwise leave it on every address
+nginx_site_check "$superstation_nginx_conf" "Superstation" || exit 1

@@ -93,8 +93,14 @@ chown jellyfin:adm /etc/jellyfin
 #
 # Configure the nginx proxypass using positional parameters.
 if [[ -f /install/.nginx.lock ]]; then
+    #shellcheck source=sources/functions/nginx
+    . /etc/swizzin/sources/functions/nginx
     bash /usr/local/bin/swizzin/nginx/jellyfin.sh
-    systemctl -q restart nginx.service
+    if nginx_config_ok; then
+        systemctl reload nginx
+    else
+        echo_warn "nginx refused its config (above) and was not reloaded: fix it, then run systemctl reload nginx"
+    fi
 else
     echo_info "Jellyfin will run on port 8920"
 fi

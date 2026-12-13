@@ -44,10 +44,12 @@ $(nginx_ssl_listen "${listen_port}")
   }
 }
 NGINX
-
 # installed before nginx: it listened on every address
 if grep -q '^Environment=UPTIME_KUMA_HOST=0.0.0.0$' "$uptimekuma_unit"; then
     sed -i 's/^Environment=UPTIME_KUMA_HOST=.*/Environment=UPTIME_KUMA_HOST=127.0.0.1/' "$uptimekuma_unit"
     systemctl daemon-reload
     systemctl -q is-active uptimekuma && systemctl restart uptimekuma
 fi
+
+# after the move to 127.0.0.1: a refused config elsewhere would otherwise leave it on every address
+nginx_site_check "$uptimekuma_nginx_conf" "Uptime Kuma" || exit 1

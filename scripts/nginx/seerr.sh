@@ -55,3 +55,4 @@ $(nginx_ssl_listen "${listen_port}")
   }
 }
 NGINX
+nginx_site_check "$seerr_nginx_conf" "Seerr" || exit 1

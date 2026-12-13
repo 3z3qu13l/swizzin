@@ -246,10 +246,14 @@ for i in "${locks[@]}"; do
     fi
 done
 
-echo_progress_start "Restarting nginx"
 nginx_unit_restart
-systemctl restart nginx
-echo_progress_done "Nginx restarted"
+if nginx_config_ok; then
+    echo_progress_start "Restarting nginx"
+    systemctl restart nginx
+    echo_progress_done "Nginx restarted"
+else
+    echo_error "nginx refused its config (above) and was not restarted: fix it, then run systemctl restart nginx"
+fi
 
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php

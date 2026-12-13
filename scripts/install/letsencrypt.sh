@@ -17,6 +17,8 @@ fi
 
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 
 if [[ -z $LE_HOSTNAME ]]; then
@@ -214,7 +216,7 @@ if [[ $main == yes ]]; then
     # the apps on their own HTTPS port copy the main site's certificate when their server block is written
     for app in btsync dispatcharr listenarr seerr superstation uptimekuma swizdash; do
         if [[ -f /install/.$app.lock ]]; then
-            bash /etc/swizzin/scripts/nginx/$app.sh || echo_warn "$app keeps its previous certificate"
+            bash /etc/swizzin/scripts/nginx/$app.sh || echo_warn "The nginx config of $app was not written again (above)"
         fi
     done
 fi
@@ -231,6 +233,10 @@ if [[ -f /install/.vsftpd.lock ]]; then
     systemctl restart vsftpd
 fi
 
+if ! nginx_config_ok; then
+    echo_error "nginx refused its config (above) and was not reloaded: fix it, then run systemctl reload nginx to use the new certificate"
+    exit 1
+fi
 systemctl reload nginx
 
 echo_success "Letsencrypt installed"

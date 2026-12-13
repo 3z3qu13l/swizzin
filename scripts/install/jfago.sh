@@ -52,8 +52,14 @@ echo_progress_done "Service installed"
 
 # Configure the nginx proxypass using positional parameters.
 if [[ -f /install/.nginx.lock ]]; then
+    #shellcheck source=sources/functions/nginx
+    . /etc/swizzin/sources/functions/nginx
     bash /usr/local/bin/swizzin/nginx/jfago.sh
-    systemctl -q restart nginx.service
+    if nginx_config_ok; then
+        systemctl reload nginx
+    else
+        echo_warn "nginx refused its config (above) and was not reloaded: fix it, then run systemctl reload nginx"
+    fi
 fi
 
 # Start the service
