@@ -372,7 +372,7 @@ function ltconfig() {
 
 # _dconf: writes the Deluge config of every user in $users; one it could not write is dropped from $users, and it fails
 function _dconf() {
-    local failed=() ok
+    local failed=() ok picked=" "
     for u in "${users[@]}"; do
         ok=1
         echo_progress_start "Configuring Deluge for $u"
@@ -381,13 +381,23 @@ function _dconf() {
         else
             pass=$(cut -d: -f2- < /root/${u}.info)
         fi
-        n=$RANDOM
-        DPORT=$((n % 59000 + 10024))
+        # port() sees only what listens: the daemons of a full install start once every user is configured
+        DPORT= DWPORT=
+        for _ in {1..20}; do
+            [[ -z $DPORT || $picked == *" $DPORT "* ]] && DPORT=$(port 10001 32001)
+            [[ -z $DWPORT || $picked == *" $DWPORT "* || $DWPORT == "$DPORT" ]] && DWPORT=$(port 10001 11000)
+        done
+        if [[ -z $DPORT || -z $DWPORT || $picked == *" $DPORT "* || $picked == *" $DWPORT "* || $DWPORT == "$DPORT" ]]; then
+            echo_warn "No free port left for the Deluge of $u"
+            failed+=("$u")
+            echo_progress_done
+            continue
+        fi
+        picked+="$DPORT $DWPORT "
         DWSALT=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
         localpass=$(tr -dc 'a-f0-9' < /dev/urandom | fold -w 40 | head -n 1)
         DWP=$(printf %s "$pass" | swizpy swizlogin deluge-web "${DWSALT}")
         DUDID=$(swizpy swizlogin deluge-host-id)
-        DWPORT=$(shuf -i 10001-11000 -n 1)
         # Behind nginx the web interface is only reached through it, without nginx its port is the only way in
         dweb_interface=0.0.0.0
         dweb_https=true

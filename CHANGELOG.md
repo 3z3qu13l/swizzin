@@ -19,6 +19,7 @@
 - `box adduser` refuses a name ending in `$`, which `box deluser` could not delete (an existing one is removed by hand with `deluser`); the error message already said no special characters.
 - A port used only by an IPv6 socket (`[::1]:3000`, `[::]:3000`) could be handed out again to the next app installed, and the one that started first at boot kept it (#323).
 - rTorrent gives each new user a block of 101 ports from 33000 up that nothing listens on and that no other user's rTorrent or Transmission uses (about 300 blocks). The random range of 1501 ports could overlap another user's (about one time in ten), Flood's or the 10000-32001 apps'. Existing users keep their range (#323).
+- Deluge picks a free daemon port and web port for each new user, instead of random ones that could be another app's or another user's. Existing users keep their ports (#323).
 
 ## [4.0.0] (Dec 12 2026)
 
