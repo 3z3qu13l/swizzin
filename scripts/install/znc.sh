@@ -21,7 +21,6 @@ passwd znc -l >> ${log} 2>&1
 echo_progress_done
 
 apt_install znc
-#sudo -u znc crontab -l | echo -e "*/10 * * * * /usr/bin/znc >/dev/null 2>&1\n@reboot /usr/bin/znc >/dev/null 2>&1" | crontab -u znc - > /dev/null 2>&1
 echo_progress_start "Installing systemd service"
 cat > /etc/systemd/system/znc.service << ZNC
 [Unit]

@@ -12,11 +12,6 @@
 . /etc/swizzin/sources/functions/nginx
 if [[ ! -f /etc/nginx/apps/tautulli.conf ]]; then
     cat > /etc/nginx/apps/tautulli.conf << RAD
-location /plexpy {
-  return 301 /tautulli/;
-}
-
-
 location /tautulli {
   include /etc/nginx/snippets/proxy.conf;
   proxy_pass        http://127.0.0.1:8181/tautulli;

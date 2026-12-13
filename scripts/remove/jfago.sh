@@ -5,7 +5,6 @@
 rm_if_exists /etc/systemd/system/jfago.service.d
 remove_unit jfago
 
-rm_if_exists /root/.config/jfa-go
 rm_if_exists /opt/jfago
 userdel -rf jfago > /dev/null 2>&1
 
