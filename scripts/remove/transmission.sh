@@ -3,7 +3,7 @@
 . /etc/swizzin/sources/functions/utils
 
 echo_log_only "Removing Transmission"
-users=($(cut -d: -f1 < /etc/htpasswd))
+readarray -t users < <(_get_user_list)
 # the users' torrents, resume files and stats stay unless the master asks; TRANSMISSION_PURGE=yes answers without a
 # question. The downloads in ~/transmission always stay
 purge=

@@ -3,7 +3,7 @@
 # by liara for swizzin
 # copyright 2020 swizzin.ltd
 
-users=($(cut -d: -f1 < /etc/htpasswd))
+users=($(_get_user_list))
 #shellcheck source=sources/functions/transmission
 . /etc/swizzin/sources/functions/transmission
 

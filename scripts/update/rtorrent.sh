@@ -1,7 +1,7 @@
 #!/bin/bash
 # shellcheck disable=SC2154 # log is exported by globals.sh
 [[ -f /install/.rtorrent.lock ]] || exit 0
-users=($(cut -d: -f1 < /etc/htpasswd))
+readarray -t users < <(_get_user_list)
 
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent

@@ -2,7 +2,7 @@
 # sources utils (rm_as_user) too
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
-users=($(cut -d: -f1 < /etc/htpasswd))
+readarray -t users < <(_get_user_list)
 
 if [[ -f /install/.rutorrent.lock || -f /install/.flood.lock ]]; then
     if ! ask "This will remove ruTorrent&/Flood. Continue?" Y; then

@@ -38,6 +38,7 @@
 - Netdata's nginx location only matches addresses that start with `/netdata/`: a downloads folder named netdata (under `/deluge.downloads/`, `/transmission.downloads/`) opened Netdata instead of the files. Existing server: `box upgrade nginx` (#331).
 - `box upgrade` exits with an error ("Not upgraded: ...") when a named app has no upgrade script, like `box install` and `box remove`; the other apps named with it are still upgraded. `box upgrade --all` is unchanged (#340).
 - The `debug <service>` command announced by `box update` exists for root: `/etc/profile.d/debug` was never loaded (no `.sh`). `box update` replaces it with `/etc/profile.d/swizzin-debug.sh`, which loads it for root only, from the next login. `debug_user`, which could not show swizzin's services, is removed (#340).
+- The Transmission install, the Transmission, Deluge, rTorrent and NZBGet removals, the rTorrent update and upgrade steps and the Deluge and Transmission nginx scripts take swizzin's users instead of `/etc/htpasswd`, which can hold logins added by hand or miss a user (#340).
 
 ## [4.0.0] (Dec 12 2026)
 
