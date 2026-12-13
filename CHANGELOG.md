@@ -57,6 +57,7 @@
 
 ### Removed
 - `box go brr`, a hidden joke command that installed mpv and autobrr while playing a video in the terminal. `box install autobrr` installs autobrr (#344).
+- The Radarr install no longer ends with "Please adjust your Ombi / Tautulli / Bazarr setup accordingly": a leftover of the 2020 move from Radarr v2 to v3, which changed Radarr's address, it asked nothing a new install needs.
 
 ## [4.0.0] (Dec 12 2026)
 
