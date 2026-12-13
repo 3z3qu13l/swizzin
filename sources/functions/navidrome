@@ -13,12 +13,17 @@ function _navidrome_download_latest() {
             ;;
     esac
 
-    github_tag="$(timeout 60 git ls-remote -q -t --refs https://github.com/navidrome/navidrome.git | awk '{sub("refs/tags/", ""); print $2 }' | awk '!/^$/' | sort -rV | head -n 1)"
+    # releases/latest: the newest stable release, never a pre-release or a tag without assets
+    github_tag=$(github_latest_version navidrome/navidrome)
+    if [[ -z $github_tag ]]; then
+        echo_error "Could not find the latest Navidrome release"
+        exit 1
+    fi
     latest="https://github.com/navidrome/navidrome/releases/download/${github_tag}/navidrome_${github_tag#v}_linux_${arch}.tar.gz"
 
     archive=$(mktemp) || exit 1
     tmp_cleanup_add "$archive"
-    if ! curl "${latest}" -f -L -o "$archive" &>> "${log}"; then
+    if ! curl "${latest}" -f -L --connect-timeout 10 --max-time 600 -o "$archive" &>> "${log}"; then
         echo_error "Download failed, exiting"
         exit 1
     fi
