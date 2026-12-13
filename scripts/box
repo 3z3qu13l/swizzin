@@ -394,10 +394,11 @@ function _adduser() {
 
     password_check
 
-    _write_info "$user" "$pass" /root/"${user}".info
-    if [[ $existing != "true" ]]; then
-        useradd "${user}" -m -s /bin/bash >> $log 2>&1
+    if [[ $existing != "true" ]] && ! useradd "${user}" -m -s /bin/bash >> $log 2>&1; then
+        echo_error "Could not create the user ${user} (see $log)"
+        exit 1
     fi
+    _write_info "$user" "$pass" /root/"${user}".info
     chpasswd <<< "${user}:${pass}" >> $log 2>&1
     if [[ -f /etc/htpasswd ]]; then
         echo_log_only "htpasswd file exists"
@@ -479,6 +480,11 @@ function _deluser() {
     fi
     if [[ ! $user =~ ^[a-z_][a-z0-9_-]*$ || ! -f /root/${user}.info ]]; then
         echo_error "Error: user ${user} not found. Exiting."
+        exit 1
+    fi
+    # deleting www-data or root would take the web server or the whole server down
+    if _system_account "$user"; then
+        echo_error "${user} is a system account, not deleted: remove /root/${user}.info and its web logins by hand"
         exit 1
     fi
     # rm -r would go into a disk mounted in the home and delete what is on it. Their rclone mounts end with rclone@ below.
