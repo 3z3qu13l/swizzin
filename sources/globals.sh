@@ -7,6 +7,10 @@
 
 export log="/root/logs/swizzin.log"
 
+# Every git call of box and its scripts: a clone or fetch gives up once less than 1 KB/s has come for a minute, as curl
+# downloads do (git has no limit of its own), and never asks for a login when a repository went private or away
+export GIT_HTTP_LOW_SPEED_LIMIT=1024 GIT_HTTP_LOW_SPEED_TIME=60 GIT_TERMINAL_PROMPT=0
+
 ############################################
 # FUNCTIONS
 ############################################
