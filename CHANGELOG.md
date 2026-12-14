@@ -92,6 +92,7 @@
 - `box go brr`, a hidden joke command that installed mpv and autobrr while playing a video in the terminal. `box install autobrr` installs autobrr (#344).
 - The Radarr install no longer ends with "Please adjust your Ombi / Tautulli / Bazarr setup accordingly": a leftover of the 2020 move from Radarr v2 to v3, which changed Radarr's address, it asked nothing a new install needs.
 - qBittorrent 4.3 to 5.0 leave the version menu and `QBITTORRENT_VERSION`: 4.3 and 4.4 are very unlikely to build on the supported releases, and 4.5, 4.6 and 5.0 do not build against the Qt 6.10 of Ubuntu 26.04. The supported builds are 5.1 to 5.3 (all on Qt 6 and cmake); the Qt 5 and autotools build paths that only 4.3 used, and the security patch of 4.6.7 (`sources/patches/qbittorrent`), are gone. An unsupported `QBITTORRENT_VERSION` stops with the list of supported values (#334).
+- Deluge 2.0 and 2.1 leave the version menu and `DELUGE_VERSION`: they import Python's `cgi` module, which Python 3.13 removed, so the deluged they built on Debian 13 and Ubuntu 26.04 could not start. The menu keeps "Repo" and "Deluge 2.2"; another `DELUGE_VERSION` stops with the supported values (#261).
 
 ## [4.0.0] (Dec 12 2026)
 

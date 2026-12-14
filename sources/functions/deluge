@@ -5,18 +5,10 @@ function whiptail_deluge() {
     echo_progress_start "Choosing Deluge versions"
     if [[ -z $DELUGE_VERSION ]]; then
         repov=$(get_candidate_version deluge)
-        function=$(whiptail --title "Pick deluge version" --menu "Choose a Deluge version:" --ok-button "Continue" --nocancel 12 50 4 \
+        function=$(whiptail --title "Pick deluge version" --menu "Choose a Deluge version:" --ok-button "Continue" --nocancel 12 50 2 \
             "Repo" "${repov}" \
-            "Deluge 2.2" "" \
-            "Deluge 2.1" "" \
-            "Deluge 2.0" "" 3>&1 1>&2 2>&3)
+            "Deluge 2.2" "" 3>&1 1>&2 2>&3)
         case $function in
-            "Deluge 2.0")
-                export DELUGE_VERSION=2.0.x
-                ;;
-            "Deluge 2.1")
-                export DELUGE_VERSION=2.1.x
-                ;;
             "Deluge 2.2")
                 export DELUGE_VERSION=2.2.x
                 ;;
@@ -59,24 +51,6 @@ function whiptail_deluge_downupgrade() {
 
 function deluge_version_info() {
     case $DELUGE_VERSION in
-        2.0.x)
-            cryptography=openssl
-            libtorrent_set_branch
-            libtorrent_minimum_version=1.2.0
-            pythonver=python3
-            pythonmajor=$(get_candidate_version python3 | cut -d. -f1-2)
-            python=python3
-            deluge_git_branch=2.0.x
-            ;;
-        2.1.x)
-            cryptography=openssl
-            libtorrent_set_branch
-            libtorrent_minimum_version=1.2.0
-            pythonver=python3
-            pythonmajor=$(get_candidate_version python3 | cut -d. -f1-2)
-            python=python3
-            deluge_git_branch="$(timeout 60 git ls-remote -q -t --refs https://github.com/deluge-torrent/deluge.git | awk '{sub("refs/tags/", ""); print $2 }' | awk '!/^$/' | sort -rV | grep "deluge-2.1." | grep -v "dev" | head -n 1)"
-            ;;
         2.2.x)
             cryptography=openssl
             libtorrent_set_branch
@@ -87,7 +61,7 @@ function deluge_version_info() {
             deluge_git_branch="$(timeout 60 git ls-remote -q -t --refs https://github.com/deluge-torrent/deluge.git | awk '{sub("refs/tags/", ""); print $2 }' | awk '!/^$/' | sort -rV | grep "deluge-2.2." | grep -v "dev" | grep -v "post" | head -n 1)"
             ;;
         *)
-            echo_error "Deluge version should be 2.0.x, 2.1.x, or 2.2.x. Setup will not proceed."
+            echo_error "Deluge ${DELUGE_VERSION} is not supported: choose 2.2.x or repo. Setup will not proceed."
             exit 1
             ;;
     esac
@@ -168,17 +142,9 @@ function build_libtorrent_deluge() {
 function build_deluge() {
     echo_progress_start "Building Deluge"
     tmp_exec
-    case $DELUGE_VERSION in
-        2.2.x | 2.1.x | 2.0.x)
-            LIST='python3 python3-setuptools python3-pip intltool python3-zope.interface python3-twisted python3-openssl python3-xdg python3-chardet python3-mako python3-packaging python3-setproctitle python3-rencode python3-pil python3-six librsvg2-common xdg-utils'
-            pythonver=python3
-            args="--python-disable-dependency=pyxdg --python-disable-dependency=pyopenssl -d python3-openssl -d python3-xdg -d python3-six"
-            ;;
-        *)
-            echo_error "$DELUGE_VERSION branch not recognized. Setup will now exit"
-            exit 1
-            ;;
-    esac
+    LIST='python3 python3-setuptools python3-pip intltool python3-zope.interface python3-twisted python3-openssl python3-xdg python3-chardet python3-mako python3-packaging python3-setproctitle python3-rencode python3-pil python3-six librsvg2-common xdg-utils'
+    pythonver=python3
+    args="--python-disable-dependency=pyxdg --python-disable-dependency=pyopenssl -d python3-openssl -d python3-xdg -d python3-six"
     apt_install --no-recommends $LIST
 
     deluge_tmp=$(mktemp -d) || {
