@@ -176,6 +176,26 @@ _listens() {
     [[ -n $(ss -Hltn "sport = :$1") ]]
 }
 
+# check_own_port <unit>: fails unless the unit's main process listens on a TCP port that answers HTTP (any status) on
+# 127.0.0.1: the app's own port, read from the process rather than its config, checked with or without nginx
+check_own_port() {
+    echo_log_only "Checking that $1 answers on its own port"
+    _retry_fresh _unit_answers "$1" || {
+        echo_warn "$1 does not answer HTTP on a port of its own"
+        return 1
+    }
+}
+
+# _unit_answers <unit>: true when the first TCP port the unit's main process listens on answers HTTP on 127.0.0.1
+_unit_answers() {
+    local pid port
+    pid=$(systemctl show -p MainPID --value "$1")
+    [[ $pid =~ ^[1-9][0-9]*$ ]] || return 1
+    port=$(ss -Hltnp | awk -v p="pid=$pid," 'index($0, p) { sub(/.*:/, "", $4); print $4; exit }')
+    _valid_port "$port" || return 1
+    [[ $(curl -sk --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' http://127.0.0.1:"$port"/) != 000 ]]
+}
+
 # local_url <port> <base>: prints http://127.0.0.1:<port>/<base>/, the base path as read from the app's config (quotes
 # and slashes trimmed; left out unless it is a plain path)
 local_url() {
