@@ -78,10 +78,13 @@ WantedBy=multi-user.target
 SABSD
 
 echo_progress_start "Configuring SABnzbd"
+# behind nginx from its first start: nginx/sabnzbd.sh only moves a SABnzbd installed before nginx
+host=0.0.0.0
+[[ -f /install/.nginx.lock ]] && host=127.0.0.1
 _as_user "${user}" tee /home/${user}/.config/sabnzbd/sabnzbd.ini > /dev/null << SAB_INI
 [misc]
 host_whitelist = $(hostname -f), $(hostname)
-host = 0.0.0.0
+host = ${host}
 port = 65080
 download_dir = ~/Downloads/incomplete
 complete_dir = ~/Downloads/complete
@@ -111,7 +114,7 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx
     echo_progress_done
 else
-    echo_info "SabNzbd will run on port 65080"
+    echo_warn_open SABnzbd "http://<your server>:65080/sabnzbd/"
 fi
 
 echo_success "Sabnzbd installed"

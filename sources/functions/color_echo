@@ -47,6 +47,17 @@ echo_warn() {
 }
 export -f echo_warn
 
+# echo_warn_open <app> <url>: warns that an app installed without nginx listens on every address, at <url> (http://
+# for plain HTTP, https:// for its own self-signed certificate)
+echo_warn_open() {
+    if [[ $2 == https://* ]]; then
+        echo_warn "${1} listens on every address, on ${2}, with a self-signed certificate and only its own login. Installing nginx (box install nginx) moves it behind nginx's HTTPS and the site password"
+    else
+        echo_warn "${1} listens on every address, on ${2}, plain HTTP: passwords cross the network unencrypted. Installing nginx (box install nginx) moves it behind HTTPS"
+    fi
+}
+export -f echo_warn_open
+
 # Prints an echo styled as error.
 # Printing this message will ring the terminal bell.
 # \

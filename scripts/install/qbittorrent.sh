@@ -22,6 +22,8 @@ if [[ -n $1 ]]; then
         bash /etc/swizzin/scripts/nginx/qbittorrent.sh
         systemctl reload nginx
         echo_progress_done
+    else
+        echo_warn_open "qBittorrent of $user" "http://<your server>:${port}"
     fi
     exit 0
 fi
@@ -60,6 +62,7 @@ for user in ${users[@]}; do
     qbittorrent_user_config ${user} || continue
     systemctl enable -q --now qbittorrent@${user} 2>&1 | tee -a $log
     echo_progress_done "Started qbt for $user"
+    [[ -f /install/.nginx.lock ]] || echo_warn_open "qBittorrent of $user" "http://<your server>:${port}"
 done
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"

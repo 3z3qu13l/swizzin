@@ -1,18 +1,17 @@
 #!/bin/bash
 # swizdash gets its own HTTPS port with the swizzin login
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 
 listen_port=$(grep -oP 'listen \K[0-9]+' /etc/nginx/sites-enabled/swizdash 2> /dev/null | head -1)
-if [[ -z $listen_port ]]; then
+# 8444 the first time, when free; then the port it had before box remove nginx deleted its site file
+if [[ -z $listen_port ]] && ! swizdb get swizdash/nginx-port > /dev/null 2>&1 && ! ss -Htln "sport = :8444" | grep -q .; then
     listen_port=8444
-    if ss -Htln "sport = :${listen_port}" | grep -q .; then
-        #shellcheck source=sources/functions/utils
-        . /etc/swizzin/sources/functions/utils
-        listen_port=$(port 10001 32001)
-    fi
 fi
+listen_port=$(nginx_own_port swizdash "$listen_port")
 
 master=$(_get_master_username)
 # Every swizzin user logs in to a swizdash that says it limits them to their own apps ("features": ["users"]

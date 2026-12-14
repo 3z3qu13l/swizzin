@@ -90,5 +90,6 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_success "Gotify installed, on /gotify/"
 else
     echo_success "Gotify installed, on port ${port}"
+    echo_warn_open Gotify "http://<your server>:${port}"
 fi
 echo_info "Log in with your swizzin credentials. Apps and scripts send messages with an application token made in Gotify"

@@ -195,6 +195,7 @@ There is a wide choice of "styles" to choose from, please use them appropriately
   * Something irrecoverable is about to happen
   * A user-recoverable error has been encountered
   * Basic problems with
+* `echo_warn_open <app> <url>` warns that an app installed without nginx listens on every address, at `<url>` (`http://` for plain HTTP, `https://` for its own self-signed certificate), and that installing nginx moves it behind HTTPS. Print it in the install of a new app reached on its own port when nginx is not installed (older apps print only their address).
 * `echo_info` is meant to highlight to user some important information such as the following examples:
   * ports that have been chosen
   * Important generated values that should be recorded

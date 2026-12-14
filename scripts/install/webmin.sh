@@ -27,7 +27,8 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx
     echo_progress_done
 else
-    echo_info "Webmin will run on port 10000"
+    echo_warn_open Webmin "https://<your server>:10000"
+    echo_warn "Any account with sudo logs in to it as root, outside of sshd's rules (AllowUsers, PermitRootLogin, keys only)"
 fi
 
 echo_success "Webmin installed"

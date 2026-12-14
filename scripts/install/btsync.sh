@@ -15,6 +15,8 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 #
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/btsync
 . /etc/swizzin/sources/functions/btsync
 MASTER=$(cut -d: -f1 < /root/.master.info)
@@ -50,6 +52,10 @@ function _installBTSync4() {
     _as_user "${MASTER}" chmod 2775 /home/${MASTER}/sync_folder
 }
 function _installBTSync5() {
+    local listen="${BTSYNCIP}:${btsync_port}"
+    # behind nginx from its first start, on a local port nginx/btsync.sh keeps: it only moves a Resilio Sync
+    # installed before nginx
+    [[ -f /install/.nginx.lock ]] && listen="127.0.0.1:$(port 10001 32001)"
     cat > /etc/resilio-sync/config.json << RSCONF
 {
     "listening_port" : 0,
@@ -58,7 +64,7 @@ function _installBTSync5() {
 
     "webui" :
     {
-        "listen" : "${BTSYNCIP}:${btsync_port}"
+        "listen" : "${listen}"
     }
 }
 RSCONF

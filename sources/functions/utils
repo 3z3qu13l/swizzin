@@ -148,7 +148,6 @@ function nginx_reload() {
 # nginx_gzip_conf: writes /etc/nginx/conf.d/swizzin.gzip.conf so nginx also compresses scripts, styles and data,
 # not only HTML. Leaves an existing file, and an http block that already sets these directives, alone
 function nginx_gzip_conf() {
-    # the dot keeps it out of box deluser's conf.d/<user>.* cleanup
     local conf=/etc/nginx/conf.d/swizzin.gzip.conf
     [[ -f $conf ]] && return 0
     # a directive set twice in the http block stops nginx from starting

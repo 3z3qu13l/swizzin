@@ -511,7 +511,7 @@ EOF
         systemctl reload nginx
         echo_progress_done
     else
-        echo_info "Lounge will run on port 9000"
+        echo_warn_open "The Lounge" "http://<your server>:9000"
     fi
 
     echo_progress_start "Installing systemd service"

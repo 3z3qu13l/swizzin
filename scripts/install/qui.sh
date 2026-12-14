@@ -55,11 +55,15 @@ _add_users() {
         # generate a sessionSecret
         sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
 
+        # behind nginx from its first start: nginx/qui.sh only moves a qui installed before nginx
+        host=0.0.0.0
+        [[ -f /install/.nginx.lock ]] && host=127.0.0.1
+
         _as_user "$user" mkdir -p "/home/$user/.config/qui/"
 
         _as_user "$user" tee "/home/$user/.config/qui/config.toml" > /dev/null << CFG
 # qui Configuration
-host = "0.0.0.0"
+host = "${host}"
 port = ${port}
 baseUrl = "/qui/"
 level = "INFO"  # ERROR, DEBUG, INFO, WARN, TRACE
@@ -73,6 +77,7 @@ CFG
 
         systemctl enable -q --now qui@"${user}" 2>&1 | tee -a $log
         echo_progress_done "Started qui for $user"
+        [[ -f /install/.nginx.lock ]] || echo_warn_open "qui of $user" "http://<your server>:${port}/qui/"
 
     done
     [[ -z $skipped ]]

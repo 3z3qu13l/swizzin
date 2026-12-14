@@ -336,6 +336,9 @@ location ${match}/${app} {
 location ${api} {
     auth_basic off;
     proxy_pass http://127.0.0.1:${servarr_port};
+    # the client's own address, never one it sent: the app skips its login for local addresses when set to
+    proxy_set_header X-Forwarded-For \$remote_addr;
+    proxy_set_header X-Real-IP \$remote_addr;
     # Extend read timeout to allow long "Interactive Searches" to complete
     proxy_read_timeout 900;
 }
@@ -347,6 +350,8 @@ ARRNGINX
 location ^~ /${app}/feed/${servarr_feed}/calendar/ {
     auth_basic off;
     proxy_pass http://127.0.0.1:${servarr_port};
+    proxy_set_header X-Forwarded-For \$remote_addr;
+    proxy_set_header X-Real-IP \$remote_addr;
 }
 ARRNGINX
     fi

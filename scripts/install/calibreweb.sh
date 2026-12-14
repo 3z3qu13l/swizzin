@@ -132,11 +132,15 @@ _nginx_calibreweb() {
         systemctl reload nginx
         echo_progress_done
     else
-        echo_info "calibreweb will be accessible on port 8083"
+        echo_warn_open calibre-web "http://<your server>:8083"
     fi
 }
 
 _systemd_calibreweb() {
+    local listen=""
+    # behind nginx from its first start, when its admin still has the default password admin123: nginx/calibreweb.sh
+    # only moves a calibre-web installed before nginx
+    [[ -f /install/.nginx.lock ]] && listen=" -i 127.0.0.1"
     echo_progress_start "Creating and enabling systemd services"
     cat > /etc/systemd/system/calibreweb.service << EOF
 [Unit]
@@ -145,7 +149,7 @@ Description=calibreweb
 [Service]
 User=$clbWebUser
 Type=simple
-ExecStart=/opt/.venv/calibreweb/bin/python3 $calibrewebdir/cps.py
+ExecStart=/opt/.venv/calibreweb/bin/python3 $calibrewebdir/cps.py${listen}
 WorkingDirectory=$calibrewebdir
 Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/opt/.venv/calibreweb/bin
 Restart=on-failure

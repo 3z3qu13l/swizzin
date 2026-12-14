@@ -36,6 +36,9 @@ cat > /etc/nginx/apps/sportarr.conf <<- NGX
 	location ^~ /sportarr/api/ {
 	    auth_basic off;
 	    proxy_pass http://127.0.0.1:${port};
+	    # the client's own address, never one it sent (the nested location below inherits it)
+	    proxy_set_header X-Forwarded-For \$remote_addr;
+	    proxy_set_header X-Real-IP \$remote_addr;
 
 	    # Sportarr serves these without its API key (stream proxy, media server agents): the site password stays
 	    location ~* ^/sportarr/api/(iptv/stream|v1/stream|metadata|images)/ {

@@ -51,6 +51,10 @@ _add_master() {
     # generate encryptionKey (64 character hex string)
     encryptionKey="$(head /dev/urandom | tr -dc A-Fa-f0-9 | head -c64)"
 
+    # behind nginx from its first start: nginx/shinkro.sh only moves a shinkro installed before nginx
+    host=0.0.0.0
+    [[ -f /install/.nginx.lock ]] && host=127.0.0.1
+
     _as_user "$user" mkdir -p "/home/$user/.config/shinkro/"
 
     # Run shinkro setup to create config, DB, and admin user; the password on its command line is a throwaway one,
@@ -62,7 +66,7 @@ _add_master() {
 
     # Update config with our custom values (port, secrets, etc.)
     _as_user "$user" tee "/home/$user/.config/shinkro/config.toml" > /dev/null << CFG
-Host = "0.0.0.0"
+Host = "${host}"
 Port = ${port}
 BaseUrl = "/shinkro/"
 SessionSecret = "${sessionSecret}"
@@ -81,6 +85,7 @@ CFG
 
     systemctl enable -q --now shinkro@"${user}" 2>&1 | tee -a "$log"
     echo_progress_done "Started shinkro for $user"
+    [[ -f /install/.nginx.lock ]] || echo_warn_open shinkro "http://<your server>:${port}/shinkro/"
 }
 
 ##############################

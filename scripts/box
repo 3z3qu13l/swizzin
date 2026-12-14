@@ -522,7 +522,6 @@ function _deluser() {
             case $app in
                 deluge)
                     app="{deluged,deluge-web}"
-                    rm -rf /etc/nginx/conf.d/${user}.deluge.conf
                     eval systemctl disable ${app}@${user}
                     eval systemctl stop ${app}@${user}
                     ;;
@@ -585,8 +584,10 @@ function _deluser() {
     rm -f /etc/htpasswd.d/htpasswd.${user}
     htpasswd -D /etc/htpasswd ${user} >> $log 2>&1
     rm -f /etc/tmpfiles.d/${user}.conf
-    rm -f /etc/nginx/conf.d/${user}.*
-    rm -f /etc/nginx/apps/${user}.*
+    # only their upstreams: <user>.* would also match swizzin's own files (a user named swizzin: swizzin.gzip.conf)
+    for app in "${peruser_apps[@]}"; do
+        rm -f "/etc/nginx/conf.d/${user}.${app}.conf"
+    done
     rm -f /etc/sudoers.d/${user}
     rm -rf /run/screen/S-${user}
     rm -rf /var/run/${user}

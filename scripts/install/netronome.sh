@@ -53,6 +53,10 @@ _add_master() {
     # generate a sessionSecret
     sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
 
+    # behind nginx from its first start: nginx/netronome.sh only moves a netronome installed before nginx
+    host=0.0.0.0
+    [[ -f /install/.nginx.lock ]] && host=127.0.0.1
+
     _as_user "$user" mkdir -p "/home/$user/.config/netronome/"
 
     _as_user "$user" tee "/home/$user/.config/netronome/config.toml" > /dev/null << CFG
@@ -63,7 +67,7 @@ type = "sqlite"
 path = "netronome.db"
 
 [server]
-host = "0.0.0.0"
+host = "${host}"
 port = ${port}
 base_url = "/netronome"
 
@@ -88,6 +92,7 @@ CFG
 
     systemctl enable -q --now netronome@"${user}" 2>&1 | tee -a $log
     echo_progress_done "Started netronome for $user"
+    [[ -f /install/.nginx.lock ]] || echo_warn_open netronome "http://<your server>:${port}/netronome"
 }
 
 ##############################
