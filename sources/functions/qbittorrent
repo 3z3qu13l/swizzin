@@ -251,7 +251,7 @@ function build_libtorrent_qbittorrent() {
     libtorrent_clone
 
     # shellcheck disable=SC2154 # libtorrent_tmp is set by libtorrent_clone (sources/functions/libtorrent)
-    cd "$libtorrent_tmp/libtorrent"
+    cd "$libtorrent_tmp/libtorrent" || exit 1
     apply_root_patch "libtorrent-${libtorrent_branch}.patch" libtorrent
     VERSION=$(grep -oP "VERSION\ = \K\d\.\d\.\d+" Jamfile)
     case $build_type in
@@ -299,7 +299,7 @@ function build_libtorrent_qbittorrent() {
         echo_error "Error packaging libtorrent-rasterbar, check $log"
         exit 1
     }
-    cd /tmp
+    cd /tmp || exit 1
     rm -rf "$libtorrent_tmp"
     dpkg -i /root/dist/libtorrent-rasterbar_${VERSION}.deb >> ${log} 2>&1 || {
         echo_error "Libtorrent could not be installed. Setup will not proceed"
@@ -327,7 +327,7 @@ function build_qbittorrent() {
     tar -xvf "$qbittorrent_tmp/release.tar.gz" -C "$qbittorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1
     rm -f "$qbittorrent_tmp/release.tar.gz"
 
-    cd "$qbittorrent_tmp/src"
+    cd "$qbittorrent_tmp/src" || exit 1
     tag=" static with ${stdcver} O3 march=native"
     #Ensure boost variables are loaded (i.e. libtorrent skipped)
     if [[ $VERSION = "4.6.7" ]]; then
@@ -387,7 +387,7 @@ function build_qbittorrent() {
     fi
     #install qbt-cli
     qbt_cli_version=$(github_latest_version ludviglundgren/qbittorrent-cli)
-    cd "$qbittorrent_tmp/dist/usr/bin"
+    cd "$qbittorrent_tmp/dist/usr/bin" || exit 1
     # the release archive holds the qbt binary at its root (goreleaser default layout)
     qbt_cli_url=https://github.com/ludviglundgren/qbittorrent-cli/releases/download/${qbt_cli_version}/qbittorrent-cli_${qbt_cli_version//v/}_linux_$(_os_arch).tar.gz
     if ! wget --timeout=30 --tries=3 -O qbtcli.tar.gz "$qbt_cli_url" >> ${log} 2>&1 ||
@@ -407,7 +407,7 @@ function build_qbittorrent() {
         exit 1
     }
     apt-mark hold qbittorrent-nox >> ${log} 2>&1
-    cd /tmp
+    cd /tmp || exit 1
     rm -rf "$qbittorrent_tmp"
     tmp_exec_restore
 }

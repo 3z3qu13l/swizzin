@@ -92,7 +92,7 @@ function update_nginx() {
     if [[ $(lsb_release -cs) != resolute ]] && ! check_installed "php${phpversion}-opcache"; then
         apt_install php-opcache
     fi
-    cd /etc/php
+    cd /etc/php || return 1
     phpv=$(ls -d */ | cut -d/ -f1)
     # Reconfigure php.ini for php-fpm, enable opcache php module, set environment PATH var for php
     local php_ini_edits=(-e "s/post_max_size = 8M/post_max_size = 64M/"

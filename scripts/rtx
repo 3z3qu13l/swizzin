@@ -148,7 +148,7 @@ function _itplugs() {
     rc=0
     for result in "${result[@]}"; do
         echo_info "Installing ${result}"
-        cd /srv/rutorrent/plugins
+        cd /srv/rutorrent/plugins || return 1
         case "$result" in
             filemanager)
                 if [[ -e /srv/rutorrent/plugins/filemanager ]]; then
@@ -315,7 +315,10 @@ function _itthemes() {
     rc=0
     for result in "${result[@]}"; do
         echo_info "Installing ${result}"
-        cd /srv/rutorrent/plugins/theme/themes
+        cd /srv/rutorrent/plugins/theme/themes || {
+            echo_error "The theme plugin is not installed: install it before a theme"
+            return 1
+        }
         case "$result" in
             club-QuickBox)
                 if [[ -e ${result} ]]; then

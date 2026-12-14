@@ -229,7 +229,7 @@ function download_libtorrent_rakshasa() {
         echo_error "Could not download libtorrent ${libtorrentver}"
         exit 1
     }
-    cd "$libtorrent_tmp/src"
+    cd "$libtorrent_tmp/src" || exit 1
 }
 
 function install_libtorrent_rakshasa() {
@@ -247,7 +247,7 @@ function install_libtorrent_rakshasa() {
         echo_error "libtorrent-rakshasa could not be installed, check $log"
         exit 1
     }
-    cd /tmp
+    cd /tmp || exit 1
     rm -rf "$libtorrent_tmp"
 }
 
@@ -280,7 +280,7 @@ function download_rtorrent() {
         echo_error "Could not download rtorrent ${rtorrentver}"
         exit 1
     }
-    cd "$rtorrent_tmp/src"
+    cd "$rtorrent_tmp/src" || exit 1
 }
 
 function install_rtorrent() {
@@ -298,7 +298,7 @@ function install_rtorrent() {
         echo_error "rtorrent could not be installed, check $log"
         exit 1
     }
-    cd "/tmp"
+    cd "/tmp" || exit 1
     ldconfig >> $log 2>&1
     rm -rf "$rtorrent_tmp"
     apt-mark hold rtorrent >> ${log} 2>&1

@@ -114,7 +114,7 @@ else
     # private to root: in /tmp a local user could create the nextcloud folder or zip first and swap the code
     nc_tmp=$(mktemp -d) || exit 1
     tmp_cleanup_add "$nc_tmp"
-    cd "$nc_tmp"
+    cd "$nc_tmp" || exit 1
 
     echo_progress_start "Configuring nginx and php"
     #shellcheck source=sources/functions/php
@@ -254,7 +254,7 @@ EOF
         echo_error "Could not download, extract or move Nextcloud to /srv/nextcloud (left by an earlier install? remove it first), see $log"
         exit 1
     fi
-    cd /tmp
+    cd /tmp || exit 1
     rm -rf "$nc_tmp"
     echo_progress_done "Nextcloud extracted"
 

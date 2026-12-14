@@ -128,7 +128,7 @@ function build_libtorrent_deluge() {
     libtorrent_clone
 
     # shellcheck disable=SC2154 # libtorrent_tmp is set by libtorrent_clone (sources/functions/libtorrent)
-    cd "$libtorrent_tmp/libtorrent"
+    cd "$libtorrent_tmp/libtorrent" || exit 1
     VERSION=$(grep -oP "VERSION\ = \K\d\.\d\.\d+" Jamfile)
 
     # shellcheck disable=SC2154 # libtorrent_branch is set by libtorrent_set_branch (sources/functions/libtorrent)
@@ -143,7 +143,7 @@ function build_libtorrent_deluge() {
             ;;
         *) ;;
     esac
-    cd "$libtorrent_tmp/libtorrent/bindings/python"
+    cd "$libtorrent_tmp/libtorrent/bindings/python" || exit 1
     # shellcheck disable=SC2154 # log is exported by globals.sh
     /opt/boost_${BOOST_VERSION}/b2 -j$(nproc) python=${pythonmajor} crypto=${cryptography} variant=release libtorrent-link=static boost-link=static install_module python-install-path="$libtorrent_tmp/dist/usr/local/lib/python${pythonmajor}/dist-packages" >> ${log} 2>&1 || {
         echo_error "The boost build of the libtorrent python binding did not complete successfully, see $log"
@@ -155,7 +155,7 @@ function build_libtorrent_deluge() {
         echo_error "Error packaging ${python}-libtorrent. Setup will exit"
         exit 1
     }
-    cd /tmp
+    cd /tmp || exit 1
     rm -rf "$libtorrent_tmp"
     echo_log_only "Checking python bindings for libtorrent"
     dpkg -r python3-libtorrent >> ${log} 2>&1
@@ -190,7 +190,7 @@ function build_deluge() {
         echo_error "Cloning Deluge from GitHub failed. Setup will now exit."
         exit 1
     }
-    cd "$deluge_tmp/deluge"
+    cd "$deluge_tmp/deluge" || exit 1
     VERSION=$(git describe | cut -d- -f2)
     sed -i 's/-dev//g' setup.cfg
     mkdir -p /root/dist
@@ -204,7 +204,7 @@ function build_deluge() {
         echo_error "Deluge could not be installed, check $log"
         exit 1
     }
-    cd /tmp
+    cd /tmp || exit 1
     rm -rf "$deluge_tmp"
     apt-mark hold deluge-common >> "${log}" 2>&1
     tmp_exec_restore

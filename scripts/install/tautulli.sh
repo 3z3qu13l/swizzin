@@ -27,7 +27,7 @@ adduser --system --no-create-home tautulli >> "${log}" 2>&1
 
 python3_venv tautulli tautulli
 
-cd /opt
+cd /opt || exit 1
 echo_progress_start "Cloning latest Tautulli repo"
 git clone https://github.com/Tautulli/Tautulli.git tautulli >> "${log}" 2>&1 || {
     # a folder left by an earlier install that failed later makes git clone refuse

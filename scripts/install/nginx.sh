@@ -47,7 +47,7 @@ esac
 # Prepare the /etc/nginx/ssl/ for openssl dhparm generation
 mkdir -p /etc/nginx/ssl/
 chmod 700 /etc/nginx/ssl
-cd /etc/nginx/ssl
+cd /etc/nginx/ssl || exit 1
 
 # Create temp.log for openssl dhparm generation to prevent a race condition with logging
 #shellcheck source=sources/functions/utils
@@ -76,7 +76,7 @@ rm_if_exists $templog
 
 # Began configuring nginx in the foreground
 mkdir -p /srv
-cd /etc/php
+cd /etc/php || exit 1
 phpv=$(ls -d */ | cut -d/ -f1)
 echo_progress_start "Making adjustments to PHP"
 for version in $phpv; do
