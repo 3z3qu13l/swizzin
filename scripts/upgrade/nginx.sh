@@ -33,7 +33,6 @@ rm -f /etc/nginx/snippets/{ssl-params,proxy,fancyindex}.conf
 . /etc/swizzin/sources/functions/letsencrypt
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
-# the default site copied from install/nginx.sh below writes its listen lines with it
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 
@@ -44,10 +43,7 @@ if [[ ! -f /etc/nginx/modules-enabled/50-mod-http-fancyindex.conf ]]; then
     ln -s /usr/share/nginx/modules-available/mod-http-fancyindex.conf /etc/nginx/modules-enabled/50-mod-http-fancyindex.conf
 fi
 
-for i in NGC SSC PROX FIAC; do
-    cmd=$(sed -n -e '/'$i'/,/'$i'/ p' /etc/swizzin/scripts/install/nginx.sh)
-    eval "$cmd"
-done
+nginx_base_conf "$sock"
 
 #shellcheck source=sources/functions/fancyindex
 . /etc/swizzin/sources/functions/fancyindex

@@ -108,93 +108,7 @@ echo_info "Using ${sock} in the nginx config"
 rm -rf /etc/nginx/sites-enabled/default
 
 echo_progress_start "Creating default nginx site config and certificates"
-cat > /etc/nginx/sites-enabled/default << NGC
-server {
-  listen 80 default_server;
-  listen [::]:80 default_server;
-  server_name _;
-  server_tokens off;
-
-  location /.well-known {
-    alias /srv/.well-known;
-    allow all;
-    default_type "text/plain";
-    autoindex    on;
-  }
-
-  location / {
-    return 301 https://\$host\$request_uri;
-  }
-}
-
-# SSL configuration
-server {
-$(nginx_ssl_listen 443 default_server)
-  server_name _;
-  ssl_certificate /etc/ssl/certs/ssl-cert-snakeoil.pem;
-  ssl_certificate_key /etc/ssl/private/ssl-cert-snakeoil.key;
-  include snippets/ssl-params.conf;
-  client_max_body_size 40M;
-  server_tokens off;
-  root /srv/;
-
-  include /etc/nginx/apps/*.conf;
-
-  location ~ /\.ht {
-    deny all;
-  }
-}
-NGC
-
-mkdir -p /etc/nginx/snippets/
-mkdir -p /etc/nginx/apps/
-
-cat > /etc/nginx/snippets/ssl-params.conf << SSC
-ssl_protocols TLSv1.2 TLSv1.3;
-ssl_prefer_server_ciphers on;
-ssl_ciphers ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
-ssl_ecdh_curve auto;
-ssl_session_cache shared:SSL:10m;
-ssl_session_tickets off;
-ssl_stapling on;
-ssl_stapling_verify on;
-resolver 127.0.0.1 valid=300s;
-resolver_timeout 5s;
-# Disable preloading HSTS for now.  You can use the commented out header line that includes
-# the "preload" directive if you understand the implications.
-#add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
-#add_header X-Frame-Options DENY;
-add_header X-Frame-Options SAMEORIGIN;
-add_header X-Content-Type-Options nosniff;
-
-ssl_dhparam /etc/nginx/ssl/dhparam.pem;
-SSC
-
-cat > /etc/nginx/snippets/proxy.conf << PROX
-client_max_body_size 40m;
-client_body_buffer_size 128k;
-
-#Timeout if the real server is dead
-proxy_next_upstream error timeout invalid_header http_500 http_502 http_503;
-
-# Advanced Proxy Config
-send_timeout 5m;
-proxy_read_timeout 240;
-proxy_send_timeout 240;
-proxy_connect_timeout 240;
-
-# Basic Proxy Config
-proxy_set_header Host \$host;
-proxy_set_header X-Real-IP \$remote_addr;
-proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-proxy_set_header X-Forwarded-Proto https;
-#proxy_redirect  http://  \$scheme://;
-proxy_http_version 1.1;
-proxy_set_header Connection "";
-proxy_cache_bypass \$cookie_session;
-proxy_no_cache \$cookie_session;
-proxy_buffers 32 4k;
-PROX
+nginx_base_conf "$sock"
 nginx_gzip_conf
 echo_progress_done "Config installed"
 
@@ -204,24 +118,6 @@ echo_progress_start "Installing fancyindex"
 download_theme
 cat_config
 
-#Some ruTorrent plugins need to bypass htpasswd, so we stuff the php for this here
-cat > /etc/nginx/apps/fancyindex.conf << FIAC
-location /fancyindex {
-    location ~ \.php($|/) {
-        fastcgi_split_path_info ^(.+?\.php)(/.+)$;
-        # Work around annoying nginx "feature" (https://trac.nginx.org/nginx/ticket/321)
-        set \$path_info \$fastcgi_path_info;
-        fastcgi_param PATH_INFO \$path_info;
-
-        # Make sure the script exists.
-        try_files \$fastcgi_script_name =404;
-        fastcgi_pass unix:/run/php/${sock}.sock;
-        fastcgi_param SCRIPT_FILENAME \$request_filename;
-        include fastcgi_params;
-        fastcgi_index index.php;
-    }
-}
-FIAC
 echo_progress_done "Fancyindex installed"
 
 # no script of scripts/nginx writes Nextcloud's config: box remove nginx kept it aside. Before the app loop: an app
