@@ -20,6 +20,7 @@ function notifiarr_listen() {
     grep -q "^Environment=DN_BIND_ADDR=${host}:" "$notifiarr_unit" && return 0
     sed -i "s/^Environment=DN_BIND_ADDR=[^:]*:/Environment=DN_BIND_ADDR=${host}:/" "$notifiarr_unit"
     systemctl daemon-reload
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     systemctl try-restart notifiarr >> "$log" 2>&1
 }
 

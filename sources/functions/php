@@ -6,6 +6,7 @@ function restart_php_fpm() {
     version=$(php_service_version)
     serv="php${version}-fpm.service"
     echo_log_only "Restarting $serv"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     systemctl restart $serv >> $log 2>&1
 }
 

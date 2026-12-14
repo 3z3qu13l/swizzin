@@ -203,6 +203,7 @@ function install_qt_swizzin() {
         echo_progress_start "Installing latest qt6-swizzin"
         qt_deb=$(mktemp) || exit 1
         tmp_cleanup_add "$qt_deb"
+        # shellcheck disable=SC2154 # log is exported by globals.sh
         wget --timeout=30 --tries=3 -O "$qt_deb" https://github.com/swizzin/qt6_crossbuild/releases/download/${latest_qt_swizzin}/$(_os_distro)-$(_os_codename)-qt6-swizzin-$(_os_arch).deb >> ${log} 2>&1 || {
             echo_error "qt6-swizzin could not be downloaded from github. Setup will not proceed"
             exit 1
@@ -249,6 +250,7 @@ function build_libtorrent_qbittorrent() {
 
     libtorrent_clone
 
+    # shellcheck disable=SC2154 # libtorrent_tmp is set by libtorrent_clone (sources/functions/libtorrent)
     cd "$libtorrent_tmp/libtorrent"
     apply_root_patch "libtorrent-${libtorrent_branch}.patch" libtorrent
     VERSION=$(grep -oP "VERSION\ = \K\d\.\d\.\d+" Jamfile)

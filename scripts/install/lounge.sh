@@ -7,6 +7,7 @@ function _install() {
     useradd lounge --system -m -d /opt/lounge
 
     echo_progress_start "Installing lounge from npm"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     yarn --non-interactive global add thelounge >> $log 2>&1 || {
         echo_error "Lounge failed to install"
         exit 1

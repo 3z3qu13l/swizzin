@@ -27,6 +27,7 @@ function fbq_download_latest() {
     echo_progress_start "Downloading FileBrowser Quantum ${version}"
     mkdir -p "${fbq_bin%/*}"
     tmp=$(mktemp "${fbq_bin}.XXXXXX")
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/gtsteffaniak/filebrowser/releases/download/${version}/linux-${arch}-filebrowser" -o "$tmp" >> "$log" 2>&1; then
         rm -f "$tmp"
         echo_error "Could not download FileBrowser Quantum"

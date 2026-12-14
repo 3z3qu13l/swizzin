@@ -9,6 +9,7 @@ function quota_mount() {
 # Exits 0 when the kernel has user quotas on for mount point $1
 function quota_on() {
     # quotaon -p exits with the number of quotas on: its output tells
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     LC_ALL=C quotaon -pu "$1" 2>&1 | tee -a "$log" | grep -q ' is on'
 }
 

@@ -34,6 +34,7 @@ if [[ $(_os_distro) == "ubuntu" ]]; then
     else
         if ! grep 'universe' /etc/apt/sources.list | grep -q -v '^#'; then
             echo_info "Enabling universe repo"
+            # shellcheck disable=SC2154 # log is exported by globals.sh
             add-apt-repository -y universe >> ${log} 2>&1
             trigger_apt_update=true
         fi

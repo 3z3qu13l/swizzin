@@ -30,6 +30,7 @@ _nextcloud_no_answer() {
 # _nextcloud_mysql_errors: copies to the log only the error codes of the mysql messages on stdin: an error can quote its
 # statement, a password with it
 _nextcloud_mysql_errors() {
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     grep -o '^ERROR [0-9]* ([0-9A-Z]*)' >> "$log"
 }
 

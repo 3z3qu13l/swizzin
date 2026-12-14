@@ -6,6 +6,7 @@ function _nginx_http2_on() {
     local h2confs f i orig bak copied=1 restored=1
     readarray -t h2confs < <(grep -lsE '^\s*listen\s.*\sssl\s+http2\b' /etc/nginx/sites-enabled/*)
     ((${#h2confs[@]})) && nginx_http2_directive || return 0
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! nginx -t >> "$log" 2>&1; then
         echo_warn "nginx -t already fails (see $log): ${h2confs[*]} keep their deprecated listen ... http2"
         return 0

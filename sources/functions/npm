@@ -26,7 +26,7 @@ function _node_native_check() {
     local app dir modules
     while read -r app dir modules; do
         [[ -f /install/.$app.lock && -d $dir ]] || continue
-        # shellcheck disable=SC2086 # one module per word
+        # shellcheck disable=SC2086,SC2154 # one module per word; log is exported by globals.sh
         if ! (cd "$dir" && runuser -u "$(_get_master_username)" -- /usr/bin/node -e 'for (const m of process.argv.slice(1)) require(m)' $modules) >> "$log" 2>&1; then
             echo_warn "${app} was built for the previous Node.js and will not start again: run box upgrade ${app} before its next restart"
         fi

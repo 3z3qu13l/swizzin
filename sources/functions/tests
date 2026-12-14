@@ -23,6 +23,7 @@ check_service() {
     fresh_until=0
     [[ $unit =~ \.(service|socket|timer|path|mount|target)$ ]] || unit+=.service
     systemctl -q is-active "$1" || {
+        # shellcheck disable=SC2154 # log is exported by globals.sh
         systemctl status "$1" >> $log 2>&1
         echo_warn "$unit not active!"
         return 1

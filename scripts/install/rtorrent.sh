@@ -60,6 +60,7 @@ EOF
         return 1
     }
     rtorrent_rc_convert "${user}"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     _home_private "${user}" >> "$log" 2>&1
 }
 

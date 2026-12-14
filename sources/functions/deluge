@@ -127,9 +127,11 @@ function build_libtorrent_deluge() {
 
     libtorrent_clone
 
+    # shellcheck disable=SC2154 # libtorrent_tmp is set by libtorrent_clone (sources/functions/libtorrent)
     cd "$libtorrent_tmp/libtorrent"
     VERSION=$(grep -oP "VERSION\ = \K\d\.\d\.\d+" Jamfile)
 
+    # shellcheck disable=SC2154 # libtorrent_branch is set by libtorrent_set_branch (sources/functions/libtorrent)
     apply_root_patch "libtorrent-${libtorrent_branch}.patch" libtorrent
 
     #The following sed command is a settings change in the python binding to "force on" force reannounce in the python binding
@@ -142,6 +144,7 @@ function build_libtorrent_deluge() {
         *) ;;
     esac
     cd "$libtorrent_tmp/libtorrent/bindings/python"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     /opt/boost_${BOOST_VERSION}/b2 -j$(nproc) python=${pythonmajor} crypto=${cryptography} variant=release libtorrent-link=static boost-link=static install_module python-install-path="$libtorrent_tmp/dist/usr/local/lib/python${pythonmajor}/dist-packages" >> ${log} 2>&1 || {
         echo_error "The boost build of the libtorrent python binding did not complete successfully, see $log"
         exit 1
@@ -355,6 +358,7 @@ function _dconf() {
         ltconfig
         # written as the user: root must not follow links planted in the user's home
         dconf="/home/${u}/.config/deluge"
+        # shellcheck disable=SC2154 # ip is set by scripts/install/deluge.sh, which calls _dconf
         _write_user_file "$u" "$dconf/core.conf" << DC || {
   {
     "file": 1,

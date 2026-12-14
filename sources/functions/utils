@@ -126,6 +126,7 @@ function github_release_asset() {
 # It catches a corrupted or swapped asset, not a release whose publisher account was taken over (it swaps both).
 function release_sum_ok() {
     local sum
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     sum=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "${2%/*}/$3" 2>> "$log" |
         awk -v f="${2##*/}" '{ n = $2; sub(/^[*]/, "", n); sub(/^[.][/]/, "", n) } n == f { print $1; exit }')
     if [[ ! $sum =~ ^[0-9a-fA-F]{64}$ ]]; then

@@ -31,7 +31,9 @@ EOF
 
 _start_transmission() {
     #This always needs to be done only after the configs have been made, otherwise transmission will overwrite them.
+    # shellcheck disable=SC2154 # bold is exported by color_echo, through globals.sh
     echo_progress_start "Starting transmission instance for ${bold}$user"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     systemctl enable -q transmission@${user} 2>> $log
     service transmission@${user} start
     echo_progress_done "Instance started"

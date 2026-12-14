@@ -14,6 +14,7 @@ function _btsync_conf_edit() {
     group=$(systemctl show -p Group --value resilio-sync 2> /dev/null)
     [[ -n $group ]] || group=$(_get_master_username)
     tmp=$(mktemp "${btsync_conf}.XXXXXX") || return 1
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! jq "$1" "$btsync_conf" > "$tmp" 2>> "$log" ||
         ! chown root:"$group" "$tmp" || ! chmod 640 "$tmp" || ! mv -f "$tmp" "$btsync_conf"; then
         rm -f "$tmp"

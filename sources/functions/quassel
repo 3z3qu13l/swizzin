@@ -12,6 +12,7 @@ function quassel_configured() {
 # quassel_set_password <user> <password>: changes the password of that core account; fails when there is none. The
 # core asks for it twice
 function quassel_set_password() {
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     printf '%s\n%s\n' "$2" "$2" | "${quassel_core[@]}" --change-userpass="$1" >> "$log" 2>&1
 }
 

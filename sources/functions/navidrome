@@ -23,6 +23,7 @@ function _navidrome_download_latest() {
 
     archive=$(mktemp) || exit 1
     tmp_cleanup_add "$archive"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! curl "${latest}" -f -L --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$archive" &>> "${log}"; then
         echo_error "Download failed, exiting"
         exit 1

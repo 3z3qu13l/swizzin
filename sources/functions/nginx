@@ -187,6 +187,7 @@ function nginx_listens_public() {
 function nginx_config_ok() {
     local out
     out=$(nginx -t 2>&1) && return 0
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     printf '%s\n' "$out" | tee -a "$log" >&2
     return 1
 }

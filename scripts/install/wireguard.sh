@@ -54,6 +54,7 @@ function _install_wg() {
     chown -R root:root /etc/wireguard/
     chmod -R 700 /etc/wireguard
 
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! modprobe wireguard >> $log 2>&1; then
         echo_error "Could not modprobe Wireguard, script will now terminate."
         echo_info "Please ensure a kernel headers package is installed that matches the currently running kernel.
@@ -213,4 +214,5 @@ swizdb set wireguard/packages "$(printf '%s\n' "${wg_added[@]}" | grep -vx iptab
 [[ -n $wg_dir_before ]] || swizdb set wireguard/created-dir yes
 masteruser=$(_get_master_username)
 echo_success "Wireguard installed"
+# shellcheck disable=SC2154 # bold is exported by color_echo, through globals.sh
 echo_info "Configuration QR code can be generated with the following command:\n${bold}qrencode -t ansiutf8 < /home/$masteruser/.wireguard/$masteruser.conf"

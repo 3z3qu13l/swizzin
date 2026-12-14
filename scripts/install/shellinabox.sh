@@ -10,6 +10,7 @@
 apt_install shellinabox
 
 echo_progress_start "Configuring shellinabox"
+# shellcheck disable=SC2154 # log is exported by globals.sh
 systemctl stop shellinabox >> $log 2>&1
 rm -rf /etc/init.d/shellinabox
 

@@ -17,6 +17,7 @@ function python3_venv() {
     chmod 755 /opt/.venv
     mkdir -p /opt/.venv/${app}
     chown -R ${user}: /opt/.venv/${app}
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     (cd / && runuser -u ${user} -- python3 -m venv /opt/.venv/${app}) >> "${log}" 2>&1 || {
         echo_error "Could not create the ${app} venv, see ${log}"
         exit 1

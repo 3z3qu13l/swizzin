@@ -25,6 +25,7 @@ function _rtx_restore() {
         echo_warn "${name} is already installed"
         return 0
     fi
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     rutorrent_git checkout HEAD -- "$1" >> "$log" 2>&1
 }
 

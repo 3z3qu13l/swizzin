@@ -73,6 +73,7 @@ function le_uninstall() {
         dir=${conf%/*}
         ecc=()
         [[ $dir == *_ecc ]] && ecc=(--ecc)
+        # shellcheck disable=SC2154 # log is exported by globals.sh
         "$acme"/acme.sh --remove -d "$(basename "$conf" .conf)" "${ecc[@]}" >> "$log" 2>&1
         rm -rf "$dir"
     done

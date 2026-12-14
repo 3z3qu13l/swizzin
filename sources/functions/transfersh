@@ -36,6 +36,7 @@ function transfersh_download_latest() {
     echo_progress_start "Downloading transfer.sh ${version}"
     mkdir -p "$dir"
     tmp=$(mktemp "${transfersh_bin}.XXXXXX")
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$tmp" >> "$log" 2>&1 || ! release_sum_ok "$tmp" "$url" "${url##*/}.sha256sum"; then
         rm -f "$tmp"
         echo_error "Could not download transfer.sh"

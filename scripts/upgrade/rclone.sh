@@ -10,6 +10,7 @@ fi
 unset RCLONE_ALLOW_OTHER
 before=$(/usr/bin/rclone version 2> /dev/null | head -n 1)
 echo_progress_start "Updating rclone"
+# shellcheck disable=SC2154 # log is exported by globals.sh
 if ! /usr/bin/rclone selfupdate >> "$log" 2>&1; then
     echo_error "rclone selfupdate failed, see $log"
     exit 1
