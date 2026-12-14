@@ -19,7 +19,7 @@ if [[ -v NEXTCLOUD_MYSQL_ROOT_PASSWORD || -n $remove_mariadb ]]; then
     password=$NEXTCLOUD_MYSQL_ROOT_PASSWORD
 else
     echo_query "Please enter mysql root password so that nextcloud database and user can be dropped." "hidden"
-    read -rs 'password' < /dev/tty
+    IFS= read -rs 'password' < /dev/tty
     echo
 fi
 rm -rf /srv/nextcloud
