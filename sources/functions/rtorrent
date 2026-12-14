@@ -29,32 +29,32 @@ function whiptail_rtorrent() {
 
 function set_rtorrent_version() {
     case $1 in
-        0.15.1 | '0.15.1')
+        0.15.1)
             export rtorrentver='0.15.1'
             export libtorrentver='0.15.1'
             ;;
 
-        0.15.3 | '0.15.3')
+        0.15.3)
             export rtorrentver='0.15.3'
             export libtorrentver='0.15.3'
             ;;
 
-        0.15.5 | '0.15.5')
+        0.15.5)
             export rtorrentver='0.15.5'
             export libtorrentver='0.15.5'
             ;;
 
-        0.15.7 | '0.15.7')
+        0.15.7)
             export rtorrentver='0.15.7'
             export libtorrentver='0.15.7'
             ;;
 
-        0.16.28 | '0.16.28')
+        0.16.28)
             export rtorrentver='0.16.28'
             export libtorrentver='0.16.28'
             ;;
 
-        Repo | 'Repo')
+        Repo)
             export rtorrentver='repo'
             export libtorrentver='repo'
             ;;
