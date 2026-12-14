@@ -155,10 +155,11 @@ function rtorrent_unit_startlimit() {
 function configure_rtorrent() {
     # Link time optimizations for 4 plus threads
     if [ "$(nproc)" -ge 4 ]; then
-        export rtorrentflto="-flto=$(nproc)"
+        rtorrentflto="-flto=$(nproc)"
     else
-        export rtorrentflto=""
+        rtorrentflto=""
     fi
+    export rtorrentflto
     # pipe optimizations for 512MB plus memory
     memory=$(awk '/MemAvailable/ {printf( "%.f\n", $2 / 1024 )}' /proc/meminfo)
     if ((memory > 512)); then

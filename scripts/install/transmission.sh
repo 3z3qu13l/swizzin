@@ -61,14 +61,17 @@ _setenv_transmission() {
     echo_log_only "rpc_whitelist_enabled = $rpc_whitelist_enabled"
 
     . /etc/swizzin/sources/functions/transmission
-    [[ -z $rpc_port ]] && export rpc_port=$(_get_next_port_from_json 'rpc-port' 9091)
+    [[ -z $rpc_port ]] && rpc_port=$(_get_next_port_from_json 'rpc-port' 9091)
+    export rpc_port
     echo_log_only "rpc_port = $rpc_port"
 
-    [[ -z $peer_port ]] && export peer_port=$(_get_next_port_from_json 'peer-port' 51314)
+    [[ -z $peer_port ]] && peer_port=$(_get_next_port_from_json 'peer-port' 51314)
+    export peer_port
     echo_log_only "peer_port = $peer_port"
 
     . /etc/swizzin/sources/functions/utils
-    [[ -z $rpc_password ]] && export rpc_password=$(_get_user_password ${user})
+    [[ -z $rpc_password ]] && rpc_password=$(_get_user_password ${user})
+    export rpc_password
 
     [[ -z $watch_dir ]] && export watch_dir='transmission/watch'
     [[ -z $watch_dir_enabled ]] && export watch_dir_enabled="true"
