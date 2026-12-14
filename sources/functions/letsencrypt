@@ -103,8 +103,8 @@ function le_vsftpd_hook() {
                 echo_warn "vsftpd could not find certificate for ${defaulthost}. Certificate will not be installed."
                 return 1
             }
-            sed -i "s#rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem#rsa_cert_file=/etc/nginx/ssl/"${defaulthost}"/fullchain.pem#g" /etc/vsftpd.conf
-            sed -i "s#rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key#rsa_private_key_file=/etc/nginx/ssl/"${defaulthost}"/key.pem#g" /etc/vsftpd.conf
+            sed -i "s#rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem#rsa_cert_file=/etc/nginx/ssl/${defaulthost}/fullchain.pem#g" /etc/vsftpd.conf
+            sed -i "s#rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key#rsa_private_key_file=/etc/nginx/ssl/${defaulthost}/key.pem#g" /etc/vsftpd.conf
             [[ $hook == *vsftpd* ]] || le_set_posthook "$conf" "systemctl restart vsftpd${hook:+; $hook}"
         fi
         echo_progress_done

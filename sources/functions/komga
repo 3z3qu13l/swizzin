@@ -45,7 +45,7 @@ function komga_download_latest() {
         exit 1
     fi
     chmod 644 "$tmp"
-    local db old= owner dbs=("$(_komga_config)"/database.sqlite{,-wal,-shm})
+    local db old='' owner dbs=("$(_komga_config)"/database.sqlite{,-wal,-shm})
     owner=$(_get_master_username)
     systemctl -q is-active komga && active=1 && systemctl stop komga
     # a release that does not start goes back, with the database it may have migrated (one way only)

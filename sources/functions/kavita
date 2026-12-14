@@ -21,7 +21,7 @@ function _kavita_rollback() {
 
 # Downloads the latest Kavita release into $kavita_dir, keeping its config folder
 function kavita_download_latest() {
-    local arch version tmp old= active=
+    local arch version tmp old='' active=''
     case "$(_os_arch)" in
         amd64) arch=x64 ;;
         arm64) arch=arm64 ;;

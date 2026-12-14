@@ -194,7 +194,7 @@ ombi_override=/etc/systemd/system/ombi.service.d/override.conf
 # ombi_listen <address> [<base url>]: runs Ombi on http://<address>:3000, under that base URL. Restarts it if it ran
 # and the address changed
 function ombi_listen() {
-    local active= conf
+    local active='' conf
     conf="[Service]
 ExecStart=
 ExecStart=/opt/Ombi/Ombi ${2:+--baseurl $2 }--host http://$1:3000 --storage /etc/Ombi"

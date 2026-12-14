@@ -18,7 +18,7 @@ function _transfersh_wait() {
 # Downloads the latest transfer.sh release to $transfersh_bin, checked against its published sha256.
 # A release that does not start goes back to the previous one.
 function transfersh_download_latest() {
-    local arch version url tmp active= dir=${transfersh_bin%/*}
+    local arch version url tmp active='' dir=${transfersh_bin%/*}
     case "$(_os_arch)" in
         amd64) arch=amd64 ;;
         arm64) arch=arm64-v8a ;;

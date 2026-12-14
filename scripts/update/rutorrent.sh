@@ -19,10 +19,10 @@ if [ -f /install/.rutorrent.lock ]; then
     # No credential prompt if the repository went private.
     if [[ -d $cqbdir/.git && $(git -C "$cqbdir" config --get remote.origin.url) == "$(rutorrent_cqb_url)" ]]; then
         if timeout 60 env GIT_TERMINAL_PROMPT=0 git -C "$cqbdir" fetch >> $log 2>&1 &&
-            [[ ! $(git -C "$cqbdir" rev-parse HEAD) == $(git -C "$cqbdir" rev-parse @{u}) ]]; then
+            [[ ! $(git -C "$cqbdir" rev-parse HEAD) == $(git -C "$cqbdir" rev-parse '@{u}') ]]; then
             echo_progress_start "Updating rutorrent theme"
             # not a pull: a shallow clone cannot merge once the fork's branch is rewritten
-            git -C "$cqbdir" reset --hard @{u} >> $log 2>&1
+            git -C "$cqbdir" reset --hard '@{u}' >> $log 2>&1
             echo_progress_done
         fi
     elif [[ -d $cqbdir ]] && rm -rf "${cqbdir}.new" && rutorrent_cqb_clone "${cqbdir}.new"; then

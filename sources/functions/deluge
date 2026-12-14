@@ -330,7 +330,7 @@ function _dconf() {
             continue
         fi
         # port() sees only what listens: the daemons of a full install start once every user is configured
-        DPORT= DWPORT=
+        DPORT='' DWPORT=''
         for _ in {1..20}; do
             [[ -z $DPORT || $picked == *" $DPORT "* ]] && DPORT=$(port 10001 32001)
             [[ -z $DWPORT || $picked == *" $DWPORT "* || $DWPORT == "$DPORT" ]] && DWPORT=$(port 10001 11000)
