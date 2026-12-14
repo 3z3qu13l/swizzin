@@ -10,9 +10,12 @@ dispatcharr_dir=/opt/dispatcharr
 dispatcharr_current=${dispatcharr_dir}/current
 # root:<master> 640: the Django key and the Redis password, read by systemd and by the app
 dispatcharr_env=${dispatcharr_dir}/dispatcharr.env
+# shellcheck disable=SC2034 # read by the scripts that source this file
 dispatcharr_redis_conf=${dispatcharr_dir}/redis.conf
 dispatcharr_uwsgi_ini=${dispatcharr_dir}/uwsgi.ini
+# shellcheck disable=SC2034 # read by the scripts that source this file
 dispatcharr_unit=/etc/systemd/system/dispatcharr.service
+# shellcheck disable=SC2034 # read by the scripts that source this file
 dispatcharr_redis_unit=/etc/systemd/system/dispatcharr-redis.service
 dispatcharr_nginx_conf=/etc/nginx/sites-enabled/dispatcharr
 dispatcharr_db=dispatcharr

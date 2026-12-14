@@ -3,7 +3,9 @@
 
 btsync_conf=/etc/resilio-sync/config.json
 # its own HTTPS server block on the web UI's usual port, 8888, so its address is the same with or without nginx
+# shellcheck disable=SC2034 # read by the scripts that source this file
 btsync_nginx_conf=/etc/nginx/sites-enabled/btsync
+# shellcheck disable=SC2034 # read by the scripts that source this file
 btsync_port=8888
 
 # _btsync_conf_edit <jq filter>: rewrites config.json through the jq filter (values in BTS_* environment variables,

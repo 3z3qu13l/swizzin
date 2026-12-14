@@ -3,6 +3,7 @@
 
 transfersh_bin=/opt/transfersh/transfersh
 # the credentials nginx hands transfer.sh, so that only nginx can upload: 127.0.0.1 is open to every account
+# shellcheck disable=SC2034 # read by the scripts that source this file
 transfersh_env=/etc/transfersh.env
 
 function _transfersh_port() {

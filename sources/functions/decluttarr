@@ -5,6 +5,7 @@
 decluttarr_dir=/opt/decluttarr
 # a link to the running build: a Python venv cannot move, so each build is made where it runs
 decluttarr_current=${decluttarr_dir}/current
+# shellcheck disable=SC2034 # read by the scripts that source this file
 decluttarr_unit=/etc/systemd/system/decluttarr.service
 decluttarr_repo=ManiMatter/decluttarr
 
