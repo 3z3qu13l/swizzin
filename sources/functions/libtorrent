@@ -25,11 +25,11 @@ function detect_libtorrent_rasterbar_conflict() {
     else
         libtorrent_libnames=(libtorrent-rasterbar python3-libtorrent)
     fi
-    if [[ -n $libtorrent_libnames ]]; then
+    if [[ -n ${libtorrent_libnames[*]} ]]; then
         for lib in "${libtorrent_libnames[@]}"; do
             if dpkg -s $lib > /dev/null 2>&1 && ! dpkg -s $lib | grep static > /dev/null 2>&1; then
                 staticconflict=true
-                conflicting_libtorrent_packages+=($lib)
+                conflicting_libtorrent_packages+=("$lib")
             fi
         done
     fi
@@ -162,15 +162,13 @@ function booststrap() {
     export BOOST_ROOT=/opt/boost_${BOOST_VERSION}
     export BOOST_INCLUDEDIR=${BOOST_ROOT}
     export BOOST_BUILD_PATH=${BOOST_ROOT}
-    oldBoosts=($(ls /opt 2> /dev/null | grep boost | grep -v ${BOOST_VERSION}))
-    if [[ -n ${oldBoosts[*]} ]]; then
-        for oldBoost in ${oldBoosts[@]}; do
-            echo_info "Removing old boost: ${oldBoost}"
-            if [[ -d /opt/${oldBoost} ]]; then
-                rm -rf /opt/${oldBoost}
-            fi
-        done
-    fi
+    for oldBoost in /opt/*boost*; do
+        [[ -e $oldBoost && ${oldBoost##*/} != *"${BOOST_VERSION}"* ]] || continue
+        echo_info "Removing old boost: ${oldBoost##*/}"
+        if [[ -d $oldBoost ]]; then
+            rm -rf "$oldBoost"
+        fi
+    done
     if [[ ! -d ${BOOST_ROOT} ]]; then
         echo_progress_start "Installing boost"
         # in /opt for a same-disk move, named so that the old-boost cleanup above removes it if left behind

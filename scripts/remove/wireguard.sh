@@ -2,7 +2,7 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
-users=($(_get_user_list))
+mapfile -t users < <(_get_user_list)
 for u in ${users[@]}; do
     systemctl disable --now -q wg-quick@wg$(id -u $u)
     rm -f "/etc/wireguard/wg$(id -u "$u").conf"

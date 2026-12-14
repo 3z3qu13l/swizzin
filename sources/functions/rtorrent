@@ -310,10 +310,7 @@ function rtorrent_apt() {
 
 function remove_rtorrent() {
     toclean=(rtorrent libtorrent-rakshasa)
-    repo=$(dpkg -l | grep -P libtorrent'\d+' | awk '{print $2}' | cut -d: -f1)
-    if [[ -n $repo ]]; then
-        toclean+=($repo)
-    fi
+    mapfile -t -O "${#toclean[@]}" toclean < <(dpkg -l | grep -P libtorrent'\d+' | awk '{print $2}' | cut -d: -f1)
     for c in ${toclean[@]}; do
         apt-get remove -y -q --allow-change-held-packages $c >> $log 2>&1
     done

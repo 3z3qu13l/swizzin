@@ -3,7 +3,7 @@
 # by liara for swizzin
 # copyright 2020 swizzin.ltd
 
-users=($(_get_user_list))
+mapfile -t users < <(_get_user_list)
 #shellcheck source=sources/functions/transmission
 . /etc/swizzin/sources/functions/transmission
 

@@ -16,7 +16,7 @@ fi
 . /etc/swizzin/sources/functions/fpm
 
 whiptail_deluge
-users=($(_get_user_list))
+mapfile -t users < <(_get_user_list)
 
 case ${DELUGE_VERSION} in
     [Rr][Ee][Pp][Oo])

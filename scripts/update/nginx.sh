@@ -117,14 +117,14 @@ function update_nginx() {
         fi
     done
 
-    fcgis=($(find /etc/nginx -type f -exec grep -l "fastcgi_pass unix:/run/php/" {} \;))
+    mapfile -t fcgis < <(find /etc/nginx -type f -exec grep -l "fastcgi_pass unix:/run/php/" {} \;)
     err=()
-    for f in ${fcgis[@]}; do
-        err+=($(grep -L "fastcgi_pass unix:/run/php/php${phpversion}-fpm.sock" $f))
+    for f in "${fcgis[@]}"; do
+        grep -q "fastcgi_pass unix:/run/php/php${phpversion}-fpm.sock" "$f" || err+=("$f")
     done
-    for fix in ${err[@]}; do
+    for fix in "${err[@]}"; do
         echo_progress_start "Updating PHP${phpversion} to use socket"
-        sed -i "s/fastcgi_pass .*/fastcgi_pass unix:\/run\/php\/php${phpversion}-fpm.sock;/g" $fix
+        sed -i "s/fastcgi_pass .*/fastcgi_pass unix:\/run\/php\/php${phpversion}-fpm.sock;/g" "$fix"
         echo_progress_done
     done
 

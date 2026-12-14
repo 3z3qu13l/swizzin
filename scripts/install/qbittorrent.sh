@@ -12,7 +12,7 @@
 #shellcheck source=sources/functions/fpm
 . /etc/swizzin/sources/functions/fpm
 
-users=($(_get_user_list))
+mapfile -t users < <(_get_user_list)
 
 if [[ -n $1 ]]; then
     user=$1

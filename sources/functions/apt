@@ -262,7 +262,7 @@ apt_install() {
         apt_uninstalled=()
         for package in ${_apt_packages[@]}; do
             if ! check_installed $package; then
-                apt_uninstalled+=($package)
+                apt_uninstalled+=("$package")
             fi
         done
         _apt_packages=("${apt_uninstalled[@]}")

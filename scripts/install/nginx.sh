@@ -132,7 +132,7 @@ elif [[ -f /install/.nextcloud.lock && ! -f /etc/nginx/apps/nextcloud.conf ]]; t
     echo_warn "Nextcloud's nginx config was not kept: Nextcloud is blocked. Run box remove nextcloud, then box install nextcloud"
 fi
 
-locks=($(find /usr/local/bin/swizzin/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r))
+mapfile -t locks < <(find /usr/local/bin/swizzin/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r)
 for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then
@@ -151,8 +151,6 @@ else
     echo_error "nginx refused its config (above) and was not restarted: fix it, then run systemctl restart nginx"
 fi
 
-#shellcheck source=sources/functions/php
-. /etc/swizzin/sources/functions/php
 restart_php_fpm
 
 echo_success "Nginx installed"

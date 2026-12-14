@@ -273,7 +273,7 @@ function _choices() {
         done
         rm -f /root/guis
     fi
-    allapps=($(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d "." -f 1 | sort -d))
+    mapfile -t allapps < <(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d "." -f 1 | sort -d)
     for i in "${allapps[@]}"; do
         if ! grep -qx "$i" "$results"; then
             extras+=("$i" '""')

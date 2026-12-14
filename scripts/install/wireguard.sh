@@ -173,7 +173,7 @@ if [[ -z $wgiface && -n $WIREGUARD_INTERFACE ]]; then
 fi
 if [[ -z $wgiface ]]; then
     defiface=$(route | grep '^default' | grep -o '[^ ]*$')
-    IFACES=($(ip link show | grep -i broadcast | grep UP | grep qlen | cut -d: -f 2 | cut -d@ -f 1 | sed -e 's/ //g'))
+    mapfile -t IFACES < <(ip link show | grep -i broadcast | grep UP | grep qlen | cut -d: -f 2 | cut -d@ -f 1 | sed -e 's/ //g')
     _defiface_confirm
     # no terminal: select reads nothing and leaves it empty
     if [[ -z $wgiface ]]; then
@@ -199,7 +199,7 @@ _install_wg || {
 }
 echo "$wgiface" > /install/.wireguard.lock
 
-users=($(_get_user_list))
+mapfile -t users < <(_get_user_list)
 started=
 for u in ${users[@]}; do
     _mkconf_wg && started=1

@@ -22,14 +22,14 @@
 #shellcheck source=sources/functions/fpm
 . /etc/swizzin/sources/functions/fpm
 
-users=($(_get_user_list))
+mapfile -t users < <(_get_user_list)
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 
 if [[ -n $1 ]]; then
-    users=($1)
+    users=("$1")
     _dconf || exit 1
     if [[ -f /install/.nginx.lock ]]; then
-        bash /etc/swizzin/scripts/nginx/deluge.sh $users
+        bash /etc/swizzin/scripts/nginx/deluge.sh "$1"
         systemctl reload nginx
     fi
     exit 0
