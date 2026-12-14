@@ -477,7 +477,7 @@ WebUI\RootFolder=
 WebUI\SecureCookie=true
 WebUI\ServerDomains=*
 WebUI\SessionTimeout=3600
-WebUI\UseUPnP=true
+WebUI\UseUPnP=false
 WebUI\Username=${user}
 QBTCONF
         echo_error "Cannot write the qBittorrent config of ${user}"
