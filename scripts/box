@@ -288,14 +288,18 @@ function _help() {
     spacing=$(echo $'\t' | pr -Te15)
 
     echo -e "Usage:\t$(basename $0)"
-    echo -e "\t$(basename $0) [ install | remove | upgrade ] ${bold}pkg1${normal} [ pkg2 ... ]"
-    echo -e "\t$(basename $0) [ adduser | deluser | chpasswd ] ${bold}username${normal} [ password ]"
+    echo -e "\t$(basename $0) [ install | remove ] ${bold}pkg1${normal} [ pkg2 ... ]"
+    echo -e "\t$(basename $0) upgrade [ --dev ] ${bold}pkg1${normal} [ pkg2 ... ] | --all"
+    echo -e "\t$(basename $0) [ adduser | chpasswd ] ${bold}username${normal} [ password ]"
+    echo -e "\t$(basename "$0") deluser ${bold}username${normal}"
     echo -e "\t$(basename "$0") [ fix-downloads ] ${bold}username${normal}"
     echo -e "\t$(basename "$0") [ media-access ] ${bold}app${normal} ${bold}folder${normal}"
     echo -e "\t$(basename $0) [ test ] [ ${bold}pkg1${normal} ... ]"
-    echo -e "\t$(basename $0) [ list | update | rtx | uninstall ]"
+    echo -e "\t$(basename $0) update [ --dev ]"
+    echo -e "\t$(basename $0) [ list | rtx | uninstall ]"
     echo
     echo -e "Note: install, remove, upgrade and test take package names. List and update take none\n" | fmt --goal=66 --tagged-paragraph
+    echo -e "Add --test to install, remove, upgrade, update or adduser to run box test on every installed package once it is done (a /etc/swizzin/.test.lock file does it after every command)\n" | fmt --goal=66 --tagged-paragraph
     echo
     printf "${sgformat}" "install"
     echo -e "The install function requires at least one package name as an argument but will accept multiples" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
@@ -306,7 +310,7 @@ function _help() {
     echo -e "               Example: box remove quassel syncthing znc" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "upgrade"
-    echo -e "Runs the associated upgrade script." | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "Runs box update first (with --dev: without git), then the associated upgrade script." | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               Example: box upgrade plex ombi" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               box upgrade --all upgrades every installed package except rtorrent, qbittorrent, deluge, nginx and syncthing" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
@@ -334,7 +338,8 @@ function _help() {
     echo -e "               Example: box media-access plex /home/user/media" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "update"
-    echo -e "The update command will update your local swizzin repository to the latest version and run important update scripts" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "The update command will update your local swizzin repository to the latest version and run important update scripts. It checks out master and resets /etc/swizzin to it, local changes included" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "               box update --dev runs the update scripts of /etc/swizzin as it is, without git (as a /etc/swizzin/.dev.lock file does every time)" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "list"
     echo -e "The list command will list packages available to be managed by box" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"

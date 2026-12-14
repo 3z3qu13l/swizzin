@@ -16,6 +16,7 @@ New installs get all of them. On an existing server, `box update` adds only BBR;
 | `Restart=always` | `rtorrent@.service` | systemd starts rTorrent again 10 seconds after a crash. | No |
 | `pieces.memory.max.set` | `~/.rtorrent.rc` | A quarter of the RAM for each user's rTorrent, from 256 MB to 4 GB, instead of a fixed default that ignores the RAM. | No |
 | `pieces.hash.on_completion.set = no` | `~/.rtorrent.rc` | No second full read of each finished download. | No |
+| `DefaultLimitNOFILE=500000` | `/etc/systemd/system.conf` | `setup.sh` appends this line, which systemd applies to its services after a reboot: a higher limit of open files and sockets for each service, rTorrent included. | No |
 
 On a server installed before these settings, add the rTorrent lines yourself (1024M is a quarter of 4 GB of RAM; rTorrent reads them at its next restart):
 
@@ -172,6 +173,6 @@ These come up in generic server tuning guides. On the example server they were a
 | `vm.swappiness = 10` | Seeding reads come from the page cache, the RAM that holds recently read files. The default of 60 keeps that cache by moving idle program memory to swap. |
 | ZRAM | Useful when RAM runs short. A seedbox keeps most of its RAM as cache, which the kernel frees on demand. |
 | Changing the I/O scheduler | Debian and Ubuntu already pick `mq-deadline` for hard disks and `none` for NVMe. |
-| `LimitNOFILE` or `nofile` limits | On the example server, systemd already allows rTorrent 500 000 open files and sockets, and rTorrent keeps up to 4096 files open. Check with `systemctl show rtorrent@<user> -p LimitNOFILE`. |
+| `LimitNOFILE` or `nofile` limits | `setup.sh` already sets systemd's `DefaultLimitNOFILE=500000` (above), and rTorrent keeps up to 4096 files open. Check with `systemctl show rtorrent@<user> -p LimitNOFILE`. |
 | `net.core.somaxconn`, `tcp_tw_reuse`, keepalive timers | They help web servers with thousands of short connections. Peer connections are few and last long. |
 | `tuned` profiles | They mostly change CPU power saving and the generic settings above, built for databases and web servers. |
