@@ -61,7 +61,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 3. **Check your memory**: open the checklists whose subject touches the diff and apply them.
 4. **Verify what can be verified**:
    - Run `python -m pre_commit run --all-files`: it replays the CI, on every file, with its pinned versions. On Windows, pip installs `shellcheck`, `shfmt` and `pre-commit` in the Python user `Scripts` folder, which is not on the PATH: a failing `which` does not mean they are missing.
-   - For warnings below `error`, run `shellcheck` from that folder without `--severity`.
+   - Run `shellcheck -S warning` from that folder on every changed script and helper, on `master` and on the branch, and report both counts. A new warning is a finding; so is a `# shellcheck disable` without a reason or wider than the command it needs.
    - Mark each finding **verified** (read, tested) or **assumed**.
 5. **Return the report.**
 

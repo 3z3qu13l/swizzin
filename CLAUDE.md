@@ -8,6 +8,8 @@ In this repository the review agent is the **`review`** subagent (`.claude/agent
 
 Before every `git push` (first push, fix commits, review fixes), run `python -m pre_commit run --all-files` after committing, and push only when it passes (plus `python -m unittest discover -s tests/python` when Python changed): it is the CI's own check, on every file (CONTRIBUTING, "Before pushing"). A brief given to an agent that writes code asks for the same command, not `bash -n` and `shfmt` alone.
 
+Code changes add no shellcheck warning: `shellcheck -S warning` on each changed file reports none (CONTRIBUTING, "Before pushing"); a brief given to an agent that writes code asks for it too.
+
 PR title **and description** in **English**, like commit messages. The title follows the commit format (`fix(app): …`, `feat: …`).
 
 ## Adding or removing an application
