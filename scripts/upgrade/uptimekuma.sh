@@ -11,5 +11,7 @@ if [[ ! -f /install/.uptimekuma.lock ]]; then
     exit 1
 fi
 
+# the build takes minutes: not for the version already there
+release_up_to_date "Uptime Kuma" louislam/uptime-kuma "$(node_package_field "$uptimekuma_dir/package.json" version)" "$uptimekuma_dir" && exit 0
 uptimekuma_download_latest
 echo_success "Uptime Kuma upgraded"

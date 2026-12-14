@@ -24,7 +24,8 @@ if [[ -z $latestversion ]]; then
     echo_error "Could not read the latest NZBHydra version from ${latest}"
     exit 1
 fi
-if [[ -z $localversion ]] || dpkg --compare-versions ${localversion#v} lt ${latestversion#v}; then
+# nzbhydra2.old: kept by an upgrade that did not start, installed again
+if [[ -z $localversion || -d /opt/nzbhydra2.old ]] || dpkg --compare-versions ${localversion#v} lt ${latestversion#v}; then
     echo_progress_start "Upgrading NZBHydra to ${latestversion}"
     # downloaded first, so a failed download leaves the current install in place
     archive=$(mktemp) || exit 1

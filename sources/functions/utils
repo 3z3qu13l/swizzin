@@ -1,9 +1,9 @@
 #!/bin/bash
-# Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
-# nginx reload and compression, root-owned build trees, build resources, wait for an HTTP answer, release swap with
-# rollback, deletion as a user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin and their
-# download, app docs links, exec /tmp for builds, temporary paths and swap removed on exit, apps kept off the network
-# during their first start
+# Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release and whether
+# it is installed, nginx reload and compression, root-owned build trees, build resources, wait for an HTTP answer,
+# release swap with rollback, deletion as a user, unit removal, rival apps, per-user binary apps, release binaries in
+# /usr/bin and their download, app docs links, exec /tmp for builds, temporary paths and swap removed on exit, apps kept
+# off the network during their first start
 
 # Installs unrar (and rar where the distribution has it), on amd64 and arm64
 function install_rar() {
@@ -122,6 +122,21 @@ function github_latest_version() {
     url=$(curl -fsSLI --connect-timeout 10 --max-time 30 -o /dev/null -w '%{url_effective}' "https://github.com/${1}/releases/latest") || return 1
     [[ $url == */releases/tag/* ]] || return 1
     echo "${url##*/}"
+}
+
+# release_up_to_date <name> <owner/repo> <installed version> [<dir>]: true, after saying so, when the repo's latest
+# release tag is the installed version (a leading v ignored on both). False when it is not, nothing is installed, GitHub
+# cannot be reached, or <dir>.old exists (release_swap kept a new version that did not start): the upgrade then goes on
+# and reports its own errors
+function release_up_to_date() {
+    local latest
+    if [[ -n $4 && -d $4.old ]]; then
+        echo_warn "${1}: ${4}.old is still there after an upgrade that did not start, installing the latest release again (this deletes ${4}.old)"
+        return 1
+    fi
+    latest=$(github_latest_version "$2") || return 1
+    [[ -n $3 && ${latest#[vV]} == "${3#[vV]}" ]] || return 1
+    echo_info "$1 is already at ${latest#[vV]}, its latest release"
 }
 
 # github_release_asset <owner/repo> <regex>: prints the first download URL of the latest release matching the regex (grep -E). Nothing, and a failure, when there is none
@@ -270,7 +285,7 @@ function release_swap() {
         if ! "$answers"; then
             # without a copy of the data the old version would open data the new one may have migrated
             if [[ ! -d ${dir}.old || -z $backup ]]; then
-                echo_error "${name} ${version} did not start (journalctl -u ${unit}), and there is no copy of its data to go back with: the previous version stays in ${dir}.old"
+                echo_error "${name} ${version} did not start (journalctl -u ${unit}), and there is no copy of its data to go back with: the previous version stays in ${dir}.old. To go back to it anyway: systemctl stop ${unit}; rm -rf ${dir}; mv ${dir}.old ${dir}; systemctl start ${unit}"
                 exit 1
             fi
             systemctl stop "$unit"
@@ -355,16 +370,12 @@ function disable_rival_apps() {
 # upgrade_peruser_app <app> <owner/repo>: unless /install/.<app>.tag (written by <app>_download_latest) already holds the repo's
 # latest release tag, downloads that release with <app>_download_latest (sources/functions/<app>), then restarts <app>@<user> of every user
 function upgrade_peruser_app() {
-    local app=$1 repo=$2 user tag tagfile="/install/.${1}.tag"
+    local app=$1 repo=$2 user
     if [[ ! -f /install/.${app}.lock ]]; then
         echo_error "${app} doesn't appear to be installed!"
         exit 1
     fi
-    tag=$(github_latest_version "$repo")
-    if [[ -n $tag && $(cat "$tagfile" 2> /dev/null) == "$tag" ]]; then
-        echo_info "${app} is already at ${tag}, its latest release"
-        return 0
-    fi
+    release_up_to_date "$app" "$repo" "$(cat "/install/.${app}.tag" 2> /dev/null)" && return 0
     #shellcheck source=/dev/null
     . /etc/swizzin/sources/functions/"$app"
     "${app}_download_latest"

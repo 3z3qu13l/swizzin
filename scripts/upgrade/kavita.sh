@@ -11,7 +11,9 @@ if [[ ! -f /install/.kavita.lock ]]; then
     exit 1
 fi
 
-kavita_download_latest
-# an install that could not make the master its admin left Kavita closed: retried here
+up_to_date=
+release_up_to_date Kavita Kareadita/Kavita "$(cat "$kavita_dir/.swizzin-version" 2> /dev/null)" && up_to_date=1
+[[ -n $up_to_date ]] || kavita_download_latest
+# an install that could not make the master its admin left Kavita closed: retried here, also when up to date
 kavita_create_admin
-echo_success "Kavita upgraded"
+[[ -n $up_to_date ]] || echo_success "Kavita upgraded"
