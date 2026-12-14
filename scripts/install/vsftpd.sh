@@ -12,6 +12,9 @@
 
 apt_install vsftpd ssl-cert
 
+# TLS 1.2 at least: ssl_tlsv1=NO turns TLS 1.0 off. vsftpd 3.0.5 (Debian 13, Ubuntu) has TLS 1.1 off by default;
+# 3.0.3 (Debian 12) has no option for TLS 1.1, and refuses to start on one it does not know (ssl_tlsv1_1)
+
 echo_progress_start "Configuring vsftpd"
 cat > /etc/vsftpd.conf << VSC
 listen=NO
@@ -32,6 +35,9 @@ rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key
 ssl_enable=YES
 force_local_logins_ssl=YES
 force_local_data_ssl=YES
+ssl_sslv2=NO
+ssl_sslv3=NO
+ssl_tlsv1=NO
 pam_service_name=vsftpd
 secure_chroot_dir=/var/run/vsftpd/empty
 
