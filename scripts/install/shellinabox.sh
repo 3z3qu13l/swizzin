@@ -33,15 +33,21 @@ SIAB
 
 systemctl daemon-reload -q
 systemctl enable -q shellinabox 2>&1 | tee -a $log
-systemctl start shellinabox >> $log 2>&1
-echo_progress_done "Configured and restarted"
+echo_progress_done "Configured"
 
+# before the start: nginx/shellinabox.sh puts it on 127.0.0.1 only, and only restarts it when it already runs
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
     bash /usr/local/bin/swizzin/nginx/shellinabox.sh
     systemctl reload nginx
     echo_progress_done
-else
+fi
+
+echo_progress_start "Starting shellinabox"
+systemctl start shellinabox >> $log 2>&1
+echo_progress_done "Started"
+
+if [[ ! -f /install/.nginx.lock ]]; then
     if grep -q '^SHELLINABOX_ARGS=".*--localhost-only' /etc/default/shellinabox 2> /dev/null; then
         echo_info "Shellinabox only answers this server, on 127.0.0.1:4200: remove --localhost-only from SHELLINABOX_ARGS in /etc/default/shellinabox to reach it on port 4200"
     else

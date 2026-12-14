@@ -56,7 +56,12 @@ _add_users() {
 
         # its default (legacy) base URL mode only works behind a proxy that strips /autobrr/: the root on its own port
         base_url=/
-        [[ -f /install/.nginx.lock ]] && base_url=/autobrr/
+        host=0.0.0.0
+        # behind nginx from its first start: nginx/autobrr.sh only moves an autobrr installed before nginx
+        if [[ -f /install/.nginx.lock ]]; then
+            base_url=/autobrr/
+            host=127.0.0.1
+        fi
 
         _as_user "$user" mkdir -p "/home/$user/.config/autobrr/"
 
@@ -66,7 +71,7 @@ _add_users() {
 #
 # Default: "localhost"
 #
-host = "0.0.0.0"
+host = "${host}"
 # Port
 #
 # Default: 8989
