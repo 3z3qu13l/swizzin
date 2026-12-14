@@ -31,12 +31,21 @@ wget --timeout=30 --tries=3 -O "$archive" "https://github.com/MediaBrowser/Emby.
 echo_progress_done "Installer downloaded"
 
 echo_progress_start "Installing emby package"
+# the package starts it: its wizard answers no other machine until the master is its admin
+firststart_offline emby-server
 dpkg -i "$archive" >> $log 2>&1 || {
     echo_error "Failed to install package"
     exit 1
 }
 echo_progress_done "Emby package installed"
 
+echo_progress_start "Starting Emby"
+systemctl restart emby-server > /dev/null 2>&1
+echo_progress_done
+#shellcheck source=sources/functions/emby
+. /etc/swizzin/sources/functions/emby
+emby_finish_wizard
+# after the wizard: /emby/ has no site password, and nginx reaches Emby from 127.0.0.1
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Setting up Emby nginx configuration"
     bash /usr/local/bin/swizzin/nginx/emby.sh
@@ -45,13 +54,7 @@ if [[ -f /install/.nginx.lock ]]; then
 else
     echo_info "Emby will run on port 8096"
 fi
-
-echo_progress_start "Starting Emby"
-systemctl restart emby-server > /dev/null 2>&1
-echo_progress_done
-#shellcheck source=sources/functions/emby
-. /etc/swizzin/sources/functions/emby
-emby_finish_wizard
+firststart_online emby-server
 touch /install/.emby.lock
 echo_success "Emby installed"
 echo_info "Emby reads none of your folders yet. For each library folder, run: box media-access emby <folder>"

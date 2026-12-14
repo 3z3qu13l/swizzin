@@ -20,7 +20,13 @@ EOF
     apt_install webmin
 }
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+# the package starts it on every address: no other machine reaches it until nginx's settings are in
+firststart_offline webmin
 _install_webmin
+# a run after an install that did not finish: apt finds the package installed and starts nothing
+systemctl enable -q --now webmin
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
     bash /etc/swizzin/scripts/nginx/webmin.sh
@@ -30,6 +36,7 @@ else
     echo_warn_open Webmin "https://<your server>:10000"
     echo_warn "Any account with sudo logs in to it as root, outside of sshd's rules (AllowUsers, PermitRootLogin, keys only)"
 fi
+firststart_online webmin
 
 echo_success "Webmin installed"
 echo_info "Please use any account with sudo permissions to log in"

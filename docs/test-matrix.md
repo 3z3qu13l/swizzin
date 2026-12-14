@@ -27,6 +27,7 @@ Run the server with **two users**: the master and a second one added with `box a
 - [ ] The web page opens (Web column) and asks for a login. The master's name and password work.
 - [ ] The app's main feature works once (add a torrent, scan a library, search an indexer…).
 - [ ] No password shows in `/root/logs/swizzin.log` or in `ps aux` while it runs.
+- [ ] Medusa, SickChill, SickGear, NZBHydra, Sonarr, Radarr, Lidarr, Prowlarr, calibre-web, Jellyfin, Emby (unit `emby-server`), Shell In A Box and Webmin: another machine cannot reach the app's port (nor, for Jellyfin, Emby and calibre-web, its nginx page) while the install runs, and `journalctl -b | grep -i 'BPF/cgroup firewalling'` is empty; once it ends, `/etc/systemd/system/<unit>.service.d/swizzin-firststart.conf` is gone and the app answers again. Stopped with Ctrl+C after the app has started, the install stops the unit, warns, and leaves the drop-in; `box install <app>` again deletes it.
 - [ ] Without nginx installed: the app is on its own port, or the install refuses with a clear message ("needs nginx" in the notes).
 - [ ] Unattended: the questions can be answered by the environment variables in the Env column (see `unattended.example.env`).
 

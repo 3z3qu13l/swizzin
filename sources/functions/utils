@@ -2,7 +2,8 @@
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
 # nginx reload and compression, root-owned build trees, build resources, wait for an HTTP answer, release swap with
 # rollback, deletion as a user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin and their
-# download, app docs links, exec /tmp for builds, temporary paths removed on exit
+# download, app docs links, exec /tmp for builds, temporary paths removed on exit, apps kept off the network during
+# their first start
 
 # Installs unrar (and rar where the distribution has it), on amd64 and arm64
 function install_rar() {
@@ -307,7 +308,7 @@ function rm_as_user() {
 }
 
 # remove_unit <unit>...: stops and disables each service, clears its failed state, deletes
-# /etc/systemd/system/<unit>.service, then reloads systemd once
+# /etc/systemd/system/<unit>.service and a drop-in left by firststart_offline, then reloads systemd once
 function remove_unit() {
     local unit
     for unit in "$@"; do
@@ -315,6 +316,7 @@ function remove_unit() {
         # a unit that failed, or exited non-zero when stopped, would stay listed in systemctl --failed
         systemctl reset-failed "$unit" >> "$log" 2>&1
         rm -f /etc/systemd/system/"$unit".service
+        firststart_drop "$unit"
     done
     systemctl daemon-reload
 }
@@ -513,9 +515,51 @@ function tmp_exit_trap() {
 # tmp_exit: the EXIT trap of tmp_exec and tmp_cleanup_add: restores /tmp, removes the registered paths. A script that
 # sets its own EXIT trap must call tmp_exit in it, and put back `trap tmp_exit EXIT` rather than `trap - EXIT`
 function tmp_exit() {
+    local unit
     tmp_exec_restore
     if [[ ${#tmp_cleanup_paths[@]} -gt 0 ]]; then
         rm -rf "${tmp_cleanup_paths[@]}"
         tmp_cleanup_paths=()
     fi
+    # an install that ended before firststart_online: its app may be on its defaults, with no login. The drop-in stays:
+    # still enabled, the app starts again at boot, closed to the network
+    for unit in "${firststart_units[@]}"; do
+        systemctl -q is-active "$unit" && systemctl stop "$unit"
+        echo_warn "The install did not finish: ${unit} is stopped, and only this server reaches it while /etc/systemd/system/${unit}.service.d/swizzin-firststart.conf exists. Running its install again deletes that file"
+    done
+    firststart_units=()
+}
+
+# firststart_offline <unit>: from the unit's next start until firststart_online, only this server reaches it and it
+# reaches only this server (a systemd drop-in, IPAddressDeny), while the install sets the login and address of an app
+# that starts on its defaults. A unit of a package goes offline before apt installs it. If the script ends first,
+# tmp_exit stops the unit and leaves the drop-in, which a new run writes again
+function firststart_offline() {
+    firststart_units+=("$1")
+    tmp_exit_trap
+    # without cgroup v2 (some containers) systemd ignores IPAddressDeny, with only a log line
+    [[ -f /sys/fs/cgroup/cgroup.controllers ]] ||
+        echo_warn "This server has no cgroup v2: ${1} is open to the network on its defaults until the install has set its login"
+    mkdir -p "/etc/systemd/system/$1.service.d"
+    printf '%s\n' '[Service]' 'IPAddressDeny=any' 'IPAddressAllow=localhost' > "/etc/systemd/system/$1.service.d/swizzin-firststart.conf"
+    systemctl daemon-reload
+}
+
+# firststart_online <unit>: takes the drop-in of firststart_offline away and restarts the unit if it runs
+function firststart_online() {
+    local unit kept=()
+    for unit in "${firststart_units[@]}"; do
+        [[ $unit == "$1" ]] || kept+=("$unit")
+    done
+    firststart_units=("${kept[@]}")
+    firststart_drop "$1"
+    systemctl daemon-reload
+    systemctl try-restart "$1"
+}
+
+# firststart_drop <unit>: deletes the drop-in of firststart_offline, and its folder if it is then empty (no daemon-reload)
+function firststart_drop() {
+    rm -f "/etc/systemd/system/$1.service.d/swizzin-firststart.conf"
+    rmdir "/etc/systemd/system/$1.service.d" 2> /dev/null
+    return 0
 }

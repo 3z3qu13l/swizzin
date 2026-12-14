@@ -22,6 +22,9 @@ check_service() {
     local unit=$1 started up
     fresh_until=0
     [[ $unit =~ \.(service|socket|timer|path|mount|target)$ ]] || unit+=.service
+    # left by an install that was killed before it ended (firststart_offline)
+    [[ -f /etc/systemd/system/$unit.d/swizzin-firststart.conf ]] &&
+        echo_warn "Only this server reaches $unit while /etc/systemd/system/$unit.d/swizzin-firststart.conf exists: an install did not finish. Delete it if the app has its login, then systemctl daemon-reload and systemctl restart $unit"
     systemctl -q is-active "$1" || {
         # shellcheck disable=SC2154 # log is exported by globals.sh
         systemctl status "$1" >> $log 2>&1

@@ -57,6 +57,8 @@ RestartSec=10
 WantedBy=multi-user.target
 SCSD
 
+# its port answers no other machine until the install has set its login and address
+firststart_offline sickchill
 systemctl enable -q --now sickchill 2>&1 | tee -a $log
 echo_progress_done "Sickchill started"
 
@@ -77,6 +79,7 @@ if [[ -f /install/.nginx.lock ]]; then
 else
     echo_info "SickChill will run on port 8081"
 fi
+firststart_online sickchill
 
 echo_success "SickChill installed"
 touch /install/.sickchill.lock

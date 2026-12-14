@@ -48,6 +48,8 @@ RestartSec=10
 WantedBy=multi-user.target
 MSD
 
+# its port answers no other machine until the install has set its login and address
+firststart_offline medusa
 systemctl enable -q --now medusa 2>&1 | tee -a $log
 echo_progress_done "Medusa started"
 
@@ -68,6 +70,7 @@ if [[ -f /install/.nginx.lock ]]; then
 else
     echo_info "Medusa will run on port 8081"
 fi
+firststart_online medusa
 
 echo_success "Medusa installed"
 touch /install/.medusa.lock

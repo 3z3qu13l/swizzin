@@ -81,6 +81,8 @@ echo "deb [signed-by=/usr/share/keyrings/jellyfin-archive-keyring.gpg arch=$(_os
 #
 # install jellyfin (it pulls its own jellyfin-ffmpeg) using apt functions.
 apt_update #forces apt refresh
+# the package starts it: its wizard answers no other machine until the master is its admin
+firststart_offline jellyfin
 apt_install jellyfin
 
 #
@@ -90,20 +92,6 @@ out=$(_media_acl jellyfin "/home/${username}/.ssl" rX 2>&1) || echo_warn "Jellyf
 
 chown jellyfin:jellyfin /etc/jellyfin/network.xml
 chown jellyfin:adm /etc/jellyfin
-#
-# Configure the nginx proxypass using positional parameters.
-if [[ -f /install/.nginx.lock ]]; then
-    #shellcheck source=sources/functions/nginx
-    . /etc/swizzin/sources/functions/nginx
-    bash /usr/local/bin/swizzin/nginx/jellyfin.sh
-    if nginx_config_ok; then
-        systemctl reload nginx
-    else
-        echo_warn "nginx refused its config (above) and was not reloaded: fix it, then run systemctl reload nginx"
-    fi
-else
-    echo_info "Jellyfin will run on port 8920"
-fi
 #
 # Restart the jellyfin service to make sure our changes take effect. Enabled too: after a box remove that kept the
 # library, the package would leave it disabled
@@ -116,6 +104,24 @@ if systemctl -q is-active jellyfin; then
 else
     echo_warn "Jellyfin is not running: once it is, run box update to close its first-run wizard"
 fi
+# stopped before the drop-in goes: a restart right after the nginx script's start waits for its stop timeout, then kills it
+systemctl stop jellyfin
+firststart_online jellyfin
+#
+# after the wizard: /jellyfin has no site password, and nginx reaches Jellyfin from 127.0.0.1
+if [[ -f /install/.nginx.lock ]]; then
+    #shellcheck source=sources/functions/nginx
+    . /etc/swizzin/sources/functions/nginx
+    bash /usr/local/bin/swizzin/nginx/jellyfin.sh
+    if nginx_config_ok; then
+        systemctl reload nginx
+    else
+        echo_warn "nginx refused its config (above) and was not reloaded: fix it, then run systemctl reload nginx"
+    fi
+else
+    echo_info "Jellyfin will run on port 8920"
+fi
+systemctl start jellyfin
 #
 # This file is created after installation to prevent reinstalling. You will need to remove the app first which deletes this file.
 touch /install/.jellyfin.lock

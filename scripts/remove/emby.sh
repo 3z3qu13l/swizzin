@@ -13,6 +13,7 @@ fi
 # before the purge: it may delete the account, and its entries would stay under its uid, for the next account to get it
 _media_access_drop emby >> "$log" 2>&1
 rm -rf /opt/emby-server
+firststart_drop emby-server
 # its library database, metadata and settings stay, with the account that owns them, unless the master asks;
 # EMBY_PURGE=yes answers without a question
 if [[ $EMBY_PURGE == yes ]] || { [[ -z $EMBY_PURGE ]] && ask "Delete Emby's library database, metadata and settings in /var/lib/emby?" N; }; then

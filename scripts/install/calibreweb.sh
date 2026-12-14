@@ -185,7 +185,6 @@ _setup_calibreweb() {
         echo_error "Could not set calibreweb's admin password, see $log. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
         exit 1
     }
-    systemctl start calibreweb
     echo_progress_done
     if [[ -z $library ]]; then
         echo_warn "calibreweb cannot read a Calibre library in $CALIBRE_LIBRARY_PATH: set it in its Admin page, Edit Calibre Database Configuration"
@@ -196,9 +195,15 @@ _setup_calibreweb() {
 _install_dependencies_calibreweb
 _install_calibreweb
 _install_kepubify
+# its port answers no other machine until the install has set the admin password (admin123 before)
+firststart_offline calibreweb
 _systemd_calibreweb
-_nginx_calibreweb
 _setup_calibreweb
+# after the password: /calibreweb has no site password, and nginx reaches calibre-web from 127.0.0.1
+_nginx_calibreweb
+# while it is stopped: a restart right after a start waits for its stop timeout, then kills it
+firststart_online calibreweb
+systemctl start calibreweb
 
 touch /install/.calibreweb.lock
 echo_success "calibreweb installed"

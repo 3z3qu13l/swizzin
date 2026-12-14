@@ -7,6 +7,11 @@
 # Licensed under GNU General Public License v3.0 GPL-3
 #################################################################################
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
+# the package starts it on every address: no other machine reaches it until it has its settings
+firststart_offline shellinabox
 apt_install shellinabox
 
 echo_progress_start "Configuring shellinabox"
@@ -46,6 +51,7 @@ fi
 
 echo_progress_start "Starting shellinabox"
 systemctl start shellinabox >> $log 2>&1
+firststart_online shellinabox
 echo_progress_done "Started"
 
 if [[ ! -f /install/.nginx.lock ]]; then

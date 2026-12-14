@@ -49,7 +49,8 @@ RestartSec=10
 [Install]
 WantedBy=multi-user.target
 SRS
-systemctl daemon-reload
+# its port answers no other machine until the install has set its login and address
+firststart_offline sickgear
 systemctl enable -q --now sickgear 2>&1 | tee -a $log
 sleep 5
 # Restart because first start doesn't always generate the config.ini
@@ -75,6 +76,7 @@ if [[ -f /install/.nginx.lock ]]; then
 else
     echo_info "SickGear will run on port 8081"
 fi
+firststart_online sickgear
 
 echo_success "Sickgear installed"
 touch /install/.sickgear.lock
