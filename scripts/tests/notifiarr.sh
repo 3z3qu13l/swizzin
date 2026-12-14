@@ -7,7 +7,7 @@
 
 check_service "notifiarr" || BAD=true
 echo_log_only "Checking if notifiarr answers on its port"
-curl -sSf "http://127.0.0.1:$(notifiarr_port)/notifiarr/" -o /dev/null >> "$log" 2>&1 || {
+curl -sSf --connect-timeout 10 --max-time 30 "http://127.0.0.1:$(notifiarr_port)/notifiarr/" -o /dev/null >> "$log" 2>&1 || {
     echo_warn "Querying http://127.0.0.1:$(notifiarr_port)/notifiarr/ failed"
     BAD=true
 }

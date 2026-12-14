@@ -8,7 +8,7 @@
 
 check_service "requestrr" || BAD=true
 echo_log_only "Checking if Requestrr answers on $(_requestrr_url)"
-curl -sSf "$(_requestrr_url)/api/auth/registration" -o /dev/null >> "$log" 2>&1 || {
+curl -sSf --connect-timeout 10 --max-time 30 "$(_requestrr_url)/api/auth/registration" -o /dev/null >> "$log" 2>&1 || {
     echo_warn "Querying $(_requestrr_url) failed"
     BAD=true
 }
