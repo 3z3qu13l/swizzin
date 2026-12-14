@@ -91,6 +91,21 @@ function _undo_wg() {
 }
 
 function _mkconf_wg() {
+    local uid port subnet
+    uid=$(id -u "$u")
+    # the port is 50000 + uid, as 5<uid> gave for older installs, and must stay under 65536
+    if ((uid < 1000 || uid > 15535)); then
+        echo_error "WireGuard needs a uid from 1000 to 15535, $u has $uid: Wireguard is not set up for $u"
+        return 1
+    fi
+    port=$((50000 + uid))
+    # older installs gave 10.<uid without its last digit>.<last digit>: kept below 2560, where it is a valid
+    # address. Above, 10.<uid / 256>.<uid % 256>, from 10.10 to 10.60: never one of those
+    if ((uid < 2560)); then
+        subnet=10.$((uid / 10)).$((uid % 10)).
+    else
+        subnet=10.$((uid / 256)).$((uid % 256)).
+    fi
     echo_progress_start "Configuring Wireguard for $u"
 
     serverpriv=$(wg genkey)
@@ -109,9 +124,6 @@ function _mkconf_wg() {
     echo "$peerpriv" | _as_user "$u" tee /home/$u/.wireguard/client/$u.key > /dev/null
     echo "$peerpub" | _as_user "$u" tee /home/$u/.wireguard/client/$u.pub > /dev/null
 
-    net=$(id -u $u | cut -c 1-3)
-    sub=$(id -u $u | rev | cut -c 1 | rev)
-    subnet=10.$net.$sub.
     wg_written+=("$(id -u $u)")
     cat > "/etc/wireguard/wg$(id -u "$u").conf" << EOWGS
 [Interface]
@@ -119,7 +131,7 @@ Address = ${subnet}1
 SaveConfig = true
 PostUp = iptables -A FORWARD -i wg$(id -u $u) -j ACCEPT; iptables -A FORWARD -i wg$(id -u $u) -o $wgiface -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -A FORWARD -i $wgiface -o wg$(id -u $u) -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -t nat -A POSTROUTING -o $wgiface -s ${subnet}0/24 -j SNAT --to-source $ip
 PostDown = iptables -D FORWARD -i wg$(id -u $u) -j ACCEPT; iptables -D FORWARD -i wg$(id -u $u) -o $wgiface -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -D FORWARD -i $wgiface -o wg$(id -u $u) -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -t nat -D POSTROUTING -o $wgiface -s ${subnet}0/24 -j SNAT --to-source $ip
-ListenPort = 5$(id -u $u)
+ListenPort = $port
 PrivateKey = $serverpriv
 
 [Peer]
@@ -140,7 +152,7 @@ DNS = 1.1.1.1
 
 [Peer]
 PublicKey = $serverpub
-Endpoint = $ip:5$(id -u $u)
+Endpoint = $ip:$port
 AllowedIPs = 0.0.0.0/0
 
 # This is for if you're behind a NAT and
