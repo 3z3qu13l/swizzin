@@ -27,6 +27,7 @@ if [[ $JELLYFIN_PURGE == yes ]] || { [[ -z $JELLYFIN_PURGE ]] && ask "Delete Jel
     # system.xml there says the server was set up: with the database gone, a reinstall would refuse to start
     rm_if_exists /etc/jellyfin
 fi
+firststart_drop jellyfin
 rm_if_exists /var/log/jellyfin
 rm_if_exists /var/cache/jellyfin
 rm_if_exists /usr/share/jellyfin/web

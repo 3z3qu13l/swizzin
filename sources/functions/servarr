@@ -217,8 +217,9 @@ function servarr_nginx_config() {
 }
 
 # servarr_install <app>: installs an *arr app (lidarr, prowlarr, radarr, sonarr) for the master: its packages, its
-# release in /opt/<App>, its unit, started, then its nginx config or, without nginx, its own login, then its lock.
-# Fails with an error, before the lock, when a step fails or the app does not answer within 30 seconds of its first start
+# release in /opt/<App>, its unit, started off the network (firststart_offline) until its nginx config or, without
+# nginx, its own login is set, then its lock. Fails with an error, before the lock, when a step fails or the app does
+# not answer within 2 minutes of its first start
 function servarr_install() {
     local app=$1 user url archive
     _servarr_app "$app" || return 1
@@ -273,7 +274,8 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 EOF
-    systemctl -q daemon-reload
+    # its port answers no other machine until the install has set its login and address
+    firststart_offline "$app"
     systemctl enable --now -q "$app"
     echo_progress_done "${app^} service installed and enabled"
 
@@ -299,6 +301,7 @@ EOF
         servarr_login_on "$app" "$user" "$(_get_user_password "$user")" ||
             echo_warn "${app^} has no login of its own (see $log): anyone reaching port ${servarr_port} can use it. Set one in its Settings > General"
     fi
+    firststart_online "$app"
 
     touch "/install/.${app}.lock"
     echo_success "${app^} installed"

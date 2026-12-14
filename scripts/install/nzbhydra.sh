@@ -79,6 +79,8 @@ Restart=always
 WantedBy=multi-user.target
 EOH2
 
+# its port answers no other machine until the install has set its login and address
+firststart_offline nzbhydra
 systemctl enable -q --now nzbhydra 2>&1 | tee -a $log
 echo_progress_done "Service installed and nzbhydra started"
 
@@ -104,6 +106,7 @@ if [[ -f /install/.nginx.lock ]]; then
 else
     echo_info "Nzbhydra will run on port 5076"
 fi
+firststart_online nzbhydra
 
 echo_success "Nzbhydra installed"
 touch /install/.nzbhydra.lock
