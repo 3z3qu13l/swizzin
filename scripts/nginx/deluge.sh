@@ -36,19 +36,18 @@ for u in "${users[@]}"; do
         fi
     fi
 
-    if [[ ! -f /etc/nginx/conf.d/${u}.deluge.conf ]]; then
-        # Read as the user and only a number: the file is theirs and the value lands in nginx's config
-        DWPORT=$(cd / && runuser -u "$u" -- grep -oP '"port":\s*\K[0-9]+' "/home/$u/.config/deluge/web.conf" | head -n 1)
-        [[ $DWPORT =~ ^[0-9]+$ ]] || {
-            echo_warn "No Deluge web port found for $u"
-            continue
-        }
-        cat > /etc/nginx/conf.d/${u}.deluge.conf << DUPS
+    # written each time: it follows a port changed since. Read as the user and only a valid port: the file is theirs and
+    # the value lands in nginx's config
+    DWPORT=$(cd / && runuser -u "$u" -- grep -oP '"port":\s*\K[0-9]+' "/home/$u/.config/deluge/web.conf" | head -n 1)
+    _valid_port "$DWPORT" || {
+        echo_warn "No valid Deluge web port found for $u"
+        continue
+    }
+    cat > /etc/nginx/conf.d/${u}.deluge.conf << DUPS
 upstream $u.deluge {
   server 127.0.0.1:$DWPORT;
 }
 DUPS
-    fi
 
     if [[ ! -f /etc/nginx/apps/deluge.conf ]]; then
         cat > /etc/nginx/apps/deluge.conf << 'DRP'

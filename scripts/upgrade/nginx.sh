@@ -14,8 +14,8 @@ fi
 for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then
-        # the per-user upstreams in conf.d too: the app's script writes them again. Other files there stay
-        rm -f /etc/nginx/apps/$app.conf /etc/nginx/conf.d/*."$app".conf
+        # not its per-user upstreams in conf.d: the app's script rewrites them, and keeps one whose port it cannot read
+        rm -f /etc/nginx/apps/$app.conf
     fi
 done
 

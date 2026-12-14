@@ -58,18 +58,16 @@ for u in ${users[@]}; do
             echo_log_only "Activating service"
         fi
     fi
-    if [[ ! -f /etc/nginx/conf.d/${u}.transmission.conf ]]; then
-        # read as the user, who writes this file: a link must not reach what only root reads, and
-        # anything but a number would be written into nginx's config
-        RPCPORT=$(runuser -u "$u" -- jq -r '.["rpc-port"]' "$confpath")
-        if ! _valid_port "$RPCPORT"; then
-            echo_warn "The Transmission port of $u is not a number, its web interface is not set up"
-        else
-            cat > /etc/nginx/conf.d/${u}.transmission.conf << TDCONF
+    # written each time: it follows a port changed since. Read as the user, who writes this file: a link must not
+    # reach what only root reads, and anything but a number would be written into nginx's config
+    RPCPORT=$(runuser -u "$u" -- jq -r '.["rpc-port"]' "$confpath")
+    if ! _valid_port "$RPCPORT"; then
+        echo_warn "The Transmission port of $u is not a number, its web interface is not set up"
+    else
+        cat > /etc/nginx/conf.d/${u}.transmission.conf << TDCONF
 upstream ${u}.transmission {
     server 127.0.0.1:${RPCPORT};
 }
 TDCONF
-        fi
     fi
 done

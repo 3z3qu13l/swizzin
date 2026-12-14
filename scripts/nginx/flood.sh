@@ -30,19 +30,17 @@ location /flood/ {
 EOF
 
 readarray -t users < <(_get_user_list)
+# written each time: it follows a port changed since
 for user in "${users[@]}"; do
-    if [[ ! -f /etc/nginx/conf.d/${user}.flood.conf ]]; then
-        if ! FLOOD_PORT=$(flood_port "$user"); then
-            echo_warn "Could not determine flood port for ${user}, skipped"
-            continue
-        fi
-        echo_progress_start "Creating flood nginx upstream for $user"
-        cat > /etc/nginx/conf.d/${user}.flood.conf << FLUPS
+    if ! FLOOD_PORT=$(flood_port "$user"); then
+        echo_warn "Could not determine flood port for ${user}, skipped"
+        continue
+    fi
+    cat > /etc/nginx/conf.d/${user}.flood.conf << FLUPS
 upstream $user.flood {
   server 127.0.0.1:${FLOOD_PORT};
 }
 FLUPS
-    fi
 done
 
 # back on 127.0.0.1 (Flood's default) when it was installed without nginx
