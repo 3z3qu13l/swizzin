@@ -24,6 +24,7 @@ if [[ -f /install/.nginx.lock ]]; then
         echo_warn "Querying https://127.0.0.1:$(listenarr_nginx_port)/ failed"
         BAD=true
     }
+    check_nginx_auth "https://127.0.0.1:$(listenarr_nginx_port)/" || BAD=true
 fi
 
 evaluate_bad "listenarr"

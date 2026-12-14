@@ -14,6 +14,7 @@ if [[ -f /install/.nginx.lock ]]; then
         echo_warn "Querying https://127.0.0.1/sickgear/ answered $code"
         BAD=true
     fi
+    check_nginx_auth "sickgear/" || BAD=true
 else
     echo_warn "nginx not installed, cannot verify if sickgear is reachable through it. Skipping."
 fi

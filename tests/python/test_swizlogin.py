@@ -260,6 +260,149 @@ class CalibrewebChangeTest(TmpDirTest):
         self.assertEqual(self.passwords(), [('admin', 'hash:old'), ('bob', 'hash:old')])
 
 
+class CalibrewebSetAdminTest(TmpDirTest):
+    """calibreweb-set-admin sets the admin's password, and the library folder when one is given."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        security = mock.Mock(generate_password_hash=lambda p: 'hash:' + p)
+        modules = {'werkzeug': mock.Mock(security=security), 'werkzeug.security': security}
+        patcher = mock.patch.dict(sys.modules, modules)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def make_db(self, *names: str) -> Path:
+        db = self.dir / 'app.db'
+        con = sqlite3.connect(db)
+        con.execute('CREATE TABLE user (name TEXT, password TEXT)')
+        con.execute('CREATE TABLE settings (config_calibre_dir TEXT)')
+        con.execute("INSERT INTO settings VALUES ('/old')")
+        for name in names:
+            con.execute("INSERT INTO user VALUES (?, 'old')", (name,))
+        con.commit()
+        con.close()
+        return db
+
+    def test_sets_the_admin_and_the_library(self) -> None:
+        db = self.make_db('admin', 'bob')
+        swizlogin.calibreweb_set_admin(str(db), '/home/u/library', 'n\u00e9w pass')
+        self.assertEqual(self.rows(db, 'SELECT name, password FROM user ORDER BY name'),
+                         [('admin', 'hash:n\u00e9w pass'), ('bob', 'old')])
+        self.assertEqual(self.rows(db, 'SELECT config_calibre_dir FROM settings'), [('/home/u/library',)])
+
+    def test_empty_library_left_as_it_is(self) -> None:
+        db = self.make_db('admin')
+        swizlogin.calibreweb_set_admin(str(db), '', 'p4ss')
+        self.assertEqual(self.rows(db, 'SELECT config_calibre_dir FROM settings'), [('/old',)])
+
+    def test_no_admin_changes_nothing(self) -> None:
+        db = self.make_db('bob')
+        with self.assertRaises(SystemExit) as e:
+            swizlogin.calibreweb_set_admin(str(db), '/home/u/library', 'p4ss')
+        self.assertIn('no admin user', str(e.exception.code))
+        self.assertEqual(self.rows(db, 'SELECT config_calibre_dir FROM settings'), [('/old',)])
+
+
+class FakeConfigObj(dict):
+    """The part of configobj's ConfigObj that configobj_login uses, kept as JSON in the file."""
+
+    def __init__(self, path: str, encoding: str) -> None:
+        super().__init__(json.loads(Path(path).read_text(encoding=encoding)))
+        self.path = path
+
+    def write(self) -> None:
+        Path(self.path).write_text(json.dumps(self), encoding='utf-8')
+
+
+class ConfigobjTest(TmpDirTest):
+    """configobj sets a ConfigObj login, refuses someone else's in "own" mode and encrypted passwords."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        patcher = mock.patch.dict(sys.modules, {'configobj': mock.Mock(ConfigObj=FakeConfigObj)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.ini = self.dir / 'config.ini'
+
+    def write(self, conf: dict) -> None:
+        self.ini.write_text(json.dumps(conf), encoding='utf-8')
+
+    def read(self) -> dict:
+        return json.loads(self.ini.read_text(encoding='utf-8'))
+
+    def login(self, user: str, mode: str, password: str = 'p4ss') -> None:
+        swizlogin.configobj_login(str(self.ini), 'misc', 'username', 'password', user, mode, password)
+
+    def test_missing_file(self) -> None:
+        with self.assertRaises(SystemExit) as e:
+            self.login('alice', 'set')
+        self.assertIn('does not exist yet', str(e.exception.code))
+
+    def test_set_adds_the_section(self) -> None:
+        self.write({'General': {'encryption_version': '0'}})
+        self.login('alice', 'set', 'a "quoted" p\u00e4ss')
+        self.assertEqual(self.read()['misc'], {'username': 'alice', 'password': 'a "quoted" p\u00e4ss'})
+
+    def test_set_replaces_someone_elses_login(self) -> None:
+        self.write({'misc': {'username': 'bob', 'password': 'old', 'port': '8080'}})
+        self.login('alice', 'set')
+        self.assertEqual(self.read()['misc'], {'username': 'alice', 'password': 'p4ss', 'port': '8080'})
+
+    def test_own_changes_the_password(self) -> None:
+        self.write({'misc': {'username': 'alice', 'password': 'old'}})
+        self.login('alice', 'own')
+        self.assertEqual(self.read()['misc'], {'username': 'alice', 'password': 'p4ss'})
+
+    def test_own_refuses_someone_elses_login(self) -> None:
+        self.write({'misc': {'username': 'bob', 'password': 'old'}})
+        with self.assertRaises(SystemExit) as e:
+            self.login('alice', 'own')
+        self.assertIn('its login is not alice', str(e.exception.code))
+        self.assertEqual(self.read()['misc'], {'username': 'bob', 'password': 'old'})
+
+    def test_own_refuses_an_empty_login(self) -> None:
+        self.write({})
+        with self.assertRaises(SystemExit):
+            self.login('alice', 'own')
+        self.assertEqual(self.read(), {})
+
+    def test_encrypted_passwords_left_alone(self) -> None:
+        self.write({'General': {'encryption_version': 2}, 'misc': {'username': 'alice', 'password': 'old'}})
+        with self.assertRaises(SystemExit) as e:
+            self.login('alice', 'set')
+        self.assertIn('encryption_version', str(e.exception.code))
+        self.assertEqual(self.read()['misc'], {'username': 'alice', 'password': 'old'})
+
+    def test_main_reads_the_password_from_stdin(self) -> None:
+        self.write({})
+        with mock.patch.object(sys, 'stdin', io.TextIOWrapper(io.BytesIO(b'p\xc3\xa4ss'))):
+            swizlogin.main(['configobj', str(self.ini), 'misc', 'username', 'password', 'alice', 'set'])
+        self.assertEqual(self.read()['misc'], {'username': 'alice', 'password': 'p\u00e4ss'})
+
+
+@unittest.skipIf(importlib.util.find_spec('configobj'), 'configobj is installed: the bundled copy would not be used')
+class ConfigobjBundledTest(TmpDirTest):
+    """Without configobj in the venv, configobj uses the copy Medusa (ext/) or SickGear (lib/) bundle."""
+
+    def test_uses_the_bundled_copy(self) -> None:
+        (self.dir / 'lib').mkdir()
+        (self.dir / 'lib' / 'configobj.py').write_text(
+            'import json\n'
+            'from pathlib import Path\n'
+            'class ConfigObj(dict):\n'
+            '    def __init__(self, path, encoding):\n'
+            '        super().__init__(json.loads(Path(path).read_text(encoding=encoding)))\n'
+            '        self.path = path\n'
+            '    def write(self):\n'
+            '        Path(self.path).write_text(json.dumps(self), encoding="utf-8")\n', encoding='utf-8')
+        ini = self.dir / 'config.ini'
+        ini.write_text('{}', encoding='utf-8')
+        with mock.patch.object(sys, 'path', list(sys.path)), mock.patch.dict(sys.modules):
+            swizlogin.configobj_login(str(ini), 'misc', 'username', 'password', 'alice', 'set', 'p4ss')
+        self.assertEqual(json.loads(ini.read_text(encoding='utf-8')),
+                         {'misc': {'username': 'alice', 'password': 'p4ss'}})
+
+
 class MainTest(unittest.TestCase):
     def run_main(self, argv: list, stdin: bytes = b'') -> str:
         out = io.StringIO()

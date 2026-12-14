@@ -17,6 +17,7 @@ if [[ -f $btsync_nginx_conf ]]; then
         echo_warn "Querying https://127.0.0.1:${btsync_port}/gui/ failed"
         BAD=true
     }
+    check_nginx_auth "https://127.0.0.1:${btsync_port}/gui/" || BAD=true
 fi
 
 evaluate_bad "btsync"

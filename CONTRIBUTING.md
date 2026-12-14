@@ -21,7 +21,7 @@ Here are a couple things to take into account when contributing to swizzin.
 
 There is a large amount of further documentation and guidance available in our docs https://swizzin.ltd/dev/intro. You are expected to familiarise yourself with the documentation and the code.
 
-In case anything is not clear, we're always happy to explain and teach why/how these things are done; feel free to come talk to us in our Discord.
+In case anything is not clear, we're always happy to explain and teach why/how these things are done; feel free to ask in an issue of this fork.
 
 ## Merging against the `master` branch
 This fork works on `master`: branch from it and target it with your PR. `box update` pulls `master`.
@@ -42,11 +42,11 @@ Please make sure that you have the following plugins and tools installed and wor
 
 **NOTE**: You can install these with [`pre-commit install`](https://pre-commit.com/#install) and they will be applied before you make your commit
 
-- `shellcheck` [VSCode Plugin](https://marketplace.visualstudio.com/items?itemName=timonwong.shellcheck) and [Binary](https://www.shellcheck.net/) (**version 0.7.1 or higher**)
+- `shellcheck` [VSCode Plugin](https://marketplace.visualstudio.com/items?itemName=timonwong.shellcheck) and [Binary](https://www.shellcheck.net/) (the version pinned in `.pre-commit-config.yaml`, 0.11 today)
   - If you are not using VS Code with the plugin above, please make sure to catch **anything** that `shellcheck` does not like.
   - Wherever you deem appropriate, add `#shellcheck disable=...` _inline_ to suppress the warnings.
 - `shfmt` [VSCode Plugin](https://marketplace.visualstudio.com/items?itemName=mkhl.shfmt) and [Binary](https://github.com/mvdan/sh)
-  - If you are not using VS Code with the plugin above, please make sure to apply formatting with the flags mentioned in [`settings.json`](.vscode/settings.json)
+  - If you are not using VS Code with the plugin above, please make sure to apply formatting with the settings of [`.editorconfig`](.editorconfig), which shfmt reads (`shfmt -i 4 -ci -sr`)
 
 ### Suggested
 These are just some super useful ones we really like that you should give a shot
@@ -59,7 +59,7 @@ These are just some super useful ones we really like that you should give a shot
 ## Directories and files
 - Please use `/opt` to install any new software. **Avoid using home directories to install application binaries/source**
 - When creating configuration for users, please add it to an appropriate folder under `~/.config/` when possible
-- Please make sure to put any necessary code output into the default log files for swizzin, (i.e. `swizzin.log` and `install.log` under `/root/logs`) *including* the `stderr`
+- Please make sure to put any necessary code output into the default log files for swizzin, (`$log`, i.e. `/root/logs/swizzin.log`) *including* the `stderr`
 - Make sure to create `.lock` files for your application under `/install/`
   - Record any application information that might need to be dynamically retrieved into the .lock file above.
 
@@ -133,7 +133,6 @@ Please stick to the following:
 - Ensure your script is checking the existance of the variable before triggering anything interactive, so that the scripts can skip over things if they are supplied through options.
   - e.g. `if [[ -z $APPLICATION_VARIABLE ]]; then read $APPLICATION_VARIABLE; fi`
   - e.g. `while [[ -z $APPLICATION_VARIABLE ]]; do [...] APPLICATION_VARIABLE=$verified-value [...] ; done`
-- Appropriately document the varaibles in the docs repo
 
 ## APT handling
 We have developed our own internal set of functions for handling `apt` packages in a predictable and uniform way. In the event any of these functions encounter an error, they will (with default behaviour) ensure the rest of the script will not continue. Please use the following functions and see the available options. **Refrain from calling the raw apt equivalents of the functions below.** 
@@ -240,7 +239,7 @@ Please include service files for application management. Use the `%i` feature fo
 Whenever possible, please describe how is user management done within your application, and how you have adjusted `box` to handle this.
 
 ## Documentation
-For new applications, please make sure to make the necessary documentation pages on the [Swizzin Docs](https://github.com/swizzin/docs.swizzin.ltd) repo. It's nice and convenient when you include the link to the Documentation repo PR in the PR here.
+Upstream's docs site does not cover this fork. Document a new application here: its row in `docs/test-matrix.md`, its variables in `unattended.example.env`, its project URL in `app_docs` (see [Adding an application](#adding-an-application)).
 
 ## Adding an application
 An application is a set of scripts named after it (`<app>` below), which `box` finds by name.
@@ -249,7 +248,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
 |---|---|---|
 | `scripts/install/<app>.sh` | always | installs, then touches `/install/.<app>.lock` as its last step. Its unit has `Restart=on-failure` and `RestartSec=`, and `Wants=`/`After=network-online.target` when the app contacts a service as it starts |
 | `scripts/remove/<app>.sh` | always | stops and disables the units, deletes them and runs `systemctl daemon-reload` (`remove_unit`), deletes `/opt/<app>` (the user's config only after `ask`), the nginx conf (reload only if `/install/.nginx.lock` exists: `nginx_reload`), its `swizdb` keys, then the lock |
-| `scripts/nginx/<app>.sh` | the app has a web UI | writes `/etc/nginx/apps/<app>.conf` behind the master's basic auth; the caller reloads nginx. `box upgrade nginx` runs it again: it restarts the app only when it changed the app's config or unit (`nginx_sum`, `nginx_filter_changes`), and leaves a stopped app stopped |
+| `scripts/nginx/<app>.sh` | the app has a web UI | writes `/etc/nginx/apps/<app>.conf` behind the master's basic auth (`/etc/htpasswd.d/htpasswd.<master>`, or `/etc/htpasswd` for the per-user apps). Exceptions, which nginx lets everyone reach: an app with a login of its own (calibreweb, emby, filebrowserquantum, gotify, jellyfin, jfago, requestrr, tautulli, and on their own HTTPS port dispatcharr, superstation and uptimekuma; kavita, komga, navidrome, ombi and seerr once their admin exists), Flood's page (its `/flood/api` keeps the password), the API and feed paths clients call with the app's key (the *arr apps, bazarr, listenarr, sportarr) and transfer.sh's downloads. The test of such an app calls `check_nginx` with `--open` (`_basetest` does it for calibreweb, ombi and tautulli); the caller reloads nginx. `box upgrade nginx` runs it again: it restarts the app only when it changed the app's config or unit (`nginx_sum`, `nginx_filter_changes`), and leaves a stopped app stopped |
 | `scripts/upgrade/<app>.sh` | apt does not update it, and it has no updater the admin runs from its own UI | starts with the lock check. Under `box upgrade --all` (`SWIZZIN_UPGRADE_ALL=true`), `ask` answers its default without asking, and a question without a default stops the script: give each `ask` the default that is safe without anyone reading it (`N`, or none, for anything destructive: no default makes `--all` count that app as failed), and add an app whose other questions (whiptail) cannot be skipped to the skip list of `_upgrade_all` in `scripts/box` |
 | `scripts/tests/<app>.sh` | always | checks the real unit (enabled and active), port and page; passes with the app running and fails with it stopped (a command-line tool: checks the binary runs). Without it, `box test` runs `_basetest`, which guesses a unit named `<app>`, the port in `proxy_pass` and `/<app>` behind nginx |
 | `scripts/update/<app>.sh` | a migration for existing installs | runs on every `box update`: lock check, idempotent, never asks, one comment line on which installs it fixes |
@@ -269,6 +268,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
 - A network call has a limit too: curl `--connect-timeout 10 --max-time 30` for a request, `--connect-timeout 10 --speed-limit 1024 --speed-time 60` for a download (it gives up once no data has come for a minute, never on a slow but working download), wget `--timeout=30 --tries=3`.
 - A per-user setup exits non-zero when it fails, so `box adduser` does not start that instance. Output that can echo a password (mysql, an app's CLI) does not go to the log.
 - An app given a login: turn off its own "trust local addresses" setting (127.0.0.1 is every local account), and update what connects to it (its unit's stop command, its test, other apps' settings).
+- `box test` checks that access is refused, not only granted: `check_nginx <path>` also runs `check_nginx_auth <path>` (no login: nginx's 401; an app on its own HTTPS port calls it with its URL), `check_login_asked <name> <url> [<user>]` checks the app's own login on its port (no login, or another user's on a per-user instance: 401), and `check_own_port <unit>` that the app answers on its own port, with or without nginx.
 - An app with its own login gets its branch in the `chpasswd` loop of `scripts/box`, so `box chpasswd` keeps its password in sync. Per-user apps also join `peruser_apps` at the top of `scripts/box`, which `box adduser` and `box deluser` go through, with a branch of their own there when the default one (`<app>@<user>`) does not fit.
 - A file the app writes outside its own folders and units (sudoers, sysctl, apt preferences, cron) goes in its remove script. One swizzin writes for itself, not for an app (setup, `box adduser`, an update script), is also taken away by `scripts/uninstall` (`box uninstall`).
 - Add the app's row to `docs/test-matrix.md`, and update it whenever its scripts or user commands change.

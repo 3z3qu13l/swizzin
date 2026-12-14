@@ -6,6 +6,6 @@
 check_service "emby-server" || BAD=true
 check_port "emby" || BAD=true
 check_port_curl "emby" || BAD=true
-check_nginx "emby" || BAD=true
+check_nginx --open "emby" || BAD=true
 
 evaluate_bad "emby"

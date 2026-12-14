@@ -16,6 +16,8 @@ for user in "${users[@]}"; do
     }
     check_port "$port" || BAD=true
 done
-check_nginx "flood" || BAD=true
+# nginx serves Flood's page to anyone, and asks the site password for its API
+check_nginx --open "flood" || BAD=true
+check_nginx_auth "flood/api/" || BAD=true
 
 evaluate_bad "flood"

@@ -23,7 +23,18 @@ _command_complete() {
                     mapfile -t COMPREPLY < <(compgen -W "$(printf "%s " "${apps_array[@]%.*}")" -- "${cur}")
                     ;;
                 upgrade)
-                    mapfile -t COMPREPLY < <(compgen -W "$(printf "%s " "${upgrade_array[@]%.*}")" -- "${cur}")
+                    mapfile -t COMPREPLY < <(compgen -W "--all --dev $(printf "%s " "${upgrade_array[@]%.*}")" -- "${cur}")
+                    ;;
+                update)
+                    mapfile -t COMPREPLY < <(compgen -W "--dev" -- "${cur}")
+                    ;;
+                test)
+                    # the installed packages, from their locks
+                    mapfile -t COMPREPLY < <(compgen -W "$(find /install -maxdepth 1 -name '.*.lock' -printf '%f\n' 2> /dev/null | sed 's/^\.//; s/\.lock$//')" -- "${cur}")
+                    ;;
+                deluser | chpasswd | fix-downloads)
+                    # swizzin's users, from root's password files: nothing for an account that cannot read them
+                    ((COMP_CWORD == 2)) && mapfile -t COMPREPLY < <(compgen -W "$(cut -d: -f1 /root/*.info /root/.master.info 2> /dev/null | sort -u)" -- "${cur}")
                     ;;
                 *) ;;
             esac

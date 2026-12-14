@@ -12,7 +12,7 @@ curl -sSf --connect-timeout 10 --max-time 30 "$(_requestrr_url)/api/auth/registr
     echo_warn "Querying $(_requestrr_url) failed"
     BAD=true
 }
-check_nginx "requestrr/" || BAD=true
+check_nginx --open "requestrr/" || BAD=true
 # nginx asks no password for Requestrr: its own login is the only one
 if runuser -u "$(_get_master_username)" -- jq -e '.DisableAuthentication == true' "$(_requestrr_confdir)/settings.json" > /dev/null 2>&1; then
     echo_warn "Requestrr's login is disabled: anyone can open it and read your Discord token and API keys. Untick \"Disable web portal authentication\" in its settings"

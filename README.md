@@ -153,11 +153,14 @@ Box functions:
     -   Usage: `box media-access plex /home/user/media`
 -   update - use this command to update your box with the newest changes from github
     -   Usage: `box update`
+    -   It checks out `master` and resets `/etc/swizzin` to it: local changes and another branch checked out there are lost. `box update --dev` runs the update scripts of `/etc/swizzin` as it is, without git, as a `/etc/swizzin/.dev.lock` file does every time.
 -   upgrade - upgrade the given package (available scripts are in scripts/upgrade)
     -   Usage: `box upgrade nginx`
+    -   It runs `box update` first, git included: on a test copy of a branch, use `box upgrade --dev nginx` or keep `/etc/swizzin/.dev.lock`.
     -   `box upgrade --all` upgrades every installed package, except those that ask questions or rebuild for a long time, or migrate their data to a new major version (rtorrent, qbittorrent, deluge, nginx, syncthing). A failure does not stop the others, they are listed at the end. Some upgrade scripts do not report every error, so check the app if something looks off.
 -   test - checks that the given installed packages run and answer (available tests are in scripts/tests)
     -   Usage: `box test qbittorrent`
+    -   `--test` added to `install`, `remove`, `upgrade`, `update` or `adduser` (`box install sonarr --test`) runs `box test` on every installed package once the command is done; a `/etc/swizzin/.test.lock` file does it after every command.
 -   rtx - starts the r(u)Torrent extras management interface (`rtx` alone will also do)
     -   Usage: `box rtx` or `rtx`
 -   uninstall - removes every installed package (most removals ask before deleting the app's data), nginx last, then swizzin itself. The users, their homes and files, and the packages swizzin installs for itself (sudo, git, curl, fail2ban...) stay: it lists them at the end. Run it in a terminal over SSH.
