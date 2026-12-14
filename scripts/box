@@ -148,9 +148,12 @@ function _clr() {
             echo_warn "box can no longer remove $app: remove it by hand"
             rc=1
         elif [[ -f /install/.$app.lock ]]; then
-            schedule_remove="true"
             echo_info "Removing $app"
-            bash /usr/local/bin/swizzin/remove/$app.sh
+            local remove_rc=0
+            bash /usr/local/bin/swizzin/remove/$app.sh || remove_rc=$?
+            # 10: the admin answered no, and the script said what it kept
+            [[ $remove_rc == 10 ]] && continue
+            schedule_remove="true"
             if [[ -f /install/.$app.lock ]]; then
                 echo_error "$app removal failed"
                 rc=1

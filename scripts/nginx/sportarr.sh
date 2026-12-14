@@ -20,7 +20,7 @@ cat > /etc/nginx/apps/sportarr.conf <<- NGX
 	location ^~ /sportarr {
 	    proxy_pass http://127.0.0.1:${port};
 	    proxy_set_header Host \$host;
-	    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+	    proxy_set_header X-Forwarded-For \$remote_addr;
 	    proxy_set_header X-Forwarded-Host \$host;
 	    proxy_set_header X-Forwarded-Proto \$scheme;
 	    proxy_redirect off;

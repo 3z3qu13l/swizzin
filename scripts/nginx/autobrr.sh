@@ -13,6 +13,7 @@ location /autobrr/ {
     proxy_pass              http://$remote_user.autobrr;
     proxy_http_version      1.1;
     proxy_set_header        X-Forwarded-Host        $http_host;
+    proxy_set_header        X-Forwarded-For         $remote_addr;
 
     auth_basic "What's the password?";
     auth_basic_user_file /etc/htpasswd;

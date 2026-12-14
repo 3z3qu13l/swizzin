@@ -10,8 +10,12 @@ function rutorrent_install() {
     mkdir -p /srv
     if [[ ! -d /srv/rutorrent ]]; then
         echo_progress_start "Cloning ruTorrent"
-        # Get current stable ruTorrent version
-        release=$(timeout 60 git ls-remote --tags --refs https://github.com/novik/ruTorrent.git | awk '{sub("refs/tags/", ""); print $2 }' | grep -v beta | sort -Vr | head -n1)
+        # the release upgrade/rutorrent.sh reads, never a beta, rc or alpha tag
+        release=$(github_latest_version Novik/ruTorrent)
+        if [[ -z $release ]]; then
+            echo_error "Could not find the latest ruTorrent release"
+            exit 1
+        fi
         git clone --recurse-submodules --depth 1 -b ${release} https://github.com/Novik/ruTorrent.git /srv/rutorrent >> "$log" 2>&1 || {
             echo_error "Failed to clone ruTorrent"
             exit 1
@@ -328,7 +332,7 @@ function _rutorrent_git_again() {
     local r=/srv/rutorrent tmp
     tmp=$(mktemp -d -p /srv) || return 1
     if [[ $1 =~ ^v?[0-9][0-9A-Za-z.+-]*$ ]] &&
-        GIT_TERMINAL_PROMPT=0 timeout 120 git clone -q --no-checkout --depth 1 -b "$1" https://github.com/Novik/ruTorrent.git "$tmp/r" >> "$log" 2>&1; then
+        git clone -q --no-checkout --depth 1 -b "$1" https://github.com/Novik/ruTorrent.git "$tmp/r" >> "$log" 2>&1; then
         rm -rf "$r/.git"
         mv "$tmp/r/.git" "$r/.git"
         rm -f /install/.rutorrent.tag
@@ -906,9 +910,8 @@ function rutorrent_cqb_url() {
 }
 
 # Clones club-QuickBox (the fork's main branch) into $1, which must not exist, readable by nginx whatever root's umask.
-# No credential prompt if the repository went private
 function rutorrent_cqb_clone() {
-    GIT_TERMINAL_PROMPT=0 timeout 60 git clone --depth 1 -b main "$(rutorrent_cqb_url)" "$1" >> "$log" 2>&1 &&
+    git clone --depth 1 -b main "$(rutorrent_cqb_url)" "$1" >> "$log" 2>&1 &&
         chmod -R u=rwX,go=rX "$1"
 }
 
@@ -977,7 +980,7 @@ RUFMC
 
 # The file manager, at the commit its share and media plugins (box rtx) were tested with: they use its classes
 function rutorrent_fm_clone() {
-    GIT_TERMINAL_PROMPT=0 timeout 120 git clone -q https://github.com/nelu/rutorrent-filemanager /srv/rutorrent/plugins/filemanager >> "$log" 2>&1 &&
+    git clone -q https://github.com/nelu/rutorrent-filemanager /srv/rutorrent/plugins/filemanager >> "$log" 2>&1 &&
         git -C /srv/rutorrent/plugins/filemanager checkout -q b88cf1faad2a10203ca916cab2004e50beabdbc8 >> "$log" 2>&1
 }
 
@@ -1120,7 +1123,7 @@ function rutorrent_fm_share_needed() {
 function rutorrent_fm_media_install() {
     local tmp rc=0
     tmp=$(mktemp -d -p /srv) || return 1
-    if GIT_TERMINAL_PROMPT=0 timeout 120 git clone -q https://github.com/nelu/rutorrent-filemanager-media.git "$tmp/p" >> "$log" 2>&1 &&
+    if git clone -q https://github.com/nelu/rutorrent-filemanager-media.git "$tmp/p" >> "$log" 2>&1 &&
         git -C "$tmp/p" checkout -q cddfd9d4c37a8610ee468e3253dad2b8e7359af4 >> "$log" 2>&1; then
         _rutorrent_plugin_swap filemanager-media "$tmp/p" || rc=1
     else

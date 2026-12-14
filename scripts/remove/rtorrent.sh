@@ -5,8 +5,10 @@
 readarray -t users < <(_get_user_list)
 
 if [[ -f /install/.rutorrent.lock || -f /install/.flood.lock ]]; then
-    if ! ask "This will remove ruTorrent&/Flood. Continue?" Y; then
-        exit 0
+    # RTORRENT_REMOVE_CONFIRM=yes or no answers without a question
+    if ! { [[ $RTORRENT_REMOVE_CONFIRM == yes ]] || { [[ -z $RTORRENT_REMOVE_CONFIRM ]] && ask "This will remove ruTorrent&/Flood. Continue?" Y; }; }; then
+        echo_info "rTorrent, ruTorrent and Flood kept"
+        exit 10
     fi
 fi
 for u in "${users[@]}"; do

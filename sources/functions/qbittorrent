@@ -6,43 +6,18 @@ function whiptail_qbittorrent() {
         . /etc/swizzin/sources/functions/apt
         releases=$(timeout 60 git ls-remote -t --refs https://github.com/qbittorrent/qBittorrent.git | awk '{sub("refs/tags/release-", ""); print $2 }' | grep -v -e "beta" -e "rc" | sort -Vr)
 
-        latestv43=$(echo "$releases" | grep -m1 -oP '^4\.3\.\d?.?\d')
-        latestv44=$(echo "$releases" | grep -m1 -oP '^4\.4\.\d?.?\d')
-        latestv45=$(echo "$releases" | grep -m1 -oP '^4\.5\.\d?.?\d')
-        latestv46=$(echo "$releases" | grep -m1 -oP '^4\.6\.\d?.?\d')
-        latestv50=$(echo "$releases" | grep -m1 -oP '^5\.0\.\d?.?\d')
         latestv51=$(echo "$releases" | grep -m1 -oP '^5\.1\.\d?.?\d')
         latestv52=$(echo "$releases" | grep -m1 -oP '^5\.2\.\d?.?\d')
         latestv53=$(echo "$releases" | grep -m1 -oP '^5\.3\.\d?.?\d')
         repov=$(get_candidate_version qbittorrent-nox)
         function=$(
-            whiptail --title "Pick qbittorrent version" --menu "Choose a qBittorrent version:" --ok-button "Continue" --nocancel 12 50 6 \
+            whiptail --title "Pick qbittorrent version" --menu "Choose a qBittorrent version:" --ok-button "Continue" --nocancel 10 50 4 \
                 "Repo" "${repov}" \
                 "5.3" "(${latestv53})" \
                 "5.2" "(${latestv52})" \
-                "5.1" "(${latestv51})" \
-                "5.0" "(${latestv50})" \
-                "4.6" "(${latestv46})" \
-                "4.5" "(${latestv45})" \
-                "4.4" "(${latestv44})" \
-                "4.3" "(${latestv43})" 3>&1 1>&2 2>&3
+                "5.1" "(${latestv51})" 3>&1 1>&2 2>&3
         )
         case $function in
-            4.3)
-                export QBITTORRENT_VERSION=${latestv43}
-                ;;
-            4.4)
-                export QBITTORRENT_VERSION=${latestv44}
-                ;;
-            4.5)
-                export QBITTORRENT_VERSION=${latestv45}
-                ;;
-            4.6)
-                export QBITTORRENT_VERSION=${latestv46}
-                ;;
-            5.0)
-                export QBITTORRENT_VERSION=${latestv50}
-                ;;
             5.1)
                 export QBITTORRENT_VERSION=${latestv51}
                 ;;
@@ -65,93 +40,28 @@ function whiptail_qbittorrent() {
 
 function qbittorrent_version_info() {
     if [[ ${QBITTORRENT_VERSION} == "latest" ]]; then
-        QBITTORRENT_VERSION=$(timeout 60 git ls-remote -t --refs https://github.com/qbittorrent/qBittorrent.git | awk '{sub("refs/tags/release-", ""); print $2 }' | grep -v -e "beta" -e "rc" | grep -E '^(4|5\.[0-3])\.' | sort -Vr | head -n1)
+        QBITTORRENT_VERSION=$(timeout 60 git ls-remote -t --refs https://github.com/qbittorrent/qBittorrent.git | awk '{sub("refs/tags/release-", ""); print $2 }' | grep -v -e "beta" -e "rc" | grep -E '^5\.[1-3]\.' | sort -Vr | head -n1)
     fi
     CFLAGS="-O3 -march=native"
     CXXFLAGS="-O3 -march=native"
     case $QBITTORRENT_VERSION in
-        4.3.[012]*)
-            libtorrent_branch=RC_1_2
-            libtorrent_minimum_version=1.2.11
-            stdcver="c++14"
-            qt_minimum_version=5.9
-            cryptography_type=openssl
-            build_type=autotools
-            ;;
-        4.3.3)
-            libtorrent_branch=RC_1_2
-            libtorrent_minimum_version=1.2.11
-            stdcver="c++17"
-            qt_minimum_version=5.9
-            cryptography_type=openssl
-            build_type=autotools
-            ;;
-        4.3.*)
-            libtorrent_branch=RC_1_2
-            libtorrent_minimum_version=1.2.12
-            stdcver="c++17"
-            qt_minimum_version=5.12
-            cryptography_type=openssl
-            build_type=autotools
-            ;;
-        4.4.*)
-            libtorrent_set_branch
-            libtorrent_minimum_version=1.2.14
-            stdcver="c++17"
-            qt_minimum_version=6.0
-            qbt_use_qt6=ON
-            cryptography_type=openssl
-            build_type=cmake
-            ;;
-        4.5.*)
-            libtorrent_set_branch
-            libtorrent_minimum_version=1.2.18
-            stdcver="c++17"
-            qt_minimum_version=6.2
-            qbt_use_qt6=ON
-            cryptography_type=openssl
-            build_type=cmake
-            ;;
-        4.6.*)
-            libtorrent_set_branch
-            libtorrent_minimum_version=1.2.19
-            stdcver="c++17"
-            qt_minimum_version=6.4
-            qbt_use_qt6=ON
-            cryptography_type=openssl
-            build_type=cmake
-            ;;
-        5.0.*)
-            libtorrent_set_branch
-            libtorrent_minimum_version=1.2.19
-            stdcver="c++20"
-            qt_minimum_version=6.5
-            qbt_use_qt6=ON
-            cryptography_type=openssl
-            build_type=cmake
-            ;;
         5.1.*)
             libtorrent_set_branch
             libtorrent_minimum_version=1.2.20
             stdcver="c++20"
             qt_minimum_version=6.5
-            qbt_use_qt6=ON
-            cryptography_type=openssl
-            build_type=cmake
             ;;
         5.2.* | 5.3.*)
             libtorrent_set_branch
             libtorrent_minimum_version=1.2.20
             # qBittorrent 5.2/5.3 require libtorrent >= 2.0.10 on the 2.0 branch
+            # shellcheck disable=SC2154 # libtorrent_branch is set by libtorrent_set_branch (sources/functions/libtorrent)
             if [[ $libtorrent_branch == RC_2_0 ]]; then libtorrent_minimum_version=2.0.10; fi
             stdcver="c++20"
             qt_minimum_version=6.6 # Support for Qt 6.5 was dropped with 5.2 (see https://github.com/qbittorrent/qBittorrent/pull/22599)
-            qbt_use_qt6=ON
-            cryptography_type=openssl
-            build_type=cmake
             ;;
         *)
-            echo_error "qBittorrent version should be between 4.3.*(.*) and 5.3.*(.*) -- Setup will not proceed."
+            echo_error "qBittorrent ${QBITTORRENT_VERSION} is not supported: choose 5.1.x to 5.3.x, latest or repo. Setup will not proceed."
             exit 1
             ;;
     esac
@@ -171,12 +81,7 @@ function skip_libtorrent_qbittorrent() {
 }
 
 function install_qt() {
-    # Every supported release ships qtbase5-dev >= 5.12 (qBittorrent 4.3): only Qt6 can fall back to qt6-swizzin
-    if [[ -z ${qbt_use_qt6} ]]; then
-        qt_packages=(qtbase5-dev qttools5-dev)
-    else
-        qt_packages=(qt6-base-dev qt6-tools-dev qt6-l10n-tools qt6-tools-dev-tools qt6-base-private-dev)
-    fi
+    qt_packages=(qt6-base-dev qt6-tools-dev qt6-l10n-tools qt6-tools-dev-tools qt6-base-private-dev)
     qt_repo_version=$(get_candidate_version "${qt_packages[0]}")
     if [[ -z $qt_repo_version ]]; then
         qt_repo_version=0
@@ -254,45 +159,30 @@ function build_libtorrent_qbittorrent() {
     cd "$libtorrent_tmp/libtorrent" || exit 1
     apply_root_patch "libtorrent-${libtorrent_branch}.patch" libtorrent
     VERSION=$(grep -oP "VERSION\ = \K\d\.\d\.\d+" Jamfile)
-    case $build_type in
-        cmake)
-            apt_install cmake ninja-build
+    apt_install cmake ninja-build
 
-            PATH=/opt/local/bin:${PATH} cmake -Wno-dev -Wno-deprecated -G Ninja -B build \
-                -D CMAKE_BUILD_TYPE="Release" \
-                -D CMAKE_CXX_STANDARD="${stdcver//[^0-9]/}" \
-                -D BOOST_INCLUDEDIR="/opt/boost_${BOOST_VERSION}" \
-                -D BUILD_SHARED_LIBS=OFF \
-                -D CMAKE_CXX_FLAGS="${CXXFLAGS}" \
-                -D CMAKE_C_FLAGS="${CFLAGS}" \
-                -D CMAKE_INSTALL_PREFIX="$libtorrent_tmp/dist/usr/local" >> ${log} 2>&1 || {
-                echo_error "The cmake build of libtorrent did not complete successfully"
-                exit 1
-            }
-            PATH=/opt/local/bin:${PATH} cmake --build build >> ${log} 2>&1 || {
-                echo_error "The cmake build of libtorrent did not complete successfully"
-                exit 1
-            }
-            PATH=/opt/local/bin:${PATH} cmake --install build >> ${log} 2>&1 || {
-                echo_error "The cmake install of libtorrent did not complete successfully"
-                exit 1
-            }
-            #Fix pkgconfig paths/quirks
-            sed -i "s|$libtorrent_tmp/dist||g" "$libtorrent_tmp/dist/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc"
-            sed -i 's|-ltorrent-rasterbar|-l:libtorrent-rasterbar.a|g' "$libtorrent_tmp/dist/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc"
-            ;;
-        autotools)
-            echo "using gcc : : : <cflags>\"-O3 -march=native -std=${stdcver}\" <cxxflags>\"-O3 -march=native -std=${stdcver}\" ;" > /root/user-config.jam
-            /opt/boost_${BOOST_VERSION}/b2 -j"$(nproc)" crypto=${cryptography_type} variant=release link=static install --prefix="$libtorrent_tmp/dist/usr/local" install >> ${log} 2>&1 || {
-                echo_error "The boost build of libtorrent did not complete successfully"
-                exit 1
-            }
-            ;;
-        *)
-            echo_error "Build type must be cmake or autotools"
-            exit 1
-            ;;
-    esac
+    PATH=/opt/local/bin:${PATH} cmake -Wno-dev -Wno-deprecated -G Ninja -B build \
+        -D CMAKE_BUILD_TYPE="Release" \
+        -D CMAKE_CXX_STANDARD="${stdcver//[^0-9]/}" \
+        -D BOOST_INCLUDEDIR="/opt/boost_${BOOST_VERSION}" \
+        -D BUILD_SHARED_LIBS=OFF \
+        -D CMAKE_CXX_FLAGS="${CXXFLAGS}" \
+        -D CMAKE_C_FLAGS="${CFLAGS}" \
+        -D CMAKE_INSTALL_PREFIX="$libtorrent_tmp/dist/usr/local" >> ${log} 2>&1 || {
+        echo_error "The cmake build of libtorrent did not complete successfully"
+        exit 1
+    }
+    PATH=/opt/local/bin:${PATH} cmake --build build >> ${log} 2>&1 || {
+        echo_error "The cmake build of libtorrent did not complete successfully"
+        exit 1
+    }
+    PATH=/opt/local/bin:${PATH} cmake --install build >> ${log} 2>&1 || {
+        echo_error "The cmake install of libtorrent did not complete successfully"
+        exit 1
+    }
+    #Fix pkgconfig paths/quirks
+    sed -i "s|$libtorrent_tmp/dist||g" "$libtorrent_tmp/dist/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc"
+    sed -i 's|-ltorrent-rasterbar|-l:libtorrent-rasterbar.a|g' "$libtorrent_tmp/dist/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc"
     tag=" static with ${stdcver} O3 march=native"
     mkdir -p /root/dist
     fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rasterbar_VERSION.deb -s dir -t deb -n libtorrent-rasterbar --version ${VERSION} --description "Libtorrent rasterbar compiled by swizzin$tag" >> ${log} 2>&1 || {
@@ -311,7 +201,7 @@ function build_qbittorrent() {
     tmp_exec
     VERSION=${QBITTORRENT_VERSION}
     OS_DEPS='libdouble-conversion3 libdouble-conversion-dev libmd4c0 libmd4c-dev libmd4c-html0 libmd4c-html0-dev'
-    LIST='build-essential automake pkg-config libtool git zlib1g-dev libssl-dev libgeoip-dev python3 libstdc++-*-dev libicu-dev libiconv-hook-dev'
+    LIST='build-essential pkg-config git zlib1g-dev libssl-dev libgeoip-dev python3 libstdc++-*-dev libicu-dev libiconv-hook-dev'
     apt_install --no-recommends "$LIST ${OS_DEPS}"
     install_qt
     # private to root: a local user could create a fixed /tmp path first and swap what root builds and installs
@@ -329,58 +219,28 @@ function build_qbittorrent() {
 
     cd "$qbittorrent_tmp/src" || exit 1
     tag=" static with ${stdcver} O3 march=native"
-    #Ensure boost variables are loaded (i.e. libtorrent skipped)
-    if [[ $VERSION = "4.6.7" ]]; then
-        echo_info "Applying security patch for qBittorrent 4.6.7"
-        # upstream commit 91943e4 (SSL errors no longer ignored), kept in the repo so the build never goes on without it
-        git apply -v /etc/swizzin/sources/patches/qbittorrent/qbittorrent-4.6.7-ssl-errors.patch >> "$log" 2>&1 || {
-            echo_error "The security patch for qBittorrent 4.6.7 did not apply, see $log"
-            exit 1
-        }
-    fi
+    # boost variables, also when the libtorrent build was skipped
     booststrap
-    case $build_type in
-        cmake)
-            PATH=/opt/local/bin:${PATH} cmake -Wno-dev -Wno-deprecated -G Ninja -B build \
-                -D CMAKE_BUILD_TYPE="release" \
-                -D CMAKE_CXX_STANDARD="${stdcver//[^0-9]/}" \
-                -D QT6="${qbt_use_qt6:=OFF}" \
-                -D Boost_NO_BOOST_CMAKE=TRUE \
-                -D CMAKE_CXX_FLAGS="${CXXFLAGS}" \
-                -D CMAKE_C_FLAGS="${CFLAGS}" \
-                -D GUI=OFF \
-                -D CMAKE_INSTALL_PREFIX="$qbittorrent_tmp/dist/usr" >> ${log} 2>&1 || {
-                echo_error "The cmake build of qbittorrent did not complete successfully"
-                exit 1
-            }
-            PATH=/opt/local/bin:${PATH} cmake --build build >> ${log} 2>&1 || {
-                echo_error "The cmake build of qbittorrent did not complete successfully"
-                exit 1
-            }
-            PATH=/opt/local/bin:${PATH} cmake --install build >> ${log} 2>&1 || {
-                echo_error "The cmake install of qbittorrent did not complete successfully"
-                exit 1
-            }
-            ;;
-        autotools)
-            ./configure --prefix=/usr --disable-gui --with-boost=${BOOST_ROOT} --with-boost-libdir="/usr/local/lib" libtorrent_CFLAGS="-I/usr/local/include -I${BOOST_ROOT}" libtorrent_LIBS="-L/usr/local/lib -l:libtorrent-rasterbar.a -lssl -lcrypto" CXXFLAGS="-O3 -march=native -std=${stdcver}" >> ${log} 2>&1 || {
-                echo_error "The configure of qbittorrent did not complete successfully"
-                exit 1
-            }
-            make -j"$(nproc)" >> $log 2>&1 || {
-                echo_error "The make of qbittorrent did not complete successfully"
-                exit 1
-            }
-            make INSTALL_ROOT="$qbittorrent_tmp/dist" install >> ${log} 2>&1 || {
-                echo_error "The make install of qbittorrent did not complete successfully"
-                exit 1
-            }
-            ;;
-        *)
-            echo_error "Build type must be cmake or autotools"
-            exit 1
-            ;;
-    esac
+    PATH=/opt/local/bin:${PATH} cmake -Wno-dev -Wno-deprecated -G Ninja -B build \
+        -D CMAKE_BUILD_TYPE="release" \
+        -D CMAKE_CXX_STANDARD="${stdcver//[^0-9]/}" \
+        -D QT6=ON \
+        -D Boost_NO_BOOST_CMAKE=TRUE \
+        -D CMAKE_CXX_FLAGS="${CXXFLAGS}" \
+        -D CMAKE_C_FLAGS="${CFLAGS}" \
+        -D GUI=OFF \
+        -D CMAKE_INSTALL_PREFIX="$qbittorrent_tmp/dist/usr" >> ${log} 2>&1 || {
+        echo_error "The cmake build of qbittorrent did not complete successfully"
+        exit 1
+    }
+    PATH=/opt/local/bin:${PATH} cmake --build build >> ${log} 2>&1 || {
+        echo_error "The cmake build of qbittorrent did not complete successfully"
+        exit 1
+    }
+    PATH=/opt/local/bin:${PATH} cmake --install build >> ${log} 2>&1 || {
+        echo_error "The cmake install of qbittorrent did not complete successfully"
+        exit 1
+    }
     if [[ ! -f $qbittorrent_tmp/dist/usr/bin/qbittorrent-nox ]]; then
         echo_error "Compile did not produce a qbittorrent-nox binary. Something went wrong"
         exit 1
@@ -492,6 +352,42 @@ QBTCONF
 function qbittorrent_webui_setting() {
     # [WebUI] wins: the one 5.3 reads if a stale [Preferences] key is left behind
     runuser -u "$1" -- timeout 5 awk -F= -v k="$2" '/^\[/ {s = $0} s == "[WebUI]" && $1 == k {print $2; f = 1; exit} s == "[Preferences]" && $1 == "WebUI\\" k && !o {o = 1; v = $2} END {if (!f && o) print v}' "/home/$1/.config/qBittorrent/qBittorrent.conf" 2> /dev/null
+}
+
+# qbittorrent_webui_before_53 <user>: moves the user's [WebUI] settings back to WebUI\Key in [Preferences], the only
+# place a version before 5.3 reads them (else its web UI falls back to port 8080 with no password); qBittorrent is
+# stopped meanwhile, as it writes its config when it stops, and started again if it was running (a config with no
+# [WebUI] only gets the restart); warns when it fails
+function qbittorrent_webui_before_53() {
+    local user=$1 conf=/home/$1/.config/qBittorrent/qBittorrent.conf active
+    runuser -u "$user" -- timeout 5 grep -qx '\[WebUI\]' "$conf" 2> /dev/null || {
+        systemctl try-restart "qbittorrent@${user}"
+        return 0
+    }
+    active=$(systemctl is-active "qbittorrent@${user}")
+    systemctl stop "qbittorrent@${user}"
+    # [WebUI] goes: 5.3 would read it first, over settings changed meanwhile. MigrationVersion goes back to 10, the
+    # step before 5.3 moved the keys, so 5.3 moves them again even if this instance never starts on the older version
+    _rewrite_file "$user" "$conf" awk '
+        { line[++n] = $0 }
+        /^\[/ { s = $0; next }
+        s == "[WebUI]" && (i = index($0, "=")) { w[substr($0, 1, i - 1)] = substr($0, i + 1); c++ }
+        END {
+            s = ""
+            for (j = 1; j <= n; j++) {
+                l = line[j]
+                if (l ~ /^\[/) s = l
+                if (s == "[WebUI]") continue
+                if (s == "[Meta]" && index(l, "MigrationVersion=") == 1 && substr(l, 18) + 0 > 10) { print "MigrationVersion=10"; continue }
+                if (s == "[Preferences]" && index(l, "WebUI\\") == 1 && (i = index(l, "=")) && (substr(l, 7, i - 7) in w)) continue
+                print l
+                if (l == "[Preferences]") { for (k in w) print "WebUI\\" k "=" w[k]; p = 1 }
+            }
+            if (!p && c) { print "[Preferences]"; for (k in w) print "WebUI\\" k "=" w[k] }
+        }' || echo_warn "Could not move the qBittorrent web UI settings of ${user} back to [Preferences] (see $log)"
+    if [[ $active == "active" ]]; then
+        systemctl start "qbittorrent@${user}"
+    fi
 }
 
 # qbittorrent_chpasswd <user> <password>: sets the user's WebUI password, qBittorrent stopped meanwhile; warns when it fails

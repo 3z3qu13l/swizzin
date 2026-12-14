@@ -25,7 +25,6 @@ case ${DELUGE_VERSION} in
         ;;
     *)
         detect_libtorrent_rasterbar_conflict deluge
-        whiptail_deluge_downupgrade
         deluge_version_info
 
         install_fpm

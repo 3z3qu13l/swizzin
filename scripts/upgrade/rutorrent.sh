@@ -58,9 +58,7 @@ function _rutorrent_upgrade_to() {
     fi
 
     echo_progress_start "Upgrading ruTorrent to ${tag}"
-    # no credential prompt if the repository went private, and no endless wait on a stalled download
-    if ! GIT_TERMINAL_PROMPT=0 rutorrent_git -c core.fsmonitor= -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 \
-        fetch -q --depth 1 origin "refs/tags/${tag}:refs/tags/${tag}" >> "$log" 2>&1; then
+    if ! rutorrent_git -c core.fsmonitor= fetch -q --depth 1 origin "refs/tags/${tag}:refs/tags/${tag}" >> "$log" 2>&1; then
         rm -f "$saved"
         echo_warn "Could not download ruTorrent ${tag}, it stays as it is"
         return 1

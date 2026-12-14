@@ -26,7 +26,7 @@ location ~ ^/netdata/(?<ndpath>.*) {
 
   proxy_set_header X-Forwarded-Host \$host;
   proxy_set_header X-Forwarded-Server \$host;
-  proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-For \$remote_addr;
   proxy_http_version 1.1;
   proxy_pass_request_headers on;
   proxy_set_header Connection "keep-alive";
