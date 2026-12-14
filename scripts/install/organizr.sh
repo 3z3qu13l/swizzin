@@ -74,7 +74,7 @@ EOF
         for field in "license=personal" "username=${user}" "email=${user}@localhost" "password=${pass}" "hashKey=${hash_key}" \
             "registrationPassword=${reg_pass}" "api=${api_key}" "dbName=orgdb" "dbPath=${organizr_dir}_db"; do
             printf 'data-urlencode = "%s"\n' "$(_curl_quote "$field")"
-        done | curl -K - -sk https://127.0.0.1/organizr/api/v2/wizard >> "$log" 2>&1
+        done | curl -K - -sk --connect-timeout 10 --max-time 300 https://127.0.0.1/organizr/api/v2/wizard >> "$log" 2>&1
 
         #shellcheck source=sources/functions/php
         . /etc/swizzin/sources/functions/php

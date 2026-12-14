@@ -28,7 +28,7 @@ _install() {
     echo_progress_start "Downloading bazarr source"
     archive=$(mktemp) || exit 1
     tmp_cleanup_add "$archive"
-    wget https://github.com/morpheus65535/bazarr/releases/latest/download/bazarr.zip -O "$archive" >> $log 2>&1 || {
+    wget --timeout=30 --tries=3 https://github.com/morpheus65535/bazarr/releases/latest/download/bazarr.zip -O "$archive" >> $log 2>&1 || {
         echo_error "Failed to download"
         exit 1
     }

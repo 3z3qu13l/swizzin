@@ -12,7 +12,7 @@ case "$(_os_arch)" in
         # a fixed /tmp file a local user made first is kept when wget cannot write it, and root would run it
         installer=$(mktemp) || exit 1
         tmp_cleanup_add "$installer"
-        if ! wget https://download.calibre-ebook.com/linux-installer.sh -O "$installer" >> $log 2>&1 ||
+        if ! wget --timeout=30 --tries=3 https://download.calibre-ebook.com/linux-installer.sh -O "$installer" >> $log 2>&1 ||
             ! bash "$installer" install_dir=/opt >> $log 2>&1; then
             echo_error "failed to upgrade calibre"
             exit 1

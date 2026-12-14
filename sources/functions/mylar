@@ -26,7 +26,7 @@ function _download_latest() {
     # next to /opt/mylar: the swap renames. Root's 700 until the new tree is the master's
     mylar_tmp=$(mktemp -d /opt/mylar.XXXXXX) || exit 1
     mkdir "$mylar_tmp/new"
-    if ! curl -fsSL "https://github.com/MylarComics/mylar3/archive/refs/tags/${mylar_latest}.tar.gz" -o "$mylar_tmp/mylar.tar.gz" >> "$log" 2>&1 ||
+    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/MylarComics/mylar3/archive/refs/tags/${mylar_latest}.tar.gz" -o "$mylar_tmp/mylar.tar.gz" >> "$log" 2>&1 ||
         ! tar xzf "$mylar_tmp/mylar.tar.gz" -C "$mylar_tmp/new" --strip-components=1 --no-same-owner --no-same-permissions >> "$log" 2>&1 ||
         [[ ! -f $mylar_tmp/new/Mylar.py ]]; then
         rm -rf "$mylar_tmp"

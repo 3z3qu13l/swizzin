@@ -8,7 +8,7 @@ function _download() {
     nzbget_dir=$(mktemp -d) || exit 1
     chmod 755 "$nzbget_dir"
     nzbget_installer=$nzbget_dir/nzbget-latest-bin-linux.run
-    wget -O "$nzbget_installer" https://nzbget.com/download/nzbget-latest-bin-linux.run >> $log 2>&1 || {
+    wget --timeout=30 --tries=3 -O "$nzbget_installer" https://nzbget.com/download/nzbget-latest-bin-linux.run >> $log 2>&1 || {
         echo_error "Failed to download the nzbget installer"
         rm -rf "$nzbget_dir"
         exit 1

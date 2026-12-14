@@ -229,7 +229,7 @@ function servarr_install() {
     url=$(servarr_url "$servarr_download") || return 1
     archive=$(mktemp) || return 1
     tmp_cleanup_add "$archive"
-    if ! curl -fL "$url" -o "$archive" >> "$log" 2>&1; then
+    if ! curl -fL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
         return 1
     fi

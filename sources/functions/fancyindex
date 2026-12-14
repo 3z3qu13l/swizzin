@@ -12,7 +12,7 @@ download_theme() {
     local tmp new=/srv/fancyindex/.flat-theme.new
     # mktemp: fixed /tmp paths would let another local user swap the theme files run as root
     tmp=$(mktemp -d)
-    if ! wget -q "$url" -O "$tmp/theme.tar.gz" || ! echo "${fancyindex_sha256}  $tmp/theme.tar.gz" | sha256sum -c --status; then
+    if ! wget -q --timeout=30 --tries=3 "$url" -O "$tmp/theme.tar.gz" || ! echo "${fancyindex_sha256}  $tmp/theme.tar.gz" | sha256sum -c --status; then
         echo_warn "Could not download the fancyindex theme"
         rm -rf "$tmp"
         return 1

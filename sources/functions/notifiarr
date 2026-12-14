@@ -50,7 +50,7 @@ function notifiarr_download_latest() {
 
     echo_progress_start "Downloading Notifiarr ${version}"
     tmp=$(mktemp -d)
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --max-time 600 -o "$tmp/$asset" "$url/$asset" >> "$log" 2>&1; then
+    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp/$asset" "$url/$asset" >> "$log" 2>&1; then
         rm -rf "$tmp"
         echo_error "Could not download Notifiarr"
         exit 1

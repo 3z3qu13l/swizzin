@@ -27,7 +27,7 @@ function _decluttarr_build() {
     local dir=$1 tag=$2 user
     user=$(_get_master_username)
     echo_progress_start "Downloading Decluttarr ${tag}"
-    if ! curl -fsSL --retry 2 "https://github.com/${decluttarr_repo}/archive/refs/tags/${tag}.tar.gz" | tar -xz -C "$dir" --strip-components=1 --no-same-owner >> "$log" 2>&1 ||
+    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/${decluttarr_repo}/archive/refs/tags/${tag}.tar.gz" | tar -xz -C "$dir" --strip-components=1 --no-same-owner >> "$log" 2>&1 ||
         [[ ! -f $dir/main.py || ! -f $dir/docker/requirements.txt ]]; then
         echo "Could not download Decluttarr ${tag}" >> "$log"
         rm -rf "$dir"

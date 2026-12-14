@@ -24,7 +24,7 @@ if dpkg --compare-versions ${localversion:-0.0} lt ${latestversion}; then
     # not a fixed name in /tmp, where any user could put their own archive first
     sab_dir=$(mktemp -d) || exit 1
     # stops before the current install is deleted
-    wget -q -O "$sab_dir/sabnzbd.tar.gz" "$latest" || {
+    wget -q --timeout=30 --tries=3 -O "$sab_dir/sabnzbd.tar.gz" "$latest" || {
         echo_error "Failed to download SABnzbd ${latestversion}"
         rm -rf "$sab_dir"
         exit 1

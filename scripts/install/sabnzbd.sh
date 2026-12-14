@@ -31,7 +31,7 @@ echo_progress_start "Downloading and extracting sabnzbd"
 mkdir -p /opt/sabnzbd
 # not a fixed name in /tmp, where any user could put their own archive first
 sab_dir=$(mktemp -d) || exit 1
-wget -O "$sab_dir/sabnzbd.tar.gz" "$latest" >> "${log}" 2>&1 || {
+wget --timeout=30 --tries=3 -O "$sab_dir/sabnzbd.tar.gz" "$latest" >> "${log}" 2>&1 || {
     echo_error "Failed to download archive"
     rm -rf "$sab_dir"
     exit 1

@@ -190,12 +190,12 @@ function booststrap() {
         for boost_mirror in "${!boost_mirror_urls[@]}"; do
             boost_url="${boost_mirror_urls[${boost_mirror}]}"
 
-            boost_response=$(wget --spider -S --max-redirect=2 --server-response "${boost_url}" 2>&1)
+            boost_response=$(wget --timeout=30 --tries=3 --spider -S --max-redirect=2 --server-response "${boost_url}" 2>&1)
             boost_content_type=$(echo "${boost_response}" | awk '/Content-Type/ {print $2}')
 
             if [[ " ${boost_valid_mime_types[*]} " == *" ${boost_content_type} "* ]]; then
                 echo "Downloading from ${boost_mirror}: ${boost_url}..." >> ${log} 2>&1
-                wget --max-redirect=2 -O "$boost_tmp/boost.tar.gz" "${boost_url}" >> ${log} 2>&1
+                wget --timeout=30 --tries=3 --max-redirect=2 -O "$boost_tmp/boost.tar.gz" "${boost_url}" >> ${log} 2>&1
                 if [ $? -eq 0 ]; then
                     echo_info "Download from ${boost_mirror} successful, extracting files."
                     break

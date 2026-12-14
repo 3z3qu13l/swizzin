@@ -54,7 +54,7 @@ tmp_cleanup_add "$rclone_tmp"
 asset="rclone-${version}-linux-$(_os_arch)"
 url="https://github.com/rclone/rclone/releases/download/${version}/${asset}.zip"
 # the release archive checked against its published SHA256SUMS, where rclone.org/install.sh ran unchecked as root
-if ! curl -fsSL --connect-timeout 10 --max-time 600 "$url" -o "$rclone_tmp/rclone.zip" >> "$log" 2>&1 ||
+if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$rclone_tmp/rclone.zip" >> "$log" 2>&1 ||
     ! release_sum_ok "$rclone_tmp/rclone.zip" "$url" SHA256SUMS ||
     ! unzip -q "$rclone_tmp/rclone.zip" -d "$rclone_tmp" >> "$log" 2>&1; then
     echo_error "Could not download a verified rclone ${version}, see $log"

@@ -45,7 +45,7 @@ function kepubify_install() {
     kepubify=$(mktemp) || return 1
     tmp_cleanup_add "$kepubify"
     if ! url=$(github_release_asset pgaskin/kepubify "/kepubify-linux-${arch}$") ||
-        ! curl -fsSL --connect-timeout 10 --max-time 120 "$url" -o "$kepubify" >> "$log" 2>&1; then
+        ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$kepubify" >> "$log" 2>&1; then
         echo_warn "Could not download kepubify, Kobo conversion is not available: install it as /opt/kepubify/kepubify-linux-64bit, then set /opt/kepubify in calibre-web's Admin page, Edit Basic Configuration, External binaries"
         return 1
     fi

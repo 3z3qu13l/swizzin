@@ -55,7 +55,7 @@ function superstation_download_latest() {
 
     echo_progress_start "Downloading Superstation ${version}"
     tmp=$(mktemp)
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --max-time 600 -o "$tmp" "https://github.com/austin-72/superstation-iptv/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
+    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp" "https://github.com/austin-72/superstation-iptv/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
         rm -f "$tmp"
         echo_error "Could not download Superstation"
         exit 1

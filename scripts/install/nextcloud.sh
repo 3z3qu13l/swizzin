@@ -246,7 +246,7 @@ EOF
     zip=latest.zip
     # Nextcloud 35 needs PHP 8.3, bookworm has 8.2: drop this with bookworm
     [[ $(_os_codename) == bookworm ]] && zip=latest-34.zip
-    if ! wget "https://download.nextcloud.com/server/releases/$zip" >> ${log} 2>&1 || ! unzip "$zip" >> ${log} 2>&1 ||
+    if ! wget --timeout=30 --tries=3 "https://download.nextcloud.com/server/releases/$zip" >> ${log} 2>&1 || ! unzip "$zip" >> ${log} 2>&1 ||
         [[ -e /srv/nextcloud ]] || ! mv nextcloud /srv; then
         rm -f /etc/nginx/apps/nextcloud.conf
         systemctl reload nginx
