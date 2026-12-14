@@ -11,6 +11,6 @@ nginx -t > /dev/null 2>&1 || {
 }
 
 check_service "nginx" || BAD="true"
-check_port "443"
+check_port "443" || BAD="true"
 
 evaluate_bad "nginx"

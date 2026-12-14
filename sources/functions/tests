@@ -128,7 +128,7 @@ check_port_curl() {
     }
 }
 
-# Attempts to verify that an application has opened and listens to the port $1 using `lsof`.
+# Attempts to verify that an application has opened and listens to the TCP port $1.
 # If $1 is not a number sequence, the ports are guessed off of the application name supplied via $1
 check_port() {
     echo_log_only "Checking if port $1 is open and listened to"
@@ -141,11 +141,16 @@ check_port() {
         }
     fi
 
-    _retry_fresh lsof "-i:$port" >> $log 2>&1 || {
+    _retry_fresh _listens "$port" || {
         echo_warn "Port $port does not seem to be open"
         return 1
     }
 
+}
+
+# _listens <port>: true when a socket listens on this TCP port (lsof -i would also match an outgoing connection to it)
+_listens() {
+    [[ -n $(ss -Hltn "sport = :$1") ]]
 }
 
 # local_url <port> <base>: prints http://127.0.0.1:<port>/<base>/, the base path as read from the app's config (quotes

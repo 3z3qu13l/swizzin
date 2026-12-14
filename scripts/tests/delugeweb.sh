@@ -5,12 +5,14 @@
 
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
-    check_service "deluge-web@$user" || {
+    set_up_for "Deluge's web UI" "$user" "/home/$user/.config/deluge/web.conf" || continue
+
+    atleastonerunning=true
+
+    check_enabled_service "deluge-web@$user" || {
         BAD=true
         continue
     }
-
-    atleastonerunning=true
 
     web_port=$(_as_user "$user" jq -r '.["port"]' /home/"$user"/.config/deluge/web.conf | grep -e '^[0-9]*$')
     _curl_user_config "$user" | check_port_curl "$web_port" "-K -" || BAD=true
