@@ -77,18 +77,20 @@ export -f _get_last_apt_log
 
 #Inserts marker into the $log so we know how much up we need to go to get to the beginning of the run
 _apt_logcheck_mark() {
-    _apt_logcheck_marker_text=$(uuidgen)
+    # never empty: an empty marker matched the log's first empty line, and errors of earlier runs with it
+    _apt_logcheck_marker_text=$(< /proc/sys/kernel/random/uuid)
     echo "$_apt_logcheck_marker_text" >> $log
     echo_log_only "Inserted apt logcheck marker"
 }
 export -f _apt_logcheck_mark
 
-# Kills the top script in case an apt error was found. READ THIS!!!
-# ATTENTION !!! REQUIRES THAT _apt_loghceck_mark is ran at the beggining of the function and that $log is set
+# _apt_logcheck <exit code>: kills the top script when the apt-get calls failed (non-zero), after printing the
+# errors they logged since the marker (_apt_logcheck_mark, run at the beginning of the function). The exit code,
+# not an "E:" in the shared log: other lines and earlier runs have it too
 _apt_logcheck() {
-    if _get_last_apt_log | grep -q 'E:'; then
+    if (($1)); then
         echo_info "Dumping apt log errors"
-        _get_last_apt_log | grep 'E:'
+        _get_last_apt_log | grep '^E:'
         if [[ $_apt_ignore_errors != "true" ]]; then
             echo_error "Apt failed."
             exit 1
@@ -187,8 +189,9 @@ _apt_update() {
     if [ $((now - last_update)) -gt $_max_apt_age ] || [ "$_update_is_forced" = "true" ]; then
         echo_progress_start "Performing apt update"
         _apt_wait_locks
-        apt-get update >> $log 2>&1
-        _apt_logcheck
+        local rc=0
+        apt-get update >> $log 2>&1 || rc=$?
+        _apt_logcheck $rc
         echo_progress_done
     else
         echo_log_only " Apt sufficiently up to date, skipping" >> $log
@@ -243,9 +246,10 @@ apt_upgrade() {
     upgradable=$(apt list --upgradable 2> /dev/null | grep -c upgradable)
     if [[ $upgradable -gt 0 ]]; then
         echo_progress_start "Performing apt upgrade\n$upgradable packages to upgrade."
-        DEBIAN_FRONTEND=noninteractive apt-get upgrade -o DPkg::Lock::Timeout=600 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y >> $log 2>&1
+        local rc=0
+        DEBIAN_FRONTEND=noninteractive apt-get upgrade -o DPkg::Lock::Timeout=600 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y >> $log 2>&1 || rc=$?
 
-        _apt_logcheck
+        _apt_logcheck $rc
         echo_progress_done "Apt upgrade complete"
     else
         echo_log_only "$upgradable packages to upgrade."
@@ -294,11 +298,12 @@ apt_install() {
 
     # Run the install
     echo_progress_start "Performing $action_msg of ${#_apt_packages[@]} apt packages\n(${_apt_packages[*]})"
+    local rc=0
     for pekkidge in "${_apt_packages[@]}"; do
-        DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=600 $flags -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y "$pekkidge" >> $log 2>&1
+        DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=600 $flags -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y "$pekkidge" >> $log 2>&1 || rc=$?
     done
 
-    _apt_logcheck
+    _apt_logcheck $rc
 
     echo_progress_done "Apt install complete"
 }
@@ -334,10 +339,11 @@ apt_remove() {
         echo_log_only "purge baby purge dat apt for me"
     fi
 
+    local rc=0
     for pekkidge in "${_apt_packages[@]}"; do
-        DEBIAN_FRONTEND=noninteractive apt-get remove -o DPkg::Lock::Timeout=600 $flags --allow-change-held-packages -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y "$pekkidge" >> $log 2>&1
+        DEBIAN_FRONTEND=noninteractive apt-get remove -o DPkg::Lock::Timeout=600 $flags --allow-change-held-packages -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y "$pekkidge" >> $log 2>&1 || rc=$?
     done
-    _apt_logcheck
+    _apt_logcheck $rc
     echo_progress_done "Apt remove complete"
 }
 export -f apt_remove
@@ -357,9 +363,10 @@ apt_autoremove() {
     _apt_check
     _apt_simulate autoremove
     echo_progress_start "Cleaning up apt clutter"
-    DEBIAN_FRONTEND=noninteractive apt-get autoremove -o DPkg::Lock::Timeout=600 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y >> $log 2>&1
+    local rc=0
+    DEBIAN_FRONTEND=noninteractive apt-get autoremove -o DPkg::Lock::Timeout=600 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y >> $log 2>&1 || rc=$?
 
-    _apt_logcheck
+    _apt_logcheck $rc
 
     echo_progress_done "Apt autoremove complete"
 }

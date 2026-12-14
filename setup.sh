@@ -211,7 +211,6 @@ _os() {
 
 function _preparation() {
     echo_info "Preparing system"
-    apt-get install -o DPkg::Lock::Timeout=600 uuid-runtime -yy >> $log 2>&1
     apt_update # Do this because sometimes the system install is so fresh it's got a good stam but it is "empty"
     apt_upgrade
 
