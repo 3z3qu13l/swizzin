@@ -305,7 +305,7 @@ function ltconfig() {
     local plugins="/home/${u}/.config/deluge/plugins" ltconf="/home/${u}/.config/deluge/ltconfig.conf" new
     _as_user "$u" mkdir -p "$plugins"
     if [[ ! -f $plugins/ltConfig-${ltcver}.egg ]]; then
-        _as_user "$u" wget -q -P "$plugins" "https://github.com/ratanakvlun/deluge-ltconfig/releases/download/v${ltcver}/ltConfig-${ltcver}.egg"
+        _as_user "$u" wget -q --timeout=30 --tries=3 -P "$plugins" "https://github.com/ratanakvlun/deluge-ltconfig/releases/download/v${ltcver}/ltConfig-${ltcver}.egg"
     fi
     if _as_user "$u" grep -q user_agent "$ltconf" > /dev/null 2>&1; then
         new=$(_as_user "$u" sed "s/Deluge[^\"]*/Deluge ${dver}/g" "$ltconf") &&

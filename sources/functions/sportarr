@@ -40,7 +40,7 @@ function sportarr_download_latest() {
 
     echo_progress_start "Downloading Sportarr ${version}"
     tmp=$(mktemp)
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --max-time 600 -o "$tmp" "https://github.com/Sportarr/Sportarr/releases/download/${version}/Sportarr-linux-${arch}-${version#v}.tar.gz" >> "$log" 2>&1; then
+    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp" "https://github.com/Sportarr/Sportarr/releases/download/${version}/Sportarr-linux-${arch}-${version#v}.tar.gz" >> "$log" 2>&1; then
         rm -f "$tmp"
         echo_error "Could not download Sportarr"
         exit 1

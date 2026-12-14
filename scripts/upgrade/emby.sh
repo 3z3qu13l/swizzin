@@ -16,11 +16,11 @@ if dpkg --compare-versions ${latest} gt ${current}; then
     # The installed release is fetched first, so a failed upgrade can always be rolled back to it
     emby_tmp=$(mktemp -d) || exit 1
     tmp_cleanup_add "$emby_tmp"
-    wget -O "$emby_tmp/emby-previous.dpkg" ${releases}/${current}/emby-server-deb_${current}_$(_os_arch).deb >> $log 2>&1 || {
+    wget --timeout=30 --tries=3 -O "$emby_tmp/emby-previous.dpkg" ${releases}/${current}/emby-server-deb_${current}_$(_os_arch).deb >> $log 2>&1 || {
         echo_error "Could not download the installed Emby ${current} to roll back to, not upgrading. To upgrade without a rollback, install the latest .deb by hand with dpkg -i"
         exit 1
     }
-    wget -O "$emby_tmp/emby.dpkg" ${releases}/${latest}/emby-server-deb_${latest}_$(_os_arch).deb >> $log 2>&1 || {
+    wget --timeout=30 --tries=3 -O "$emby_tmp/emby.dpkg" ${releases}/${latest}/emby-server-deb_${latest}_$(_os_arch).deb >> $log 2>&1 || {
         echo_error "Emby failed to download"
         exit 1
     }

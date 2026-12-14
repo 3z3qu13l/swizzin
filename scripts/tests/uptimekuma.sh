@@ -10,7 +10,7 @@ check_service "uptimekuma" || BAD=true
 check_port_curl "$(uptimekuma_port)" || BAD=true
 if [[ -f /install/.nginx.lock ]]; then
     echo_log_only "Checking if uptimekuma is reachable via nginx"
-    curl -sSfk "https://127.0.0.1:$(uptimekuma_nginx_port)/" -o /dev/null >> "$log" 2>&1 || {
+    curl -sSfk --connect-timeout 10 --max-time 30 "https://127.0.0.1:$(uptimekuma_nginx_port)/" -o /dev/null >> "$log" 2>&1 || {
         echo_warn "Querying https://127.0.0.1:$(uptimekuma_nginx_port)/ failed"
         BAD=true
     }

@@ -9,7 +9,7 @@ check_port "sickgear" || BAD=true
 # Its login page answers 401, which check_nginx (curl -f, following redirects) takes for a failure: through nginx, with
 # the site password, /sickgear/ must answer without following its redirect to that page. nginx alone would answer 401
 if [[ -f /install/.nginx.lock ]]; then
-    code=$(_curl_user_config "$(_get_master_username)" | curl -K - -sk -o /dev/null -w '%{http_code}' https://127.0.0.1/sickgear/)
+    code=$(_curl_user_config "$(_get_master_username)" | curl -K - -sk --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' https://127.0.0.1/sickgear/)
     if [[ ! $code =~ ^[23] ]]; then
         echo_warn "Querying https://127.0.0.1/sickgear/ answered $code"
         BAD=true

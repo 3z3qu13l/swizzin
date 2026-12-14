@@ -47,7 +47,7 @@ function requestrr_download_latest() {
 
     echo_progress_start "Downloading Requestrr ${version}"
     tmp=$(mktemp -d "${requestrr_dir}.XXXXXX")
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --max-time 600 "https://github.com/thomst08/requestrr/releases/download/${version}/requestrr-linux-${arch}.tar.gz" -o "$tmp/requestrr.tar.gz" >> "$log" 2>&1 ||
+    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/thomst08/requestrr/releases/download/${version}/requestrr-linux-${arch}.tar.gz" -o "$tmp/requestrr.tar.gz" >> "$log" 2>&1 ||
         ! tar xzf "$tmp/requestrr.tar.gz" -C "$tmp" --no-same-owner >> "$log" 2>&1 || [[ ! -f $tmp/requestrr-linux-${arch}/Requestrr.WebApi ]]; then
         rm -rf "$tmp"
         echo_error "Could not download Requestrr"

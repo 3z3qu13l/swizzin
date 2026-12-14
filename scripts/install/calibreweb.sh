@@ -68,7 +68,7 @@ function _install_calibreweb() {
     # private to root: a local user could create a fixed /tmp folder first and swap the code before it moves to /opt
     cw_tmp=$(mktemp -d) || exit 1
     tmp_cleanup_add "$cw_tmp"
-    wget -q "https://github.com/janeczku/calibre-web/archive/refs/tags/${tag}.zip" -O "$cw_tmp/calibreweb.zip" >> $log 2>&1 || {
+    wget -q --timeout=30 --tries=3 "https://github.com/janeczku/calibre-web/archive/refs/tags/${tag}.zip" -O "$cw_tmp/calibreweb.zip" >> $log 2>&1 || {
         echo_error "Failed to download source code"
         exit 1
     }

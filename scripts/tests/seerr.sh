@@ -8,7 +8,7 @@
 
 check_service "seerr" || BAD=true
 echo_log_only "Checking that Seerr answers on its port"
-curl -sSf "http://127.0.0.1:$(seerr_port)/api/v1/status" -o /dev/null >> "$log" 2>&1 || {
+curl -sSf --connect-timeout 10 --max-time 30 "http://127.0.0.1:$(seerr_port)/api/v1/status" -o /dev/null >> "$log" 2>&1 || {
     echo_warn "Querying http://127.0.0.1:$(seerr_port)/api/v1/status failed"
     BAD=true
 }
@@ -20,7 +20,7 @@ if [[ -f /install/.nginx.lock ]]; then
         BAD=true
     fi
     # the site password, asked until the setup is done
-    _curl_user_config "$(_get_master_username)" | curl -sSfk -K - "https://127.0.0.1:$(seerr_nginx_port)/api/v1/status" -o /dev/null >> "$log" 2>&1 || {
+    _curl_user_config "$(_get_master_username)" | curl -sSfk --connect-timeout 10 --max-time 30 -K - "https://127.0.0.1:$(seerr_nginx_port)/api/v1/status" -o /dev/null >> "$log" 2>&1 || {
         echo_warn "Querying https://127.0.0.1:$(seerr_nginx_port)/api/v1/status failed"
         BAD=true
     }

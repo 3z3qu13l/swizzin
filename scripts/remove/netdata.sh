@@ -10,7 +10,7 @@ if [[ -f /usr/libexec/netdata/netdata-uninstaller.sh ]]; then
         exit 1
     }
 else
-    bash <(curl -Ssf https://get.netdata.cloud/kickstart.sh 2>> ${log} || { echo "exit 1"; }) --uninstall --non-interactive >> $log 2>&1 || {
+    bash <(curl -Ssf --connect-timeout 10 --max-time 60 https://get.netdata.cloud/kickstart.sh 2>> ${log} || { echo "exit 1"; }) --uninstall --non-interactive >> $log 2>&1 || {
         echo_error "Netdata remover failed!"
         exit 1
     }

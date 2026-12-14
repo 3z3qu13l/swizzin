@@ -148,7 +148,7 @@ apt_install socat
 
 if [[ ! -f /root/.acme.sh/acme.sh ]]; then
     echo_progress_start "Installing ACME script"
-    curl https://get.acme.sh | sh >> $log 2>&1
+    curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 https://get.acme.sh | sh >> $log 2>&1
     echo_progress_done
 fi
 

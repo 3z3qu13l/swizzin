@@ -48,7 +48,7 @@ echo_progress_done
 echo_progress_start "Downloading and extracting jackett"
 jackett_dir=$(mktemp -d) || exit 1
 tmp_cleanup_add "$jackett_dir"
-if ! wget -O "$jackett_dir/jackett.tar.gz" "https://github.com/Jackett/Jackett/releases/download/${version}/Jackett.Binaries.Linux${arch}.tar.gz" >> "$log" 2>&1; then
+if ! wget --timeout=30 --tries=3 -O "$jackett_dir/jackett.tar.gz" "https://github.com/Jackett/Jackett/releases/download/${version}/Jackett.Binaries.Linux${arch}.tar.gz" >> "$log" 2>&1; then
     echo_error "Could not download Jackett ${version} (see $log)"
     exit 1
 fi

@@ -39,7 +39,7 @@ function kavita_download_latest() {
     echo_progress_start "Downloading Kavita ${version}"
     # next to $kavita_dir: the swap below renames, it copies nothing (covers and backups take gigabytes)
     tmp=$(mktemp -d "${kavita_dir}.XXXXXX")
-    if ! curl -fsSL "https://github.com/Kareadita/Kavita/releases/download/${version}/kavita-linux-${arch}.tar.gz" -o "$tmp/kavita.tar.gz" >> "$log" 2>&1 ||
+    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/Kareadita/Kavita/releases/download/${version}/kavita-linux-${arch}.tar.gz" -o "$tmp/kavita.tar.gz" >> "$log" 2>&1 ||
         ! tar xzf "$tmp/kavita.tar.gz" -C "$tmp" >> "$log" 2>&1 || [[ ! -f $tmp/Kavita/Kavita ]]; then
         rm -rf "$tmp"
         echo_error "Could not download Kavita"

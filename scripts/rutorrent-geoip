@@ -19,7 +19,7 @@ trap 'rm -rf "$tmp"' EXIT
 # the month's file is published in its first days: until then, last month's
 for m in "$month" "$previous"; do
     [[ -s $db && $(cat "$dir/month" 2> /dev/null) == "$m" ]] && exit 0
-    if curl -fsSL --max-time 900 -o "$tmp/db.gz" "https://download.db-ip.com/free/dbip-city-lite-$m.mmdb.gz" &&
+    if curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp/db.gz" "https://download.db-ip.com/free/dbip-city-lite-$m.mmdb.gz" &&
         gunzip -c "$tmp/db.gz" > "$tmp/db" &&
         # an MMDB file ends with its metadata, which names the database
         tail -c 16384 "$tmp/db" | grep -aq 'DBIP-City-Lite'; then

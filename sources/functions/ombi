@@ -93,7 +93,7 @@ function _ombi_fetch() {
     ombi_tmp=$(mktemp -d /opt/Ombi.XXXXXX)
     mkdir "$ombi_tmp/new"
     # Ombi writes the base URL into its index.html when it starts: without it Ombi would not start
-    if ! curl -fsSL "https://github.com/Ombi-app/Ombi/releases/download/${version}/linux-${arch}.tar.gz" -o "$ombi_tmp/ombi.tar.gz" >> "$log" 2>&1 ||
+    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/Ombi-app/Ombi/releases/download/${version}/linux-${arch}.tar.gz" -o "$ombi_tmp/ombi.tar.gz" >> "$log" 2>&1 ||
         ! tar xzf "$ombi_tmp/ombi.tar.gz" -C "$ombi_tmp/new" >> "$log" 2>&1 || [[ ! -x $ombi_tmp/new/Ombi ]] ||
         [[ ! -f $ombi_tmp/new/ClientApp/dist/browser/index.html ]]; then
         rm -rf "$ombi_tmp"
