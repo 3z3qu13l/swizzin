@@ -114,8 +114,8 @@ function _option_parse() {
                     exit 1
                 fi
                 envfile="$1"
-                # echo_info also writes to $log: mask the value of any line naming a secret (pass, token, key, _api, secret; any case)
-                echo_info "Parsing env variables from $envfile:\n$(grep -v '^#' "$envfile" | sed -E '/(pass|token|_api|key|secret)/I s/=.*/=********/')"
+                # echo_info also writes to $log: mask the value of any line naming a secret (pass, token, key, _api, secret, claim; any case)
+                echo_info "Parsing env variables from $envfile:\n$(grep -v '^#' "$envfile" | sed -E '/(pass|token|_api|key|secret|claim)/I s/=.*/=********/')"
 
                 # anything which begins with a cap is exported; sourced, so quotes and trailing comments are bash's
                 if grep -v '^#' "$envfile" | grep '^[A-Z]' -q; then
@@ -285,44 +285,54 @@ function _choices() {
 
 function _check_results() {
     results=/root/results
-    if grep -q nginx "$results"; then
+    # ruTorrent and swizdash need nginx, installed before them (/root/results). The command line and --env queue them in
+    # /root/results2. First, so that the apache2 check below sees an nginx added here
+    local app
+    for app in rutorrent swizdash; do
+        if grep -qsx "$app" /root/results /root/results2 && ! grep -qsx nginx /root/results && [[ ! -f /install/.nginx.lock ]]; then
+            if [[ $unattend == "true" ]]; then
+                echo_info "${app} needs nginx: nginx is installed too"
+                echo nginx >> /root/results
+            elif (whiptail --title "nginx conflict" --yesno --yes-button "Install nginx" --no-button "Skip ${app}" "WARNING: ${app} is to be installed without nginx. To continue, the installer must either install nginx or skip ${app}." 8 78); then
+                echo nginx >> /root/results
+            else
+                sed -i "/^${app}\$/d" /root/results /root/results2 2> /dev/null
+            fi
+        fi
+    done
+
+    if grep -qs nginx "$results"; then
         if [[ -n $(pidof apache2) ]]; then
-            if (whiptail --title "apache2 conflict" --yesno --yes-button "Purge it!" --no-button "Disable it" "WARNING: The installer has detected that apache2 is already installed. To continue, the installer must either purge apache2 or disable it." 8 78); then
+            # exported for the nginx install, which asks otherwise. Unattended: disabled, which can be undone
+            if [[ -n $apache2 && ! $apache2 =~ ^(purge|disable)$ ]]; then
+                echo_warn "apache2 must be purge or disable: \"$apache2\" is read as disable"
+                export apache2=disable
+            elif [[ -n $apache2 || $unattend == "true" ]]; then
+                export apache2=${apache2:-disable}
+            elif (whiptail --title "apache2 conflict" --yesno --yes-button "Purge it!" --no-button "Disable it" "WARNING: The installer has detected that apache2 is already installed. To continue, the installer must either purge apache2 or disable it." 8 78); then
                 export apache2=purge
             else
                 export apache2=disable
             fi
         fi
     fi
-    if grep -q rtorrent "$results"; then
+    if grep -qs rtorrent "$results"; then
         . /etc/swizzin/sources/functions/rtorrent
         whiptail_rtorrent
     fi
-    if grep -q deluge "$results"; then
+    if grep -qs deluge "$results"; then
         . /etc/swizzin/sources/functions/deluge
         whiptail_deluge
     fi
-    if grep -q qbittorrent "$results"; then
+    if grep -qs qbittorrent "$results"; then
         . /etc/swizzin/sources/functions/qbittorrent
         whiptail_qbittorrent
     fi
-    if grep -q transmission "$results"; then
+    if grep -qs transmission "$results"; then
         #shellcheck source=sources/functions/transmission
         . /etc/swizzin/sources/functions/transmission
         whiptail_transmission_source
     fi
-
-    # ruTorrent and swizdash need nginx
-    local app
-    for app in rutorrent swizdash; do
-        if grep -qsx "$app" "$results" && ! grep -qsx nginx "$results" && [[ ! -f /install/.nginx.lock ]]; then
-            if (whiptail --title "nginx conflict" --yesno --yes-button "Install nginx" --no-button "Skip ${app}" "WARNING: ${app} is to be installed without nginx. To continue, the installer must either install nginx or skip ${app}." 8 78); then
-                sed -i '1s/^/nginx\n/' /root/results
-            else
-                sed -i "/^${app}\$/d" /root/results
-            fi
-        fi
-    done
 }
 
 function _prioritize_results() {
