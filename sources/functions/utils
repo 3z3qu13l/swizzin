@@ -2,8 +2,8 @@
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
 # nginx reload and compression, root-owned build trees, build resources, wait for an HTTP answer, release swap with
 # rollback, deletion as a user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin and their
-# download, app docs links, exec /tmp for builds, temporary paths removed on exit, apps kept off the network during
-# their first start
+# download, app docs links, exec /tmp for builds, temporary paths and swap removed on exit, apps kept off the network
+# during their first start
 
 # Installs unrar (and rar where the distribution has it), on amd64 and arm64
 function install_rar() {
@@ -69,31 +69,41 @@ function check_ram() {
     fi
 }
 
-# Enables a temporary 2GB swap file
-# \
-# Exits if cannot continue
+# check_swap_on: enables a temporary 2 GB /.swapfile when RAM and swap total less than 4 GB. check_swap_off turns it
+# off, and so does tmp_exit when the script ends first (a failed build). Leaves an existing /.swapfile alone. Exits if it
+# cannot be created
 function check_swap_on() {
-    if ! check_ram 4G; then
-        echo_progress_start "Setup is enabling the use of a temporary 2GB swap file"
-        dd if=/dev/zero of=/.swapfile bs=1M count=2048 > /dev/null 2>&1 || {
-            echo_error "Cannot continue with install because swap file could not be created. Does device have 2GB of free space?"
-            exit 1
-        }
-        # read by check_swap_off; the swapped memory is root's only
-        swap=true
-        chmod 600 /.swapfile
-        mkswap /.swapfile > /dev/null 2>&1
-        swapon /.swapfile > /dev/null 2>&1
-        echo_progress_done 'Swap enabled'
+    check_ram 4G && return 0
+    # an admin's own swap file, or one still active: dd would write over it
+    if [[ -e /.swapfile ]] || grep -q '^/\.swapfile[[:space:]]' /proc/swaps; then
+        echo_warn "/.swapfile already exists: swizzin adds no temporary swap, the build may run out of memory. If an earlier swizzin build left it: swapoff /.swapfile 2>/dev/null; rm -f /.swapfile"
+        return 0
     fi
+    echo_progress_start "Setup is enabling the use of a temporary 2GB swap file"
+    # read by check_swap_off, which tmp_exit also runs: a partial file is removed too
+    swap=true
+    tmp_exit_trap
+    dd if=/dev/zero of=/.swapfile bs=1M count=2048 > /dev/null 2>&1 || {
+        echo_error "Cannot continue with install because swap file could not be created. Does device have 2GB of free space?"
+        exit 1
+    }
+    # the swapped memory is root's only
+    chmod 600 /.swapfile
+    mkswap /.swapfile > /dev/null 2>&1
+    swapon /.swapfile > /dev/null 2>&1
+    echo_progress_done 'Swap enabled'
 }
 
-# Disables the temporary swap file
+# check_swap_off: disables and deletes the swap file check_swap_on made, if it made one; warns when it is still in use
 function check_swap_off() {
-    if [[ $swap == "true" ]]; then
-        swapoff /.swapfile > /dev/null 2>&1
-        rm -f /.swapfile > /dev/null 2>&1
+    [[ $swap == "true" ]] || return 0
+    # a file dd did not finish was never turned on
+    if grep -q '^/\.swapfile[[:space:]]' /proc/swaps && ! swapoff /.swapfile > /dev/null 2>&1; then
+        echo_warn "/.swapfile is still in use as swap: reboot, or run swapoff /.swapfile && rm /.swapfile"
+        return 0
     fi
+    rm -f /.swapfile
+    swap=
 }
 
 # Returns a list of installed apps
@@ -512,11 +522,13 @@ function tmp_exit_trap() {
     [[ -n $(trap -p EXIT) ]] || trap tmp_exit EXIT
 }
 
-# tmp_exit: the EXIT trap of tmp_exec and tmp_cleanup_add: restores /tmp, removes the registered paths. A script that
+# tmp_exit: the EXIT trap of tmp_exec, tmp_cleanup_add, check_swap_on and firststart_offline: restores /tmp, removes
+# the registered paths and the temporary swap file, stops the apps whose first start did not finish. A script that
 # sets its own EXIT trap must call tmp_exit in it, and put back `trap tmp_exit EXIT` rather than `trap - EXIT`
 function tmp_exit() {
     local unit
     tmp_exec_restore
+    check_swap_off
     if [[ ${#tmp_cleanup_paths[@]} -gt 0 ]]; then
         rm -rf "${tmp_cleanup_paths[@]}"
         tmp_cleanup_paths=()
