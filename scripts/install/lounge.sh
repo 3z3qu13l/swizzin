@@ -13,6 +13,7 @@ function _install() {
         exit 1
     }
     yarn --non-interactive cache clean >> $log 2>&1
+    # shellcheck disable=SC2024 # root writes its own log: the app account must not
     sudo -u lounge bash -c "thelounge install thelounge-theme-zenburn" >> $log 2>&1
     echo_progress_done
 

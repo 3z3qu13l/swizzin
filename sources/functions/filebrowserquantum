@@ -51,6 +51,7 @@ function fbq_set_password() {
         return 1
     fi
     # the CLI trims what it reads: that account would never log in
+    # shellcheck disable=SC2055 # two different tests, a leading and a trailing space: || is meant
     if [[ $pass != "${pass#[[:space:]]}" || $pass != "${pass%[[:space:]]}" ]]; then
         echo "FileBrowser Quantum refuses a password that starts or ends with a space" >> "$log"
         return 1

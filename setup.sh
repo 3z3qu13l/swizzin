@@ -127,6 +127,7 @@ function _option_parse() {
 
                 # anything with a lowercase will get sourced
                 if grep -v '^#' "$envfile" | grep '^[a-z]' -q; then
+                    # shellcheck source=/dev/null # the admin's own env file
                     source <(grep -v '^#' "$envfile" | grep '^[a-z]') # | read -d $'\x04' name -
                 fi
 
