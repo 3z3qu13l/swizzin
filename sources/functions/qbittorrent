@@ -354,6 +354,42 @@ function qbittorrent_webui_setting() {
     runuser -u "$1" -- timeout 5 awk -F= -v k="$2" '/^\[/ {s = $0} s == "[WebUI]" && $1 == k {print $2; f = 1; exit} s == "[Preferences]" && $1 == "WebUI\\" k && !o {o = 1; v = $2} END {if (!f && o) print v}' "/home/$1/.config/qBittorrent/qBittorrent.conf" 2> /dev/null
 }
 
+# qbittorrent_webui_before_53 <user>: moves the user's [WebUI] settings back to WebUI\Key in [Preferences], the only
+# place a version before 5.3 reads them (else its web UI falls back to port 8080 with no password); qBittorrent is
+# stopped meanwhile, as it writes its config when it stops, and started again if it was running (a config with no
+# [WebUI] only gets the restart); warns when it fails
+function qbittorrent_webui_before_53() {
+    local user=$1 conf=/home/$1/.config/qBittorrent/qBittorrent.conf active
+    runuser -u "$user" -- timeout 5 grep -qx '\[WebUI\]' "$conf" 2> /dev/null || {
+        systemctl try-restart "qbittorrent@${user}"
+        return 0
+    }
+    active=$(systemctl is-active "qbittorrent@${user}")
+    systemctl stop "qbittorrent@${user}"
+    # [WebUI] goes: 5.3 would read it first, over settings changed meanwhile. MigrationVersion goes back to 10, the
+    # step before 5.3 moved the keys, so 5.3 moves them again even if this instance never starts on the older version
+    _rewrite_file "$user" "$conf" awk '
+        { line[++n] = $0 }
+        /^\[/ { s = $0; next }
+        s == "[WebUI]" && (i = index($0, "=")) { w[substr($0, 1, i - 1)] = substr($0, i + 1); c++ }
+        END {
+            s = ""
+            for (j = 1; j <= n; j++) {
+                l = line[j]
+                if (l ~ /^\[/) s = l
+                if (s == "[WebUI]") continue
+                if (s == "[Meta]" && index(l, "MigrationVersion=") == 1 && substr(l, 18) + 0 > 10) { print "MigrationVersion=10"; continue }
+                if (s == "[Preferences]" && index(l, "WebUI\\") == 1 && (i = index(l, "=")) && (substr(l, 7, i - 7) in w)) continue
+                print l
+                if (l == "[Preferences]") { for (k in w) print "WebUI\\" k "=" w[k]; p = 1 }
+            }
+            if (!p && c) { print "[Preferences]"; for (k in w) print "WebUI\\" k "=" w[k] }
+        }' || echo_warn "Could not move the qBittorrent web UI settings of ${user} back to [Preferences] (see $log)"
+    if [[ $active == "active" ]]; then
+        systemctl start "qbittorrent@${user}"
+    fi
+}
+
 # qbittorrent_chpasswd <user> <password>: sets the user's WebUI password, qBittorrent stopped meanwhile; warns when it fails
 function qbittorrent_chpasswd() {
     user=$1
