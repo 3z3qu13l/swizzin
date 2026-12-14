@@ -10,8 +10,12 @@ function rutorrent_install() {
     mkdir -p /srv
     if [[ ! -d /srv/rutorrent ]]; then
         echo_progress_start "Cloning ruTorrent"
-        # Get current stable ruTorrent version
-        release=$(timeout 60 git ls-remote --tags --refs https://github.com/novik/ruTorrent.git | awk '{sub("refs/tags/", ""); print $2 }' | grep -v beta | sort -Vr | head -n1)
+        # the release upgrade/rutorrent.sh reads, never a beta, rc or alpha tag
+        release=$(github_latest_version Novik/ruTorrent)
+        if [[ -z $release ]]; then
+            echo_error "Could not find the latest ruTorrent release"
+            exit 1
+        fi
         git clone --recurse-submodules --depth 1 -b ${release} https://github.com/Novik/ruTorrent.git /srv/rutorrent >> "$log" 2>&1 || {
             echo_error "Failed to clone ruTorrent"
             exit 1
