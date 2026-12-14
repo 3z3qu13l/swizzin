@@ -322,20 +322,20 @@ function remove_unit() {
 # disable_rival_apps <app> <unit>...: disables the running units that cannot run beside <app> once the master agrees
 # (<APP>_DISABLE_OTHER=yes or no answers without a question), else stops the install with exit 1
 function disable_rival_apps() {
-    local app=$1 var unit active=()
+    local app=$1 var unit rivals=()
     shift
     var=${app^^}_DISABLE_OTHER
     for unit in "$@"; do
-        [[ $(systemctl is-active "$unit") == active ]] && active+=("$unit")
+        [[ $(systemctl is-active "$unit") == active ]] && rivals+=("$unit")
     done
-    ((${#active[@]})) || return 0
-    echo_info "${active[*]} cannot run at the same time as ${app}. Your install of ${active[*]} will remain"
-    if [[ ${!var} == yes ]] || { [[ -z ${!var} ]] && ask "Do you want to disable ${active[*]}?" Y; }; then
-        echo_progress_start "Disabling ${active[*]}"
-        systemctl disable -q --now "${active[@]}" >> "$log" 2>&1
+    ((${#rivals[@]})) || return 0
+    echo_info "${rivals[*]} cannot run at the same time as ${app}. Your install of ${rivals[*]} will remain"
+    if [[ ${!var} == yes ]] || { [[ -z ${!var} ]] && ask "Do you want to disable ${rivals[*]}?" Y; }; then
+        echo_progress_start "Disabling ${rivals[*]}"
+        systemctl disable -q --now "${rivals[@]}" >> "$log" 2>&1
         echo_progress_done
     else
-        echo_error "${app} is not installed while ${active[*]} runs (${var}=yes disables it without a question)"
+        echo_error "${app} is not installed while ${rivals[*]} runs (${var}=yes disables it without a question)"
         exit 1
     fi
 }

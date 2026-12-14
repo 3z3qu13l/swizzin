@@ -134,7 +134,7 @@ function _itplugs() {
             installa+=("$i" '""')
         fi
     done
-    if [[ -z $result ]]; then
+    if [[ -z ${result[0]} ]]; then
         results=$(mktemp)
         whiptail --title "Choose Plugins" --checklist --noitem --separate-output "Make some choices:" 15 46 7 "${installa[@]}" 2> "$results"
 
@@ -219,7 +219,7 @@ function _itplugs() {
     done
     rutorrent_perms
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
-    if [[ -z $arg ]]; then
+    if [[ -z ${arg[0]} ]]; then
         rm -f "$results"
         _function
     fi
@@ -241,7 +241,7 @@ function _rmplugs() {
         plugs+=("$i")
         removea+=("$i" '""')
     done
-    if [[ -z $result ]]; then
+    if [[ -z ${result[0]} ]]; then
         results=$(mktemp)
         whiptail --title "Choose Plugins" --noitem --checklist --separate-output "Make some choices:" 15 46 7 "${removea[@]}" 2> "$results"
 
@@ -280,7 +280,7 @@ function _rmplugs() {
         esac
     done
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
-    if [[ -z $arg ]]; then
+    if [[ -z ${arg[0]} ]]; then
         rm -f "$results"
         _function
     fi
@@ -301,7 +301,7 @@ function _itthemes() {
             installa+=("$theme" '""')
         fi
     done
-    if [[ -z $result ]]; then
+    if [[ -z ${result[0]} ]]; then
         results=$(mktemp)
         whiptail --title "Choose Themes" --checklist --noitem --separate-output "Make some choices:" 15 46 7 "${installa[@]}" 2> "$results"
 
@@ -346,7 +346,7 @@ function _itthemes() {
     done
     rutorrent_perms
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
-    if [[ -z $arg ]]; then
+    if [[ -z ${arg[0]} ]]; then
         rm -f "$results"
         _function
     fi
@@ -364,7 +364,7 @@ function _rmthemes() {
             removea+=("$i" '""')
         fi
     done
-    if [[ -z $result ]]; then
+    if [[ -z ${result[0]} ]]; then
         results=$(mktemp)
         whiptail --title "Choose Themes" --noitem --checklist --separate-output "Make some choices:" 15 46 7 "${removea[@]}" 2> "$results"
 
@@ -387,7 +387,7 @@ function _rmthemes() {
         rm -rf "/srv/rutorrent/plugins/theme/themes/${result}"
     done
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
-    if [[ -z $arg ]]; then
+    if [[ -z ${arg[0]} ]]; then
         rm -f "$results"
         _function
     fi
