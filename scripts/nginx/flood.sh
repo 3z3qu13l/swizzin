@@ -8,6 +8,7 @@
 cat > /etc/nginx/apps/flood.conf << EOF
 location /flood/api {
   proxy_pass http://\$remote_user.flood;
+  proxy_set_header X-Forwarded-For \$remote_addr;
   proxy_buffering off;
   proxy_cache off;
   auth_basic "What's the password?";

@@ -56,7 +56,7 @@ ${head}
     # who logged in, replacing any header of that name the browser sent: swizdash trusts it with the token below
     proxy_set_header X-Swizdash-User \$remote_user;
     proxy_set_header X-Real-IP \$remote_addr;
-    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For \$remote_addr;
     proxy_set_header X-Forwarded-Proto \$scheme;
     include /etc/nginx/swizdash-token.conf;
     proxy_read_timeout 180s;

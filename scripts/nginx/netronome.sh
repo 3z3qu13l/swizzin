@@ -18,6 +18,7 @@ location /netronome/ {
     proxy_pass              http://127.0.0.1:${port};
     proxy_http_version      1.1;
     proxy_set_header        X-Forwarded-Host        \$http_host;
+    proxy_set_header        X-Forwarded-For         \$remote_addr;
 
     auth_basic "What's the password?";
     auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
