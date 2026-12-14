@@ -2,7 +2,7 @@
 # Build helpers: install_fpm (the fpm tool the builds use to package what they compile as .deb) and apply_root_patch
 
 # fpm runs on the Ruby it was installed with. After a distribution upgrade that Ruby is an old one apt
-# autoremoves (remove_rtorrent does) in the middle of a build: fpm is reinstalled on the current Ruby first
+# autoremoves (box remove does): fpm is reinstalled on the current Ruby first
 function install_fpm() {
     if [[ $(head -n1 /usr/local/bin/fpm 2> /dev/null) != "#!$(readlink -f /usr/bin/ruby)" ]] || ! fpm -h > /dev/null 2>&1; then
         apt_install ruby ruby-dev libffi-dev

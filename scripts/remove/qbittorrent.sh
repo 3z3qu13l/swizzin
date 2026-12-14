@@ -15,7 +15,7 @@ dpkg -r qbittorrent-nox > /dev/null 2>&1
 dpkg -r libtorrent-rasterbar > /dev/null 2>&1
 
 if [[ ! -f /install/.deluge.lock ]]; then
-    apt_remove --purge ^libtorrent-rasterbar*
+    apt_remove --purge '^libtorrent-rasterbar*'
     dpkg -r python3-libtorrent > /dev/null 2>&1
 fi
 

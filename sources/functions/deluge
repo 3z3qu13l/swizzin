@@ -221,7 +221,7 @@ function apt_install_deluge() {
     done
     if [[ -f /install/.deluge.lock ]]; then
         whiptail_deluge_downupgrade
-        apt_remove --purge ^deluge.*
+        apt_remove --purge '^deluge.*'
     fi
 
     apt_install deluged deluge-web deluge-console
