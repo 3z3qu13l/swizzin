@@ -67,6 +67,7 @@ function _install_transmission() {
             echo_warn "PPA not available on this system, using normal repo."
         else
             echo_progress_start "Adding Transmission PPA"
+            # shellcheck disable=SC2154 # log is exported by globals.sh
             if add-apt-repository ppa:transmissionbt/ppa -y >> "$log" 2>&1; then
                 echo_progress_done "PPA Added"
             else

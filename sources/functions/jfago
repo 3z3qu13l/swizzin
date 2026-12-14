@@ -5,6 +5,7 @@
 jfago_dir=/opt/jfago/config
 jfago_config=${jfago_dir}/config.ini
 # nginx/jfago.sh's drop-in, which keeps jfa-go on 127.0.0.1
+# shellcheck disable=SC2034 # read by the scripts that source this file
 jfago_nginx_dropin=/etc/systemd/system/jfago.service.d/swizzin-nginx.conf
 
 # jfago_exec [<flag>...]: prints the command the jfago unit starts, with these extra flags

@@ -30,6 +30,7 @@ _nextcloud_no_answer() {
 # _nextcloud_mysql_errors: copies to the log only the error codes of the mysql messages on stdin: an error can quote its
 # statement, a password with it
 _nextcloud_mysql_errors() {
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     grep -o '^ERROR [0-9]* ([0-9A-Z]*)' >> "$log"
 }
 
@@ -113,7 +114,7 @@ else
     # private to root: in /tmp a local user could create the nextcloud folder or zip first and swap the code
     nc_tmp=$(mktemp -d) || exit 1
     tmp_cleanup_add "$nc_tmp"
-    cd "$nc_tmp"
+    cd "$nc_tmp" || exit 1
 
     echo_progress_start "Configuring nginx and php"
     #shellcheck source=sources/functions/php
@@ -245,7 +246,7 @@ EOF
     echo_progress_start "Downloading and extracting Nextcloud"
     zip=latest.zip
     # Nextcloud 35 needs PHP 8.3, bookworm has 8.2: drop this with bookworm
-    [[ $(_os_codename) == bookworm ]] && zip=latest-34.zip
+    [[ $(_os_codename) == bookworm ]] && zip='latest-34.zip'
     if ! wget --timeout=30 --tries=3 "https://download.nextcloud.com/server/releases/$zip" >> ${log} 2>&1 || ! unzip "$zip" >> ${log} 2>&1 ||
         [[ -e /srv/nextcloud ]] || ! mv nextcloud /srv; then
         rm -f /etc/nginx/apps/nextcloud.conf
@@ -253,7 +254,7 @@ EOF
         echo_error "Could not download, extract or move Nextcloud to /srv/nextcloud (left by an earlier install? remove it first), see $log"
         exit 1
     fi
-    cd /tmp
+    cd /tmp || exit 1
     rm -rf "$nc_tmp"
     echo_progress_done "Nextcloud extracted"
 

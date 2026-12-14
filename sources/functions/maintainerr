@@ -6,8 +6,10 @@
 . /etc/swizzin/sources/functions/npm
 
 maintainerr_dir=/opt/maintainerr
+# shellcheck disable=SC2034 # read by the scripts that source this file
 maintainerr_unit=/etc/systemd/system/maintainerr.service
 # creates the socket's folder at boot
+# shellcheck disable=SC2034 # read by the scripts that source this file
 maintainerr_tmpfiles=/etc/tmpfiles.d/maintainerr.conf
 # The Node.js npm_install puts in /usr/bin, never an nvm one in root's PATH (see swizdash)
 maintainerr_node=/usr/bin/node

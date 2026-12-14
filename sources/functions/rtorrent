@@ -29,32 +29,32 @@ function whiptail_rtorrent() {
 
 function set_rtorrent_version() {
     case $1 in
-        0.15.1 | '0.15.1')
+        0.15.1)
             export rtorrentver='0.15.1'
             export libtorrentver='0.15.1'
             ;;
 
-        0.15.3 | '0.15.3')
+        0.15.3)
             export rtorrentver='0.15.3'
             export libtorrentver='0.15.3'
             ;;
 
-        0.15.5 | '0.15.5')
+        0.15.5)
             export rtorrentver='0.15.5'
             export libtorrentver='0.15.5'
             ;;
 
-        0.15.7 | '0.15.7')
+        0.15.7)
             export rtorrentver='0.15.7'
             export libtorrentver='0.15.7'
             ;;
 
-        0.16.28 | '0.16.28')
+        0.16.28)
             export rtorrentver='0.16.28'
             export libtorrentver='0.16.28'
             ;;
 
-        Repo | 'Repo')
+        Repo)
             export rtorrentver='repo'
             export libtorrentver='repo'
             ;;
@@ -125,6 +125,7 @@ function rtorrent_low_diskspace() {
 # many ranges there to leave no block for new users
 function rtorrent_port_range() {
     local u
+    # shellcheck disable=SC2034 # port and portend are the result, read by the caller
     read -r port portend < <({
         ss -Htln | awk '{sub(/.*:/, "", $4); print $4, $4}'
         echo 51314 51414
@@ -154,11 +155,12 @@ function rtorrent_unit_startlimit() {
 
 function configure_rtorrent() {
     # Link time optimizations for 4 plus threads
-    if [ $(nproc) -ge 4 ]; then
-        export rtorrentflto="-flto=$(nproc)"
+    if [ "$(nproc)" -ge 4 ]; then
+        rtorrentflto="-flto=$(nproc)"
     else
-        export rtorrentflto=""
+        rtorrentflto=""
     fi
+    export rtorrentflto
     # pipe optimizations for 512MB plus memory
     memory=$(awk '/MemAvailable/ {printf( "%.f\n", $2 / 1024 )}' /proc/meminfo)
     if ((memory > 512)); then
@@ -167,9 +169,9 @@ function configure_rtorrent() {
         export rtorrentpipe=""
     fi
     # GCC optimization level for program compilation
-    if [ $(nproc) -le 1 ]; then
+    if [ "$(nproc)" -le 1 ]; then
         export rtorrentlevel="-O1"
-    elif [ $(nproc) -ge 8 ]; then
+    elif [ "$(nproc)" -ge 8 ]; then
         export rtorrentlevel="-O3"
     else
         export rtorrentlevel="-O2"
@@ -208,7 +210,7 @@ function build_libtorrent_rakshasa() {
         echo_error "Something went wrong while configuring libtorrent"
         exit 1
     }
-    make -j$(nproc) CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> $log 2>&1 || {
+    make -j"$(nproc)" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> $log 2>&1 || {
         echo_error "Something went wrong while making libtorrent"
         exit 1
     }
@@ -229,7 +231,7 @@ function download_libtorrent_rakshasa() {
         echo_error "Could not download libtorrent ${libtorrentver}"
         exit 1
     }
-    cd "$libtorrent_tmp/src"
+    cd "$libtorrent_tmp/src" || exit 1
 }
 
 function install_libtorrent_rakshasa() {
@@ -247,7 +249,7 @@ function install_libtorrent_rakshasa() {
         echo_error "libtorrent-rakshasa could not be installed, check $log"
         exit 1
     }
-    cd /tmp
+    cd /tmp || exit 1
     rm -rf "$libtorrent_tmp"
 }
 
@@ -260,7 +262,7 @@ function build_rtorrent() {
         echo_error "Something went wrong while configuring rtorrent with tinyxml2"
         exit 1
     }
-    make -j$(nproc) CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> $log 2>&1 || {
+    make -j"$(nproc)" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> $log 2>&1 || {
         echo_error "Something went wrong while making rtorrent"
         exit 1
     }
@@ -280,7 +282,7 @@ function download_rtorrent() {
         echo_error "Could not download rtorrent ${rtorrentver}"
         exit 1
     }
-    cd "$rtorrent_tmp/src"
+    cd "$rtorrent_tmp/src" || exit 1
 }
 
 function install_rtorrent() {
@@ -298,7 +300,7 @@ function install_rtorrent() {
         echo_error "rtorrent could not be installed, check $log"
         exit 1
     }
-    cd "/tmp"
+    cd "/tmp" || exit 1
     ldconfig >> $log 2>&1
     rm -rf "$rtorrent_tmp"
     apt-mark hold rtorrent >> ${log} 2>&1
@@ -310,10 +312,7 @@ function rtorrent_apt() {
 
 function remove_rtorrent() {
     toclean=(rtorrent libtorrent-rakshasa)
-    repo=$(dpkg -l | grep -P libtorrent'\d+' | awk '{print $2}' | cut -d: -f1)
-    if [[ -n $repo ]]; then
-        toclean+=($repo)
-    fi
+    mapfile -t -O "${#toclean[@]}" toclean < <(dpkg -l | grep -P libtorrent'\d+' | awk '{print $2}' | cut -d: -f1)
     for c in ${toclean[@]}; do
         apt-get remove -y -q --allow-change-held-packages $c >> $log 2>&1
     done

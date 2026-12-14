@@ -4,7 +4,7 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/qbittorrent
 . /etc/swizzin/sources/functions/qbittorrent
-users=($(_get_user_list))
+mapfile -t users < <(_get_user_list)
 
 _download_listing_conf qbtindex qbittorrent.downloads torrents/qbittorrent
 

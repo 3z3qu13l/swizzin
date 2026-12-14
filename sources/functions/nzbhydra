@@ -39,6 +39,7 @@ function nzbhydra_set_login() {
     local user=$1 conf hash obf active ret=0 i
     conf=$(nzbhydra_config "$user")
     if [[ -z $2 ]]; then
+        # shellcheck disable=SC2154 # log is exported by globals.sh
         echo "NZBHydra: no password for ${user}, login left as it is" >> "$log"
         return 1
     fi

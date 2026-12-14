@@ -127,6 +127,7 @@ function _option_parse() {
 
                 # anything with a lowercase will get sourced
                 if grep -v '^#' "$envfile" | grep '^[a-z]' -q; then
+                    # shellcheck source=/dev/null # the admin's own env file
                     source <(grep -v '^#' "$envfile" | grep '^[a-z]') # | read -d $'\x04' name -
                 fi
 
@@ -273,7 +274,7 @@ function _choices() {
         done
         rm -f /root/guis
     fi
-    allapps=($(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d "." -f 1 | sort -d))
+    mapfile -t allapps < <(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d "." -f 1 | sort -d)
     for i in "${allapps[@]}"; do
         if ! grep -qx "$i" "$results"; then
             extras+=("$i" '""')
@@ -335,10 +336,12 @@ function _prioritize_results() {
 function _install() {
     begin=$(date +"%s")
     if [[ -s /root/results ]]; then
+        # shellcheck disable=SC2046 # one app per word: the splitting also drops the empty lines
         if bash /etc/swizzin/scripts/box install $(< /root/results); then rm /root/results; else install_failed=true; fi
         showTimer=true
     fi
     if [[ -s /root/results2 ]]; then
+        # shellcheck disable=SC2046 # one app per word: the splitting also drops the empty lines
         if bash /etc/swizzin/scripts/box install $(< /root/results2); then rm /root/results2; else install_failed=true; fi
         showTimer=true
     fi

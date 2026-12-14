@@ -31,9 +31,9 @@ if [[ -z $latest ]]; then
 fi
 latestversion=$(echo $latest | grep -oP 'v\d+\.\d+\.\d+')
 echo_progress_start "Installing NZBHydra ${latestversion}"
-cd /opt
+cd /opt || exit 1
 mkdir nzbhydra2
-cd nzbhydra2
+cd nzbhydra2 || exit 1
 wget --timeout=30 --tries=3 -O nzbhydra2.zip ${latest} >> ${log} 2>&1 || {
     echo_error "Could not download NZBHydra, see ${log}"
     exit 1

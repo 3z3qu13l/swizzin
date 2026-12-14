@@ -38,13 +38,14 @@ function komga_download_latest() {
     mkdir -p "$komga_dir"
     tmp=$(mktemp "$komga_dir/komga.jar.XXXXXX")
     url="https://github.com/gotson/komga/releases/download/${version}/komga-${version}.jar"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$tmp" >> "$log" 2>&1 || ! release_sum_ok "$tmp" "$url" checksums_sha256.txt; then
         rm -f "$tmp"
         echo_error "Could not download Komga"
         exit 1
     fi
     chmod 644 "$tmp"
-    local db old= owner dbs=("$(_komga_config)"/database.sqlite{,-wal,-shm})
+    local db old='' owner dbs=("$(_komga_config)"/database.sqlite{,-wal,-shm})
     owner=$(_get_master_username)
     systemctl -q is-active komga && active=1 && systemctl stop komga
     # a release that does not start goes back, with the database it may have migrated (one way only)

@@ -25,6 +25,7 @@ function _rtx_restore() {
         echo_warn "${name} is already installed"
         return 0
     fi
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     rutorrent_git checkout HEAD -- "$1" >> "$log" 2>&1
 }
 
@@ -133,7 +134,7 @@ function _itplugs() {
             installa+=("$i" '""')
         fi
     done
-    if [[ -z $result ]]; then
+    if [[ -z ${result[0]} ]]; then
         results=$(mktemp)
         whiptail --title "Choose Plugins" --checklist --noitem --separate-output "Make some choices:" 15 46 7 "${installa[@]}" 2> "$results"
 
@@ -147,7 +148,7 @@ function _itplugs() {
     rc=0
     for result in "${result[@]}"; do
         echo_info "Installing ${result}"
-        cd /srv/rutorrent/plugins
+        cd /srv/rutorrent/plugins || return 1
         case "$result" in
             filemanager)
                 if [[ -e /srv/rutorrent/plugins/filemanager ]]; then
@@ -218,7 +219,7 @@ function _itplugs() {
     done
     rutorrent_perms
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
-    if [[ -z $arg ]]; then
+    if [[ -z ${arg[0]} ]]; then
         rm -f "$results"
         _function
     fi
@@ -240,7 +241,7 @@ function _rmplugs() {
         plugs+=("$i")
         removea+=("$i" '""')
     done
-    if [[ -z $result ]]; then
+    if [[ -z ${result[0]} ]]; then
         results=$(mktemp)
         whiptail --title "Choose Plugins" --noitem --checklist --separate-output "Make some choices:" 15 46 7 "${removea[@]}" 2> "$results"
 
@@ -279,7 +280,7 @@ function _rmplugs() {
         esac
     done
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
-    if [[ -z $arg ]]; then
+    if [[ -z ${arg[0]} ]]; then
         rm -f "$results"
         _function
     fi
@@ -300,7 +301,7 @@ function _itthemes() {
             installa+=("$theme" '""')
         fi
     done
-    if [[ -z $result ]]; then
+    if [[ -z ${result[0]} ]]; then
         results=$(mktemp)
         whiptail --title "Choose Themes" --checklist --noitem --separate-output "Make some choices:" 15 46 7 "${installa[@]}" 2> "$results"
 
@@ -314,7 +315,10 @@ function _itthemes() {
     rc=0
     for result in "${result[@]}"; do
         echo_info "Installing ${result}"
-        cd /srv/rutorrent/plugins/theme/themes
+        cd /srv/rutorrent/plugins/theme/themes || {
+            echo_error "The theme plugin is not installed: install it before a theme"
+            return 1
+        }
         case "$result" in
             club-QuickBox)
                 if [[ -e ${result} ]]; then
@@ -342,7 +346,7 @@ function _itthemes() {
     done
     rutorrent_perms
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
-    if [[ -z $arg ]]; then
+    if [[ -z ${arg[0]} ]]; then
         rm -f "$results"
         _function
     fi
@@ -360,7 +364,7 @@ function _rmthemes() {
             removea+=("$i" '""')
         fi
     done
-    if [[ -z $result ]]; then
+    if [[ -z ${result[0]} ]]; then
         results=$(mktemp)
         whiptail --title "Choose Themes" --noitem --checklist --separate-output "Make some choices:" 15 46 7 "${removea[@]}" 2> "$results"
 
@@ -383,7 +387,7 @@ function _rmthemes() {
         rm -rf "/srv/rutorrent/plugins/theme/themes/${result}"
     done
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
-    if [[ -z $arg ]]; then
+    if [[ -z ${arg[0]} ]]; then
         rm -f "$results"
         _function
     fi

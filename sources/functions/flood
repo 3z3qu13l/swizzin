@@ -59,6 +59,7 @@ function flood_register() {
     fi
     if systemctl start flood@"$u"; then
         wait_http "http://127.0.0.1:${port}/" 30 --max-time 5
+        # shellcheck disable=SC2154 # log is exported by globals.sh
         printf '%s' "$pass" | jq -Rcj --arg u "$u" --arg s "/var/run/${u}/.rtorrent.sock" \
             '{username: $u, password: ., client: {client: "rTorrent", type: "socket", version: 1, socket: $s}, level: 10}' |
             _flood_api "$u" 'register?cookie=false' >> "$log" 2>&1 || rc=1

@@ -6,6 +6,7 @@ function _nginx_http2_on() {
     local h2confs f i orig bak copied=1 restored=1
     readarray -t h2confs < <(grep -lsE '^\s*listen\s.*\sssl\s+http2\b' /etc/nginx/sites-enabled/*)
     ((${#h2confs[@]})) && nginx_http2_directive || return 0
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! nginx -t >> "$log" 2>&1; then
         echo_warn "nginx -t already fails (see $log): ${h2confs[*]} keep their deprecated listen ... http2"
         return 0
@@ -91,7 +92,7 @@ function update_nginx() {
     if [[ $(lsb_release -cs) != resolute ]] && ! check_installed "php${phpversion}-opcache"; then
         apt_install php-opcache
     fi
-    cd /etc/php
+    cd /etc/php || return 1
     phpv=$(ls -d */ | cut -d/ -f1)
     # Reconfigure php.ini for php-fpm, enable opcache php module, set environment PATH var for php
     local php_ini_edits=(-e "s/post_max_size = 8M/post_max_size = 64M/"
@@ -116,14 +117,14 @@ function update_nginx() {
         fi
     done
 
-    fcgis=($(find /etc/nginx -type f -exec grep -l "fastcgi_pass unix:/run/php/" {} \;))
+    mapfile -t fcgis < <(find /etc/nginx -type f -exec grep -l "fastcgi_pass unix:/run/php/" {} \;)
     err=()
-    for f in ${fcgis[@]}; do
-        err+=($(grep -L "fastcgi_pass unix:/run/php/php${phpversion}-fpm.sock" $f))
+    for f in "${fcgis[@]}"; do
+        grep -q "fastcgi_pass unix:/run/php/php${phpversion}-fpm.sock" "$f" || err+=("$f")
     done
-    for fix in ${err[@]}; do
+    for fix in "${err[@]}"; do
         echo_progress_start "Updating PHP${phpversion} to use socket"
-        sed -i "s/fastcgi_pass .*/fastcgi_pass unix:\/run\/php\/php${phpversion}-fpm.sock;/g" $fix
+        sed -i "s/fastcgi_pass .*/fastcgi_pass unix:\/run\/php\/php${phpversion}-fpm.sock;/g" "$fix"
         echo_progress_done
     done
 

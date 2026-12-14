@@ -24,7 +24,7 @@ current=$(github_latest_version MediaBrowser/Emby.Releases) || {
 }
 archive=$(mktemp) || exit 1
 tmp_cleanup_add "$archive"
-wget --timeout=30 --tries=3 -O "$archive" https://github.com/MediaBrowser/Emby.Releases/releases/download/${current}/emby-server-deb_${current}_$(_os_arch).deb >> $log 2>&1 || {
+wget --timeout=30 --tries=3 -O "$archive" "https://github.com/MediaBrowser/Emby.Releases/releases/download/${current}/emby-server-deb_${current}_$(_os_arch).deb" >> $log 2>&1 || {
     echo_error "Failed to download"
     exit 1
 }

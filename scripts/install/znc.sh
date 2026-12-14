@@ -56,6 +56,7 @@ else
     znc_salt=$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c20)
     znc_hash=$({ _get_user_password "$znc_user" | tr -d '\n' && printf '%s' "$znc_salt"; } | sha256sum | cut -d' ' -f1)
     # the private key in znc.pem and the password hash: for the znc user only
+    # shellcheck disable=SC2024 # root writes its own log: the app account must not
     (umask 077 && sudo -H -u znc mkdir -p /home/znc/.znc/configs && sudo -H -u znc znc --makepem >> "$log" 2>&1)
     (umask 077 && sudo -H -u znc tee /home/znc/.znc/configs/znc.conf > /dev/null) << ZNCCONF
 Version = $(znc --version | grep -oP '^ZNC \K[0-9]+\.[0-9]+')

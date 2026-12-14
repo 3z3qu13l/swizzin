@@ -48,6 +48,7 @@ function servarr_url() {
 function servarr_config_dir() {
     local master
     master=$(_get_master_username)
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! _as_user "$master" mkdir -p "/home/${master}/.config/${1^}" >> "$log" 2>&1; then
         echo_error "${master} cannot create /home/${master}/.config/${1^}: ${1^} was not installed"
         return 1

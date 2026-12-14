@@ -1178,7 +1178,7 @@ RUM
 # Writes the ruTorrent config of each user who has none (their home, their rTorrent socket); fails if one could not be
 function rutorrent_user_config() {
     local rc=0
-    users=($(_get_user_list))
+    mapfile -t users < <(_get_user_list)
     for user in "${users[@]}"; do
         if [[ ! -f /srv/rutorrent/conf/users/${user}/config.php ]]; then
             mkdir -p /srv/rutorrent/conf/users/${user}/

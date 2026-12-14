@@ -12,6 +12,7 @@ if [[ $(systemctl is-active lounge) == "active" ]]; then
     echo_progress_done
 fi
 
+# shellcheck disable=SC2154 # log is exported by globals.sh
 if ! /usr/bin/yarn --non-interactive global upgrade thelounge >> "$log" 2>&1; then
     echo_error "Lounge failed to update, please investigate the logs"
     exit 1

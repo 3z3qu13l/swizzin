@@ -24,6 +24,7 @@ function organizr_install() {
 
     if [[ ! -d $organizr_dir ]]; then
         echo_progress_start "Cloning the Organizr Repo"
+        # shellcheck disable=SC2154 # log is exported by globals.sh
         git clone -b v2-master https://github.com/causefx/Organizr $organizr_dir --depth 1 >> "$log" 2>&1
         chown -R www-data:www-data $organizr_dir
         chmod 0700 -R $organizr_dir

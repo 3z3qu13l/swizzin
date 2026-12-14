@@ -11,5 +11,6 @@ if [[ $before == "$after" ]]; then
     echo_info "Syncthing ${after} is the latest version"
     exit 0
 fi
+# shellcheck disable=SC2154 # log is exported by globals.sh
 systemctl try-restart 'syncthing@*' >> "$log" 2>&1
 echo_success "Syncthing upgraded from ${before} to ${after}"

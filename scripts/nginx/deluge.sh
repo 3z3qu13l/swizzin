@@ -10,10 +10,10 @@
 #   under the GPL along with build & install instructions.
 #shellcheck source=sources/functions/deluge
 . /etc/swizzin/sources/functions/deluge
-users=($(_get_user_list))
+mapfile -t users < <(_get_user_list)
 
 if [[ -n $1 ]]; then
-    users=($1)
+    users=("$1")
 fi
 
 _download_listing_conf dindex deluge.downloads torrents/deluge

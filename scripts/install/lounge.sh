@@ -7,11 +7,13 @@ function _install() {
     useradd lounge --system -m -d /opt/lounge
 
     echo_progress_start "Installing lounge from npm"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     yarn --non-interactive global add thelounge >> $log 2>&1 || {
         echo_error "Lounge failed to install"
         exit 1
     }
     yarn --non-interactive cache clean >> $log 2>&1
+    # shellcheck disable=SC2024 # root writes its own log: the app account must not
     sudo -u lounge bash -c "thelounge install thelounge-theme-zenburn" >> $log 2>&1
     echo_progress_done
 

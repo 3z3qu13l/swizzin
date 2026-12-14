@@ -47,7 +47,7 @@ esac
 # Prepare the /etc/nginx/ssl/ for openssl dhparm generation
 mkdir -p /etc/nginx/ssl/
 chmod 700 /etc/nginx/ssl
-cd /etc/nginx/ssl
+cd /etc/nginx/ssl || exit 1
 
 # Create temp.log for openssl dhparm generation to prevent a race condition with logging
 #shellcheck source=sources/functions/utils
@@ -76,7 +76,7 @@ rm_if_exists $templog
 
 # Began configuring nginx in the foreground
 mkdir -p /srv
-cd /etc/php
+cd /etc/php || exit 1
 phpv=$(ls -d */ | cut -d/ -f1)
 echo_progress_start "Making adjustments to PHP"
 for version in $phpv; do
@@ -132,7 +132,7 @@ elif [[ -f /install/.nextcloud.lock && ! -f /etc/nginx/apps/nextcloud.conf ]]; t
     echo_warn "Nextcloud's nginx config was not kept: Nextcloud is blocked. Run box remove nextcloud, then box install nextcloud"
 fi
 
-locks=($(find /usr/local/bin/swizzin/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r))
+mapfile -t locks < <(find /usr/local/bin/swizzin/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r)
 for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then
@@ -151,8 +151,6 @@ else
     echo_error "nginx refused its config (above) and was not restarted: fix it, then run systemctl restart nginx"
 fi
 
-#shellcheck source=sources/functions/php
-. /etc/swizzin/sources/functions/php
 restart_php_fpm
 
 echo_success "Nginx installed"

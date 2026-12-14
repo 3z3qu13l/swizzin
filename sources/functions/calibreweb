@@ -25,6 +25,7 @@ function calibreweb_change_admin() {
 function calibreweb_admin_state() {
     local code
     code=$(swizpy_code swizlogin) || return 1
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     _as_user calibreweb /opt/.venv/calibreweb/bin/python3 -I -c "$code" calibreweb-admin-state /opt/calibreweb/app.db 2>> "$log"
 }
 

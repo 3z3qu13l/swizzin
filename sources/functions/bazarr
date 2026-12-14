@@ -23,6 +23,7 @@ function bazarr_has_login() {
 function bazarr_set_login() {
     local owner md5 cur active ret=0
     if [[ -z $2 ]]; then
+        # shellcheck disable=SC2154 # log is exported by globals.sh
         echo "Bazarr: no password for ${1}, login left as it is" >> "$log"
         return 1
     fi

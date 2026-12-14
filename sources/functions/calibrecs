@@ -14,6 +14,7 @@ function calibrecs_set_login() {
     local user=$1 db
     db=$(calibrecs_userdb "$user")
     if [[ -z $2 ]]; then
+        # shellcheck disable=SC2154 # log is exported by globals.sh
         echo "Calibre content server: no password for ${user}, login left as it is" >> "$log"
         return 1
     fi

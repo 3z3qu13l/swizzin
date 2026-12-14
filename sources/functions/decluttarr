@@ -5,6 +5,7 @@
 decluttarr_dir=/opt/decluttarr
 # a link to the running build: a Python venv cannot move, so each build is made where it runs
 decluttarr_current=${decluttarr_dir}/current
+# shellcheck disable=SC2034 # read by the scripts that source this file
 decluttarr_unit=/etc/systemd/system/decluttarr.service
 decluttarr_repo=ManiMatter/decluttarr
 
@@ -17,6 +18,7 @@ function _decluttarr_datadir() {
 # _decluttarr_latest_tag: prints the newest vX.Y.Z tag. Decluttarr publishes tags only, no release, and its default
 # branch is its development branch
 function _decluttarr_latest_tag() {
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     timeout 60 git ls-remote --tags --refs "https://github.com/${decluttarr_repo}.git" 2>> "$log" |
         awk '{ sub("refs/tags/", "", $2); print $2 }' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1
 }

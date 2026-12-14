@@ -6,6 +6,7 @@ function restart_php_fpm() {
     version=$(php_service_version)
     serv="php${version}-fpm.service"
     echo_log_only "Restarting $serv"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     systemctl restart $serv >> $log 2>&1
 }
 
@@ -23,5 +24,6 @@ function reload_php_opcache() {
 
 #returns for example '8.4'
 function php_service_version() {
-    echo "$(ls /lib/systemd/system | grep php | grep fpm | sort | tail -1 | grep -o -P '(?<=php).*(?=-fpm)')"
+    local units=(/lib/systemd/system/*php*fpm*)
+    printf '%s\n' "${units[@]##*/}" | sort | tail -1 | grep -o -P '(?<=php).*(?=-fpm)'
 }

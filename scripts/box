@@ -63,7 +63,7 @@ function _function() {
 
 function _install() {
     installa=()
-    locks=($(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d "." -f 1 | sort -d))
+    mapfile -t locks < <(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d "." -f 1 | sort -d)
     for i in "${locks[@]}"; do
         app=${i}
         if [[ ! -f /install/.$app.lock ]]; then
@@ -85,7 +85,7 @@ function _install() {
 
 function _remove() {
     removea=()
-    locks=($(find /usr/local/bin/swizzin/remove -type f -printf "%f\n" | cut -d "." -f 1 | sort -d))
+    mapfile -t locks < <(find /usr/local/bin/swizzin/remove -type f -printf "%f\n" | cut -d "." -f 1 | sort -d)
     for i in "${locks[@]}"; do
         app=${i}
         if [[ -f /install/.$app.lock ]]; then
@@ -352,7 +352,7 @@ function _help() {
 
 function _list() {
     local width=0 spacing
-    repo=($(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d. -f 1 | sort -d))
+    mapfile -t repo < <(find /usr/local/bin/swizzin/install -type f -printf "%f\n" | cut -d. -f 1 | sort -d)
     locale=/etc/swizzin/sources/lang_en
     for app in "${repo[@]}"; do
         if ((${#app} > width)); then width=${#app}; fi

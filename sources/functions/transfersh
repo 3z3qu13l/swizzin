@@ -3,6 +3,7 @@
 
 transfersh_bin=/opt/transfersh/transfersh
 # the credentials nginx hands transfer.sh, so that only nginx can upload: 127.0.0.1 is open to every account
+# shellcheck disable=SC2034 # read by the scripts that source this file
 transfersh_env=/etc/transfersh.env
 
 function _transfersh_port() {
@@ -17,7 +18,7 @@ function _transfersh_wait() {
 # Downloads the latest transfer.sh release to $transfersh_bin, checked against its published sha256.
 # A release that does not start goes back to the previous one.
 function transfersh_download_latest() {
-    local arch version url tmp active= dir=${transfersh_bin%/*}
+    local arch version url tmp active='' dir=${transfersh_bin%/*}
     case "$(_os_arch)" in
         amd64) arch=amd64 ;;
         arm64) arch=arm64-v8a ;;
@@ -36,6 +37,7 @@ function transfersh_download_latest() {
     echo_progress_start "Downloading transfer.sh ${version}"
     mkdir -p "$dir"
     tmp=$(mktemp "${transfersh_bin}.XXXXXX")
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$tmp" >> "$log" 2>&1 || ! release_sum_ok "$tmp" "$url" "${url##*/}.sha256sum"; then
         rm -f "$tmp"
         echo_error "Could not download transfer.sh"

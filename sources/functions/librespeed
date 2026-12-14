@@ -15,6 +15,7 @@ function librespeed_install_release() {
     local version=$1 tmp stage new old name
     echo_progress_start "Downloading LibreSpeed ${version}"
     tmp=$(mktemp)
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp" "https://github.com/librespeed/speedtest/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
         rm -f "$tmp"
         echo_error "Could not download LibreSpeed ${version}"

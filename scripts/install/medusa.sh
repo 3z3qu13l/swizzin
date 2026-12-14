@@ -17,7 +17,7 @@ python3_venv ${user} medusa
 install_rar
 
 echo_progress_start "Cloning medusa source code"
-cd /opt/
+cd /opt/ || exit 1
 git clone https://github.com/pymedusa/Medusa.git medusa >> ${log} 2>&1 || {
     # a folder left by an earlier install that failed later makes git clone refuse
     echo_error "Could not clone Medusa into /opt/medusa, see ${log}. If /opt/medusa is left from an earlier attempt, delete it, then run box install medusa again"

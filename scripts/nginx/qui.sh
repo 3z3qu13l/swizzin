@@ -6,7 +6,7 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
-users=($(_get_user_list))
+mapfile -t users < <(_get_user_list)
 
 cat > /etc/nginx/apps/qui.conf << 'qui'
 # Redirect /qui to /qui/ for proper SPA routing

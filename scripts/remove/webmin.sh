@@ -3,6 +3,7 @@
 # flying_sausages 2020 for swizzin
 
 # its purge leaves the start link
+# shellcheck disable=SC2154 # log is exported by globals.sh
 systemctl disable -q --now webmin >> "$log" 2>&1
 apt_remove --purge webmin
 rm -rf /etc/webmin

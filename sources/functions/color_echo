@@ -9,21 +9,22 @@ export width_cap="140"             # Applies when full-width is false. If termin
 export strip_ansi_from_log="false" # Whether the log should keep ansi escape characters (colors, etc) or not to ensure human readability
 
 # colours
-export red=$(tput setaf 1 || tput AF 1)
-export green=$(tput setaf 2 || tput AF 2)
-export yellow=$(tput setaf 3 || tput AF 3)
-export blue=$(tput setaf 4 || tput AF 4)
-export cyan=$(tput setaf 6 || tput AF 6)
+red=$(tput setaf 1 || tput AF 1)
+green=$(tput setaf 2 || tput AF 2)
+yellow=$(tput setaf 3 || tput AF 3)
+blue=$(tput setaf 4 || tput AF 4)
+cyan=$(tput setaf 6 || tput AF 6)
 
 # reset
-export nc="$(tput sgr0)"
+nc="$(tput sgr0)"
 
 # modifiers
-export bold=$(tput bold || tput md)   # Start boldrbold="\e[21m"
-export dim=$(tput dim)                # Start dim
-export under=$(tput smul || tput us)  # Start under
-export italic=$(tput sitm || tput ZH) # Start italic
+bold=$(tput bold || tput md)   # Start boldrbold="\e[21m"
+dim=$(tput dim)                # Start dim
+under=$(tput smul || tput us)  # Start under
+italic=$(tput sitm || tput ZH) # Start italic
 # resetAllModes="\e[21m\e[22m\e[24m\e[25m\e[27m\e[28m"
+export red green yellow blue cyan nc bold dim under italic
 
 ring_the_bell() {
     [[ $bell == "true" ]] && tput bel
