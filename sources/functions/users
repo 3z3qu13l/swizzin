@@ -72,18 +72,19 @@ function password_check() {
     if [ "$SETUP_USER" = "true" ]; then
         ui="whiptail"
     fi
-    #If no password set, then get one
-    if [[ -z $pass ]]; then
+    #If no password set, then get one. Without a terminal (whiptail would return 255), the step below says what to do
+    if [[ -z $pass ]] && ! _no_terminal; then
         # While password isn't confirmed ...
         while [[ -z $confirmedPass ]]; do
             # Get a password
             if [[ $ui = "whiptail" ]]; then
                 pass=$(whiptail --passwordbox "Enter new password for $user. Leave empty to generate." 9 40 3>&1 1>&2 2>&3)
                 exitstatus=$?
-                if [ "$exitstatus" = 1 ]; then exit 1; fi
+                if [ "$exitstatus" != 0 ]; then exit 1; fi
             else
                 echo_query "Enter password for ${user}. (leave empty to generate a password)" "hidden"
-                read -rs 'pass'
+                # IFS=: the spaces around a password are part of it
+                IFS= read -rs 'pass'
                 echo
             fi
             # Check the password
@@ -94,10 +95,10 @@ function password_check() {
                 if [[ $ui = "whiptail" ]]; then
                     pass2=$(whiptail --passwordbox "Please confirm the password" 9 40 3>&1 1>&2 2>&3)
                     exitstatus=$?
-                    if [ "$exitstatus" = 1 ]; then exit 1; fi
+                    if [ "$exitstatus" != 0 ]; then exit 1; fi
                 else
                     echo_query "Please confirm password" "hidden"
-                    read -rs 'pass2'
+                    IFS= read -rs 'pass2'
                     echo
                 fi
                 if [[ $pass != "$pass2" ]]; then
@@ -194,11 +195,15 @@ function username_check() {
     if [ "$SETUP_USER" = "true" ]; then
         ui="whiptail"
     fi
+    if [[ -z $user ]] && _no_terminal; then
+        echo_error "No user name given, and no terminal to ask for one"
+        exit 1
+    fi
     if [[ -z $user ]]; then
         if [[ $ui = "whiptail" ]]; then
             user=$(whiptail --inputbox "Enter username for Swizzin \"master\"" 8 40 3>&1 1>&2 2>&3)
             exitstatus=$?
-            if [ "$exitstatus" = 1 ]; then exit 1; fi
+            if [ "$exitstatus" != 0 ]; then exit 1; fi
         else
             echo_query "Enter a name for the new user (CTRL+C to cancel)"
             read -r user
@@ -259,7 +264,7 @@ function _write_user_sudoers() {
     local user="$1" alias
     alias="SWIZZIN_$(printf %s "$user" | od -An -tx1 | tr -d ' 
 ' | tr a-f A-F)"
-    _install_sudoers "$user" "Cmnd_Alias   ${alias} = /bin/systemctl stop flood@${user}, /bin/systemctl restart flood@${user}, /bin/systemctl start flood@${user}, /bin/systemctl start rtorrent@${user}, /bin/systemctl stop rtorrent@${user}, /bin/systemctl restart rtorrent@${user}, /bin/systemctl start deluged@${user}, /bin/systemctl stop deluged@${user}, /bin/systemctl restart deluged@${user}, /bin/systemctl start deluge-web@${user}, /bin/systemctl stop deluge-web@${user}, /bin/systemctl restart deluge-web@${user}, /bin/systemctl start qbittorrent@${user}, /bin/systemctl stop qbittorrent@${user}, /bin/systemctl restart qbittorrent@${user}, /usr/local/bin/swizzin/box chpasswd ${user}, /usr/local/bin/swizzin/box fix-downloads ${user}
+    _install_sudoers "$user" "Cmnd_Alias   ${alias} = /bin/systemctl stop flood@${user}, /bin/systemctl restart flood@${user}, /bin/systemctl start flood@${user}, /bin/systemctl start rtorrent@${user}, /bin/systemctl stop rtorrent@${user}, /bin/systemctl restart rtorrent@${user}, /bin/systemctl start deluged@${user}, /bin/systemctl stop deluged@${user}, /bin/systemctl restart deluged@${user}, /bin/systemctl start deluge-web@${user}, /bin/systemctl stop deluge-web@${user}, /bin/systemctl restart deluge-web@${user}, /bin/systemctl start qbittorrent@${user}, /bin/systemctl stop qbittorrent@${user}, /bin/systemctl restart qbittorrent@${user}, /bin/systemctl start transmission@${user}, /bin/systemctl stop transmission@${user}, /bin/systemctl restart transmission@${user}, /bin/systemctl start autobrr@${user}, /bin/systemctl stop autobrr@${user}, /bin/systemctl restart autobrr@${user}, /bin/systemctl start qui@${user}, /bin/systemctl stop qui@${user}, /bin/systemctl restart qui@${user}, /usr/local/bin/swizzin/box chpasswd ${user}, /usr/local/bin/swizzin/box fix-downloads ${user}
 
 ${user}     ALL = (ALL) NOPASSWD: ${alias}" || {
         echo_error "The sudo rule for $user is invalid and was not installed"

@@ -24,15 +24,27 @@ function setPref() {
     }' "$prefs") && printf '%s\n' "$new" > "$prefs"
 }
 
+# claimPlex <claim token>: claims the server for the plex.tv account of the token. Stops Plex to write the token,
+# the caller starts it again. Warns and returns 1 when the server could not be claimed
 function claimPlex() {
     #Inspiration for swizzin addition: https://github.com/uglymagoo/plex-claim-server
     # and https://github.com/plexinc/pms-docker
+    local prefs="/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml" i
     if [[ -n $1 ]]; then
         claimtoken=$1
         echo_progress_start "Claiming plex server"
+        # Plex writes it at its first start, which the package runs
+        for ((i = 0; i < 30; i++)); do
+            [[ -s $prefs ]] && break
+            sleep 2
+        done
+        if [[ ! -s $prefs ]]; then
+            echo_warn "Plex has not written its settings after a minute: the server is not claimed, claim it at its first login"
+            return 1
+        fi
         clientId="$(getPref "ProcessedMachineIdentifier")"
         token="$(getPref "PlexOnlineToken")"
-        if [ ! -z "${claimtoken}" ] && [ -z "${token}" ]; then
+        if [ -z "${token}" ]; then
             echo_log_only "Attempting to obtain server token from claim token"
             # the URL, which holds the claim token, goes to curl on stdin, out of the process list
             loginInfo="$(printf 'url = "%s"\n' "$(_curl_quote "https://plex.tv/api/claim/exchange?token=${claimtoken}")" | curl -s --connect-timeout 10 --max-time 30 -X POST \
@@ -47,11 +59,17 @@ function claimPlex() {
                 -K -)"
             token="$(xml_value authentication-token <<< "$loginInfo")"
 
-            if [ "$token" ]; then
-                setPref "PlexOnlineToken" "${token}"
-                setPref "PublishServerOnPlexOnlineKey" "1"
-                echo_progress_done "Plex Media Server successfully claimed"
+            if [ -z "$token" ]; then
+                echo_warn "plex.tv did not accept the claim token (valid 4 minutes): the server is not claimed, claim it at its first login"
+                return 1
             fi
+            # Plex writes its settings back when it stops: a change made while it runs would be lost
+            systemctl stop plexmediaserver
+            setPref "PlexOnlineToken" "${token}"
+            setPref "PublishServerOnPlexOnlineKey" "1"
+            echo_progress_done "Plex Media Server successfully claimed"
+        else
+            echo_progress_done "Plex Media Server is already claimed"
         fi
     fi
 }

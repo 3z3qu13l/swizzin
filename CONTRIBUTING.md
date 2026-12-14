@@ -139,7 +139,7 @@ Please stick to the following:
 We have developed our own internal set of functions for handling `apt` packages in a predictable and uniform way. In the event any of these functions encounter an error, they will (with default behaviour) ensure the rest of the script will not continue. Please use the following functions and see the available options. **Refrain from calling the raw apt equivalents of the functions below.** 
 
 ### Functions
-* Exported and box-wide available functions. By default, the functions perform `apt-get update`s for you if the database is too old (more than 1h), runs sanity checks before installs, and checks logs for errors so the script is killed in case something went wrong. These can all be overrode with the options below.
+* Exported and box-wide available functions. By default, the functions perform `apt-get update`s for you if the database is too old (more than 1h), runs sanity checks before installs, and checks apt's exit code so the script is killed in case something went wrong. These can all be overrode with the options below.
   * `apt_install [options] $1, $2, $3 ... [options]`
   * `apt_remove [options] $1, $2, $3 ... [options]`
   * `apt_autoremove`

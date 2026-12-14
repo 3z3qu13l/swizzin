@@ -98,7 +98,7 @@ function update_nginx() {
     local php_ini_edits=(-e "s/post_max_size = 8M/post_max_size = 64M/"
         -e "s/upload_max_filesize = 2M/upload_max_filesize = 92M/"
         -e "s/expose_php = On/expose_php = Off/"
-        -e "s/128M/768M/"
+        -e "s/^memory_limit = 128M/memory_limit = 768M/"
         -e "s/;cgi.fix_pathinfo=1/cgi.fix_pathinfo=0/"
         -e "s/;opcache.enable=0/opcache.enable=1/"
         -e "s/;opcache.memory_consumption=64/opcache.memory_consumption=128/"
@@ -124,7 +124,8 @@ function update_nginx() {
     done
     for fix in "${err[@]}"; do
         echo_progress_start "Updating PHP${phpversion} to use socket"
-        sed -i "s/fastcgi_pass .*/fastcgi_pass unix:\/run\/php\/php${phpversion}-fpm.sock;/g" "$fix"
+        # the PHP socket only: a file may also pass other locations to another FastCGI server
+        sed -i "s#fastcgi_pass unix:/run/php/[^;]*;#fastcgi_pass unix:/run/php/php${phpversion}-fpm.sock;#g" "$fix"
         echo_progress_done
     done
 

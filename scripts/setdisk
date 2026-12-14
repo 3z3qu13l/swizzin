@@ -33,7 +33,7 @@ function _setdisk() {
     fi
 
     if [[ $SIZE = 'max' ]]; then
-        echo "Using max size. Please notice this is more than what is actually available on the disk."
+        echo "Using max size: no quota for ${username}"
     elif echo "$SIZE" | grep -q -E '^[0-9]+(M|T|G)B$'; then
         # echo "Using $SIZE"
         :
@@ -43,22 +43,8 @@ function _setdisk() {
 
     case "$SIZE" in
         max)
-            fstabid=$(grep quota /etc/fstab | awk '{printf $1}')
-            if [[ $fstabid =~ "UUID" ]]; then
-                uuid=$(echo "$fstabid" | cut -d= -f 2)
-                disk=$(blkid -U "$uuid")
-            elif [[ $fstabid =~ "LABEL" ]]; then
-                label=$(echo "$fstabid" | cut -d= -f 2)
-                disk=$(blkid -L "$label")
-            else
-                disk=$fstabid
-            fi
-
-            onekblocks=$(df "$disk" --output=source,size | tail -1 | awk '{printf $2}')
-            humansize=$(df "$disk" -h --output=source,size | tail -1 | awk '{printf $2}')
-            echo "Maximum on $disk is $onekblocks (approx $humansize)"
-
-            # setquota -u "${username}" "$onekblocks" "$onekblocks" 0 0 -a
+            # 0 is no limit: removes a quota set before
+            setquota -u "${username}" 0 0 0 0 -a
             ;;
         *TB)
             QUOTASIZE=$(echo "$SIZE" | cut -d'T' -f1)

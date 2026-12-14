@@ -64,7 +64,7 @@ else
     nextpass=$NEXTCLOUD_DB_PASSWORD
     while [[ -z $nextpass ]]; do
         echo_query "Please choose a password for the nextcloud mysql user." "hidden"
-        read -s 'nextpass' || _nextcloud_no_answer NEXTCLOUD_DB_PASSWORD
+        IFS= read -rs 'nextpass' || _nextcloud_no_answer NEXTCLOUD_DB_PASSWORD
         echo
     done
     #Check for existing mysql and install if not found
@@ -75,16 +75,16 @@ else
             password=$NEXTCLOUD_MYSQL_ROOT_PASSWORD
         else
             echo_query "Please enter mysql root password so that installation may continue." "hidden"
-            read -s 'password'
+            IFS= read -rs 'password'
             echo
         fi
     else
         password=$NEXTCLOUD_MYSQL_ROOT_PASSWORD
         while [[ -z $password ]]; do
             echo_query "Please enter a mysql root password" "hidden"
-            read -s 'pass1' || _nextcloud_no_answer NEXTCLOUD_MYSQL_ROOT_PASSWORD
+            IFS= read -rs 'pass1' || _nextcloud_no_answer NEXTCLOUD_MYSQL_ROOT_PASSWORD
             echo_query "Re-enter password to verify" "hidden"
-            read -s 'pass2' || _nextcloud_no_answer NEXTCLOUD_MYSQL_ROOT_PASSWORD
+            IFS= read -rs 'pass2' || _nextcloud_no_answer NEXTCLOUD_MYSQL_ROOT_PASSWORD
             if [[ $pass1 == "$pass2" ]]; then
                 password=$pass1
             else

@@ -16,5 +16,5 @@
 #   under the GPL along with build & install instructions.
 #
 #################################################################################
-apt_remove --purge x2goserver* xfce4*
+apt_remove --purge 'x2goserver*' 'xfce4*'
 rm /install/.x2go.lock

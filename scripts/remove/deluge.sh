@@ -31,7 +31,7 @@ dpkg -r python3-libtorrent > /dev/null 2>&1
 dpkg -r deluge-common > /dev/null 2>&1
 
 if [[ ! -f /install/.qbittorrent.lock ]]; then
-    apt_remove --purge ^libtorrent-rasterbar*
+    apt_remove --purge '^libtorrent-rasterbar*'
 fi
 
 rm -f /etc/nginx/apps/deluge.conf > /dev/null 2>&1

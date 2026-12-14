@@ -139,8 +139,11 @@ function _itplugs() {
         whiptail --title "Choose Plugins" --checklist --noitem --separate-output "Make some choices:" 15 46 7 "${installa[@]}" 2> "$results"
 
         exitstatus=$?
-        if [[ $exitstatus = "1" ]]; then
+        # Cancel or Esc: back to the menu, without going on with an empty choice
+        if [[ $exitstatus != 0 ]]; then
+            rm -f "$results"
             _plugins
+            return
         fi
 
         readarray -t result < "$results"
@@ -246,8 +249,11 @@ function _rmplugs() {
         whiptail --title "Choose Plugins" --noitem --checklist --separate-output "Make some choices:" 15 46 7 "${removea[@]}" 2> "$results"
 
         exitstatus=$?
-        if [[ $exitstatus = "1" ]]; then
+        # Cancel or Esc: back to the menu, without going on with an empty choice
+        if [[ $exitstatus != 0 ]]; then
+            rm -f "$results"
             _plugins
+            return
         fi
 
         readarray -t result < "$results"
@@ -306,8 +312,11 @@ function _itthemes() {
         whiptail --title "Choose Themes" --checklist --noitem --separate-output "Make some choices:" 15 46 7 "${installa[@]}" 2> "$results"
 
         exitstatus=$?
-        if [[ $exitstatus = "1" ]]; then
+        # Cancel or Esc: back to the menu, without going on with an empty choice
+        if [[ $exitstatus != 0 ]]; then
+            rm -f "$results"
             _themes
+            return
         fi
 
         readarray -t result < "$results"
@@ -369,8 +378,11 @@ function _rmthemes() {
         whiptail --title "Choose Themes" --noitem --checklist --separate-output "Make some choices:" 15 46 7 "${removea[@]}" 2> "$results"
 
         exitstatus=$?
-        if [[ $exitstatus = "1" ]]; then
+        # Cancel or Esc: back to the menu, without going on with an empty choice
+        if [[ $exitstatus != 0 ]]; then
+            rm -f "$results"
             _themes
+            return
         fi
 
         readarray -t result < "$results"

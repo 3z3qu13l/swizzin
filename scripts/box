@@ -34,7 +34,7 @@ function _log_args() {
     printf '%s' "${out[*]}"
 }
 echo_log_only ">>>> \`box $(_log_args "$@")\`"
-echo_log_only "git @ $(git --git-dir=/etc/swizzin/.git rev-parse --short HEAD) 2>&1"
+echo_log_only "git @ $(git --git-dir=/etc/swizzin/.git rev-parse --short HEAD 2>&1)"
 normal=$(tput sgr0)
 # The apps set up for each user: box adduser sets them up in this order (ruTorrent after rTorrent, qui after
 # qBittorrent), box deluser takes them away
@@ -1011,16 +1011,19 @@ if [[ $branch_name != 'master' ]]; then
     echo_info "Currently on branch: $branch_name"
 fi
 
+# --test as a whole argument only: a password that contains it is no flag
+args=()
+for arg in "$@"; do
+    if [[ $arg == --test ]]; then runtests="true"; else args+=("$arg"); fi
+done
+if [[ $runtests == "true" ]]; then
+    testmsg="Tests will be ran due to --test flag"
+    set -- "${args[@]}"
+    echo_log_only "Args after cleanup: $(_log_args "$@")"
+fi
 if [ -f /etc/swizzin/.test.lock ]; then
     testmsg="Tests will be ran at the end of this due to .test.lock"
     runtests="true"
-elif [[ "$*" == *--test* ]]; then
-    testmsg="Tests will be ran due to --test flag"
-    runtests="true"
-    #Removing `--test` from the arguments
-    for arg in "$@"; do [[ $arg == --test ]] || args+=("$arg"); done
-    set -- "${args[@]}"
-    echo_log_only "Args after cleanup: $(_log_args "$@")"
 fi
 
 case "$1" in

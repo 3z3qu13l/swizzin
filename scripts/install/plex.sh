@@ -50,10 +50,9 @@ if [[ ! $perm == plex ]]; then
 fi
 
 if [[ -n $claim ]]; then
-    sleep 5
     #shellcheck source=sources/functions/plex
     . /etc/swizzin/sources/functions/plex
-    claimPlex ${claim}
+    claimPlex "$claim"
 fi
 
 # enabled too: after a box remove that kept the library, the package would leave it disabled

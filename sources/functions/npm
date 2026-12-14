@@ -38,7 +38,8 @@ EOF
 }
 
 function npm_install() {
-    if [[ ! -f /etc/apt/sources.list.d/nodesource.list ]]; then
+    # a list kept after nodejs was removed may name an older major: written again, as on a new server
+    if [[ ! -f /etc/apt/sources.list.d/nodesource.list ]] || ! check_installed nodejs; then
         _nodesource_repo || {
             echo_error "The NodeSource signing key could not be downloaded"
             exit 1
@@ -56,17 +57,28 @@ function npm_install() {
     fi
 }
 
+# _node_major: the major version of the installed Node.js, 0 when it does not run
+function _node_major() {
+    /usr/bin/node -p 'process.versions.node.split(".")[0]' 2> /dev/null || echo 0
+}
+
 function npm_update() {
-    if [[ -f /etc/apt/sources.list.d/nodesource.list ]]; then
+    # nodejs removed by hand but the list kept: nothing to upgrade
+    if [[ -f /etc/apt/sources.list.d/nodesource.list ]] && check_installed nodejs; then
         # the installed version, not the list: a failed upgrade is tried again at the next box update
-        if (($(/usr/bin/node -p 'process.versions.node.split(".")[0]' 2> /dev/null || echo 0) < nodesource_major)); then
+        if (($(_node_major) < nodesource_major)); then
             echo_progress_start "Upgrading nodejs to version $nodesource_major LTS"
             _nodesource_repo || {
                 echo_warn "The NodeSource signing key could not be downloaded, Node.js is left as it is"
                 return 0
             }
-            # nodejs alone: a full apt upgrade would also upgrade and restart the server's other services
-            apt_install --only-upgrade nodejs
+            # nodejs alone: a full apt upgrade would also upgrade and restart the server's other services.
+            # A failure (Debian's npm conflicts with NodeSource's nodejs) only warns: box update goes on
+            apt_install --only-upgrade --ignore-errors nodejs
+            if (($(_node_major) < nodesource_major)); then
+                echo_warn "Node.js stays at version $(_node_major), see $log: box update tries again next time"
+                return 0
+            fi
             echo_progress_done "Npm upgraded"
             _node_native_check
         fi

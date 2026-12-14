@@ -10,7 +10,8 @@ fi
 _add_components() {
     local listFile=$1 tmpFile component
     shift
-    tmpFile=$(mktemp)
+    # next to the list: mv then renames on the same disk, where /tmp may be a tmpfs. apt skips .save files silently
+    tmpFile=$(mktemp --suffix=.save "${listFile}.XXXXXX") || return 1
     cp "$listFile" "$tmpFile"
     for component in "$@"; do
         # whole words: non-free-firmware is not non-free
@@ -79,6 +80,6 @@ if [[ $trigger_apt_update == "true" ]]; then
 fi
 
 #space-separated list of required GLOBAL SWIZZIN dependencies (NOT application specific ones)
-dependencies="whiptail git sudo curl wget lsof rsyslog fail2ban apache2-utils acl vnstat tcl tcl-dev build-essential dirmngr uuid-runtime jq python3 net-tools gnupg2 cracklib-runtime unzip ccze cron"
+dependencies="whiptail git sudo curl wget lsof rsyslog fail2ban apache2-utils acl vnstat tcl tcl-dev build-essential dirmngr jq python3 net-tools gnupg2 cracklib-runtime unzip ccze cron"
 
 apt_install "${dependencies[@]}"
