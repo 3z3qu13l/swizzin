@@ -73,6 +73,7 @@ CFG
 
         systemctl enable -q --now qui@"${user}" 2>&1 | tee -a $log
         echo_progress_done "Started qui for $user"
+        [[ -f /install/.nginx.lock ]] || echo_warn_open "qui of $user" "http://<your server>:${port}/qui/"
 
     done
     [[ -z $skipped ]]

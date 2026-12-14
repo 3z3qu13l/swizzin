@@ -81,7 +81,7 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx
     echo_progress_done
 else
-    echo_info "Tautulli will run on port 8181"
+    echo_warn_open Tautulli "http://<your server>:8181"
 fi
 touch /install/.tautulli.lock
 

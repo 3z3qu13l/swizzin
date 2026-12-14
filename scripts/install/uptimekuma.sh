@@ -75,5 +75,6 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_success "Uptime Kuma installed, on https://<your server>:$(uptimekuma_nginx_port)"
 else
     echo_success "Uptime Kuma installed, on http://<your server>:${port}"
+    echo_warn_open "Uptime Kuma" "http://<your server>:${port}"
 fi
 echo_info "Log in with your swizzin master credentials"

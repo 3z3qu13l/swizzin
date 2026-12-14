@@ -111,7 +111,7 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx
     echo_progress_done
 else
-    echo_info "SabNzbd will run on port 65080"
+    echo_warn_open SABnzbd "http://<your server>:65080/sabnzbd/"
 fi
 
 echo_success "Sabnzbd installed"

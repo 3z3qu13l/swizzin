@@ -105,6 +105,7 @@ CFG
 
         systemctl enable -q --now autobrr@"${user}" 2>&1 | tee -a $log
         echo_progress_done "Started autobrr for $user"
+        [[ -f /install/.nginx.lock ]] || echo_warn_open "autobrr of $user" "http://<your server>:${port}"
 
     done
     [[ -z $skipped ]]

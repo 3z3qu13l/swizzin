@@ -45,7 +45,8 @@ else
     if grep -q '^SHELLINABOX_ARGS=".*--localhost-only' /etc/default/shellinabox 2> /dev/null; then
         echo_info "Shellinabox only answers this server, on 127.0.0.1:4200: remove --localhost-only from SHELLINABOX_ARGS in /etc/default/shellinabox to reach it on port 4200"
     else
-        echo_info "Shellinabox will run on port 4200"
+        echo_warn_open "Shell In A Box" "https://<your server>:4200"
+        echo_warn "Its login prompt takes the server's accounts directly, outside of sshd's rules (AllowUsers, PermitRootLogin, keys only)"
     fi
 fi
 

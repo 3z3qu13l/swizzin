@@ -88,6 +88,7 @@ CFG
 
     systemctl enable -q --now netronome@"${user}" 2>&1 | tee -a $log
     echo_progress_done "Started netronome for $user"
+    [[ -f /install/.nginx.lock ]] || echo_warn_open netronome "http://<your server>:${port}/netronome"
 }
 
 ##############################

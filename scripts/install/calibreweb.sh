@@ -132,7 +132,7 @@ _nginx_calibreweb() {
         systemctl reload nginx
         echo_progress_done
     else
-        echo_info "calibreweb will be accessible on port 8083"
+        echo_warn_open calibre-web "http://<your server>:8083"
     fi
 }
 

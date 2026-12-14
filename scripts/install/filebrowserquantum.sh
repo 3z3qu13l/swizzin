@@ -77,5 +77,6 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_success "FileBrowser Quantum installed, on /filebrowserquantum/"
 else
     echo_success "FileBrowser Quantum installed, on port ${port}"
+    echo_warn_open "FileBrowser Quantum" "http://<your server>:${port}"
 fi
 echo_info "Log in with your swizzin credentials. The first start takes about a minute"

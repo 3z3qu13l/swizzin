@@ -81,6 +81,7 @@ CFG
 
     systemctl enable -q --now shinkro@"${user}" 2>&1 | tee -a "$log"
     echo_progress_done "Started shinkro for $user"
+    [[ -f /install/.nginx.lock ]] || echo_warn_open shinkro "http://<your server>:${port}/shinkro/"
 }
 
 ##############################
