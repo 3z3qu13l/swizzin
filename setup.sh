@@ -335,10 +335,12 @@ function _prioritize_results() {
 function _install() {
     begin=$(date +"%s")
     if [[ -s /root/results ]]; then
+        # shellcheck disable=SC2046 # one app per word: the splitting also drops the empty lines
         if bash /etc/swizzin/scripts/box install $(< /root/results); then rm /root/results; else install_failed=true; fi
         showTimer=true
     fi
     if [[ -s /root/results2 ]]; then
+        # shellcheck disable=SC2046 # one app per word: the splitting also drops the empty lines
         if bash /etc/swizzin/scripts/box install $(< /root/results2); then rm /root/results2; else install_failed=true; fi
         showTimer=true
     fi

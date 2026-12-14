@@ -4,7 +4,7 @@
 . /etc/swizzin/sources/functions/utils
 mapfile -t users < <(_get_user_list)
 for u in ${users[@]}; do
-    systemctl disable --now -q wg-quick@wg$(id -u $u)
+    systemctl disable --now -q "wg-quick@wg$(id -u "$u")"
     rm -f "/etc/wireguard/wg$(id -u "$u").conf"
     rm_as_user "$u" "/home/$u/.wireguard"
 done

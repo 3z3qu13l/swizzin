@@ -204,7 +204,7 @@ function install_qt_swizzin() {
         qt_deb=$(mktemp) || exit 1
         tmp_cleanup_add "$qt_deb"
         # shellcheck disable=SC2154 # log is exported by globals.sh
-        wget --timeout=30 --tries=3 -O "$qt_deb" https://github.com/swizzin/qt6_crossbuild/releases/download/${latest_qt_swizzin}/$(_os_distro)-$(_os_codename)-qt6-swizzin-$(_os_arch).deb >> ${log} 2>&1 || {
+        wget --timeout=30 --tries=3 -O "$qt_deb" "https://github.com/swizzin/qt6_crossbuild/releases/download/${latest_qt_swizzin}/$(_os_distro)-$(_os_codename)-qt6-swizzin-$(_os_arch).deb" >> ${log} 2>&1 || {
             echo_error "qt6-swizzin could not be downloaded from github. Setup will not proceed"
             exit 1
         }
@@ -229,7 +229,7 @@ function install_zlib_ng() {
         echo_progress_start "Installing latest zlib-ng"
         zlib_deb=$(mktemp) || exit 1
         tmp_cleanup_add "$zlib_deb"
-        wget --timeout=30 --tries=3 -O "$zlib_deb" https://github.com/swizzin/zlib-ng-crossbuild/releases/download/${latest_zlib_ng}/$(_os_distro)-$(_os_codename)-zlib-ng-$(_os_arch).deb >> ${log} 2>&1 || {
+        wget --timeout=30 --tries=3 -O "$zlib_deb" "https://github.com/swizzin/zlib-ng-crossbuild/releases/download/${latest_zlib_ng}/$(_os_distro)-$(_os_codename)-zlib-ng-$(_os_arch).deb" >> ${log} 2>&1 || {
             echo_error "zlib-ng could not be downloaded from github. Setup will not proceed"
             exit 1
         }
@@ -283,7 +283,7 @@ function build_libtorrent_qbittorrent() {
             ;;
         autotools)
             echo "using gcc : : : <cflags>\"-O3 -march=native -std=${stdcver}\" <cxxflags>\"-O3 -march=native -std=${stdcver}\" ;" > /root/user-config.jam
-            /opt/boost_${BOOST_VERSION}/b2 -j$(nproc) crypto=${cryptography_type} variant=release link=static install --prefix="$libtorrent_tmp/dist/usr/local" install >> ${log} 2>&1 || {
+            /opt/boost_${BOOST_VERSION}/b2 -j"$(nproc)" crypto=${cryptography_type} variant=release link=static install --prefix="$libtorrent_tmp/dist/usr/local" install >> ${log} 2>&1 || {
                 echo_error "The boost build of libtorrent did not complete successfully"
                 exit 1
             }
@@ -367,7 +367,7 @@ function build_qbittorrent() {
                 echo_error "The configure of qbittorrent did not complete successfully"
                 exit 1
             }
-            make -j$(nproc) >> $log 2>&1 || {
+            make -j"$(nproc)" >> $log 2>&1 || {
                 echo_error "The make of qbittorrent did not complete successfully"
                 exit 1
             }

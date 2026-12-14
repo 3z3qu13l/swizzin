@@ -104,8 +104,8 @@ function _mkconf_wg() {
         echo_error "$u cannot create /home/$u/.wireguard (a home owned by root, such as an SFTP chroot?): Wireguard is not set up for $u"
         return 1
     fi
-    echo "$serverpriv" | _as_user "$u" tee /home/$u/.wireguard/server/wg$(id -u $u).key > /dev/null
-    echo "$serverpub" | _as_user "$u" tee /home/$u/.wireguard/server/wg$(id -u $u).pub > /dev/null
+    echo "$serverpriv" | _as_user "$u" tee "/home/$u/.wireguard/server/wg$(id -u "$u").key" > /dev/null
+    echo "$serverpub" | _as_user "$u" tee "/home/$u/.wireguard/server/wg$(id -u "$u").pub" > /dev/null
     echo "$peerpriv" | _as_user "$u" tee /home/$u/.wireguard/client/$u.key > /dev/null
     echo "$peerpub" | _as_user "$u" tee /home/$u/.wireguard/client/$u.pub > /dev/null
 
@@ -113,7 +113,7 @@ function _mkconf_wg() {
     sub=$(id -u $u | rev | cut -c 1 | rev)
     subnet=10.$net.$sub.
     wg_written+=("$(id -u $u)")
-    cat > /etc/wireguard/wg$(id -u $u).conf << EOWGS
+    cat > "/etc/wireguard/wg$(id -u "$u").conf" << EOWGS
 [Interface]
 Address = ${subnet}1
 SaveConfig = true
@@ -148,7 +148,7 @@ AllowedIPs = 0.0.0.0/0
 #PersistentKeepalive = 25
 EOWGC
 
-    if systemctl enable -q --now wg-quick@wg$(id -u $u) >> "$log" 2>&1; then
+    if systemctl enable -q --now "wg-quick@wg$(id -u "$u")" >> "$log" 2>&1; then
         echo_progress_done "Enabled for $u (wg$(id -u $u)). Config stored in /home/$u/.wireguard/$u.conf"
     else
         echo_error "Configuration for $u failed: wg-quick@wg$(id -u $u) did not start (journalctl -u wg-quick@wg$(id -u $u))"

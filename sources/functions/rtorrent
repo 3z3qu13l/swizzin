@@ -154,7 +154,7 @@ function rtorrent_unit_startlimit() {
 
 function configure_rtorrent() {
     # Link time optimizations for 4 plus threads
-    if [ $(nproc) -ge 4 ]; then
+    if [ "$(nproc)" -ge 4 ]; then
         export rtorrentflto="-flto=$(nproc)"
     else
         export rtorrentflto=""
@@ -167,9 +167,9 @@ function configure_rtorrent() {
         export rtorrentpipe=""
     fi
     # GCC optimization level for program compilation
-    if [ $(nproc) -le 1 ]; then
+    if [ "$(nproc)" -le 1 ]; then
         export rtorrentlevel="-O1"
-    elif [ $(nproc) -ge 8 ]; then
+    elif [ "$(nproc)" -ge 8 ]; then
         export rtorrentlevel="-O3"
     else
         export rtorrentlevel="-O2"
@@ -208,7 +208,7 @@ function build_libtorrent_rakshasa() {
         echo_error "Something went wrong while configuring libtorrent"
         exit 1
     }
-    make -j$(nproc) CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> $log 2>&1 || {
+    make -j"$(nproc)" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> $log 2>&1 || {
         echo_error "Something went wrong while making libtorrent"
         exit 1
     }
@@ -260,7 +260,7 @@ function build_rtorrent() {
         echo_error "Something went wrong while configuring rtorrent with tinyxml2"
         exit 1
     }
-    make -j$(nproc) CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> $log 2>&1 || {
+    make -j"$(nproc)" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> $log 2>&1 || {
         echo_error "Something went wrong while making rtorrent"
         exit 1
     }

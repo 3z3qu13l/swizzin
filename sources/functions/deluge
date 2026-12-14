@@ -145,7 +145,7 @@ function build_libtorrent_deluge() {
     esac
     cd "$libtorrent_tmp/libtorrent/bindings/python" || exit 1
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    /opt/boost_${BOOST_VERSION}/b2 -j$(nproc) python=${pythonmajor} crypto=${cryptography} variant=release libtorrent-link=static boost-link=static install_module python-install-path="$libtorrent_tmp/dist/usr/local/lib/python${pythonmajor}/dist-packages" >> ${log} 2>&1 || {
+    /opt/boost_${BOOST_VERSION}/b2 -j"$(nproc)" python=${pythonmajor} crypto=${cryptography} variant=release libtorrent-link=static boost-link=static install_module python-install-path="$libtorrent_tmp/dist/usr/local/lib/python${pythonmajor}/dist-packages" >> ${log} 2>&1 || {
         echo_error "The boost build of the libtorrent python binding did not complete successfully, see $log"
         exit 1
     }
