@@ -42,7 +42,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 
 ## CI and tests
 
-- `lint` runs `pre-commit` on every file of the repository, on each PR and push to master (`.pre-commit-config.yaml`, `.shellcheckrc`, `ruff.toml`): `shellcheck --severity=error`, `shfmt`, `ruff check` on Python, and `check-executables-have-shebangs`. Warnings below `error` do not fail the CI, so read them yourself.
+- `lint` runs `pre-commit` on every file of the repository, on each PR and push to master (`.pre-commit-config.yaml`, `.shellcheckrc`, `ruff.toml`): `shellcheck --severity=warning`, `shfmt`, `ruff check` on Python, and `check-executables-have-shebangs`. Info and style notes do not fail the CI.
 - Its `python` job runs `python3 -m unittest discover -s tests/python` on Python 3.11 and the latest, over the whole tree: the tests of the modules in `sources/python`.
 - `check-permissions` runs on every push, over the whole tree: every file and folder under `scripts/` at 755, every file under `sources/` at 644 and its folders at 755. Commits made from Windows record new files as 644: check `git ls-files -s` for new scripts, fixed with `git update-index --chmod=+x <file>`. A new file under `scripts/` also needs a shebang (`#!/bin/bash`).
 - Manual tests run on one Debian 13 VM, from a fresh install that succeeds. Debian 12, Ubuntu and arm64 are rarely tested. Your review is worth most on what that VM does not see:
@@ -61,7 +61,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 3. **Check your memory**: open the checklists whose subject touches the diff and apply them.
 4. **Verify what can be verified**:
    - Run `python -m pre_commit run --all-files`: it replays the CI, on every file, with its pinned versions. On Windows, pip installs `shellcheck`, `shfmt` and `pre-commit` in the Python user `Scripts` folder, which is not on the PATH: a failing `which` does not mean they are missing.
-   - Run `shellcheck -S warning` from that folder on every changed script and helper, on `master` and on the branch, and report both counts. A new warning is a finding; so is a `# shellcheck disable` without a reason or wider than the command it needs.
+   - Read every `# shellcheck disable` the diff adds: one without a reason, wider than the command it needs, or hiding a real bug is a finding (the CI fails on warnings, so a disable is the only way one gets in).
    - Mark each finding **verified** (read, tested) or **assumed**.
 5. **Return the report.**
 

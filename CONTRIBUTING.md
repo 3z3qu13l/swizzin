@@ -29,7 +29,7 @@ This fork works on `master`: branch from it and target it with your PR. `box upd
 ## Requirements for consideration
 We expect the following criteria from a PR. You're more than welcome to ask us how to achieve any of these that you are not familiar with, and we'll be happy to help.
 - A completed checklist
-- No `shellcheck`/`shfmt` errors: `pre-commit run --all-files` passes. It only fails on shellcheck errors: also run `shellcheck -S warning` on the files you changed, which must report no warning (see "Before pushing").
+- No `shellcheck` warning or error, no `shfmt` diff: `pre-commit run --all-files` passes (see "Before pushing").
 - A proof of the changes being tested
 
 You are welcome to submit PRs that do not fit this spec, but they are required to be marked as Draft PRs and preferrably pre-pended with `WIP: ` at the beginning of the PR title. If that is the case, please mention what your outstanding TODOs for the PR are.
@@ -75,7 +75,7 @@ Run `pre-commit run --all-files` before every `git push`, not only before openin
 - Commit first: it checks the files git tracks as they are on disk. An uncommitted change is not what the CI will see, and a new file not yet added is not checked at all.
 - It checks every file, not only the ones your branch changed: a change in one file can break the check of another that sources it (a function defined twice, a helper sourced after its first use), and a change to `.shellcheckrc` reaches them all.
 - `bash -n` and `shfmt` alone do not replace it: they miss what shellcheck reports.
-- It fails on shellcheck errors only. Also run `shellcheck -S warning <file>` on every script or helper you changed: it must report no warning. Fix the code; a `# shellcheck disable=SCxxxx` goes on the line, with the reason, only for a false positive or a pattern meant as it is (#342). For `$log` and the other variables box exports, put `# shellcheck disable=SC2154 # log is exported by globals.sh` on the first line that uses it.
+- It fails on shellcheck warnings and errors (`--severity=warning`, #342). Fix the code; a `# shellcheck disable=SCxxxx` goes on the line, with the reason, only for a false positive or a pattern meant as it is (#342). For `$log` and the other variables box exports, put `# shellcheck disable=SC2154 # log is exported by globals.sh` on the first line that uses it.
 - On Windows, `pip install pre-commit` and run it as `python -m pre_commit ...`; the hooks install their own shellcheck and shfmt.
 
 ### Shellcheck
