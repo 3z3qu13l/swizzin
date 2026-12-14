@@ -10,7 +10,8 @@ fi
 _add_components() {
     local listFile=$1 tmpFile component
     shift
-    tmpFile=$(mktemp)
+    # next to the list: mv then renames on the same disk, where /tmp may be a tmpfs. apt skips .save files silently
+    tmpFile=$(mktemp --suffix=.save "${listFile}.XXXXXX") || return 1
     cp "$listFile" "$tmpFile"
     for component in "$@"; do
         # whole words: non-free-firmware is not non-free
