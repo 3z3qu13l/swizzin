@@ -159,7 +159,7 @@ Legend: ☐ to test, — not provided, gen. generic test.
 | webmin | `/webmin/` | ☐ | — | ☐ | gen. | | | own port | | | off nginx https on port 10000, login: any account with sudo |
 | wireguard | | ☐ | — | ☐ | ☐ | | ☐ | | | `WIREGUARD_INTERFACE` | VPN; one config per user, unit `wg-quick@wg<uid>`; test: fails when a user with `/etc/wireguard/wg<uid>.conf` has `wg-quick@wg<uid>` not enabled; a failed install takes back only what it added (packages, tunnels, IP forwarding); remove deletes only swizzin's `wg<uid>.conf`, and the packages and folder its install added (recorded in swizdb `wireguard/*`): an older install keeps its packages |
 | x2go | | ☐ | — | ☐ | ☐ | | | | | | Remote desktop over SSH; test with an X2Go client; unit `x2goserver` |
-| znc | direct | ☐ | — | ☐ | ☐ | ☐ | | | | `ZNC_PORT` | IRC bouncer; admin is the master on an unattended install (interactive: whoever `znc --makeconf` names); chpasswd only warns; test with an IRC client; keeps its copy of the Let's Encrypt certificate after `box remove nginx`, which warns it is no longer renewed |
+| znc | direct | ☐ | — | ☐ | ☐ | ☐ | | | | `ZNC_PORT` | IRC bouncer, run as the `znc` account (no login shell); admin is the master on an unattended install (interactive: whoever `znc --makeconf` names); chpasswd only warns; test with an IRC client; keeps its copy of the Let's Encrypt certificate after `box remove nginx`, which warns it is no longer renewed |
 
 ## Removed applications
 

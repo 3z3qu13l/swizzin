@@ -16,7 +16,8 @@
 . /etc/swizzin/sources/functions/letsencrypt
 
 echo_progress_start "Creating system user for znc"
-useradd znc -m -s /bin/bash
+# a service account: no login shell. sudo -u, runuser -u and systemd start its commands without one
+useradd znc -m -s /usr/sbin/nologin
 passwd znc -l >> ${log} 2>&1
 echo_progress_done
 
