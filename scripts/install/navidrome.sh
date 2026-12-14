@@ -83,7 +83,6 @@ _ffmpegrequired() {
 
 _navidromedirectories() {
     echo_progress_start "Making data directory"
-    mkdir -p "/opt/navidrome"
     _as_user "$user" mkdir -p "/home/${user}/.config/navidrome" "/home/$user/music" || {
         echo_error "Could not create Navidrome's folders for ${user}"
         exit 1

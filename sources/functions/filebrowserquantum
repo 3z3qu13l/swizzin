@@ -1,15 +1,35 @@
 #!/bin/bash
 # FileBrowser Quantum helpers
 
-fbq_bin=/opt/filebrowserquantum/filebrowser
+fbq_dir=/opt/filebrowserquantum
+fbq_bin=$fbq_dir/filebrowser
 
 function _fbq_config() {
     echo "/home/$(_get_master_username)/.config/filebrowserquantum/config.yaml"
 }
 
-# Downloads the latest FileBrowser Quantum release to $fbq_bin
+# Prints the installed version, written by fbq_download_latest
+function fbq_installed_version() {
+    cat "${fbq_dir}/.swizzin-version" 2> /dev/null
+}
+
+# _fbq_answers: waits up to 2 minutes, a database migration included, for FileBrowser Quantum to answer on its port,
+# under its base URL. config.yaml is read as the master, who owns it
+function _fbq_answers() {
+    local user conf port base
+    user=$(_get_master_username)
+    conf=$(_fbq_config)
+    port=$(_as_user "$user" sed -n 's/^  port: \([0-9]*\)$/\1/p' "$conf")
+    _valid_port "$port" || return 1
+    base=$(_as_user "$user" sed -n 's|^  baseURL: \(/[^ ]*\)$|\1|p' "$conf")
+    wait_http "http://127.0.0.1:${port}${base:-/}" 120 -f
+}
+
+# Downloads the latest FileBrowser Quantum release and swaps it in place of $fbq_dir (release_swap): the service, if
+# it runs, stops for the swap only. Exits on failure, the current version left in place, or put back with its database
+# when the new one does not answer after starting
 function fbq_download_latest() {
-    local arch version tmp active=
+    local arch version new="${fbq_dir}.new"
     case "$(_os_arch)" in
         amd64 | arm64) arch=$(_os_arch) ;;
         *)
@@ -25,20 +45,21 @@ function fbq_download_latest() {
     fi
 
     echo_progress_start "Downloading FileBrowser Quantum ${version}"
-    mkdir -p "${fbq_bin%/*}"
-    tmp=$(mktemp "${fbq_bin}.XXXXXX")
+    rm -rf "$new"
+    mkdir -p "$new"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/gtsteffaniak/filebrowser/releases/download/${version}/linux-${arch}-filebrowser" -o "$tmp" >> "$log" 2>&1; then
-        rm -f "$tmp"
+    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/gtsteffaniak/filebrowser/releases/download/${version}/linux-${arch}-filebrowser" -o "$new/filebrowser" >> "$log" 2>&1; then
+        rm -rf "$new"
         echo_error "Could not download FileBrowser Quantum"
         exit 1
     fi
-    chmod 755 "$tmp"
-    systemctl -q is-active filebrowserquantum && active=1 && systemctl stop filebrowserquantum
-    mv "$tmp" "$fbq_bin"
-    [[ -n $active ]] && systemctl start filebrowserquantum
+    chmod 755 "$new/filebrowser"
+    echo "${version#v}" > "$new/.swizzin-version"
     echo_progress_done
-    return 0
+
+    # the new version may migrate the database on its first start
+    release_swap "FileBrowser Quantum" filebrowserquantum "$fbq_dir" "$version" "$(fbq_installed_version)" _fbq_answers \
+        "$(_get_master_username)" "$(dirname "$(_fbq_config)")" filebrowser.sqlite filebrowser.sqlite-wal filebrowser.sqlite-shm
 }
 
 # Sets the password of the master's FileBrowser Quantum account, an admin, creating it when missing.

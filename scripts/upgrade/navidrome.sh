@@ -12,12 +12,6 @@ if [[ ! -f /install/.navidrome.lock ]]; then
     exit 1
 fi
 
-_restart_navidrome() {
-    systemctl try-restart "navidrome"
-    echo_progress_done "Service restarted"
-}
-
+release_up_to_date Navidrome navidrome/navidrome "$(navidrome_installed_version)" "$navidrome_opt" && exit 0
 _navidrome_download_latest
-_restart_navidrome
-
 echo_success "navidrome upgraded"
