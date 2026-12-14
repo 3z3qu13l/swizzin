@@ -7,17 +7,6 @@ fi
 #shellcheck source=sources/functions/ombi
 . /etc/swizzin/sources/functions/ombi
 
-if ombi_from_github; then
-    if ombi_from_apt; then
-        ombi_migrate_to_github || exit 1
-    else
-        ombi_github_upgrade || exit 1
-    fi
-    echo_success "Ombi upgraded"
-    exit 0
-fi
-
-apt_update
-ombi_index_link
-apt_install --only-upgrade ombi
+release_up_to_date Ombi Ombi-app/Ombi "$(cat /opt/Ombi/.swizzin-version 2> /dev/null)" /opt/Ombi && exit 0
+ombi_github_upgrade
 echo_success "Ombi upgraded"

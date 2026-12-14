@@ -1,40 +1,12 @@
 #!/bin/bash
-# Ombi: install from GitHub releases (and move installs off its retired apt repository), upgrade with rollback, purge,
-# the address it listens on, and its admin made the master
+# Ombi: install and upgrade from GitHub releases with rollback, the address it listens on, and its admin made the master
+# Not from its apt repository: apt.ombi.app's key is bound with SHA1 signatures, which apt's verifier sqv refuses
+# (Debian 13 since 2026-02-01), and a source apt cannot verify makes every apt update of the server fail.
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-# Debian 13 and later: apt.ombi.app's key is bound with SHA1 signatures, which their apt verifier (sqv)
-# refuses since 2026-02-01, so the repository cannot be verified. Ombi comes from its GitHub releases there.
-function ombi_from_github() {
-    [[ $(_os_distro) == debian && $(_os_codename) != bookworm ]]
-}
-
-# Whether the apt package is installed: once removed, dpkg still knows it by its config files
-function ombi_from_apt() {
-    [[ $(dpkg-query -W -f='${db:Status-Status}' ombi 2> /dev/null) == installed ]]
-}
-
-function ombi_apt_source() {
-    apt_key_install https://apt.ombi.app/pub.key /usr/share/keyrings/ombi-archive-keyring.gpg || {
-        echo_error "The Ombi signing key could not be downloaded"
-        return 1
-    }
-    echo "deb [signed-by=/usr/share/keyrings/ombi-archive-keyring.gpg] https://apt.ombi.app/master jessie main" > /etc/apt/sources.list.d/ombi.list
-}
-
-# Ombi 4.53 moved ClientApp/dist/index.html to dist/browser/, but its postinst still chowns the old path and fails.
-# A link at the old path lets the postinst finish, and still gives the ombi user the index.html it rewrites.
-function ombi_index_link() {
-    local index=/opt/Ombi/ClientApp/dist/index.html
-    if [[ ! -e $index && ! -L $index ]]; then
-        mkdir -p /opt/Ombi/ClientApp/dist
-        ln -s browser/index.html "$index"
-    fi
-}
-
-# What the apt package sets up besides /opt/Ombi: the ombi user, /etc/Ombi for its data, the service
+# ombi_github_service: the ombi account, /etc/Ombi for its data, the service
 function ombi_github_service() {
     adduser --system --disabled-password --disabled-login --home /var/empty --no-create-home --quiet --group ombi
     if [[ ! -d /etc/Ombi ]]; then
@@ -43,7 +15,7 @@ function ombi_github_service() {
     fi
     # its databases hold the API keys of Plex and the *arr apps
     chmod 750 /etc/Ombi
-    # a vendor unit, where the apt package had its own: the ombi.service.d/override.conf of install/ and nginx/ombi.sh applies on top
+    # a vendor unit: the ombi.service.d/override.conf of install/ and nginx/ombi.sh applies on top
     mkdir -p /usr/local/lib/systemd/system
     cat > /usr/local/lib/systemd/system/ombi.service << UNIT
 [Unit]
@@ -63,14 +35,7 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 UNIT
-    # removing the apt package masks the unit
-    systemctl unmask -q ombi 2> /dev/null
     systemctl daemon-reload
-}
-
-# Apt's sources for Ombi, useless where it cannot verify them
-function ombi_drop_apt_source() {
-    rm -f /etc/apt/sources.list.d/ombi.list /etc/apt/preferences.d/ombi /usr/share/keyrings/ombi-archive-keyring.gpg
 }
 
 # Downloads and unpacks the latest release in $ombi_tmp/new, next to /opt/Ombi
@@ -108,88 +73,37 @@ function _ombi_fetch() {
     echo_progress_done
 }
 
-# Puts the release of $ombi_tmp/new in /opt/Ombi, the old one back if a rename fails. Ombi is stopped.
-function _ombi_swap() {
-    local old=
-    if [[ -e /opt/Ombi ]]; then
-        old=$ombi_tmp/old
-        mv /opt/Ombi "$old" || return 1
-    fi
-    if ! mv "$ombi_tmp/new" /opt/Ombi; then
-        [[ -n $old ]] && mv "$old" /opt/Ombi
-        return 1
-    fi
-    chown ombi:nogroup /opt/Ombi/ClientApp/dist/browser/index.html
-    rm -rf "$ombi_tmp"
-}
-
-# Installs or upgrades Ombi from its latest GitHub release
+# Installs or upgrades Ombi from its latest GitHub release (release_swap): Ombi, if it runs, stops for the swap only.
+# Exits on failure, the current version left in place, or put back with its databases when the new one does not answer
 function ombi_github_upgrade() {
-    local active=
-    _ombi_fetch || return 1
+    _ombi_fetch || exit 1
     ombi_github_service
-    systemctl -q is-active ombi && active=1 && systemctl stop ombi
-    if ! _ombi_swap; then
-        rm -rf "$ombi_tmp"
-        [[ -n $active ]] && systemctl start ombi
-        echo_error "Could not install the new Ombi, the old one is still there"
-        return 1
+    # Ombi writes the base URL into its index.html when it starts
+    chown ombi:nogroup "$ombi_tmp/new/ClientApp/dist/browser/index.html"
+    rm -rf /opt/Ombi.new
+    if ! mv "$ombi_tmp/new" /opt/Ombi.new; then
+        rm -rf "$ombi_tmp" /opt/Ombi.new
+        echo_error "Could not install Ombi in /opt/Ombi.new"
+        exit 1
     fi
-    [[ -n $active ]] && systemctl start ombi
-    return 0
+    rm -rf "$ombi_tmp"
+    # the new version migrates the databases on its first start
+    release_swap Ombi ombi /opt/Ombi "$(cat /opt/Ombi.new/.swizzin-version)" "$(cat /opt/Ombi/.swizzin-version 2> /dev/null)" \
+        _ombi_answers ombi /etc/Ombi Ombi.db Ombi.db-wal Ombi.db-shm OmbiSettings.db OmbiSettings.db-wal OmbiSettings.db-shm \
+        OmbiExternal.db OmbiExternal.db-wal OmbiExternal.db-shm
 }
 
-# Purges the apt package with /etc/Ombi set aside: its purge deletes that folder, which holds Ombi's data.
-# A package only removed would keep that purge waiting for any clean-up of removed packages.
-function ombi_purge_package() {
-    local keep=/etc/Ombi.swizzin-keep
-    if [[ -e $keep ]]; then
-        echo_error "$keep exists: move Ombi's data back from it first"
-        return 1
-    fi
-    if [[ -d /etc/Ombi ]]; then mv /etc/Ombi "$keep" || return 1; fi
-    if ! dpkg -P ombi >> "$log" 2>&1; then
-        [[ -d $keep ]] && mv "$keep" /etc/Ombi
-        echo_error "Could not remove the apt package of Ombi (see $log)"
-        return 1
-    fi
-    [[ -d $keep ]] && mv "$keep" /etc/Ombi
-    return 0
-}
-
-# What the apt package pulled in stays: apt would otherwise autoremove it, Ombi needs libicu
-function _ombi_keep_dependencies() {
-    local p
-    for p in $(dpkg-query -W -f='${Depends}' ombi 2> /dev/null | tr ',' '\n' | sed 's/([^)]*)//g; s/|.*//; s/:.*//; s/[[:space:]]//g'); do
-        [[ $(dpkg-query -W -f='${db:Status-Status}' "$p" 2> /dev/null) == installed ]] && apt-mark manual "$p" >> "$log" 2>&1
-    done
-}
-
-# A server that has Ombi from apt moves to the GitHub release. /etc/Ombi, its data, stays as it is.
-function ombi_migrate_to_github() {
-    local active=
-    # downloaded first: a failure leaves the apt install untouched
-    _ombi_fetch || return 1
-    systemctl -q is-active ombi && active=1
-    _ombi_keep_dependencies
-    systemctl stop ombi
-    if ! ombi_purge_package; then
-        rm -rf "$ombi_tmp"
-        [[ -n $active ]] && systemctl start ombi
-        return 1
-    fi
-    ombi_github_service
-    if ! _ombi_swap; then
-        rm -rf "$ombi_tmp"
-        echo_error "Could not install Ombi from GitHub (see $log): run box upgrade ombi"
-        return 1
-    fi
-    systemctl enable -q ombi >> "$log" 2>&1
-    [[ -n $active ]] && systemctl start ombi
-    return 0
+# _ombi_answers: waits up to 2 minutes, a database migration included, for Ombi to answer on its port
+function _ombi_answers() {
+    wait_http "$(_ombi_url)/" 120 -f
 }
 
 ombi_override=/etc/systemd/system/ombi.service.d/override.conf
+
+# _ombi_url: prints Ombi's local address, its base URL included
+function _ombi_url() {
+    echo "http://127.0.0.1:3000$(grep -oP -- '--baseurl \K\S+' "$ombi_override")"
+}
 
 # ombi_listen <address> [<base url>]: runs Ombi on http://<address>:3000, under that base URL. Restarts it if it ran
 # and the address changed
@@ -219,7 +133,7 @@ function ombi_create_admin() {
         echo_warn "No password found for ${user}, so Ombi has no admin yet"
         return 1
     fi
-    url="http://127.0.0.1:3000$(grep -oP -- '--baseurl \K\S+' "$ombi_override")"
+    url=$(_ombi_url)
     # its first start creates its databases
     for ((i = 0; i < tries; i++)); do
         out=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: ., usePlexAdminAccount: false}' |
