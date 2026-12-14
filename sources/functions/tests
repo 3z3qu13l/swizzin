@@ -89,9 +89,15 @@ check_enabled_service() {
     return $ret
 }
 
-# check_nginx <path> [<extra curl options>] [<user>]: fails unless https://127.0.0.1/<path> answers with the user's login,
-# the master's by default
+# check_nginx [--open] <path> [<extra curl options>] [<user>]: fails unless https://127.0.0.1/<path> answers with the
+# user's login, the master's by default, and asks for the site password without one (check_nginx_auth). --open: nginx
+# lets visitors in without the site password (the app has a login of its own, or serves public pages)
 check_nginx() {
+    local open=
+    if [[ $1 == --open ]]; then
+        open=true
+        shift
+    fi
     if [ ! -f /install/.nginx.lock ]; then
         echo_warn "nginx not installed, cannot verify if $1 is reachable through it. Skipping."
         return
@@ -103,6 +109,23 @@ check_nginx() {
         echo_warn "Querying https://127.0.0.1/$1 failed"
         return 1
     }
+    [[ -n $open ]] || check_nginx_auth "$1"
+}
+
+# check_nginx_auth <path>|<https URL>: fails unless https://127.0.0.1/<path> (or the URL, for an app on its own HTTPS
+# port), queried without a login, ends on nginx's 401 (its realm, not an app's own login): a conf that lost its
+# auth_basic leaves the app open to anyone. Passes without nginx
+check_nginx_auth() {
+    local out url=$1
+    [[ -f /install/.nginx.lock ]] || return 0
+    [[ $url == https://* ]] || url=https://127.0.0.1/$1
+    echo_log_only "Checking that $url asks for the site password"
+    out=$(curl -sLk --connect-timeout 10 --max-time 30 -o /dev/null -D - -w '\n%{http_code}' "$url")
+    if [[ ${out##*$'\n'} == 401 && ${out,,} == *"www-authenticate: basic realm=\"what's the password?\""* ]]; then
+        return 0
+    fi
+    echo_warn "$url answered ${out##*$'\n'} without a login, the site password (401) expected"
+    return 1
 }
 
 # Attempts to verify that an application accessible at http://localhost:$1  is accessible.

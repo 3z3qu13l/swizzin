@@ -4,6 +4,6 @@
 . /etc/swizzin/sources/functions/tests
 
 check_service "komga" || BAD=true
-check_nginx "komga" || BAD=true
+check_nginx --open "komga" || BAD=true
 
 evaluate_bad "komga"

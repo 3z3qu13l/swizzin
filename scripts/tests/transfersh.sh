@@ -4,6 +4,6 @@
 . /etc/swizzin/sources/functions/tests
 
 check_service "transfersh" || BAD=true
-check_nginx "transfersh/" || BAD=true
+check_nginx --open "transfersh/" || BAD=true
 
 evaluate_bad "transfersh"

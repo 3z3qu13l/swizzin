@@ -5,6 +5,6 @@
 . /etc/swizzin/sources/functions/tests
 
 check_service "gotify" || BAD=true
-check_nginx "gotify" || BAD=true
+check_nginx --open "gotify" || BAD=true
 
 evaluate_bad "gotify"
