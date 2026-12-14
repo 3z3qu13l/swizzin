@@ -199,16 +199,22 @@ check_user_url() {
     }
 }
 
-# check_login_asked <name> <url>: fails unless the app answers 401 at this local URL to a request without its login, as
-# it would to another local account (or the network, off nginx)
+# check_login_asked <name> <url> [<user>]: fails unless the app answers 401 at this local URL to a request without its
+# login, as it would to another local account (or the network, off nginx). With a user: to that user's login, which a
+# per-user app must refuse on another user's instance
 check_login_asked() {
-    local code
-    code=$(curl -s --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "$2")
+    local code sent="without a login"
+    if [[ -n $3 ]]; then
+        sent="to another user's login"
+        code=$(_curl_user_config "$3" | curl -s --connect-timeout 10 --max-time 30 -K - -o /dev/null -w '%{http_code}' "$2")
+    else
+        code=$(curl -s --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "$2")
+    fi
     [[ $code == 401 ]] && return 0
     if [[ $code == 000 ]]; then
         echo_warn "$1 did not answer on $2"
     else
-        echo_warn "$1 answered $code without a login on $2, 401 expected"
+        echo_warn "$1 answered $code $sent on $2, 401 expected"
     fi
     return 1
 }

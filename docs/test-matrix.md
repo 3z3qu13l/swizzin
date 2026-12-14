@@ -52,6 +52,7 @@ Run the server with **two users**: the master and a second one added with `box a
 - [ ] With the app running: passes, `echo $?` prints `0`.
 - [ ] With the app stopped (`systemctl stop <service>`): fails, `echo $?` prints `1`. A test that passes with the app down checks nothing.
 - [ ] Behind the site password, the test also checks that a request without a login gets nginx's 401 (apps with a login of their own, which nginx lets everyone reach, are not checked). Copy the app's conf first (`cp /etc/nginx/apps/<app>.conf /root/<app>.conf.bak`; for Resilio Sync, Listenarr and swizdash, their file in `/etc/nginx/sites-enabled/`), delete its `auth_basic` lines, `systemctl reload nginx`: `box test <app>` fails. Then `mv /root/<app>.conf.bak /etc/nginx/apps/<app>.conf` and `systemctl reload nginx` (many nginx scripts only write their file when it is missing: running one again restores nothing).
+- [ ] Transmission, with two users: the test checks that each user's RPC answers 401 without a login and to the other user's login.
 - [ ] "gen." in the matrix: no dedicated test, `box test` runs the generic one (service named like the app, port read from its nginx conf, page through nginx). On the Ubuntu 26.04 test VM it passed for calibreweb, netdata, ombi, sabnzbd, tautulli and webmin; letsencrypt fails it.
 
 ### `box chpasswd <user>`
