@@ -1,6 +1,4 @@
 #!/bin/bash
-#shellcheck source=sources/functions/ombi
-. /etc/swizzin/sources/functions/ombi
 
 systemctl disable -q --now ombi
 if [[ -f /install/.nginx.lock ]]; then
@@ -8,30 +6,15 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx
 fi
 
-rm -f /etc/apt/sources.list.d/ombi.list /usr/share/keyrings/ombi-archive-keyring.gpg
-rm -f /etc/apt/preferences.d/ombi
-
-# installed from its GitHub release (Debian 13 and later), not from apt
-github=
-ombi_from_apt || github=1
+rm -rf /opt/Ombi /opt/Ombi.old /opt/Ombi.new
 
 # its users, requests and settings stay unless the master asks; OMBI_PURGE=yes answers without a question
 if [[ $OMBI_PURGE == yes ]] || { [[ -z $OMBI_PURGE ]] && ask "Delete Ombi's users, requests and settings in /etc/Ombi?" N; }; then
-    [[ -z $github ]] && apt_remove ombi --purge
-    if [[ -d /opt/ombi ]]; then
-        rm -rf /opt/ombi
-        rm -rf /etc/ombi
-    fi
-
-    if [[ -d /opt/Ombi ]]; then
-        rm -rf /opt/Ombi
-        rm -rf /etc/Ombi
-    fi
-else
-    if [[ -n $github ]]; then
-        rm -rf /opt/Ombi
-    else
-        apt_remove ombi
+    rm -rf /etc/Ombi
+    # kept with the data, so a new install reuses its uid and can still read them
+    if id -u ombi > /dev/null 2>&1; then
+        # shellcheck disable=SC2154 # log is exported by globals.sh
+        userdel ombi >> "$log" 2>&1 || echo_warn "Could not delete the ombi account (see $log)"
     fi
 fi
 

@@ -1,7 +1,18 @@
 #!/bin/bash
 # Navidrome: download its latest release for this architecture, make the master its admin
 
+navidrome_opt=/opt/navidrome
+
+# Prints the installed version, written by _navidrome_download_latest
+function navidrome_installed_version() {
+    cat "${navidrome_opt}/.swizzin-version" 2> /dev/null
+}
+
+# Downloads the latest release, checked against its published sha256, and swaps it in place of $navidrome_opt
+# (release_swap): the service, if it runs, stops for the swap only. Exits on failure, the current version left in
+# place, or put back with its database when the new one does not answer after starting
 function _navidrome_download_latest() {
+    local arch github_tag latest archive new="${navidrome_opt}.new"
     echo_progress_start "Downloading release archive"
 
     case "$(_os_arch)" in
@@ -35,12 +46,30 @@ function _navidrome_download_latest() {
     echo_progress_done "Archive downloaded"
 
     echo_progress_start "Extracting archive"
-
-    tar xfv "$archive" --directory /opt/navidrome/ --no-same-owner &>> "${log}" || {
+    rm -rf "$new"
+    mkdir -p "$new"
+    if ! tar xfv "$archive" --directory "$new" --no-same-owner &>> "${log}" || [[ ! -f $new/navidrome ]]; then
+        rm -rf "$new"
         echo_error "Failed to extract"
         exit 1
-    }
+    fi
+    echo "${github_tag#v}" > "$new/.swizzin-version"
     echo_progress_done "Archive extracted"
+
+    # the new version migrates the database on its first start
+    release_swap Navidrome navidrome "$navidrome_opt" "$github_tag" "$(navidrome_installed_version)" _navidrome_answers \
+        "$(_get_master_username)" "$(navidrome_dir)" navidrome.db navidrome.db-wal navidrome.db-shm
+}
+
+# _navidrome_answers: waits up to 2 minutes, a database migration included, for Navidrome to answer on its port.
+# navidrome.toml is read as the master, who owns it
+function _navidrome_answers() {
+    local user toml port base
+    user=$(_get_master_username)
+    toml="$(navidrome_dir)/navidrome.toml"
+    port=$(_user_conf_port "$user" "$toml" Port) || return 1
+    base=$(_as_user "$user" sed -rn 's|^BaseUrl = "(.*)"|\1|p' "$toml")
+    wait_http "http://127.0.0.1:${port}${base}/" 120 -f
 }
 
 # Prints the master's Navidrome config folder
@@ -61,7 +90,10 @@ function navidrome_create_admin() {
         echo_warn "No password found for ${user}, so Navidrome has no admin yet and stays closed"
         return 1
     fi
-    port=$(sed -rn 's|^Port = "(.*)"|\1|p' "$dir/navidrome.toml")
+    port=$(_user_conf_port "$user" "$dir/navidrome.toml" Port) || {
+        echo_warn "Could not read Navidrome's port in ${dir}/navidrome.toml, so Navidrome stays closed"
+        return 1
+    }
     base=$(sed -rn 's|^BaseUrl = "(.*)"|\1|p' "$dir/navidrome.toml")
     for ((i = 0; i < 30; i++)); do
         code=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: .}' |

@@ -162,12 +162,11 @@ function booststrap() {
     export BOOST_ROOT=/opt/boost_${BOOST_VERSION}
     export BOOST_INCLUDEDIR=${BOOST_ROOT}
     export BOOST_BUILD_PATH=${BOOST_ROOT}
-    for oldBoost in /opt/*boost*; do
-        [[ -e $oldBoost && ${oldBoost##*/} != *"${BOOST_VERSION}"* ]] || continue
+    # only swizzin's own trees: boost_<version>, and the build folder of a run that was killed
+    for oldBoost in /opt/boost_*; do
+        [[ -d $oldBoost && ! -L $oldBoost && $oldBoost != "$BOOST_ROOT" && ${oldBoost##*/} =~ ^boost_([0-9_]+|tmp\.[[:alnum:]]{6})$ ]] || continue
         echo_info "Removing old boost: ${oldBoost##*/}"
-        if [[ -d $oldBoost ]]; then
-            rm -rf "$oldBoost"
-        fi
+        rm -rf "$oldBoost"
     done
     if [[ ! -d ${BOOST_ROOT} ]]; then
         echo_progress_start "Installing boost"

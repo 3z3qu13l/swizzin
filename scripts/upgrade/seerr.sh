@@ -12,11 +12,7 @@ if [[ ! -f /install/.seerr.lock ]]; then
 fi
 
 # the build takes minutes and gigabytes of memory: not for the version already there
-latest=$(github_latest_version seerr-team/seerr)
-if [[ -n $latest && ${latest#v} == "$(seerr_installed_version)" ]]; then
-    echo_info "Seerr is already at ${latest#v}, its latest release"
-    exit 0
-fi
+release_up_to_date Seerr seerr-team/seerr "$(seerr_installed_version)" "$seerr_dir" && exit 0
 
 seerr_download_latest
 echo_success "Seerr upgraded to $(seerr_installed_version)"

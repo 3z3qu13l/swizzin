@@ -11,7 +11,8 @@ if [[ ! -f /install/.listenarr.lock ]]; then
     exit 1
 fi
 
-if [[ $(listenarr_installed_version) == "$listenarr_version" ]]; then
+# a listenarr.old kept by an upgrade that did not start: installed again
+if [[ $(listenarr_installed_version) == "$listenarr_version" && ! -d ${listenarr_dir}.old ]]; then
     echo_info "Listenarr is already at ${listenarr_version}, the version swizzin pins: box update brings newer pins"
     exit 0
 fi

@@ -10,7 +10,7 @@ user="$(_get_master_username)"
 function _remove_navidrome() {
     remove_unit navidrome
 
-    rm_if_exists /opt/navidrome
+    rm_if_exists /opt/navidrome /opt/navidrome.old /opt/navidrome.new
     rm_as_user "$user" "/home/${user}/.config/navidrome"
 
     if [[ -f /install/.nginx.lock ]]; then

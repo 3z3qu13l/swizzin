@@ -1,9 +1,9 @@
 #!/bin/bash
-# Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release,
-# nginx reload and compression, root-owned build trees, build resources, wait for an HTTP answer, release swap with
-# rollback, deletion as a user, unit removal, rival apps, per-user binary apps, release binaries in /usr/bin and their
-# download, app docs links, exec /tmp for builds, temporary paths removed on exit, apps kept off the network during
-# their first start
+# Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release and whether
+# it is installed, nginx reload and compression, root-owned build trees, build resources, wait for an HTTP answer,
+# release swap with rollback, deletion as a user, unit removal, rival apps, per-user binary apps, release binaries in
+# /usr/bin and their download, app docs links, exec /tmp for builds, temporary paths and swap removed on exit, apps kept
+# off the network during their first start
 
 # Installs unrar (and rar where the distribution has it), on amd64 and arm64
 function install_rar() {
@@ -69,31 +69,41 @@ function check_ram() {
     fi
 }
 
-# Enables a temporary 2GB swap file
-# \
-# Exits if cannot continue
+# check_swap_on: enables a temporary 2 GB /.swapfile when RAM and swap total less than 4 GB. check_swap_off turns it
+# off, and so does tmp_exit when the script ends first (a failed build). Leaves an existing /.swapfile alone. Exits if it
+# cannot be created
 function check_swap_on() {
-    if ! check_ram 4G; then
-        echo_progress_start "Setup is enabling the use of a temporary 2GB swap file"
-        dd if=/dev/zero of=/.swapfile bs=1M count=2048 > /dev/null 2>&1 || {
-            echo_error "Cannot continue with install because swap file could not be created. Does device have 2GB of free space?"
-            exit 1
-        }
-        # read by check_swap_off; the swapped memory is root's only
-        swap=true
-        chmod 600 /.swapfile
-        mkswap /.swapfile > /dev/null 2>&1
-        swapon /.swapfile > /dev/null 2>&1
-        echo_progress_done 'Swap enabled'
+    check_ram 4G && return 0
+    # an admin's own swap file, or one still active: dd would write over it
+    if [[ -e /.swapfile ]] || grep -q '^/\.swapfile[[:space:]]' /proc/swaps; then
+        echo_warn "/.swapfile already exists: swizzin adds no temporary swap, the build may run out of memory. If an earlier swizzin build left it: swapoff /.swapfile 2>/dev/null; rm -f /.swapfile"
+        return 0
     fi
+    echo_progress_start "Setup is enabling the use of a temporary 2GB swap file"
+    # read by check_swap_off, which tmp_exit also runs: a partial file is removed too
+    swap=true
+    tmp_exit_trap
+    dd if=/dev/zero of=/.swapfile bs=1M count=2048 > /dev/null 2>&1 || {
+        echo_error "Cannot continue with install because swap file could not be created. Does device have 2GB of free space?"
+        exit 1
+    }
+    # the swapped memory is root's only
+    chmod 600 /.swapfile
+    mkswap /.swapfile > /dev/null 2>&1
+    swapon /.swapfile > /dev/null 2>&1
+    echo_progress_done 'Swap enabled'
 }
 
-# Disables the temporary swap file
+# check_swap_off: disables and deletes the swap file check_swap_on made, if it made one; warns when it is still in use
 function check_swap_off() {
-    if [[ $swap == "true" ]]; then
-        swapoff /.swapfile > /dev/null 2>&1
-        rm -f /.swapfile > /dev/null 2>&1
+    [[ $swap == "true" ]] || return 0
+    # a file dd did not finish was never turned on
+    if grep -q '^/\.swapfile[[:space:]]' /proc/swaps && ! swapoff /.swapfile > /dev/null 2>&1; then
+        echo_warn "/.swapfile is still in use as swap: reboot, or run swapoff /.swapfile && rm /.swapfile"
+        return 0
     fi
+    rm -f /.swapfile
+    swap=
 }
 
 # Returns a list of installed apps
@@ -112,6 +122,21 @@ function github_latest_version() {
     url=$(curl -fsSLI --connect-timeout 10 --max-time 30 -o /dev/null -w '%{url_effective}' "https://github.com/${1}/releases/latest") || return 1
     [[ $url == */releases/tag/* ]] || return 1
     echo "${url##*/}"
+}
+
+# release_up_to_date <name> <owner/repo> <installed version> [<dir>]: true, after saying so, when the repo's latest
+# release tag is the installed version (a leading v ignored on both). False when it is not, nothing is installed, GitHub
+# cannot be reached, or <dir>.old exists (release_swap kept a new version that did not start): the upgrade then goes on
+# and reports its own errors
+function release_up_to_date() {
+    local latest
+    if [[ -n $4 && -d $4.old ]]; then
+        echo_warn "${1}: ${4}.old is still there after an upgrade that did not start, installing the latest release again (this deletes ${4}.old)"
+        return 1
+    fi
+    latest=$(github_latest_version "$2") || return 1
+    [[ -n $3 && ${latest#[vV]} == "${3#[vV]}" ]] || return 1
+    echo_info "$1 is already at ${latest#[vV]}, its latest release"
 }
 
 # github_release_asset <owner/repo> <regex>: prints the first download URL of the latest release matching the regex (grep -E). Nothing, and a failure, when there is none
@@ -260,7 +285,7 @@ function release_swap() {
         if ! "$answers"; then
             # without a copy of the data the old version would open data the new one may have migrated
             if [[ ! -d ${dir}.old || -z $backup ]]; then
-                echo_error "${name} ${version} did not start (journalctl -u ${unit}), and there is no copy of its data to go back with: the previous version stays in ${dir}.old"
+                echo_error "${name} ${version} did not start (journalctl -u ${unit}), and there is no copy of its data to go back with: the previous version stays in ${dir}.old. To go back to it anyway: systemctl stop ${unit}; rm -rf ${dir}; mv ${dir}.old ${dir}; systemctl start ${unit}"
                 exit 1
             fi
             systemctl stop "$unit"
@@ -345,16 +370,12 @@ function disable_rival_apps() {
 # upgrade_peruser_app <app> <owner/repo>: unless /install/.<app>.tag (written by <app>_download_latest) already holds the repo's
 # latest release tag, downloads that release with <app>_download_latest (sources/functions/<app>), then restarts <app>@<user> of every user
 function upgrade_peruser_app() {
-    local app=$1 repo=$2 user tag tagfile="/install/.${1}.tag"
+    local app=$1 repo=$2 user
     if [[ ! -f /install/.${app}.lock ]]; then
         echo_error "${app} doesn't appear to be installed!"
         exit 1
     fi
-    tag=$(github_latest_version "$repo")
-    if [[ -n $tag && $(cat "$tagfile" 2> /dev/null) == "$tag" ]]; then
-        echo_info "${app} is already at ${tag}, its latest release"
-        return 0
-    fi
+    release_up_to_date "$app" "$repo" "$(cat "/install/.${app}.tag" 2> /dev/null)" && return 0
     #shellcheck source=/dev/null
     . /etc/swizzin/sources/functions/"$app"
     "${app}_download_latest"
@@ -512,11 +533,13 @@ function tmp_exit_trap() {
     [[ -n $(trap -p EXIT) ]] || trap tmp_exit EXIT
 }
 
-# tmp_exit: the EXIT trap of tmp_exec and tmp_cleanup_add: restores /tmp, removes the registered paths. A script that
+# tmp_exit: the EXIT trap of tmp_exec, tmp_cleanup_add, check_swap_on and firststart_offline: restores /tmp, removes
+# the registered paths and the temporary swap file, stops the apps whose first start did not finish. A script that
 # sets its own EXIT trap must call tmp_exit in it, and put back `trap tmp_exit EXIT` rather than `trap - EXIT`
 function tmp_exit() {
     local unit
     tmp_exec_restore
+    check_swap_off
     if [[ ${#tmp_cleanup_paths[@]} -gt 0 ]]; then
         rm -rf "${tmp_cleanup_paths[@]}"
         tmp_cleanup_paths=()
