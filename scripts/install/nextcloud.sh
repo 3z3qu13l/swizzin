@@ -247,11 +247,12 @@ EOF
     zip=latest.zip
     # Nextcloud 35 needs PHP 8.3, bookworm has 8.2: drop this with bookworm
     [[ $(_os_codename) == bookworm ]] && zip='latest-34.zip'
-    if ! wget --timeout=30 --tries=3 "https://download.nextcloud.com/server/releases/$zip" >> ${log} 2>&1 || ! unzip "$zip" >> ${log} 2>&1 ||
-        [[ -e /srv/nextcloud ]] || ! mv nextcloud /srv; then
+    nc_url="https://download.nextcloud.com/server/releases/$zip"
+    if ! wget --timeout=30 --tries=3 "$nc_url" >> ${log} 2>&1 || ! release_sum_ok "$zip" "$nc_url" "${zip}.sha256" ||
+        ! unzip "$zip" >> ${log} 2>&1 || [[ -e /srv/nextcloud ]] || ! mv nextcloud /srv; then
         rm -f /etc/nginx/apps/nextcloud.conf
         systemctl reload nginx
-        echo_error "Could not download, extract or move Nextcloud to /srv/nextcloud (left by an earlier install? remove it first), see $log"
+        echo_error "Could not download, check (sha256), extract or move Nextcloud to /srv/nextcloud (left by an earlier install? remove it first), see $log"
         exit 1
     fi
     cd /tmp || exit 1
