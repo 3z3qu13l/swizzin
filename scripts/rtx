@@ -201,8 +201,7 @@ function _itplugs() {
                 fi
                 case $result in
                     create)
-                        sed -i 's/useExternal = false;/useExternal = "mktorrent";/' /srv/rutorrent/plugins/create/conf.php
-                        sed -i 's/pathToCreatetorrent = '\'\''/pathToCreatetorrent = '\''\/usr\/bin\/mktorrent'\''/' /srv/rutorrent/plugins/create/conf.php
+                        rutorrent_plugin_confs
                         ;;
                     diskspace)
                         rutorrent_fix_quota
@@ -212,8 +211,9 @@ function _itplugs() {
                         if rutorrent_geoip_wanted; then rutorrent_geoip_setup; fi
                         ;;
                     spectrogram)
-                        apt-get -y -q install sox > /dev/null 2>&1
-                        sed -i "s/\$pathToExternals\['sox'\] = ''/\$pathToExternals\['sox'\] = '\/usr\/bin\/sox'/g" /srv/rutorrent/plugins/spectrogram/conf.php
+                        # in a subshell: apt_install exits on failure, and the other plugins still need rutorrent_perms
+                        (apt_install sox) || rc=1
+                        rutorrent_plugin_confs
                         ;;
                     *) ;;
                 esac

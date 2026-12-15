@@ -41,9 +41,12 @@ restore_old_rtorrent() {
         echo_warn "rTorrent upgrade failed, reinstalling the previous version"
         dpkg -i "${old_debs[@]}" >> "$log" 2>&1 && apt-mark hold rtorrent >> "$log" 2>&1
     elif [[ -n $old_repo ]]; then
-        echo_warn "rTorrent upgrade failed, reinstalling rtorrent with apt-get"
-        apt-get remove -y -q libtorrent-rakshasa >> "$log" 2>&1
-        apt_install rtorrent
+        echo_warn "rTorrent upgrade failed, reinstalling rtorrent with apt"
+        # in a subshell: an apt failure exits, and tmp_exit must still run
+        (
+            if check_installed libtorrent-rakshasa; then apt_remove libtorrent-rakshasa; fi
+            apt_install rtorrent
+        )
     else
         echo_error "rTorrent upgrade failed and no previous package was found to reinstall: run box upgrade rtorrent again"
     fi
