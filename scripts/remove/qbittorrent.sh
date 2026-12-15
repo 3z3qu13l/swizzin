@@ -11,16 +11,15 @@ for user in ${users[@]}; do
 done
 rm -f /etc/systemd/system/qbittorrent@.service
 systemctl daemon-reload
-dpkg -r qbittorrent-nox > /dev/null 2>&1
-dpkg -r libtorrent-rasterbar > /dev/null 2>&1
+# swizzin's packages (libtorrent-rasterbar, qt6-swizzin, zlib-ng) are in no apt source: apt stops the script on a
+# name it does not know
+for pkg in qbittorrent-nox libtorrent-rasterbar qt6-swizzin zlib-ng; do
+    check_installed "$pkg" && apt_remove "$pkg"
+done
 
 if [[ ! -f /install/.deluge.lock ]]; then
     apt_remove --purge '^libtorrent-rasterbar*'
-    dpkg -r python3-libtorrent > /dev/null 2>&1
-fi
-
-if check_installed qt6-swizzin; then
-    dpkg -r qt6-swizzin > /dev/null 2>&1
+    check_installed python3-libtorrent && apt_remove python3-libtorrent
 fi
 
 rm -f /etc/nginx/apps/qbittorrent.conf
