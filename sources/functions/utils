@@ -148,19 +148,23 @@ function github_release_asset() {
 }
 
 # release_sum_ok <file> <asset_url> <sums_name>: true when <file>, downloaded from <asset_url>, has the sha256 that the sums
-# file <sums_name>, published next to the asset (lines "<sha256>  <asset name>"), gives for it. False when there is none.
+# file <sums_name>, published next to the asset (lines "<sha256>  <asset name>"), gives for it. False, with a
+# warning that says why, when the sums file cannot be read, has no line for it, or gives another sha256.
 # It catches a corrupted or swapped asset, not a release whose publisher account was taken over (it swaps both).
 function release_sum_ok() {
-    local sum
+    local sums sum
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    sum=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "${2%/*}/$3" 2>> "$log" |
-        awk -v f="${2##*/}" '{ n = $2; sub(/^[*]/, "", n); sub(/^[.][/]/, "", n) } n == f { print $1; exit }')
+    if ! sums=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "${2%/*}/$3" 2>> "$log"); then
+        echo_warn "Could not download ${2%/*}/$3 to check ${2##*/}: try again later"
+        return 1
+    fi
+    sum=$(awk -v f="${2##*/}" '{ n = $2; sub(/^[*]/, "", n); sub(/^[.][/]/, "", n) } n == f { print $1; exit }' <<< "$sums")
     if [[ ! $sum =~ ^[0-9a-fA-F]{64}$ ]]; then
-        echo "No sha256 for ${2##*/} in ${2%/*}/$3" >> "$log"
+        echo_warn "No sha256 for ${2##*/} in ${2%/*}/$3"
         return 1
     fi
     sha256sum -c --status <<< "${sum}  $1" || {
-        echo "${1}: sha256 differs from the one in ${2%/*}/$3" >> "$log"
+        echo_warn "The downloaded ${2##*/} does not match the sha256 in ${2%/*}/$3"
         return 1
     }
 }
@@ -499,7 +503,7 @@ function release_bins_latest() {
     fi
     tag=$(grep -oP '/download/\K[^/]+' <<< "$latest")
     if ! release_sum_ok "$archive" "$latest" "${sums//\{version\}/${tag#v}}"; then
-        echo_error "The ${app} download does not match its published checksum"
+        echo_error "The ${app} download did not pass its checksum check, see $log"
         exit 1
     fi
     echo_progress_done "Archive downloaded"
