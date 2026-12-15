@@ -178,7 +178,7 @@ None has a remove script left.
 | `box update` | Ends with `0`; a second run changes nothing and shows no warning. Run it on a server installed with an older version, not only a fresh one |
 | `box upgrade --all` | See `box upgrade` above |
 | `box list` | Lists every app of the matrix, each with its description (none shows "Description missing") |
-| `box test` (no app) | Tests every installed app; the log path is shown at the end |
+| `box test` (no app) | Tests every installed app; a lock left by an app box no longer has (neither test nor install script, such as `/install/.dev.lock`) is skipped; the log path is shown at the end |
 | `sudo box fix-downloads <user>` | Run by the user: a file moved into their download folders opens from the web again |
 | `box media-access <app> <folder>` | Plex, Emby, Jellyfin or Calibre-Web can read that folder and what is added later, and nothing else in the home |
 | `box rtx` | Offers only the ruTorrent plugins actually installed; refuses other names with a non-zero exit, and `pausewebui` or the Agent34, Agent46 and FlatUI themes with the reason |

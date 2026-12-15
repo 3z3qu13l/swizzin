@@ -980,7 +980,12 @@ _run_tests() {
     else
         #shellcheck source=sources/functions/utils
         . /etc/swizzin/sources/functions/utils
-        readarray -t list < <(_get_installed_apps)
+        local item
+        list=()
+        # left out: the locks of apps box no longer has, with neither a test nor an install script (for _basetest)
+        while read -r item; do
+            [[ -f /etc/swizzin/scripts/tests/$item.sh || -f /etc/swizzin/scripts/install/$item.sh ]] && list+=("$item")
+        done < <(_get_installed_apps)
         echo_info "Tests to run: ${list[*]}"
     fi
 
