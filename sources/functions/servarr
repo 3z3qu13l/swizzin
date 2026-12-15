@@ -5,16 +5,17 @@
 
 # _servarr_app <app>: sets what differs between the *arr apps (lidarr, prowlarr, radarr, sonarr): servarr_port,
 # servarr_ssl_port (in config.xml, SSL stays off), servarr_branch, servarr_feed (the version of its calendar feed's API,
-# none for Prowlarr), servarr_download (release URL without the architecture), servarr_packages. Fails on another app
+# none for Prowlarr), servarr_changes (the update API's list of releases, without the architecture), servarr_packages.
+# Fails on another app
 function _servarr_app() {
     servarr_packages=(curl sqlite3 python3)
     servarr_feed=v3
     servarr_branch=master
-    servarr_download="https://${1}.servarr.com/v1/update/master/updatefile?os=linux&runtime=netcore"
+    servarr_changes="https://${1}.servarr.com/v1/update/master/changes?os=linux&runtime=netcore"
     case $1 in
         sonarr)
             servarr_port=8989 servarr_ssl_port=9898 servarr_branch=main
-            servarr_download="https://services.sonarr.tv/v1/download/main/latest?version=4&os=linux"
+            servarr_changes="https://services.sonarr.tv/v1/update/main/changes?version=4&os=linux&runtime=netcore"
             ;;
         radarr)
             servarr_port=7878 servarr_ssl_port=9898
@@ -31,7 +32,7 @@ function _servarr_app() {
     esac
 }
 
-# servarr_url <urlbase>: prints the download URL with &arch= for this architecture. Fails with a message on another architecture
+# servarr_url <urlbase>: prints <urlbase> with &arch= for this architecture. Fails with a message on another architecture
 function servarr_url() {
     case "$(_os_arch)" in
         "amd64") echo "${1}&arch=x64" ;;
@@ -221,18 +222,29 @@ function servarr_nginx_config() {
 # nginx, its own login is set, then its lock. Fails with an error, before the lock, when a step fails or the app does
 # not answer within 2 minutes of its first start
 function servarr_install() {
-    local app=$1 user url archive
+    local app=$1 user url archive release sum
     _servarr_app "$app" || return 1
     servarr_config_dir "$app" || return 1
     user=$(_get_master_username)
     apt_install "${servarr_packages[@]}"
 
     echo_progress_start "Downloading release archive"
-    url=$(servarr_url "$servarr_download") || return 1
+    url=$(servarr_url "$servarr_changes") || return 1
+    # the newest release's file and its sha256 from one answer, so the file downloaded is the one the sum is for
+    release=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "$url" 2>> "$log" | jq -r '.[0] | "\(.url) \(.hash)"' 2>> "$log")
+    url=${release% *} sum=${release##* }
+    if [[ $url != https://* || ! $sum =~ ^[0-9a-fA-F]{64}$ ]]; then
+        echo_error "Could not find the latest ${app^} release and its sha256, see $log"
+        return 1
+    fi
     archive=$(mktemp) || return 1
     tmp_cleanup_add "$archive"
     if ! curl -fL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$archive" >> "$log" 2>&1; then
         echo_error "Download failed, exiting"
+        return 1
+    fi
+    if ! sha256sum -c --status <<< "${sum}  $archive"; then
+        echo_error "The ${app^} download does not match the sha256 its update server gives"
         return 1
     fi
     echo_progress_done "Archive downloaded"
