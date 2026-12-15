@@ -30,15 +30,22 @@ function flood_has_account() {
     _as_user "$1" grep -qs '"username"' "/home/${1}/.config/flood/db/users.db"
 }
 
+# flood_auth_url <user>: prints the local URL of the user's Flood auth API, with its base path; fails without a valid port
+function flood_auth_url() {
+    local port base=''
+    port=$(flood_port "$1") || return 1
+    grep -q -- '--baseuri=/flood' "$flood_unit" && base=/flood
+    echo "http://127.0.0.1:${port}${base}/api/auth"
+}
+
 # _flood_api <user> <path under /api/auth/> [curl option...]: sends the JSON on stdin to the user's Flood, through a
 # curl config on stdin as it may hold a password (a command line is readable by every local account)
 function _flood_api() {
-    local u=$1 path=$2 port base=''
+    local u=$1 path=$2 url
     shift 2
-    port=$(flood_port "$u") || return 1
-    grep -q -- '--baseuri=/flood' "$flood_unit" && base=/flood
+    url=$(flood_auth_url "$u") || return 1
     printf 'data = "%s"\n' "$(_curl_quote "$(cat)")" |
-        curl -fsS --connect-timeout 10 --max-time 30 -K - -H 'Content-Type: application/json' "$@" "http://127.0.0.1:${port}${base}/api/auth/${path}"
+        curl -fsS --connect-timeout 10 --max-time 30 -K - -H 'Content-Type: application/json' "$@" "${url}/${path}"
 }
 
 # flood_register <user>: unless it has one, gives the user's Flood its account, their swizzin login (admin, rTorrent on

@@ -206,12 +206,19 @@ local_url() {
     echo "http://127.0.0.1:${1}/${base:+$base/}"
 }
 
-# check_user_url <user> <port> <conf> <key>: fails unless the user's app answers, with their login, at its local_url, the
-# base path read as the user from the line <key> = "..." of its config: off its base path, the app answers 404
-check_user_url() {
-    local base url
+# user_local_url <user> <port> <conf> <key>: prints the local_url of a user's app, the base path read as the user from
+# the line <key> = "..." of its config
+user_local_url() {
+    local base
     base=$(_as_user "$1" timeout 5 sed -nE "s/^$4[[:space:]]*=[[:space:]]*\"([^\"]*)\".*/\1/p" "$3" 2> /dev/null | head -1)
-    url=$(local_url "$2" "$base")
+    local_url "$2" "$base"
+}
+
+# check_user_url <user> <port> <conf> <key>: fails unless the user's app answers, with their login, at its
+# user_local_url: off its base path, the app answers 404
+check_user_url() {
+    local url
+    url=$(user_local_url "$@")
     echo_log_only "Checking if $url is reachable via curl"
     _retry_fresh _curl_user_url "$1" "$url" >> "$log" 2>&1 || {
         echo_warn "Querying $url failed"
@@ -219,24 +226,83 @@ check_user_url() {
     }
 }
 
-# check_login_asked <name> <url> [<user>]: fails unless the app answers 401 at this local URL to a request without its
-# login, as it would to another local account (or the network, off nginx). With a user: to that user's login, which a
-# per-user app must refuse on another user's instance
+# check_login_asked <name> <url> [<code>]: fails unless the app answers <code> (401 by default) at this local URL to a
+# request without its login, as it would to another local account (or the network, off nginx). Give it only a URL where
+# such a request is not counted as a refused login (qBittorrent bans after 5)
 check_login_asked() {
-    local code sent="without a login"
-    if [[ -n $3 ]]; then
-        sent="to another user's login"
-        code=$(_curl_user_config "$3" | curl -s --connect-timeout 10 --max-time 30 -K - -o /dev/null -w '%{http_code}' "$2")
-    else
-        code=$(curl -s --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "$2")
-    fi
-    [[ $code == 401 ]] && return 0
+    local code
+    code=$(curl -s --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "$2")
+    [[ $code == "${3:-401}" ]] && return 0
     if [[ $code == 000 ]]; then
         echo_warn "$1 did not answer on $2"
     else
-        echo_warn "$1 answered $code $sent on $2, 401 expected"
+        echo_warn "$1 answered $code without a login on $2, ${3:-401} expected"
     fi
     return 1
+}
+
+# login_body <who> <jq filter>: prints the body of a login request, the filter given $u, who's name, and ., who's swizzin
+# password, which reaches jq on stdin rather than on its command line
+login_body() {
+    _get_user_password "$1" | jq -Rcj --arg u "$1" "$2"
+}
+
+# login_json <url> <who>: posts who's swizzin login as JSON {username, password} to an app's login URL: 0 when the app
+# takes it (2xx), 1 when it refuses it (401, 403), 2 for any other answer
+login_json() {
+    local code
+    code=$(login_body "$2" '{username: $u, password: .}' |
+        curl -s --connect-timeout 10 --max-time 30 -H 'Content-Type: application/json' --data-binary @- -o /dev/null -w '%{http_code}' "$1")
+    case $code in
+        2??) return 0 ;;
+        401 | 403) return 1 ;;
+    esac
+    echo_log_only "$1 answered $code to a login"
+    return 2
+}
+
+# check_own_login <name> <login> <target> <user>: fails unless `<login> <target> <user>` (0: the app took the user's
+# swizzin login, 1: refused it, else no clear answer) takes it. Tried again every 2 seconds while the app does not answer
+# yet and its service started less than a minute ago (check_service), never once it refused: qBittorrent bans
+# 127.0.0.1, nginx's address too, after 5 refused logins, and qui and autobrr throttle theirs
+check_own_login() {
+    local rc
+    while :; do
+        "$2" "$3" "$4"
+        rc=$?
+        ((rc == 2 && $(date +%s) < ${fresh_until:-0})) || break
+        sleep 2
+    done
+    case $rc in
+        0) return 0 ;;
+        1) echo_warn "$1 refused the login of $4" ;;
+        *) echo_warn "$1 gave no clear answer to the login of $4 (see $log)" ;;
+    esac
+    return 1
+}
+
+# check_accounts <name> <account>...: fails unless the account names on stdin (one per line) are these: the instance of a
+# per-user app holds its user's account only, so no other user's login opens it. Never give it a secret, it prints them
+check_accounts() {
+    local name=$1 found want
+    shift
+    found=$(sed '/^$/d' | sort -u)
+    want=$(printf '%s\n' "$@" | sort -u)
+    [[ $found == "$want" ]] && return 0
+    if [[ -z $found ]]; then
+        echo_warn "$name: its accounts could not be read, $* expected"
+    else
+        echo_warn "$name holds the accounts ${found//$'\n'/, }, $* only expected"
+    fi
+    return 1
+}
+
+# db_accounts <autobrr|qui> <user> <database>: prints the account names in the SQLite database of the user's app, read
+# as the user (swizaccounts)
+db_accounts() {
+    local code
+    code=$(swizpy_code swizaccounts) || return 1
+    _as_user "$2" python3 -I -c "$code" "$1" "$3" 2>> "$log"
 }
 
 # based off the value of $BAD, returns an appropriate message and kills the test with an appropriate exit code.

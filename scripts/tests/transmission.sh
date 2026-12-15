@@ -21,14 +21,10 @@ for user in "${users[@]}"; do
         continue
     }
     _curl_user_config "$user" | check_port_curl "$port" "-K -" || BAD=true
-    # its RPC refuses a request without this user's own login: no login, or another user's (local accounts reach the port)
-    rpc="http://127.0.0.1:${port}/transmission/rpc"
-    check_login_asked "The Transmission of $user" "$rpc" || BAD=true
-    for other in "${users[@]}"; do
-        [[ $other == "$user" ]] && continue
-        check_login_asked "The Transmission of $user" "$rpc" "$other" || BAD=true
-        break
-    done
+    # its RPC refuses a request without a login (local accounts reach the port), and takes this user's login only
+    check_login_asked "The Transmission of $user" "http://127.0.0.1:${port}/transmission/rpc" || BAD=true
+    _as_user "$user" jq -r '.["rpc-username"] // empty' "/home/$user/.config/transmission-daemon/settings.json" 2> /dev/null |
+        check_accounts "The Transmission of $user" "$user" || BAD=true
 done
 
 if [[ "$atleastonerunning" = "true" ]]; then

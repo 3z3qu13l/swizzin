@@ -21,6 +21,11 @@ for user in "${users[@]}"; do
         continue
     }
     check_user_url "$user" "$port" "$confpath" baseUrl || BAD=true
+    # one login per run: qui throttles refused ones
+    check_own_login "The qui of $user" login_json "$(user_local_url "$user" "$port" "$confpath" baseUrl)api/auth/login" "$user" || BAD=true
+    # without a session it answers 403, which its throttle of refused logins does not count
+    check_login_asked "The qui of $user" "$(user_local_url "$user" "$port" "$confpath" baseUrl)api/auth/me" 403 || BAD=true
+    db_accounts qui "$user" "/home/$user/.config/qui/qui.db" | check_accounts "The qui of $user" "$user" || BAD=true
 done
 
 if [[ "$atleastonerunning" = "true" ]]; then
