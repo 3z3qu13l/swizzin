@@ -76,21 +76,14 @@ rm_if_exists $templog
 
 # Began configuring nginx in the foreground
 mkdir -p /srv
+#shellcheck source=sources/functions/php
+. /etc/swizzin/sources/functions/php
 cd /etc/php || exit 1
 phpv=$(ls -d */ | cut -d/ -f1)
 echo_progress_start "Making adjustments to PHP"
 for version in $phpv; do
-    sed -i -e "s/post_max_size = 8M/post_max_size = 64M/" \
-        -e "s/upload_max_filesize = 2M/upload_max_filesize = 92M/" \
-        -e "s/expose_php = On/expose_php = Off/" \
-        -e "s/^memory_limit = 128M/memory_limit = 768M/" \
-        -e "s/;cgi.fix_pathinfo=1/cgi.fix_pathinfo=0/" \
-        -e "s/;opcache.enable=0/opcache.enable=1/" \
-        -e "s/;opcache.memory_consumption=64/opcache.memory_consumption=128/" \
-        -e "s/;opcache.max_accelerated_files=2000/opcache.max_accelerated_files=4000/" \
-        -e "s/;opcache.revalidate_freq=2/opcache.revalidate_freq=240/" /etc/php/$version/fpm/php.ini
+    php_fpm_settings "$version"
     [[ -f /etc/php/$version/mods-available/opcache.ini ]] && phpenmod -v $version opcache
-    sed -i 's/;env\[PATH\]/env[PATH]/g' /etc/php/$version/fpm/pool.d/www.conf
 done
 echo_progress_done "PHP config modified"
 
@@ -99,8 +92,6 @@ if [[ ! -f /etc/nginx/modules-enabled/50-mod-http-fancyindex.conf ]]; then
     ln -s /usr/share/nginx/modules-available/mod-http-fancyindex.conf /etc/nginx/modules-enabled/50-mod-http-fancyindex.conf
 fi
 
-#shellcheck source=sources/functions/php
-. /etc/swizzin/sources/functions/php
 phpversion=$(php_service_version)
 sock="php${phpversion}-fpm"
 echo_info "Using ${sock} in the nginx config"

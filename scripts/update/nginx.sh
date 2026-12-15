@@ -95,23 +95,10 @@ function update_nginx() {
     cd /etc/php || return 1
     phpv=$(ls -d */ | cut -d/ -f1)
     # Reconfigure php.ini for php-fpm, enable opcache php module, set environment PATH var for php
-    local php_ini_edits=(-e "s/post_max_size = 8M/post_max_size = 64M/"
-        -e "s/upload_max_filesize = 2M/upload_max_filesize = 92M/"
-        -e "s/expose_php = On/expose_php = Off/"
-        -e "s/^memory_limit = 128M/memory_limit = 768M/"
-        -e "s/;cgi.fix_pathinfo=1/cgi.fix_pathinfo=0/"
-        -e "s/;opcache.enable=0/opcache.enable=1/"
-        -e "s/;opcache.memory_consumption=64/opcache.memory_consumption=128/"
-        -e "s/;opcache.max_accelerated_files=2000/opcache.max_accelerated_files=4000/"
-        -e "s/;opcache.revalidate_freq=2/opcache.revalidate_freq=240/")
     for version in $phpv; do
         if [[ -f /etc/php/$version/fpm/php.ini ]]; then
-            if ! sed "${php_ini_edits[@]}" /etc/php/$version/fpm/php.ini | cmp -s - /etc/php/$version/fpm/php.ini ||
-                grep -qs ';env\[PATH\]' /etc/php/$version/fpm/pool.d/www.conf; then
-                echo_progress_start "Updating config for PHP $version"
-                sed -i "${php_ini_edits[@]}" /etc/php/$version/fpm/php.ini
-                sed -i 's/;env\[PATH\]/env[PATH]/g' /etc/php/$version/fpm/pool.d/www.conf
-                echo_progress_done
+            if php_fpm_settings "$version"; then
+                echo_info "Updated the config of PHP $version"
             fi
             [[ -f /etc/php/$version/mods-available/opcache.ini ]] && phpenmod -v $version opcache
         fi
