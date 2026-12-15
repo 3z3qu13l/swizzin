@@ -37,6 +37,7 @@ function gotify_download_latest() {
     tmp_cleanup_add "$tmp"
     # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/gotify/server/releases/download/${version}/gotify-linux-${arch}.zip" -o "$tmp/gotify.zip" >> "$log" 2>&1 ||
+        ! release_digest_ok "$tmp/gotify.zip" "https://github.com/gotify/server/releases/download/${version}/gotify-linux-${arch}.zip" ||
         ! unzip -q "$tmp/gotify.zip" "gotify-linux-${arch}" -d "$tmp" >> "$log" 2>&1; then
         echo_error "Could not download Gotify"
         exit 1
