@@ -30,7 +30,7 @@ function _requestrr_answers() {
 # stops for the swap only. Exits on failure, the current version left in place, or put back with its settings
 # when the new one does not answer after starting
 function requestrr_download_latest() {
-    local arch version tmp new="${requestrr_dir}.new"
+    local arch version url tmp new="${requestrr_dir}.new"
     case "$(_os_arch)" in
         amd64) arch=x64 ;;
         arm64) arch=arm64 ;;
@@ -47,11 +47,12 @@ function requestrr_download_latest() {
 
     echo_progress_start "Downloading Requestrr ${version}"
     tmp=$(mktemp -d "${requestrr_dir}.XXXXXX")
+    url="https://github.com/thomst08/requestrr/releases/download/${version}/requestrr-linux-${arch}.tar.gz"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/thomst08/requestrr/releases/download/${version}/requestrr-linux-${arch}.tar.gz" -o "$tmp/requestrr.tar.gz" >> "$log" 2>&1 ||
-        ! tar xzf "$tmp/requestrr.tar.gz" -C "$tmp" --no-same-owner >> "$log" 2>&1 || [[ ! -f $tmp/requestrr-linux-${arch}/Requestrr.WebApi ]]; then
+    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$tmp/requestrr.tar.gz" >> "$log" 2>&1 ||
+        ! release_digest_ok "$tmp/requestrr.tar.gz" "$url" || ! tar xzf "$tmp/requestrr.tar.gz" -C "$tmp" --no-same-owner >> "$log" 2>&1 || [[ ! -f $tmp/requestrr-linux-${arch}/Requestrr.WebApi ]]; then
         rm -rf "$tmp"
-        echo_error "Could not download Requestrr"
+        echo_error "Could not download, check (sha256) or extract Requestrr, see $log"
         exit 1
     fi
     # root owns the code: the service must not be able to change what it runs

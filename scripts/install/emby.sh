@@ -24,8 +24,13 @@ current=$(github_latest_version MediaBrowser/Emby.Releases) || {
 }
 archive=$(mktemp) || exit 1
 tmp_cleanup_add "$archive"
-wget --timeout=30 --tries=3 -O "$archive" "https://github.com/MediaBrowser/Emby.Releases/releases/download/${current}/emby-server-deb_${current}_$(_os_arch).deb" >> $log 2>&1 || {
+url="https://github.com/MediaBrowser/Emby.Releases/releases/download/${current}/emby-server-deb_${current}_$(_os_arch).deb"
+wget --timeout=30 --tries=3 -O "$archive" "$url" >> $log 2>&1 || {
     echo_error "Failed to download"
+    exit 1
+}
+release_digest_ok "$archive" "$url" || {
+    echo_error "The Emby download did not pass its sha256 check, see $log"
     exit 1
 }
 echo_progress_done "Installer downloaded"

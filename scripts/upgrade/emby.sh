@@ -16,12 +16,19 @@ if dpkg --compare-versions ${latest} gt ${current}; then
     # The installed release is fetched first, so a failed upgrade can always be rolled back to it
     emby_tmp=$(mktemp -d) || exit 1
     tmp_cleanup_add "$emby_tmp"
-    wget --timeout=30 --tries=3 -O "$emby_tmp/emby-previous.dpkg" "${releases}/${current}/emby-server-deb_${current}_$(_os_arch).deb" >> $log 2>&1 || {
-        echo_error "Could not download the installed Emby ${current} to roll back to, not upgrading. To upgrade without a rollback, install the latest .deb by hand with dpkg -i"
+    previous_url="${releases}/${current}/emby-server-deb_${current}_$(_os_arch).deb"
+    latest_url="${releases}/${latest}/emby-server-deb_${latest}_$(_os_arch).deb"
+    if ! wget --timeout=30 --tries=3 -O "$emby_tmp/emby-previous.dpkg" "$previous_url" >> $log 2>&1 ||
+        ! release_digest_ok "$emby_tmp/emby-previous.dpkg" "$previous_url"; then
+        echo_error "Could not download and check (sha256) the installed Emby ${current} to roll back to, not upgrading (see ${log}). To upgrade without a rollback, install the latest .deb by hand with dpkg -i"
+        exit 1
+    fi
+    wget --timeout=30 --tries=3 -O "$emby_tmp/emby.dpkg" "$latest_url" >> $log 2>&1 || {
+        echo_error "Emby failed to download"
         exit 1
     }
-    wget --timeout=30 --tries=3 -O "$emby_tmp/emby.dpkg" "${releases}/${latest}/emby-server-deb_${latest}_$(_os_arch).deb" >> $log 2>&1 || {
-        echo_error "Emby failed to download"
+    release_digest_ok "$emby_tmp/emby.dpkg" "$latest_url" || {
+        echo_error "The Emby ${latest} download did not pass its sha256 check, see ${log}"
         exit 1
     }
     was_active=$(systemctl is-active emby-server)

@@ -34,6 +34,10 @@ if [[ -z $localversion || -d /opt/nzbhydra2.old ]] || dpkg --compare-versions ${
         echo_error "Failed to download NZBHydra ${latestversion}"
         exit 1
     }
+    release_digest_ok "$archive" "$latest" || {
+        echo_error "The NZBHydra ${latestversion} download did not pass its sha256 check, see ${log}"
+        exit 1
+    }
     unzip -tq "$archive" >> ${log} 2>&1 || {
         echo_error "The downloaded NZBHydra archive is corrupt"
         exit 1

@@ -165,6 +165,34 @@ function release_sum_ok() {
     }
 }
 
+# release_digest_ok <file> <asset_url>: true when <file>, downloaded from <asset_url>
+# (https://github.com/<owner>/<repo>/releases/download/<tag>/<name>), has the sha256 GitHub's API gives for that asset
+# (its digest, computed at upload). False when it gives none: assets uploaded before June 2025 have none.
+# Like release_sum_ok, it catches a corrupted or swapped asset, not a release whose publisher account was taken over.
+# On failure it warns why, so an API it could not reach does not read as a swapped file
+function release_digest_ok() {
+    local release digest name
+    if [[ ! $2 =~ ^https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/([^/]+)$ ]]; then
+        echo "Not a GitHub release asset: $2" >> "$log"
+        return 1
+    fi
+    name=${BASH_REMATCH[3]}
+    # unauthenticated, api.github.com answers 60 requests an hour per address, then 403
+    if ! release=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "https://api.github.com/repos/${BASH_REMATCH[1]}/releases/tags/${BASH_REMATCH[2]}" 2>> "$log"); then
+        echo_warn "Could not reach GitHub's API (offline, or its limit of 60 requests an hour reached) to check ${name}: try again later"
+        return 1
+    fi
+    digest=$(jq -r --arg name "$name" '.assets[]? | select(.name == $name) | .digest // empty' <<< "$release" 2>> "$log")
+    if [[ ! $digest =~ ^sha256:[0-9a-fA-F]{64}$ ]]; then
+        echo_warn "GitHub gives no sha256 for $2"
+        return 1
+    fi
+    sha256sum -c --status <<< "${digest#sha256:}  $1" || {
+        echo_warn "The downloaded $name does not match the sha256 GitHub gives for $2"
+        return 1
+    }
+}
+
 # nginx_reload: reloads nginx when it is installed, output to $log
 function nginx_reload() {
     if [[ -f /install/.nginx.lock ]]; then

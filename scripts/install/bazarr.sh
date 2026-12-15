@@ -28,8 +28,17 @@ _install() {
     echo_progress_start "Downloading bazarr source"
     archive=$(mktemp) || exit 1
     tmp_cleanup_add "$archive"
-    wget --timeout=30 --tries=3 https://github.com/morpheus65535/bazarr/releases/latest/download/bazarr.zip -O "$archive" >> $log 2>&1 || {
+    tag=$(github_latest_version morpheus65535/bazarr) || {
+        echo_error "Could not find the latest Bazarr release"
+        exit 1
+    }
+    url="https://github.com/morpheus65535/bazarr/releases/download/${tag}/bazarr.zip"
+    wget --timeout=30 --tries=3 "$url" -O "$archive" >> $log 2>&1 || {
         echo_error "Failed to download"
+        exit 1
+    }
+    release_digest_ok "$archive" "$url" || {
+        echo_error "The Bazarr download did not pass its sha256 check, see $log"
         exit 1
     }
     echo_progress_done "Souce downloaded"
