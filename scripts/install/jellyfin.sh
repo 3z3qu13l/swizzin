@@ -93,9 +93,16 @@ out=$(_media_acl jellyfin "/home/${username}/.ssl" rX 2>&1) || echo_warn "Jellyf
 chown jellyfin:jellyfin /etc/jellyfin/network.xml
 chown jellyfin:adm /etc/jellyfin
 #
-# Restart the jellyfin service to make sure our changes take effect. Enabled too: after a box remove that kept the
-# library, the package would leave it disabled
+# Restarted to read its certificate through the ACL above, which needs the jellyfin account the package makes. Enabled
+# too: after a box remove that kept the library, the package would leave it disabled
 systemctl -q enable "jellyfin.service"
+# the package started it: a Jellyfin still on its first start ignores the stop, and systemd kills it 15 s later. Its
+# startup server answers HTTP like the real one, so wait for the "Startup complete" line of this run
+if systemctl -q is-active jellyfin; then
+    jellyfin_run=$(systemctl show -p InvocationID --value jellyfin)
+    timeout 180 bash -c "until journalctl -q _SYSTEMD_INVOCATION_ID=$jellyfin_run | grep -q 'Startup complete'; do sleep 1; done" ||
+        echo "Jellyfin logged no Startup complete within 180 seconds" >> "$log"
+fi
 systemctl -q restart "jellyfin.service"
 #shellcheck source=sources/functions/jellyfin
 . /etc/swizzin/sources/functions/jellyfin

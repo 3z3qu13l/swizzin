@@ -40,7 +40,8 @@ dpkg -i "$archive" >> $log 2>&1 || {
 echo_progress_done "Emby package installed"
 
 echo_progress_start "Starting Emby"
-systemctl restart emby-server > /dev/null 2>&1
+# start, not restart: the package has just started it, and a stop during a first start can end in a kill (#372)
+systemctl start emby-server > /dev/null 2>&1
 echo_progress_done
 #shellcheck source=sources/functions/emby
 . /etc/swizzin/sources/functions/emby
