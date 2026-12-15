@@ -310,12 +310,13 @@ function rtorrent_apt() {
     apt_install rtorrent
 }
 
+# Removes the installed rTorrent packages: swizzin's builds, or the distribution's rtorrent and its libtorrentNN.
+# Only installed ones: apt stops on a package it does not know (libtorrent-rakshasa is in no repository)
 function remove_rtorrent() {
-    toclean=(rtorrent libtorrent-rakshasa)
-    mapfile -t -O "${#toclean[@]}" toclean < <(dpkg -l | grep -P libtorrent'\d+' | awk '{print $2}' | cut -d: -f1)
-    for c in ${toclean[@]}; do
-        apt-get remove -y -q --allow-change-held-packages $c >> $log 2>&1
-    done
+    local pkgs
+    mapfile -t pkgs < <(dpkg-query -W -f='${db:Status-Status} ${Package}\n' rtorrent libtorrent-rakshasa 'libtorrent[0-9]*' 2> /dev/null | awk '$1 == "installed" {print $2}')
+    ((${#pkgs[@]})) || return 0
+    apt_remove "${pkgs[@]}"
 }
 
 # rTorrent runs any command its socket is sent, as its user. Besides them only ruTorrent's PHP reaches it:

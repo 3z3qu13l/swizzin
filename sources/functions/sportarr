@@ -22,7 +22,7 @@ function sportarr_port() {
 # the service, if it runs, stops for the swap only. Exits on failure, the current version left in place, or put back
 # with its database and config.xml when the new one does not answer after starting
 function sportarr_download_latest() {
-    local arch version tmp new="${sportarr_dir}.new"
+    local arch version url tmp new="${sportarr_dir}.new"
     case "$(_os_arch)" in
         amd64) arch=x64 ;;
         arm64) arch=arm64 ;;
@@ -40,10 +40,16 @@ function sportarr_download_latest() {
 
     echo_progress_start "Downloading Sportarr ${version}"
     tmp=$(mktemp)
+    url="https://github.com/Sportarr/Sportarr/releases/download/${version}/Sportarr-linux-${arch}-${version#v}.tar.gz"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp" "https://github.com/Sportarr/Sportarr/releases/download/${version}/Sportarr-linux-${arch}-${version#v}.tar.gz" >> "$log" 2>&1; then
+    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp" "$url" >> "$log" 2>&1; then
         rm -f "$tmp"
         echo_error "Could not download Sportarr"
+        exit 1
+    fi
+    if ! release_digest_ok "$tmp" "$url"; then
+        rm -f "$tmp"
+        echo_error "The Sportarr download did not pass its sha256 check, see $log"
         exit 1
     fi
     rm -rf "$new"

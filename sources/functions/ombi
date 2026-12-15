@@ -40,7 +40,7 @@ UNIT
 
 # Downloads and unpacks the latest release in $ombi_tmp/new, next to /opt/Ombi
 function _ombi_fetch() {
-    local arch version
+    local arch version url
     case "$(_os_arch)" in
         amd64) arch=x64 ;;
         arm64) arch=arm64 ;;
@@ -57,12 +57,13 @@ function _ombi_fetch() {
     echo_progress_start "Downloading Ombi ${version}"
     ombi_tmp=$(mktemp -d /opt/Ombi.XXXXXX)
     mkdir "$ombi_tmp/new"
+    url="https://github.com/Ombi-app/Ombi/releases/download/${version}/linux-${arch}.tar.gz"
     # Ombi writes the base URL into its index.html when it starts: without it Ombi would not start
-    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/Ombi-app/Ombi/releases/download/${version}/linux-${arch}.tar.gz" -o "$ombi_tmp/ombi.tar.gz" >> "$log" 2>&1 ||
-        ! tar xzf "$ombi_tmp/ombi.tar.gz" -C "$ombi_tmp/new" >> "$log" 2>&1 || [[ ! -x $ombi_tmp/new/Ombi ]] ||
+    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$ombi_tmp/ombi.tar.gz" >> "$log" 2>&1 ||
+        ! release_digest_ok "$ombi_tmp/ombi.tar.gz" "$url" || ! tar xzf "$ombi_tmp/ombi.tar.gz" -C "$ombi_tmp/new" >> "$log" 2>&1 || [[ ! -x $ombi_tmp/new/Ombi ]] ||
         [[ ! -f $ombi_tmp/new/ClientApp/dist/browser/index.html ]]; then
         rm -rf "$ombi_tmp"
-        echo_error "Could not download Ombi"
+        echo_error "Could not download, check (sha256) or extract Ombi, see $log"
         return 1
     fi
     rm -f "$ombi_tmp/ombi.tar.gz"

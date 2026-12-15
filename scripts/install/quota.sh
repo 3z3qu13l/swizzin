@@ -66,7 +66,7 @@ echo "Using ${green}$QUOTA_MOUNT mount${normal} for quotas"
 echo
 
 function _installquota() {
-    local line opts hook edited
+    local line opts hook edited kver flavour image_abi extra_abi
     # the mount point's own line only: not a comment, nor another line that merely contains "$mnt "
     line=$(awk -v m="$mnt" '$1 !~ /^#/ && $2 == m { print NR }' /etc/fstab)
     if [[ ! $line =~ ^[0-9]+$ ]]; then
@@ -85,8 +85,26 @@ function _installquota() {
 
     check_installed quota || quota_added=1
     apt_install quota
-    if [[ $DISTRO == Ubuntu ]]; then
-        apt_install linux-image-extra-virtual
+    # the kernel's quota format. Ubuntu may ship it in the running kernel's extra modules; not linux-image-extra-virtual,
+    # which pulls in the generic kernel on a cloud kernel (aws, azure, gcp...)
+    kver=$(uname -r)
+    if ! modinfo quota_v2 > /dev/null 2>&1 && apt-cache show "linux-modules-extra-$kver" > /dev/null 2>&1; then
+        apt_install "linux-modules-extra-$kver"
+        # the next kernels need theirs too: the flavour's metapackage (aws, azure, gcp), only when it follows the same
+        # kernel as the installed linux-image-<flavour>; one that lags behind (Azure on 24.04) would add another kernel
+        flavour=${kver#*-*-}
+        image_abi=$(apt-cache depends "linux-image-$flavour" 2> /dev/null | sed -n "s/^ *Depends: linux-image-\([0-9].*-$flavour\)$/\1/p" | head -n 1)
+        extra_abi=$(apt-cache depends "linux-modules-extra-$flavour" 2> /dev/null | sed -n "s/^ *Depends: linux-modules-extra-\([0-9].*-$flavour\)$/\1/p" | head -n 1)
+        if check_installed "linux-image-$flavour" && [[ -n $image_abi && $image_abi == "$extra_abi" ]]; then
+            apt_install "linux-modules-extra-$flavour"
+        else
+            echo_warn "After each kernel upgrade, install that kernel's linux-modules-extra package before rebooting, or user quotas stay off"
+        fi
+    fi
+    if ! modinfo quota_v2 > /dev/null 2>&1; then
+        [[ -n $quota_added ]] && apt_remove quota
+        echo_error "The running kernel ($kver) has no quota_v2 module, which user quotas need: /etc/fstab was not changed. If a newer kernel is installed (the archive may no longer have this one's linux-modules-extra), reboot into it, then run box install quota again"
+        exit 1
     fi
 
     # already there when an earlier install stopped after this step
@@ -105,7 +123,7 @@ function _installquota() {
     quotacheck -uMF vfsv1 "$mnt" >> "${log}" 2>&1
     quotaon -uv "$mnt" >> "${log}" 2>&1
     systemctl start quota >> "${log}" 2>&1
-    quota_on "$mnt" || echo_warn "User quotas are not on for $mnt, see $log. If this install just added a kernel (linux-image-extra-virtual on Ubuntu), reboot, then check with box test quota"
+    quota_on "$mnt" || echo_warn "User quotas are not on for $mnt, see $log"
 
     if [[ -d /srv/rutorrent ]]; then
         #shellcheck source=sources/functions/rutorrent
@@ -113,8 +131,6 @@ function _installquota() {
         rutorrent_fix_quota
     fi
 }
-
-DISTRO=$(lsb_release -is)
 
 _installquota
 

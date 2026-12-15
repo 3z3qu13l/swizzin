@@ -48,8 +48,13 @@ echo_progress_done
 echo_progress_start "Downloading and extracting jackett"
 jackett_dir=$(mktemp -d) || exit 1
 tmp_cleanup_add "$jackett_dir"
-if ! wget --timeout=30 --tries=3 -O "$jackett_dir/jackett.tar.gz" "https://github.com/Jackett/Jackett/releases/download/${version}/Jackett.Binaries.Linux${arch}.tar.gz" >> "$log" 2>&1; then
+url="https://github.com/Jackett/Jackett/releases/download/${version}/Jackett.Binaries.Linux${arch}.tar.gz"
+if ! wget --timeout=30 --tries=3 -O "$jackett_dir/jackett.tar.gz" "$url" >> "$log" 2>&1; then
     echo_error "Could not download Jackett ${version} (see $log)"
+    exit 1
+fi
+if ! release_digest_ok "$jackett_dir/jackett.tar.gz" "$url"; then
+    echo_error "The Jackett download did not pass its sha256 check, see $log"
     exit 1
 fi
 if ! _as_user "$username" tar -xzf - -C "/home/$username" < "$jackett_dir/jackett.tar.gz" >> "$log" 2>&1; then

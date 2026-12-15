@@ -11,5 +11,6 @@ if [[ ! -f /install/.gotify.lock ]]; then
     exit 1
 fi
 
+release_up_to_date Gotify gotify/server "$(gotify_installed_version)" "$gotify_opt" && exit 0
 gotify_download_latest
 echo_success "Gotify upgraded"

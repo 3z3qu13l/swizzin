@@ -144,6 +144,15 @@ function _clr() {
         if [[ ! $app =~ ^[A-Za-z0-9_-]+$ ]]; then
             echo_warn "Invalid package name: $app"
             rc=1
+        elif [[ $app == delugeweb && -f /install/.delugeweb.lock ]]; then
+            # the Deluge install writes this lock for box test delugeweb; Deluge's removal deletes it
+            if [[ -f /install/.deluge.lock ]]; then
+                echo_warn "delugeweb is Deluge's web interface: box remove deluge removes both"
+                rc=1
+            else
+                rm -f /install/.delugeweb.lock
+                echo_success "delugeweb removed (Deluge was already gone)"
+            fi
         elif [[ -f /install/.$app.lock && ! -f /usr/local/bin/swizzin/remove/$app.sh ]]; then
             echo_warn "box can no longer remove $app: remove it by hand"
             rc=1
@@ -980,7 +989,12 @@ _run_tests() {
     else
         #shellcheck source=sources/functions/utils
         . /etc/swizzin/sources/functions/utils
-        readarray -t list < <(_get_installed_apps)
+        local item
+        list=()
+        # left out: the locks of apps box no longer has, with neither a test nor an install script (for _basetest)
+        while read -r item; do
+            [[ -f /etc/swizzin/scripts/tests/$item.sh || -f /etc/swizzin/scripts/install/$item.sh ]] && list+=("$item")
+        done < <(_get_installed_apps)
         echo_info "Tests to run: ${list[*]}"
     fi
 

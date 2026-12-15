@@ -1,16 +1,24 @@
 #!/bin/bash
-# Gotify helpers: binary download, settings file, the master's password
+# Gotify helpers: release download and swap with a health check, settings file, the master's password
 
-gotify_bin=/opt/gotify/gotify
+gotify_opt=/opt/gotify
+gotify_bin=$gotify_opt/gotify
 
 # Prints the directory of the master's Gotify settings, database and images
 function _gotify_dir() {
     echo "/home/$(_get_master_username)/.config/gotify"
 }
 
-# Downloads the latest Gotify release to $gotify_bin, restarts Gotify when it runs
+# Prints the installed version, written by gotify_download_latest
+function gotify_installed_version() {
+    cat "${gotify_opt}/.swizzin-version" 2> /dev/null
+}
+
+# Downloads the latest Gotify release and swaps it in place of $gotify_opt (release_swap): Gotify, if it runs, stops
+# for the swap only. Exits on failure, the current version left in place, or put back with its database when the new
+# one does not answer after starting
 function gotify_download_latest() {
-    local arch version tmp
+    local arch version tmp new="${gotify_opt}.new"
     case "$(_os_arch)" in
         amd64 | arm64) arch=$(_os_arch) ;;
         *)
@@ -25,24 +33,35 @@ function gotify_download_latest() {
     fi
 
     echo_progress_start "Downloading Gotify ${version}"
-    mkdir -p "${gotify_bin%/*}"
-    tmp=$(mktemp -d)
+    tmp=$(mktemp -d) || exit 1
+    tmp_cleanup_add "$tmp"
     # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/gotify/server/releases/download/${version}/gotify-linux-${arch}.zip" -o "$tmp/gotify.zip" >> "$log" 2>&1 ||
+        ! release_digest_ok "$tmp/gotify.zip" "https://github.com/gotify/server/releases/download/${version}/gotify-linux-${arch}.zip" ||
         ! unzip -q "$tmp/gotify.zip" "gotify-linux-${arch}" -d "$tmp" >> "$log" 2>&1; then
-        rm -rf "$tmp"
         echo_error "Could not download Gotify"
         exit 1
     fi
-    # a copy next to the binary, so that the swap is a rename
-    if ! install -m 755 "$tmp/gotify-linux-${arch}" "${gotify_bin}.new" || ! mv "${gotify_bin}.new" "$gotify_bin"; then
-        rm -rf "$tmp" "${gotify_bin}.new"
+    rm -rf "$new"
+    if ! mkdir -p "$new" || ! install -m 755 "$tmp/gotify-linux-${arch}" "${new}/gotify"; then
+        rm -rf "$new"
         echo_error "Could not install the Gotify binary"
         exit 1
     fi
-    rm -rf "$tmp"
-    systemctl try-restart gotify >> "$log" 2>&1
+    echo "${version#v}" > "$new/.swizzin-version"
     echo_progress_done
+
+    # the new version migrates the database on its first start
+    release_swap Gotify gotify "$gotify_opt" "$version" "$(gotify_installed_version)" _gotify_answers \
+        "$(_get_master_username)" "$(_gotify_dir)" gotify.db
+}
+
+# _gotify_answers: waits up to 2 minutes, a database migration included, for Gotify to answer on its port.
+# gotify-server.env is read as the master, who owns it
+function _gotify_answers() {
+    local port
+    port=$(_user_conf_port "$(_get_master_username)" "$(_gotify_dir)/gotify-server.env" GOTIFY_SERVER_PORT) || return 1
+    wait_http "http://127.0.0.1:${port}/health" 120 -f
 }
 
 # gotify_set_password <user> <password>: sets the password of the master's Gotify account, creating it as an admin

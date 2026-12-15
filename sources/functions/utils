@@ -1,9 +1,9 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release and whether
 # it is installed, nginx reload and compression, root-owned build trees, build resources, wait for an HTTP answer,
-# release swap with rollback, deletion as a user, unit removal, rival apps, per-user binary apps, release binaries in
-# /usr/bin and their download, app docs links, exec /tmp for builds, temporary paths and swap removed on exit, apps kept
-# off the network during their first start
+# release swap with rollback and data copies, deletion as a user, unit removal, rival apps, per-user binary apps, release
+# binaries in /usr/bin and their download, app docs links, exec /tmp for builds, temporary paths and swap removed on exit,
+# apps kept off the network during their first start
 
 # Installs unrar (and rar where the distribution has it), on amd64 and arm64
 function install_rar() {
@@ -148,19 +148,51 @@ function github_release_asset() {
 }
 
 # release_sum_ok <file> <asset_url> <sums_name>: true when <file>, downloaded from <asset_url>, has the sha256 that the sums
-# file <sums_name>, published next to the asset (lines "<sha256>  <asset name>"), gives for it. False when there is none.
+# file <sums_name>, published next to the asset (lines "<sha256>  <asset name>"), gives for it. False, with a
+# warning that says why, when the sums file cannot be read, has no line for it, or gives another sha256.
 # It catches a corrupted or swapped asset, not a release whose publisher account was taken over (it swaps both).
 function release_sum_ok() {
-    local sum
+    local sums sum
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    sum=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "${2%/*}/$3" 2>> "$log" |
-        awk -v f="${2##*/}" '{ n = $2; sub(/^[*]/, "", n); sub(/^[.][/]/, "", n) } n == f { print $1; exit }')
+    if ! sums=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "${2%/*}/$3" 2>> "$log"); then
+        echo_warn "Could not download ${2%/*}/$3 to check ${2##*/}: try again later"
+        return 1
+    fi
+    sum=$(awk -v f="${2##*/}" '{ n = $2; sub(/^[*]/, "", n); sub(/^[.][/]/, "", n) } n == f { print $1; exit }' <<< "$sums")
     if [[ ! $sum =~ ^[0-9a-fA-F]{64}$ ]]; then
-        echo "No sha256 for ${2##*/} in ${2%/*}/$3" >> "$log"
+        echo_warn "No sha256 for ${2##*/} in ${2%/*}/$3"
         return 1
     fi
     sha256sum -c --status <<< "${sum}  $1" || {
-        echo "${1}: sha256 differs from the one in ${2%/*}/$3" >> "$log"
+        echo_warn "The downloaded ${2##*/} does not match the sha256 in ${2%/*}/$3"
+        return 1
+    }
+}
+
+# release_digest_ok <file> <asset_url>: true when <file>, downloaded from <asset_url>
+# (https://github.com/<owner>/<repo>/releases/download/<tag>/<name>), has the sha256 GitHub's API gives for that asset
+# (its digest, computed at upload). False when it gives none: assets uploaded before June 2025 have none.
+# Like release_sum_ok, it catches a corrupted or swapped asset, not a release whose publisher account was taken over.
+# On failure it warns why, so an API it could not reach does not read as a swapped file
+function release_digest_ok() {
+    local release digest name
+    if [[ ! $2 =~ ^https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/([^/]+)$ ]]; then
+        echo "Not a GitHub release asset: $2" >> "$log"
+        return 1
+    fi
+    name=${BASH_REMATCH[3]}
+    # unauthenticated, api.github.com answers 60 requests an hour per address, then 403
+    if ! release=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "https://api.github.com/repos/${BASH_REMATCH[1]}/releases/tags/${BASH_REMATCH[2]}" 2>> "$log"); then
+        echo_warn "Could not reach GitHub's API (offline, or its limit of 60 requests an hour reached) to check ${name}: try again later"
+        return 1
+    fi
+    digest=$(jq -r --arg name "$name" '.assets[]? | select(.name == $name) | .digest // empty' <<< "$release" 2>> "$log")
+    if [[ ! $digest =~ ^sha256:[0-9a-fA-F]{64}$ ]]; then
+        echo_warn "GitHub gives no sha256 for $2"
+        return 1
+    fi
+    sha256sum -c --status <<< "${digest#sha256:}  $1" || {
+        echo_warn "The downloaded $name does not match the sha256 GitHub gives for $2"
         return 1
     }
 }
@@ -243,30 +275,53 @@ function wait_http() {
     done
 }
 
+# release_backup <user> <dir> <suffix> <file>...: as the user, deletes the earlier <file>.*.bak copies in <dir>, then
+# copies each <file> there is to <file>.<suffix> (ending in .bak). False when a copy fails
+function release_backup() {
+    local user=$1 dir=$2 suffix=$3 f
+    shift 3
+    for f in "$@"; do
+        _as_user "$user" rm -f -- "$dir/$f".*.bak
+    done
+    for f in "$@"; do
+        [[ -f $dir/$f ]] || continue
+        _as_user "$user" cp -p "$dir/$f" "$dir/$f.$suffix" || return 1
+    done
+}
+
+# release_restore <user> <dir> <suffix> <file>...: as the user, copies each <file>.<suffix> of <dir> back over <file>, and
+# deletes a <file> without a copy; prints the files it could not restore, each after a space
+function release_restore() {
+    local user=$1 dir=$2 suffix=$3 f
+    shift 3
+    for f in "$@"; do
+        if [[ -f $dir/$f.$suffix ]]; then
+            _as_user "$user" cp -p "$dir/$f.$suffix" "$dir/$f" || printf ' %s' "$f"
+        else
+            # made by the new version (an SQLite -wal or -shm)
+            _as_user "$user" rm -f "$dir/$f" || printf ' %s' "$f"
+        fi
+    done
+}
+
 # release_swap <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...: puts the build in
 # <dir>.new in place of <dir>; the unit, if it runs, stops for the swap only. When the first <file> (relative to the
 # data dir) exists, each one is first copied as the owner to <file>.<old version>.bak, the last copies replaced. The
 # unit then starts again and must pass the function <answers>, else the previous build and the copies are put back,
 # and must answer again. Exits on failure, the previous build left in place or put back
 function release_swap() {
-    local name=$1 unit=$2 dir=$3 version=$4 old_version=$5 answers=$6 user=$7 datadir=$8 backup='' f failed active=''
+    local name=$1 unit=$2 dir=$3 version=$4 old_version=$5 answers=$6 user=$7 datadir=$8 backup='' failed active=''
     shift 8
     systemctl -q is-active "$unit" && active=1 && systemctl stop "$unit"
     # the new version migrates the data on its first start: the last version's copy stays next to it
     if [[ -f $datadir/$1 ]]; then
         backup="${old_version:-old}.bak"
-        for f in "$@"; do
-            _as_user "$user" rm -f -- "$datadir/$f".*.bak
-        done
-        for f in "$@"; do
-            [[ -f $datadir/$f ]] || continue
-            if ! _as_user "$user" cp -p "$datadir/$f" "$datadir/$f.$backup"; then
-                rm -rf "${dir}.new"
-                [[ -n $active ]] && systemctl start "$unit"
-                echo_error "Could not back up the ${name} data, nothing changed"
-                exit 1
-            fi
-        done
+        if ! release_backup "$user" "$datadir" "$backup" "$@"; then
+            rm -rf "${dir}.new"
+            [[ -n $active ]] && systemctl start "$unit"
+            echo_error "Could not back up the ${name} data, nothing changed"
+            exit 1
+        fi
     fi
     rm -rf "${dir}.old"
     if [[ -d $dir ]] && ! mv "$dir" "${dir}.old"; then
@@ -294,15 +349,7 @@ function release_swap() {
                 echo_error "${name} ${version} did not start, and the previous version could not be put back: it is in ${dir}.old"
                 exit 1
             fi
-            # a file without a copy (an SQLite -wal or -shm) was made by the new version
-            failed=''
-            for f in "$@"; do
-                if [[ -f $datadir/$f.$backup ]]; then
-                    _as_user "$user" cp -p "$datadir/$f.$backup" "$datadir/$f" || failed+=" $f"
-                else
-                    _as_user "$user" rm -f "$datadir/$f" || failed+=" $f"
-                fi
-            done
+            failed=$(release_restore "$user" "$datadir" "$backup" "$@")
             if [[ -n $failed ]]; then
                 echo_error "${name} ${version} did not start; ${old_version} is back, stopped, but these files could not be restored:${failed}. Copy each ${datadir}/<file>.${backup} over it as ${user}, then systemctl start ${unit}"
                 exit 1
@@ -456,7 +503,7 @@ function release_bins_latest() {
     fi
     tag=$(grep -oP '/download/\K[^/]+' <<< "$latest")
     if ! release_sum_ok "$archive" "$latest" "${sums//\{version\}/${tag#v}}"; then
-        echo_error "The ${app} download does not match its published checksum"
+        echo_error "The ${app} download did not pass its checksum check, see $log"
         exit 1
     fi
     echo_progress_done "Archive downloaded"

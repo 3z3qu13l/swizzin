@@ -65,7 +65,7 @@ _setenv_transmission() {
     export rpc_port
     echo_log_only "rpc_port = $rpc_port"
 
-    [[ -z $peer_port ]] && peer_port=$(_get_next_port_from_json 'peer-port' 51314)
+    [[ -z $peer_port ]] && peer_port=$(transmission_peer_port)
     export peer_port
     echo_log_only "peer_port = $peer_port"
 

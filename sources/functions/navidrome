@@ -40,7 +40,7 @@ function _navidrome_download_latest() {
         exit 1
     fi
     if ! release_sum_ok "$archive" "$latest" navidrome_checksums.txt; then
-        echo_error "The Navidrome download does not match its published checksum"
+        echo_error "The Navidrome download did not pass its checksum check, see $log"
         exit 1
     fi
     echo_progress_done "Archive downloaded"

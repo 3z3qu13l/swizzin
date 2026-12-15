@@ -38,6 +38,10 @@ wget --timeout=30 --tries=3 -O nzbhydra2.zip ${latest} >> ${log} 2>&1 || {
     echo_error "Could not download NZBHydra, see ${log}"
     exit 1
 }
+release_digest_ok nzbhydra2.zip "$latest" || {
+    echo_error "The NZBHydra download did not pass its sha256 check, see ${log}"
+    exit 1
+}
 unzip nzbhydra2.zip >> ${log} 2>&1 || {
     echo_error "Could not extract NZBHydra, see ${log}"
     exit 1

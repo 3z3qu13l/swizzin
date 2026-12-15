@@ -99,6 +99,8 @@ function _mkconf_wg() {
         return 1
     fi
     port=$((50000 + uid))
+    [[ -n $(ss -Hnul "sport = :$port") ]] &&
+        echo_warn "UDP port $port, WireGuard's for $u, is already in use, likely by a Transmission peer port given before box skipped it: wg$uid cannot start until that port changes"
     # older installs gave 10.<uid without its last digit>.<last digit>: kept below 2560, where it is a valid
     # address. Above, 10.<uid / 256>.<uid % 256>, from 10.10 to 10.60: never one of those
     if ((uid < 2560)); then

@@ -1,5 +1,5 @@
 #!/bin/bash
-# PHP-FPM: restart or reload it, reset the OPcache, the installed version
+# PHP-FPM: restart or reload it, reset the OPcache, the installed version, swizzin's php.ini settings
 
 #Gets the version nginx is using and restarts it
 function restart_php_fpm() {
@@ -26,4 +26,24 @@ function reload_php_opcache() {
 function php_service_version() {
     local units=(/lib/systemd/system/*php*fpm*)
     printf '%s\n' "${units[@]##*/}" | sort | tail -1 | grep -o -P '(?<=php).*(?=-fpm)'
+}
+
+# php_fpm_settings <version>: sets swizzin's php.ini values (upload sizes, memory, OPcache) and env[PATH] in the FPM
+# config of PHP <version>, where they still have the distribution's default; true when it changed a file
+function php_fpm_settings() {
+    local ini=/etc/php/$1/fpm/php.ini pool=/etc/php/$1/fpm/pool.d/www.conf
+    local edits=(-e "s/post_max_size = 8M/post_max_size = 64M/"
+        -e "s/upload_max_filesize = 2M/upload_max_filesize = 92M/"
+        -e "s/expose_php = On/expose_php = Off/"
+        -e "s/^memory_limit = 128M/memory_limit = 768M/"
+        -e "s/;cgi.fix_pathinfo=1/cgi.fix_pathinfo=0/"
+        -e "s/;opcache.enable=0/opcache.enable=1/"
+        -e "s/;opcache.memory_consumption=64/opcache.memory_consumption=128/"
+        -e "s/;opcache.max_accelerated_files=2000/opcache.max_accelerated_files=4000/"
+        -e "s/;opcache.revalidate_freq=2/opcache.revalidate_freq=240/")
+    if sed "${edits[@]}" "$ini" 2> /dev/null | cmp -s - "$ini" && ! grep -qs ';env\[PATH\]' "$pool"; then
+        return 1
+    fi
+    sed -i "${edits[@]}" "$ini"
+    sed -i 's/;env\[PATH\]/env[PATH]/g' "$pool"
 }

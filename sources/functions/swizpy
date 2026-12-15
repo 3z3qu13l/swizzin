@@ -1,5 +1,5 @@
 #!/bin/bash
-# swizpy: runs swizzin's Python helpers (sources/python): password hashes and app logins (swizlogin), XML values (swizxml)
+# swizpy: runs swizzin's Python helpers (sources/python): password hashes and app logins (swizlogin), XML values (swizxml), the accounts of an app's database (swizaccounts)
 
 # swizpy <module> [args]: runs sources/python/<module>.py as root, isolated (-I: no module from the current folder,
 # no PYTHON* variable). Its stdin, output and exit code are the script's

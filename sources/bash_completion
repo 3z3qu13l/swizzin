@@ -2,6 +2,23 @@
 #
 # ln -s /etc/swizzin/sources/bash_completion /etc/bash_completion.d/box (scripts/update/bash_completion.sh)
 #
+# _box_installed <folder>...: the apps with a lock in /install and a script in one of these folders of scripts/, which
+# leaves out the locks of apps box no longer has
+_box_installed() {
+    local lock app dir
+    for lock in /install/.*.lock; do
+        [[ -f $lock ]] || continue
+        app=${lock#/install/.}
+        app=${app%.lock}
+        for dir in "$@"; do
+            if [[ -f /etc/swizzin/scripts/$dir/$app.sh ]]; then
+                echo "$app"
+                break
+            fi
+        done
+    done
+}
+
 _command_complete() {
     local cur sub_cmd
     cur=${COMP_WORDS[COMP_CWORD]}
@@ -20,7 +37,8 @@ _command_complete() {
                     mapfile -t COMPREPLY < <(compgen -W "$(printf "%s " "${apps_array[@]%.*}")" -- "${cur}")
                     ;;
                 remove)
-                    mapfile -t COMPREPLY < <(compgen -W "$(printf "%s " "${apps_array[@]%.*}")" -- "${cur}")
+                    # what box remove can remove: a lock and its remove script
+                    mapfile -t COMPREPLY < <(compgen -W "$(_box_installed remove)" -- "${cur}")
                     ;;
                 upgrade)
                     mapfile -t COMPREPLY < <(compgen -W "--all --dev $(printf "%s " "${upgrade_array[@]%.*}")" -- "${cur}")
@@ -29,8 +47,8 @@ _command_complete() {
                     mapfile -t COMPREPLY < <(compgen -W "--dev" -- "${cur}")
                     ;;
                 test)
-                    # the installed packages, from their locks
-                    mapfile -t COMPREPLY < <(compgen -W "$(find /install -maxdepth 1 -name '.*.lock' -printf '%f\n' 2> /dev/null | sed 's/^\.//; s/\.lock$//')" -- "${cur}")
+                    # the installed apps with a test, or an install script (box test runs _basetest for those without a test)
+                    mapfile -t COMPREPLY < <(compgen -W "$(_box_installed tests install)" -- "${cur}")
                     ;;
                 deluser | chpasswd | fix-downloads)
                     # swizzin's users, from root's password files: nothing for an account that cannot read them

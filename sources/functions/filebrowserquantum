@@ -29,7 +29,7 @@ function _fbq_answers() {
 # it runs, stops for the swap only. Exits on failure, the current version left in place, or put back with its database
 # when the new one does not answer after starting
 function fbq_download_latest() {
-    local arch version new="${fbq_dir}.new"
+    local arch version url new="${fbq_dir}.new"
     case "$(_os_arch)" in
         amd64 | arm64) arch=$(_os_arch) ;;
         *)
@@ -47,10 +47,16 @@ function fbq_download_latest() {
     echo_progress_start "Downloading FileBrowser Quantum ${version}"
     rm -rf "$new"
     mkdir -p "$new"
+    url="https://github.com/gtsteffaniak/filebrowser/releases/download/${version}/linux-${arch}-filebrowser"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/gtsteffaniak/filebrowser/releases/download/${version}/linux-${arch}-filebrowser" -o "$new/filebrowser" >> "$log" 2>&1; then
+    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$new/filebrowser" >> "$log" 2>&1; then
         rm -rf "$new"
         echo_error "Could not download FileBrowser Quantum"
+        exit 1
+    fi
+    if ! release_digest_ok "$new/filebrowser" "$url"; then
+        rm -rf "$new"
+        echo_error "The FileBrowser Quantum download did not pass its sha256 check, see $log"
         exit 1
     fi
     chmod 755 "$new/filebrowser"

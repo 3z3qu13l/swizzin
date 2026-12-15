@@ -18,8 +18,8 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-# Install fuse
-apt_install fuse
+# fuse3, not fuse: on Debian 12 and Ubuntu 24.04 fuse is FUSE 2, whose install removes fuse3 and what needs it (sshfs)
+apt_install fuse3
 
 # user_allow_other is system wide: any user could then mount a FUSE filesystem readable by nginx (www-data)
 # and use its fake links to get files www-data can read served to them.
@@ -110,7 +110,7 @@ ExecStart=/usr/bin/rclone mount gdrive: /home/%i/cloud/ \
   --vfs-read-chunk-size 1M \
   --vfs-read-chunk-size-limit 64M \
   --tpslimit 10
-ExecStop=/bin/fusermount -u /home/%i/cloud
+ExecStop=/usr/bin/fusermount3 -u /home/%i/cloud
 Restart=on-failure
 RestartSec=30
 StartLimitInterval=60s

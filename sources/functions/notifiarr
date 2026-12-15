@@ -58,7 +58,7 @@ function notifiarr_download_latest() {
     fi
     if ! release_sum_ok "$tmp/$asset" "$url/$asset" checksums.sha256.txt || ! gunzip "$tmp/$asset" >> "$log" 2>&1; then
         rm -rf "$tmp"
-        echo_error "The Notifiarr download does not match its checksum"
+        echo_error "The Notifiarr download did not pass its checksum check, see $log"
         exit 1
     fi
     mkdir -p "${notifiarr_bin%/*}"

@@ -21,6 +21,11 @@ for user in "${users[@]}"; do
         continue
     }
     check_user_url "$user" "$port" "$confpath" baseUrl || BAD=true
+    # one login per run: autobrr throttles refused ones. Its API answers at the root, not under baseUrl
+    check_own_login "The autobrr of $user" login_json "$(local_url "$port")api/auth/login" "$user" || BAD=true
+    # without a session it answers 403, which its throttle of refused logins does not count
+    check_login_asked "The autobrr of $user" "$(local_url "$port")api/auth/validate" 403 || BAD=true
+    db_accounts autobrr "$user" "/home/$user/.config/autobrr/autobrr.db" | check_accounts "The autobrr of $user" "$user" || BAD=true
 done
 
 if [[ "$atleastonerunning" = "true" ]]; then

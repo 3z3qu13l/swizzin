@@ -11,6 +11,15 @@ if [[ -f /install/.rutorrent.lock || -f /install/.flood.lock ]]; then
         exit 10
     fi
 fi
+# before rTorrent: without it a ruTorrent or Flood left behind only shows errors
+for a in rutorrent flood; do
+    if [[ -f /install/.$a.lock ]]; then
+        if ! bash /usr/local/bin/swizzin/remove/$a.sh || [[ -f /install/.$a.lock ]]; then
+            echo_error "$a could not be removed, rTorrent kept"
+            exit 1
+        fi
+    fi
+done
 for u in "${users[@]}"; do
     systemctl disable -q rtorrent@${u}
     systemctl stop -q rtorrent@${u}
@@ -21,11 +30,6 @@ echo_progress_start "Removing old rTorrent binaries and libraries ... "
 remove_rtorrent
 echo_progress_done
 
-for a in rutorrent flood; do
-    if [[ -f /install/.$a.lock ]]; then
-        /usr/local/bin/swizzin/remove/$a.sh
-    fi
-done
 # the socket folder's entries (rtorrent_socket_acl), once ruTorrent no longer changes them
 for u in "${users[@]}"; do
     sed -i "\|^a+ /run/${u} |d" "/etc/tmpfiles.d/${u}.conf" 2> /dev/null

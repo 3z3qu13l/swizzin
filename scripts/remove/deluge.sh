@@ -27,8 +27,8 @@ rm /etc/systemd/system/deluged@.service
 rm /etc/systemd/system/deluge-web@.service
 systemctl daemon-reload
 apt_remove --purge '^deluge.*'
-dpkg -r python3-libtorrent > /dev/null 2>&1
-dpkg -r deluge-common > /dev/null 2>&1
+# swizzin's build or the distribution's; apt stops the script on a name it does not know (universe off on Ubuntu)
+check_installed python3-libtorrent && apt_remove python3-libtorrent
 
 if [[ ! -f /install/.qbittorrent.lock ]]; then
     apt_remove --purge '^libtorrent-rasterbar*'
