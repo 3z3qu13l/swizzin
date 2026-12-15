@@ -1,5 +1,13 @@
 #!/bin/bash
 
+# before Calibre, which its content server runs: kept when that removal fails
+if [[ -f /install/.calibrecs.lock ]]; then
+    if ! bash /etc/swizzin/scripts/remove/calibrecs.sh || [[ -f /install/.calibrecs.lock ]]; then
+        echo_error "calibrecs could not be removed, Calibre kept"
+        exit 1
+    fi
+fi
+
 # Some systems could be apt-installed, some will have script/built setup
 if [[ -e /usr/bin/calibre-uninstall ]]; then
     # The uninstaller reads /dev/tty and asks whether to remove the e-book format icons: script gives it a terminal, fed "y"
@@ -12,10 +20,6 @@ fi
 if [[ -e /opt/calibre ]] || command -v calibredb > /dev/null; then
     echo_error "Calibre is still installed, see $log (without /usr/bin/calibre-uninstall, delete /opt/calibre and the /usr/bin/calibre* links by hand)"
     exit 1
-fi
-
-if [ -f /install/.calibrecs.lock ]; then
-    bash /etc/swizzin/scripts/remove/calibrecs.sh
 fi
 
 rm /install/.calibre.lock
