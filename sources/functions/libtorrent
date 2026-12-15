@@ -148,6 +148,8 @@ function cleanup_repo_libtorrent() {
 
 function booststrap() {
     BOOST_VERSION=1_85_0
+    # from archives.boost.io's boost_<version>.tar.gz.json, the same file on both mirrors: change it with the version
+    boost_sha256=be0d91732d5b0cc6fbb275c7939974457e79b54d6f07ce2e3dfdd68bef883b0b
     export BOOST_ROOT=/opt/boost_${BOOST_VERSION}
     export BOOST_INCLUDEDIR=${BOOST_ROOT}
     export BOOST_BUILD_PATH=${BOOST_ROOT}
@@ -181,13 +183,15 @@ function booststrap() {
 
             if [[ " ${boost_valid_mime_types[*]} " == *" ${boost_content_type} "* ]]; then
                 echo "Downloading from ${boost_mirror}: ${boost_url}..." >> ${log} 2>&1
-                wget --timeout=30 --tries=3 --max-redirect=2 -O "$boost_tmp/boost.tar.gz" "${boost_url}" >> ${log} 2>&1
-                if [ $? -eq 0 ]; then
-                    echo_info "Download from ${boost_mirror} successful, extracting files."
-                    break
-                else
+                if ! wget --timeout=30 --tries=3 --max-redirect=2 -O "$boost_tmp/boost.tar.gz" "${boost_url}" >> ${log} 2>&1; then
                     echo_info "Download from ${boost_mirror}. Trying next mirror..." >> ${log}
                     ((boost_failed_downloads++))
+                elif ! sha256sum -c --status <<< "${boost_sha256}  $boost_tmp/boost.tar.gz"; then
+                    echo "Download from ${boost_mirror} does not match boost's sha256. Trying next mirror..." >> ${log}
+                    ((boost_failed_downloads++))
+                else
+                    echo_info "Download from ${boost_mirror} successful, extracting files."
+                    break
                 fi
             else
                 echo_info "Skipping mirror ${boost_mirror}. Not a gzip file or offline" >> ${log} 2>&1
@@ -196,7 +200,7 @@ function booststrap() {
         done
 
         if [ "${boost_failed_downloads}" -eq "${#boost_mirror_urls[@]}" ]; then
-            echo_error "No download mirror available."
+            echo_error "No download mirror gave boost with its sha256, see ${log}"
             exit 1
         fi
         tar xvf "$boost_tmp/boost.tar.gz" -C "$boost_tmp" --no-same-owner >> ${log} 2>&1 || {

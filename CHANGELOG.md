@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Security
+- The qBittorrent and Deluge builds check the Boost 1.85.0 source archive against its sha256, now kept in swizzin next to the version; a mirror that gives another file is skipped for the next one (#376).
 - `box install nextcloud` checks the server archive against the `.sha256` file Nextcloud publishes next to it (`release_sum_ok`) before extracting it (#376).
 - `box install sonarr`, `radarr`, `lidarr` and `prowlarr` download the release file their update server lists as the newest, and check it against the sha256 it gives for it in the same answer, where they downloaded its "latest" link unchecked. A corrupted or swapped file stops the install (#376).
 - FileBrowser Quantum, Emby, Jackett, Ombi, Sportarr, Requestrr, NZBHydra, Bazarr and kepubify (installed with calibre-web) check their download, at install and upgrade, against the sha256 GitHub gives for each release file (its `digest`, through the new `release_digest_ok`): they publish no sums file. A corrupted or swapped file, or a release file GitHub has no sha256 for, stops the install or upgrade before anything is replaced. Like the sums files, it cannot catch a release whose publisher account was taken over (#376).
