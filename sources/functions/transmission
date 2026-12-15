@@ -25,6 +25,18 @@ function _get_next_port_from_json() {
     echo "$highestvalue"
 }
 
+# transmission_peer_port: prints the peer port of a new user: after the users' highest one, past the ports a
+# socket listens on and each user's WireGuard port (50000 + uid), UDP like Transmission's uTP, even if not set up yet
+function transmission_peer_port() {
+    local p u uid wg=" "
+    p=$(_get_next_port_from_json peer-port 51314)
+    for u in $(_get_user_list); do
+        uid=$(id -u "$u" 2> /dev/null) && wg+="$((50000 + uid)) "
+    done
+    while ((p < 65535)) && [[ $wg == *" $p "* || -n $(ss -Htuln "sport = :$p") ]]; do ((p++)); done
+    echo "$p"
+}
+
 # True when a user's Transmission web interface only listens on 127.0.0.1, for nginx. Transmission 4.1+ may
 # save the key as rpc_bind_address: every key present must say so
 function transmission_rpc_is_local() {
