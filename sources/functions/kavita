@@ -1,27 +1,36 @@
 #!/bin/bash
-# Kavita helpers
+# Kavita helpers: release download and swap with a health check, settings, admin account, opening it once it has one
 
 kavita_dir=/opt/kavita
 kavita_settings=$kavita_dir/config/appsettings.json
 
-# Puts the old release back, with its config folder, after a failed swap; then deletes the new download, kept when
-# the old release could not be put back
+# its database, and the SQLite journals the new version may leave
+kavita_db=(kavita.db kavita.db-wal kavita.db-shm)
+
+# _kavita_rollback <tmp> <start> <message>: puts the old release in <tmp>/old back, with the config folder of the new one
+# in <tmp>/Kavita, starts Kavita when <start> is set, says <message> and exits. <tmp> is kept when the old release
+# could not be put back
 function _kavita_rollback() {
-    local tmp=$1 active=$2
+    local tmp=$1 start=$2
     [[ -d $tmp/Kavita/config && ! -e $tmp/old/config && ! -L $tmp/old/config ]] && mv "$tmp/Kavita/config" "$tmp/old/config"
     if [[ ! -e $kavita_dir ]] && mv "$tmp/old" "$kavita_dir"; then
-        [[ -n $active ]] && systemctl start kavita
         rm -rf "$tmp"
-        echo_error "Could not install the new Kavita: the old one is back"
+        if [[ -n $start ]]; then
+            systemctl start kavita
+            echo_error "${3}: the old one is back"
+        else
+            echo_error "${3}: the old one is back, stopped"
+        fi
     else
-        echo_error "Could not install the new Kavita: the old one and its data are in $tmp/old"
+        echo_error "${3}: the old one and its data are in $tmp/old"
     fi
     exit 1
 }
 
-# Downloads the latest Kavita release into $kavita_dir, keeping its config folder
+# Downloads the latest Kavita release into $kavita_dir, keeping its config folder. Kavita, if it runs, stops for the
+# swap only, then must answer, else the old release and a copy of its database taken before the swap are put back
 function kavita_download_latest() {
-    local arch version tmp old='' active=''
+    local arch version tmp user old='' active='' backup failed
     case "$(_os_arch)" in
         amd64) arch=x64 ;;
         arm64) arch=arm64 ;;
@@ -35,10 +44,11 @@ function kavita_download_latest() {
         echo_error "Could not find the latest Kavita release"
         exit 1
     fi
+    user=$(_get_master_username)
 
     echo_progress_start "Downloading Kavita ${version}"
     # next to $kavita_dir: the swap below renames, it copies nothing (covers and backups take gigabytes)
-    tmp=$(mktemp -d "${kavita_dir}.XXXXXX")
+    tmp=$(mktemp -d "${kavita_dir}.swizzin.XXXXXX") || exit 1
     # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/Kareadita/Kavita/releases/download/${version}/kavita-linux-${arch}.tar.gz" -o "$tmp/kavita.tar.gz" >> "$log" 2>&1 ||
         ! tar xzf "$tmp/kavita.tar.gz" -C "$tmp" >> "$log" 2>&1 || [[ ! -f $tmp/Kavita/Kavita ]]; then
@@ -51,11 +61,20 @@ function kavita_download_latest() {
     chmod 755 "$tmp/Kavita/Kavita"
     echo "${version#v}" > "$tmp/Kavita/.swizzin-version"
     # the master's now, while only root can reach it ($tmp is root's 700): never a chown in their folder
-    chown -R "$(_get_master_username):" "$tmp/Kavita"
+    chown -R "${user}:" "$tmp/Kavita"
     echo_progress_done
 
     # stopped only now, so a failed download leaves it running
     systemctl -q is-active kavita && active=1 && systemctl stop kavita
+    # the new version migrates the database on its first start: the old version's copy stays next to it
+    backup=$(cat "$kavita_dir/.swizzin-version" 2> /dev/null)
+    backup="${backup:-old}.bak"
+    if [[ -f $kavita_dir/config/kavita.db ]] && ! release_backup "$user" "$kavita_dir/config" "$backup" "${kavita_db[@]}"; then
+        rm -rf "$tmp"
+        [[ -n $active ]] && systemctl start kavita
+        echo_error "Could not back up the Kavita database, nothing changed"
+        exit 1
+    fi
     if [[ -d $kavita_dir ]]; then
         old=$tmp/old
         if ! mv "$kavita_dir" "$old"; then
@@ -67,26 +86,46 @@ function kavita_download_latest() {
     fi
     # root would follow it into any folder the master points it to
     if [[ -n $old && -L $old/config ]]; then
-        echo_error "${kavita_dir}/config is a link, which swizzin does not follow: make it a folder again"
-        _kavita_rollback "$tmp" "$active"
+        _kavita_rollback "$tmp" "$active" "${kavita_dir}/config is a link, which swizzin does not follow: make it a folder again"
     fi
     # the database, covers and settings of the old release move over, by renames only
     if [[ -n $old && -d $old/config ]]; then
         mv "$tmp/Kavita/config/appsettings-init.json" "$tmp/Kavita/.appsettings-init.json" 2> /dev/null
         rm -rf "$tmp/Kavita/config"
-        mv "$old/config" "$tmp/Kavita/config" || _kavita_rollback "$tmp" "$active"
+        mv "$old/config" "$tmp/Kavita/config" || _kavita_rollback "$tmp" "$active" "Could not install the new Kavita"
     fi
-    mv "$tmp/Kavita" "$kavita_dir" || _kavita_rollback "$tmp" "$active"
-    rm -rf "$tmp"
+    mv "$tmp/Kavita" "$kavita_dir" || _kavita_rollback "$tmp" "$active" "Could not install the new Kavita"
     # as the master: a process of theirs still inside the old folder could have swapped config for a link since
     if [[ -f $kavita_dir/.appsettings-init.json ]]; then
-        _as_user "$(_get_master_username)" mv -n "$kavita_dir/.appsettings-init.json" "$kavita_dir/config/" 2>> "$log"
-        _as_user "$(_get_master_username)" rm -f "$kavita_dir/.appsettings-init.json"
+        _as_user "$user" mv -n "$kavita_dir/.appsettings-init.json" "$kavita_dir/config/" 2>> "$log"
+        _as_user "$user" rm -f "$kavita_dir/.appsettings-init.json"
     fi
     # its database holds the accounts; the archive ships this folder open to all
-    _as_user "$(_get_master_username)" chmod 700 "$kavita_dir/config"
-    [[ -n $active ]] && systemctl start kavita
+    _as_user "$user" chmod 700 "$kavita_dir/config"
+    if [[ -n $active ]]; then
+        systemctl start kavita
+        if ! _kavita_answers; then
+            systemctl stop kavita
+            failed=$(release_restore "$user" "$kavita_dir/config" "$backup" "${kavita_db[@]}")
+            if ! mv "$kavita_dir" "$tmp/Kavita"; then
+                echo_error "Kavita ${version} did not start (journalctl -u kavita), and could not be moved aside: the old release is in $tmp/old"
+                exit 1
+            fi
+            if [[ -n $failed ]]; then
+                _kavita_rollback "$tmp" '' "Kavita ${version} did not start (journalctl -u kavita), nor could these files of its database be restored:${failed} (copy each ${kavita_dir}/config/<file>.${backup} over it as ${user}, then systemctl start kavita)"
+            fi
+            _kavita_rollback "$tmp" 1 "Kavita ${version} did not start (journalctl -u kavita)"
+        fi
+    fi
+    rm -rf "$tmp"
     return 0
+}
+
+# _kavita_answers: waits up to 5 minutes for Kavita's API to answer: the first start migrates its database, minutes
+# on a small ARM board
+function _kavita_answers() {
+    kavita_port > /dev/null || return 1
+    wait_http "$(_kavita_api)/api/admin/exists" 300 -f
 }
 
 # _kavita_get <jq filter>: prints a value of appsettings.json, read as the master: the folder is theirs
