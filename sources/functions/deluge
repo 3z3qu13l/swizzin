@@ -259,7 +259,9 @@ function ltconfig() {
 
 # _dconf: writes the Deluge config of every user in $users; one it could not write is dropped from $users, and it fails
 function _dconf() {
-    local failed=() ok picked=" "
+    local failed=() ok picked=" " remote=false
+    # the daemon port takes the user's password with no limit on attempts: open to every address only on request
+    [[ ${DELUGE_REMOTE,,} == yes ]] && remote=true
     for u in "${users[@]}"; do
         ok=1
         echo_progress_start "Configuring Deluge for $u"
@@ -324,7 +326,7 @@ function _dconf() {
     "utpex": true,
     "max_active_downloading": 3,
     "max_active_seeding": -1,
-    "allow_remote": true,
+    "allow_remote": ${remote},
     "outgoing_ports": [
       0,
       0
@@ -466,6 +468,8 @@ DHL
         [[ -n $ok ]] || failed+=("$u")
         echo_progress_done "Configured for $u"
     done
+    [[ $remote == true ]] ||
+        echo_info "Deluge's daemon accepts local connections only. For the Deluge desktop client from another computer, tick Preferences, Daemon, Allow Remote Connections in the web interface, then run: systemctl restart deluged@<user>"
     [[ ${#failed[@]} -eq 0 ]] && return 0
     # _dservice starts the users of this list: one left without its config would run on defaults
     local kept=()
