@@ -63,7 +63,7 @@ class Crypt
         return $rnd;
     }
 
-    // secretbox takes a 32-byte key: the server key is 32 random characters, a share password any length
+    // secretbox takes a 32-byte key, swizzin's is 32 random characters
     protected static function key()
     {
         // no fallback key: a link sealed with a known key could be forged

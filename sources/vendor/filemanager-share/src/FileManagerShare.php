@@ -80,7 +80,6 @@ class FileManagerShare extends WebController
             throw new Exception('Link limit reached');
         }
 
-        $currentUser = User::getUser();
         $token = null;
 
         foreach ($files as $file) {
@@ -96,10 +95,6 @@ class FileManagerShare extends WebController
                 $token = Crypt::randomChars();
             } while ($this->read(self::getStoreFile($token)));
 
-            !empty($password) && Crypt::setEncryptionKey($password);
-
-            $this->encoder->setString(json_encode(['u' => $currentUser]));
-
             $now = time();
             $this->data = [
                 'file' => $file,
@@ -108,7 +103,7 @@ class FileManagerShare extends WebController
                 'expire' => ($duration > 0) ? $now + (3600 * $duration) : 0,
                 'hasPass' => !empty($password),
                 'downloads' => 0,
-                'credentials' => $this->encoder->getEncoded()
+                'credentials' => empty($password) ? null : password_hash($password, PASSWORD_DEFAULT)
             ];
 
             $this->write($token);
@@ -257,16 +252,7 @@ class FileManagerShare extends WebController
 
     public function isValidPassword($pass)
     {
-        Crypt::setEncryptionKey($pass);
-
-        try {
-            $credentials = json_decode(Crypt::fromEncoded($this->data['credentials'])->getString(), true);
-        } catch (Exception $e) {
-            // invalid pass
-            $credentials = [];
-        }
-
-        return isset($credentials['u']);
+        return is_string($this->data['credentials'] ?? null) && password_verify($pass, $this->data['credentials']);
     }
 
     public function del($input)
