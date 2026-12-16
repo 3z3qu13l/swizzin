@@ -17,9 +17,9 @@ function _install() {
     sudo -u lounge bash -c "thelounge install thelounge-theme-zenburn" >> $log 2>&1
     echo_progress_done
 
-    mkdir -p /opt/lounge/.thelounge/
-
-    cat > /opt/lounge/.thelounge/config.js << 'EOF'
+    # as the lounge account: over a folder kept by box remove, root would follow a link it planted
+    _as_user lounge mkdir -p /opt/lounge/.thelounge/
+    _as_user lounge tee /opt/lounge/.thelounge/config.js > /dev/null << 'EOF'
 "use strict";
 
 module.exports = {
@@ -563,7 +563,7 @@ function _add_master() {
         echo_warn "$u not added to The Lounge (see $log)"
         return
     }
-    cat > /opt/lounge/.thelounge/users/$u.json << EOU
+    _as_user lounge tee "/opt/lounge/.thelounge/users/$u.json" > /dev/null << EOU
 {
 	"password": "${crypt}",
 	"log": true,

@@ -16,6 +16,8 @@ if ask_purge ombi "Delete Ombi's users, requests and settings in /etc/Ombi?"; th
         # shellcheck disable=SC2154 # log is exported by globals.sh
         userdel ombi >> "$log" 2>&1 || echo_warn "Could not delete the ombi account (see $log)"
     fi
+else
+    echo_info "Ombi's users, requests and settings stay in /etc/Ombi, with the ombi account: a new install uses them again"
 fi
 
 rm -f /usr/local/lib/systemd/system/ombi.service

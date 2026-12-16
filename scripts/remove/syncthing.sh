@@ -24,6 +24,8 @@ if ((${#users[@]})) && ask_purge syncthing "Delete the Syncthing keys, settings 
     for u in "${users[@]}"; do
         id -u "$u" > /dev/null 2>&1 && rm_as_user "$u" "/home/$u/.local/state/syncthing" "/home/$u/.config/syncthing"
     done
+elif ((${#users[@]})); then
+    echo_info "The Syncthing keys and settings stay in ~/.local/state/syncthing and ~/.config/syncthing: a new install uses them again"
 fi
 rm -f /etc/nginx/apps/syncthing.conf
 nginx_reload

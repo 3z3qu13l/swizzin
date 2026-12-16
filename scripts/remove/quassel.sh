@@ -28,5 +28,6 @@ if ask_purge quassel "Delete the Quassel core's accounts, networks and chat logs
     rm -rf "$quassel_dir"
 else
     apt_remove quassel-core
+    echo_info "The Quassel core's accounts and chat logs stay in ${quassel_dir}: a new install uses them again"
 fi
 rm /install/.quassel.lock

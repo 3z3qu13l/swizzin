@@ -139,7 +139,7 @@ function _cli() {
 function _clr() {
     arg=("$@")
     packages=("${arg[@]:1}")
-    local rc=0
+    local rc=0 kept_rc=0
     for app in "${packages[@]}"; do
         if [[ ! $app =~ ^[A-Za-z0-9_-]+$ ]]; then
             echo_warn "Invalid package name: $app"
@@ -160,8 +160,12 @@ function _clr() {
             echo_info "Removing $app"
             local remove_rc=0
             bash /usr/local/bin/swizzin/remove/$app.sh || remove_rc=$?
-            # 10: the admin answered no, and the script said what it kept
-            [[ $remove_rc == 10 ]] && continue
+            # 10: the admin answered no, and the script said what it kept. The other apps go on, box exits 10
+            if [[ $remove_rc == 10 ]]; then
+                echo_warn "$app kept, not removed"
+                kept_rc=10
+                continue
+            fi
             schedule_remove="true"
             if [[ -f /install/.$app.lock ]]; then
                 echo_error "$app removal failed"
@@ -176,7 +180,8 @@ function _clr() {
     if [[ $schedule_remove = "true" ]]; then
         apt_autoremove
     fi
-    return $rc
+    ((rc)) && return $rc
+    return $kept_rc
 }
 
 function _update() {
@@ -1333,7 +1338,7 @@ case "$1" in
             echo_error "You must choose some packages"
             exit 1
         fi
-        _clr "$@" || box_rc=1
+        _clr "$@" || box_rc=$?
         ;;
     "adduser")
         if [[ -n $4 ]]; then

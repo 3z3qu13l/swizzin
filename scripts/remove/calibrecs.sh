@@ -7,7 +7,12 @@ master=$(_get_master_username)
 
 remove_unit calibrecs
 
-rm_as_user "$master" "/home/${master}/.config/calibrecs"
+# its user database stays unless the master asks; CALIBRECS_PURGE=yes answers without a question
+if ask_purge calibrecs "Delete the Calibre content server's users in /home/${master}/.config/calibrecs?"; then
+    rm_as_user "$master" "/home/${master}/.config/calibrecs"
+else
+    echo_info "The Calibre content server's users stay in /home/${master}/.config/calibrecs: a new install uses them again"
+fi
 
 if [[ -f /install/.nginx.lock ]]; then
     rm /etc/nginx/apps/calibrecs.conf

@@ -26,6 +26,8 @@ if ask_purge jellyfin "Delete Jellyfin's library database, metadata and settings
     rm_if_exists /var/lib/jellyfin
     # system.xml there says the server was set up: with the database gone, a reinstall would refuse to start
     rm_if_exists /etc/jellyfin
+else
+    echo_info "Jellyfin's library and settings stay in /var/lib/jellyfin and /etc/jellyfin: a new install uses them again"
 fi
 firststart_drop jellyfin
 rm_if_exists /var/log/jellyfin

@@ -384,7 +384,11 @@ function servarr_remove() {
 
     remove_unit "$app"
     rm -rf "/opt/${app^}"
-    [[ $purge == yes ]] && rm_as_user "$user" "/home/${user}/.config/${app^}"
+    if [[ $purge == yes ]]; then
+        rm_as_user "$user" "/home/${user}/.config/${app^}"
+    else
+        echo_info "${app^}'s database and settings stay in /home/${user}/.config/${app^}: a new install uses them again"
+    fi
     rm -f "/etc/nginx/apps/${app}.conf"
     nginx_reload
     rm -f "/install/.${app}.lock"

@@ -9,6 +9,8 @@ readarray -t users < <(_get_user_list)
 purge=
 if ask_purge transmission "Delete the users' Transmission torrents, resume files and stats in ~/.config/transmission-daemon?"; then
     purge=1
+else
+    echo_info "The users' Transmission torrents stay in ~/.config/transmission-daemon: a new install uses them again, with new settings"
 fi
 for u in ${users[@]}; do
     echo_log_only "Shutting down transmission@$u"

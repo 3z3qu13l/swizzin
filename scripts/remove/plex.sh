@@ -40,6 +40,8 @@ function _removePlex() {
         dpkg --purge plexmediaserver >> "$log" 2>&1
         rm -rf /var/lib/plexmediaserver
         userdel plex > /dev/null 2>&1
+    else
+        echo_info "Plex's library and settings stay in /var/lib/plexmediaserver: a new install uses them again, still claimed"
     fi
     rm /install/.plex.lock
 }

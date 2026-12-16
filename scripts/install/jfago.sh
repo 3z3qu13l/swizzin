@@ -69,6 +69,11 @@ echo_progress_done
 
 # This file is created after installation to prevent reinstalling. You will need to remove the app first which deletes this file.
 touch /install/.jfago.lock
+# a config kept by box remove is already set up
+if jfago_setup_done; then
+    echo_success "jfago installed, with its kept settings"
+    exit 0
+fi
 echo_success "jfago installed but not configured"
 # jfa-go's setup page asks no login: whoever reaches it first picks the Jellyfin server and the admin login
 if [[ -f /install/.nginx.lock ]]; then
