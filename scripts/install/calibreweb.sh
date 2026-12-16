@@ -86,6 +86,9 @@ function _install_calibreweb() {
         echo_error "Could not move calibreweb to $calibrewebdir"
         exit 1
     }
+    if [[ -f $calibreweb_kept ]]; then
+        mv "$calibreweb_kept" "$calibrewebdir/app.db" && echo_info "calibre-web uses its kept users, shelves and settings again"
+    fi
     echo_progress_done
 
     echo_progress_start "Creating users and setting permissions"

@@ -8,7 +8,13 @@
 
 remove_unit sportarr
 rm -rf "$sportarr_dir" "${sportarr_dir}.new" "${sportarr_dir}.old"
-rm_if_exists "$(_sportarr_datadir)"
+# its database and settings stay unless the master asks; SPORTARR_PURGE=yes answers without a question
+datadir=$(_sportarr_datadir)
+if ask_purge sportarr "Delete Sportarr's database and settings in ${datadir}?"; then
+    rm_as_user "$(_get_master_username)" "$datadir"
+else
+    echo_info "Sportarr's data stays in ${datadir}: a new install keeps its database, but writes a new config.xml (a new API key for the apps that use it)"
+fi
 if [[ -f /install/.nginx.lock ]]; then
     rm -f /etc/nginx/apps/sportarr.conf
     nginx_reload

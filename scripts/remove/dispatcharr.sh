@@ -21,9 +21,10 @@ if [[ $(swizdb get dispatcharr/data-mountpoint) == yes ]]; then
 fi
 
 # the channels, lists, recordings and database stay unless the master asks; DISPATCHARR_PURGE=yes answers without a question
-if [[ $DISPATCHARR_PURGE == yes ]] || { [[ -z $DISPATCHARR_PURGE ]] && ask "Delete Dispatcharr's database, recordings and files in ${datadir}?" N; }; then
+if ask_purge dispatcharr "Delete Dispatcharr's database, recordings and files in ${datadir}?"; then
     purge=yes
-    rm_if_exists "$datadir"
+    rm_as_user "$user" "$datadir"
+    rm -f "$dispatcharr_xc_file"
     if command -v psql > /dev/null; then
         runuser -u postgres -- dropdb --if-exists "$dispatcharr_db" >> "$log" 2>&1 || echo_warn "Could not drop the PostgreSQL database ${dispatcharr_db} (see $log)"
         # the master's role only if the install created it, and unless it owns something else

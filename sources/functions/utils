@@ -1,7 +1,8 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release and whether
 # it is installed, nginx reload and compression, root-owned build trees, build resources, wait for an HTTP answer,
-# release swap with rollback and data copies, deletion as a user, unit removal, rival apps, per-user binary apps, release
+# release swap with rollback and data copies, deletion as a user or as a folder's owner, kept git checkouts updated,
+# unit removal, rival apps, per-user binary apps, release
 # binaries in /usr/bin and their download, app docs links, exec /tmp for builds, temporary paths and swap removed on exit,
 # apps kept off the network during their first start
 
@@ -379,6 +380,27 @@ function rm_as_user() {
     done
 }
 
+# rm_owned_dir <dir>: deletes a folder of a root-owned parent (/opt/<app>) that its owner can write to: the content as
+# the owner, so a link they planted is never followed as root, then the empty folder as root; warns when it stays
+function rm_owned_dir() {
+    local owner
+    [[ -d $1 && ! -L $1 ]] || return 0
+    owner=$(stat -c %U "$1")
+    if [[ $owner == root || $owner == UNKNOWN ]]; then
+        rm -rf "$1"
+        return
+    fi
+    _as_user "$owner" find "$1" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>> "$log"
+    rmdir "$1" 2>> "$log" || echo_warn "Could not fully remove ${1} (see $log)"
+}
+
+# git_update_kept <dir>: updates a git checkout that box remove kept, as its owner (git pull --ff-only); warns and goes
+# on with the kept version when that fails (local changes, network)
+function git_update_kept() {
+    _as_user "$(stat -c %U "$1")" git -C "$1" pull --ff-only >> "$log" 2>&1 ||
+        echo_warn "Could not update the kept ${1} (git pull --ff-only, see $log): it stays at its version"
+}
+
 # remove_unit <unit>...: stops and disables each service, clears its failed state, deletes
 # /etc/systemd/system/<unit>.service and a drop-in left by firststart_offline, then reloads systemd once
 function remove_unit() {
@@ -435,14 +457,17 @@ function upgrade_peruser_app() {
     echo_success "${app} upgraded"
 }
 
-# remove_peruser_app <app> [<file>...]: stops <app>@<user> and deletes ~/.config/<app> of every user, then the unit, /usr/bin/<app>, the given files, the nginx confs, the release tag and the lock
+# remove_peruser_app <app> [<file>...]: stops <app>@<user>, deletes ~/.config/<app> of every user only when ask_purge
+# says so (<APP>_PURGE), then the unit, /usr/bin/<app>, the given files, the nginx confs, the release tag and the lock
 function remove_peruser_app() {
-    local app=$1 user
+    local app=$1 user purge=
     shift
+    ask_purge "$app" "Delete the ${app} settings, database and login of its users in ~/.config/${app}?" && purge=1
     for user in $(_get_user_list); do
         systemctl disable --now -q "${app}@${user}"
-        rm_as_user "$user" "/home/${user}/.config/${app}"
+        [[ -n $purge ]] && rm_as_user "$user" "/home/${user}/.config/${app}"
     done
+    [[ -z $purge ]] && echo_info "The ${app} settings and database of its users stay in ~/.config/${app}: a new install uses them again"
     rm -f "/etc/systemd/system/${app}@.service" "/usr/bin/${app}" "/install/.${app}.tag" "$@"
     systemctl daemon-reload -q
     if [[ -f /install/.nginx.lock ]]; then

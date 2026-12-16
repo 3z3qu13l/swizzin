@@ -8,6 +8,7 @@ confpath="/home/${user}/.config/shinkro/config.toml"
 check_enabled_service "shinkro@$user" || BAD=true
 if port=$(_user_conf_port "$user" "$confpath" Port); then
     check_user_url "$user" "$port" "$confpath" BaseUrl || BAD=true
+    check_login_asked "Shinkro" "$(user_local_url "$user" "$port" "$confpath" BaseUrl)api/config" 403 || BAD=true
 else
     echo_warn "No valid shinkro Port in $confpath"
     BAD=true

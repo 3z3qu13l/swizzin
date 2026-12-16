@@ -18,11 +18,14 @@ install_rar
 
 echo_progress_start "Cloning medusa source code"
 cd /opt/ || exit 1
-git clone https://github.com/pymedusa/Medusa.git medusa >> ${log} 2>&1 || {
+# a checkout box remove kept, with the settings and database in it, is used again
+if [[ -d /opt/medusa/.git ]]; then
+    git_update_kept /opt/medusa
+elif ! git clone https://github.com/pymedusa/Medusa.git medusa >> ${log} 2>&1; then
     # a folder left by an earlier install that failed later makes git clone refuse
     echo_error "Could not clone Medusa into /opt/medusa, see ${log}. If /opt/medusa is left from an earlier attempt, delete it, then run box install medusa again"
     exit 1
-}
+fi
 chown -R ${user}:${user} medusa
 echo_progress_done
 

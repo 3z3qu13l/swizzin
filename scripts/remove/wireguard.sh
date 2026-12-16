@@ -3,11 +3,15 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 mapfile -t users < <(_get_user_list)
+# the users' keys stay unless the master asks; WIREGUARD_PURGE=yes answers without a question
+purge=
+ask_purge wireguard "Delete the users' WireGuard keys and client configs in ~/.wireguard?" && purge=1
 for u in ${users[@]}; do
     systemctl disable --now -q "wg-quick@wg$(id -u "$u")"
     rm -f "/etc/wireguard/wg$(id -u "$u").conf"
-    rm_as_user "$u" "/home/$u/.wireguard"
+    [[ -n $purge ]] && rm_as_user "$u" "/home/$u/.wireguard"
 done
+[[ -z $purge ]] && echo_info "The users' WireGuard keys stay in ~/.wireguard: a new install uses them again, so their client configs keep working"
 
 # only swizzin's tunnels are gone: the admin's own ones stay, and with them the folder
 if [[ $(swizdb get wireguard/created-dir 2> /dev/null) == yes ]]; then

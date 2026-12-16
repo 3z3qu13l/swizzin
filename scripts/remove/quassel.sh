@@ -23,10 +23,11 @@
 # the install enabled it: neither apt remove nor purge deletes that start link
 systemctl disable -q --now quasselcore >> "$log" 2>&1
 # the accounts, networks and logs stay for a later install unless the master asks; QUASSEL_PURGE=yes answers without a question
-if [[ $QUASSEL_PURGE == yes ]] || { [[ -z $QUASSEL_PURGE ]] && ask "Delete the Quassel core's accounts, networks and chat logs in ${quassel_dir}?" N; }; then
+if ask_purge quassel "Delete the Quassel core's accounts, networks and chat logs in ${quassel_dir}?"; then
     apt_remove --purge quassel-core
     rm -rf "$quassel_dir"
 else
     apt_remove quassel-core
+    echo_info "The Quassel core's accounts and chat logs stay in ${quassel_dir}: a new install uses them again"
 fi
 rm /install/.quassel.lock

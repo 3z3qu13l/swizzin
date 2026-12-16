@@ -16,7 +16,14 @@ rm -f /etc/nginx/sites-enabled/swizdash /etc/nginx/swizdash-token.conf
 nginx_reload
 swizdb clear swizdash/nginx-port
 rm -f /etc/sudoers.d/swizdash /usr/local/sbin/swizdash-helper /run/swizdash-helper.lock
-rm -rf /opt/swizdash /etc/swizdash /var/lib/swizdash /var/log/swizdash
+rm -rf /opt/swizdash /etc/swizdash /var/log/swizdash
+# its history stays unless the master asks; SWIZDASH_PURGE=yes answers without a question. systemd gives the folder
+# back to a new swizdash account (StateDirectory)
+if ask_purge swizdash "Delete swizdash's job history in /var/lib/swizdash?"; then
+    rm -rf /var/lib/swizdash
+else
+    echo_info "swizdash's job history stays in /var/lib/swizdash: a new install uses it again"
+fi
 # swizdash only writes this file when ptrace_scope was 0: back to 0, then the system's
 # own sysctl files apply again in case one of them sets it
 if [[ -f /etc/sysctl.d/60-swizdash-ptrace.conf ]]; then

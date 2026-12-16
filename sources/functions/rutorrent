@@ -3,6 +3,9 @@
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
 
+# root's only: the users' profiles (settings, share links) box remove kept for the next install
+rutorrent_kept=/root/rutorrent-profiles.kept
+
 function rutorrent_install() {
     # php-sqlite3: the geoip plugin keeps the comments users write on peers in an SQLite file
     apt_install sox p7zip-full zip unzip php-bcmath php-sqlite3
@@ -26,6 +29,11 @@ function rutorrent_install() {
         rm -rf /srv/rutorrent/plugins/extratio
         rm -rf /srv/rutorrent/plugins/rpc
         rm -rf /srv/rutorrent/conf/config.php
+        # root's and closed until rutorrent_perms, which a share/users that is not sticky calls for
+        if [[ -d $rutorrent_kept ]]; then
+            rm -rf /srv/rutorrent/share/users
+            mv "$rutorrent_kept" /srv/rutorrent/share/users && echo_info "ruTorrent uses the users' kept settings and share links again"
+        fi
         echo_progress_done "ruTorrent cloned"
     fi
 
@@ -416,6 +424,42 @@ EOF
 
 function _rutorrent_nosymfollow_on() {
     findmnt -rno OPTIONS --mountpoint /srv/rutorrent/share/users 2> /dev/null | grep -qE '(^|,)nosymfollow(,|$)'
+}
+
+# rutorrent_keep_profiles: asks whether box remove deletes the users' ruTorrent settings and share links (RUTORRENT_PURGE).
+# Kept, share/users moves to $rutorrent_kept and the share key stays, so the next install opens the old links again.
+# What the rutorrent account owned there becomes the profile's user's (root's when that user is gone), without its
+# entries, as that account and its uid go. Call it with share/users unmounted, before rutorrent_remove_account
+function rutorrent_keep_profiles() {
+    local d=/srv/rutorrent/share/users p u
+    if ask_purge rutorrent "Delete the users' ruTorrent settings and share links in ${d}?"; then
+        rm -rf "$rutorrent_kept"
+        rm -f /install/.rutorrent.share.key
+        return 0
+    fi
+    [[ -d $d && ! -L $d ]] || return 0
+    rm -rf "$rutorrent_kept"
+    if ! mv "$d" "$rutorrent_kept"; then
+        echo_warn "Could not keep the users' ruTorrent settings (see $log)"
+        return 1
+    fi
+    chown root:root "$rutorrent_kept"
+    chmod 0700 "$rutorrent_kept"
+    setfacl -b "$rutorrent_kept"
+    # out of every user's reach now: nothing can be swapped while root walks it. A file with other hard links stays root's
+    if rutorrent_account_ok; then
+        for p in "$rutorrent_kept"/*; do
+            u=${p##*/}
+            [[ -d $p && ! -L $p ]] && id -u "$u" > /dev/null 2>&1 || continue
+            find "$p" -user rutorrent \( -type d -o -links 1 \) -exec chown -h "$u:$u" {} + 2>> "$log"
+        done
+        find "$rutorrent_kept" -user rutorrent -exec chown -h root:root {} + 2>> "$log"
+        find "$rutorrent_kept" ! -type l -exec setfacl -P -x u:rutorrent {} + 2>> "$log"
+        find "$rutorrent_kept" -type d -exec setfacl -P -x d:u:rutorrent {} + 2>> "$log"
+    fi
+    # its group goes with the rutorrent account: a group created later could get its number
+    [[ -f /install/.rutorrent.share.key ]] && chgrp root /install/.rutorrent.share.key
+    echo_info "The users' ruTorrent settings and share links stay in ${rutorrent_kept} (root only): a new install uses them again"
 }
 
 # Before /srv/rutorrent is removed: rm would empty the profiles through the mount and fail on its point.

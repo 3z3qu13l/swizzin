@@ -37,7 +37,7 @@ function _removeBTSync() {
         nginx_reload
     fi
     # the folder list and settings stay unless the master asks; BTSYNC_PURGE=yes answers without a question
-    if [[ $BTSYNC_PURGE == yes ]] || { [[ -z $BTSYNC_PURGE ]] && ask "Delete Resilio Sync's folder list and settings in /home/${MASTER}/.config/resilio-sync?" N; }; then
+    if ask_purge btsync "Delete Resilio Sync's folder list and settings in /home/${MASTER}/.config/resilio-sync?"; then
         rm_as_user "$MASTER" "/home/${MASTER}/.config/resilio-sync"
     else
         echo_info "Resilio Sync's settings stay in /home/${MASTER}/.config/resilio-sync: a new install uses them again"

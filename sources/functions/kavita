@@ -171,7 +171,8 @@ function _kavita_open() {
 }
 
 # Makes the master Kavita's admin, while Kavita has no account, then opens it. $1 = install: an account already
-# there was not made by swizzin (someone else claimed it first), Kavita stays closed; box upgrade kavita accepts it
+# there was not made by swizzin (someone else claimed it first), Kavita stays closed, unless .swizzin-open, kept by
+# box remove with the data, says swizzin made it; box upgrade kavita accepts it
 function kavita_create_admin() {
     local api user pw i exists=
     systemctl -q is-active kavita || return 0
@@ -191,7 +192,7 @@ function kavita_create_admin() {
             exists=created
         fi
     fi
-    if [[ $exists == true && $1 == install ]]; then
+    if [[ $exists == true && $1 == install && ! -f $kavita_dir/config/.swizzin-open ]]; then
         echo_warn "Kavita already has an account that swizzin did not make, so it stays closed: check its users, then run box upgrade kavita to open it"
         return 1
     fi

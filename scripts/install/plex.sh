@@ -49,11 +49,14 @@ if [[ ! $perm == plex ]]; then
     chown -R plex:plex /var/lib/plexmediaserver
 fi
 
+#shellcheck source=sources/functions/plex
+. /etc/swizzin/sources/functions/plex
+claimed=no
 if [[ -n $claim ]]; then
-    #shellcheck source=sources/functions/plex
-    . /etc/swizzin/sources/functions/plex
-    claimPlex "$claim"
+    claimPlex "$claim" && claimed=yes
 fi
+# a library kept by box remove is still claimed
+[[ $claimed == no && -n $(getPref PlexOnlineToken 2> /dev/null) ]] && claimed=yes
 
 # enabled too: after a box remove that kept the library, the package would leave it disabled
 # shellcheck disable=SC2154 # log is exported by globals.sh
@@ -64,3 +67,13 @@ touch /install/.plex.lock
 
 echo_success "Plex installed"
 echo_info "Plex reads none of your folders yet. For each library folder, run: box media-access plex <folder>"
+# an unclaimed server lets in whoever reaches it, local accounts and the private network included, and they can claim it
+if [[ $claimed == no ]]; then
+    echo_warn "Plex is not claimed: any other account on this server, or a machine
+on the same private network, can open it and claim it until you do.
+Claim it now with your plex.tv account (https://www.plex.tv/claim),
+through an SSH tunnel. On your computer, run:
+ssh -L 32400:127.0.0.1:32400 $(_get_master_username)@<your server>
+then open:
+http://127.0.0.1:32400/web"
+fi

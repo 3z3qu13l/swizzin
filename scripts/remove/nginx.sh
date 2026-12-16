@@ -71,13 +71,18 @@ le_uninstall
 rm -f "$nginx_restart_dropin"
 rmdir --ignore-fail-on-non-empty "${nginx_restart_dropin%/*}" 2> /dev/null
 systemctl daemon-reload
+# rm would empty the profiles through the mount
+if rutorrent_profiles_unmount; then
+    # the users' settings and share links stay unless the master asks; RUTORRENT_PURGE=yes answers without a question
+    [[ -f /install/.rutorrent.lock ]] && rutorrent_keep_profiles
+    unmounted=1
+fi
 rutorrent_remove_account
 rtorrent_socket_acl_sync
 rm_if_exists "/install/.rutorrent.nosymfollow.failed"
 rm -f /install/.rutorrent.nginx-php.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign
-[[ -f /install/.rutorrent.lock ]] && echo_warn "ruTorrent needs nginx and was removed with it, its users' settings included: run box install rutorrent after box install nginx to get it back"
-# rm would empty the profiles through the mount
-if rutorrent_profiles_unmount; then rm_if_exists "/srv/rutorrent"; else echo_warn "/srv/rutorrent/share/users is still mounted, /srv/rutorrent was kept"; fi
+[[ -f /install/.rutorrent.lock ]] && echo_warn "ruTorrent needs nginx and was removed with it: run box install rutorrent after box install nginx to get it back"
+if [[ -n $unmounted ]]; then rm_if_exists "/srv/rutorrent"; else echo_warn "/srv/rutorrent/share/users is still mounted, /srv/rutorrent was kept"; fi
 rm_if_exists "/install/.rutorrent.lock"
 
 # share.php is ruTorrent's
@@ -173,7 +178,7 @@ if [[ -f /install/.transfersh.lock ]]; then
     echo_warn "transfer.sh cannot be reached without nginx: install nginx again, or remove transfer.sh"
 fi
 
-# Netdata stays on 127.0.0.1: it has no login, so on its own port it would show the server's state to anyone
+# Netdata stays on its socket, for nginx only: it has no login, so on a port it would show the server's state to anyone
 if [[ -f /install/.netdata.lock ]]; then
     echo_warn "Netdata cannot be reached without nginx: install nginx again, or remove Netdata"
 fi

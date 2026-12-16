@@ -16,11 +16,13 @@ rm -rf /opt/emby-server
 firststart_drop emby-server
 # its library database, metadata and settings stay, with the account that owns them, unless the master asks;
 # EMBY_PURGE=yes answers without a question
-if [[ $EMBY_PURGE == yes ]] || { [[ -z $EMBY_PURGE ]] && ask "Delete Emby's library database, metadata and settings in /var/lib/emby?" N; }; then
+if ask_purge emby "Delete Emby's library database, metadata and settings in /var/lib/emby?"; then
     dpkg --purge emby-server >> "$log" 2>&1
     rm -rf /var/lib/emby /etc/emby-server.conf
     userdel emby > /dev/null 2>&1
     groupdel emby > /dev/null 2>&1
+else
+    echo_info "Emby's library and settings stay in /var/lib/emby: a new install uses them again"
 fi
 rm -rf /etc/nginx/apps/emby.conf
 nginx_reload

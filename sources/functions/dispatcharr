@@ -19,6 +19,8 @@ dispatcharr_unit=/etc/systemd/system/dispatcharr.service
 dispatcharr_redis_unit=/etc/systemd/system/dispatcharr-redis.service
 dispatcharr_nginx_conf=/etc/nginx/sites-enabled/dispatcharr
 dispatcharr_db=dispatcharr
+# root 600: the master's Xtream Codes password swizzin set (never a /root/*.info name: swizzin reads those as users)
+dispatcharr_xc_file=/root/.dispatcharr-xc
 
 function _dispatcharr_datadir() {
     echo "/home/$(_get_master_username)/.config/dispatcharr"
@@ -268,5 +270,41 @@ else:
     user.is_superuser = user.is_staff = True
     user.user_level = User.UserLevel.ADMIN
     user.save()
+" >> "$log" 2>&1
+}
+
+# dispatcharr_xc_password <user>: when the user has no Xtream Codes password (the login of their get.php and
+# xmltv.php links), sets a random one and writes it to $dispatcharr_xc_file. Not their swizzin password: it travels in
+# playlist URLs and gets logged. Needs PostgreSQL and Redis running
+function dispatcharr_xc_password() {
+    local pass ret=0
+    pass=$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 24)
+    ((${#pass} == 24)) || return 1
+    # the password comes on stdin, out of the process list; swizzin user names are letters and digits
+    printf '%s' "$pass" | _dispatcharr_manage "$dispatcharr_current" shell -c "
+import sys
+from apps.accounts.models import User
+user = User.objects.get(username='${1}')
+props = dict(user.custom_properties or {})
+if props.get('xc_password'):
+    sys.exit(3)
+props['xc_password'] = sys.stdin.read()
+user.custom_properties = props
+user.save()
+" >> "$log" 2>&1 || ret=$?
+    ((ret == 3)) && return 0
+    ((ret == 0)) || return 1
+    (umask 077 && printf '%s\n' "$pass" > "$dispatcharr_xc_file")
+}
+
+# Closes the M3U, EPG and HDHomeRun links, which ask no login, to every address: by default Dispatcharr opens them to
+# local networks, 127.0.0.1 included, so to every account on this server. Players use per-user Xtream Codes links.
+# Leaves an M3U / EPG list the admin set in Settings, Network Access. Needs PostgreSQL and Redis running
+function dispatcharr_close_m3u_epg() {
+    # 0.0.0.0/32 and ::/128 are never a client's address: Dispatcharr has no empty list
+    _dispatcharr_manage "$dispatcharr_current" shell -c "
+from core.models import CoreSettings, NETWORK_ACCESS_KEY
+if 'M3U_EPG' not in CoreSettings.get_network_access_settings():
+    CoreSettings._update_group(NETWORK_ACCESS_KEY, 'Network Access', {'M3U_EPG': '0.0.0.0/32,::/128'})
 " >> "$log" 2>&1
 }

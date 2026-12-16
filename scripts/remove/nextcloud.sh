@@ -3,6 +3,12 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
+# Nextcloud cannot go without its files and database, which a new install refuses to reuse: it stays unless the master
+# agrees; NEXTCLOUD_PURGE=yes answers without a question
+if ! ask_purge nextcloud "Removing Nextcloud deletes every Nextcloud user's files in /srv/nextcloud and its database. Continue?"; then
+    echo_info "Nextcloud kept, its files and database included: back them up, then run box remove nextcloud again"
+    exit 10
+fi
 # NEXTCLOUD_MYSQL_ROOT_PASSWORD set, even empty (root logs in through the socket), answers the password question. Without
 # it or NEXTCLOUD_REMOVE_MARIADB=yes, the password must be typed: checked before any question
 if [[ ! -v NEXTCLOUD_MYSQL_ROOT_PASSWORD && $NEXTCLOUD_REMOVE_MARIADB != yes ]] && ! { : < /dev/tty; } 2> /dev/null; then

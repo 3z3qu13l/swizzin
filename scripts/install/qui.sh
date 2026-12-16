@@ -49,19 +49,26 @@ _add_users() {
         fi
         echo_progress_start "Enabling qui for $user"
 
-        # get random available port
-        port=$(port 10300 10500)
+        # a config kept by box remove, with its database and the account in it, is used again as it is
+        if _as_user "$user" test -f "/home/$user/.config/qui/config.toml"; then
+            echo_info "qui of $user uses its kept settings and database again"
+            port=$(_user_conf_port "$user" "/home/$user/.config/qui/config.toml" port)
+            printf '%s\n' "$password" | _as_user "$user" /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 ||
+                echo_warn "Could not give qui of $user its current password (see $log)"
+        else
+            # get random available port
+            port=$(port 10300 10500)
 
-        # generate a sessionSecret
-        sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
+            # generate a sessionSecret
+            sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
 
-        # behind nginx from its first start: nginx/qui.sh only moves a qui installed before nginx
-        host=0.0.0.0
-        [[ -f /install/.nginx.lock ]] && host=127.0.0.1
+            # behind nginx from its first start: nginx/qui.sh only moves a qui installed before nginx
+            host=0.0.0.0
+            [[ -f /install/.nginx.lock ]] && host=127.0.0.1
 
-        _as_user "$user" mkdir -p "/home/$user/.config/qui/"
+            _as_user "$user" mkdir -p "/home/$user/.config/qui/"
 
-        _as_user "$user" tee "/home/$user/.config/qui/config.toml" > /dev/null << CFG
+            _as_user "$user" tee "/home/$user/.config/qui/config.toml" > /dev/null << CFG
 # qui Configuration
 host = "${host}"
 port = ${port}
@@ -69,11 +76,12 @@ baseUrl = "/qui/"
 level = "INFO"  # ERROR, DEBUG, INFO, WARN, TRACE
 sessionSecret = "${sessionSecret}"
 CFG
-        # Create user account using qui CLI. The password goes through stdin, out of the process list
-        printf '%s\n' "$password" | _as_user "$user" /usr/bin/qui create-user --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 || {
-            echo_error "Failed to execute qui command"
-            exit 1
-        }
+            # Create user account using qui CLI. The password goes through stdin, out of the process list
+            printf '%s\n' "$password" | _as_user "$user" /usr/bin/qui create-user --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 || {
+                echo_error "Failed to execute qui command"
+                exit 1
+            }
+        fi
 
         systemctl enable -q --now qui@"${user}" 2>&1 | tee -a $log
         echo_progress_done "Started qui for $user"

@@ -9,6 +9,9 @@
 check_service "dispatcharr-redis" || BAD=true
 check_service "dispatcharr" || BAD=true
 check_port_curl "$(dispatcharr_port)" || BAD=true
+check_login_asked "Dispatcharr" "http://127.0.0.1:$(dispatcharr_port)/api/channels/channels/" || BAD=true
+# no login on it: closed to every address, 127.0.0.1 included, unless the admin opened it in Network Access
+check_login_asked "Dispatcharr's M3U link" "http://127.0.0.1:$(dispatcharr_port)/output/m3u" 403 || BAD=true
 if [[ -f /install/.nginx.lock && ! -f $dispatcharr_nginx_conf ]]; then
     echo_warn "Dispatcharr has no nginx config: run bash /etc/swizzin/scripts/nginx/dispatcharr.sh, then systemctl reload nginx"
     BAD=true

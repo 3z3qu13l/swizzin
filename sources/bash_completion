@@ -29,7 +29,7 @@ _command_complete() {
 
     case ${COMP_CWORD} in
         1)
-            mapfile -t COMPREPLY < <(compgen -W "install remove adduser deluser chpasswd fix-downloads media-access update upgrade test rtx list uninstall help" -- "${cur}")
+            mapfile -t COMPREPLY < <(compgen -W "install remove adduser deluser chpasswd fix-downloads media-access update upgrade test logs status rtx list uninstall help" -- "${cur}")
             ;;
         *)
             case ${sub_cmd} in
@@ -49,6 +49,17 @@ _command_complete() {
                 test)
                     # the installed apps with a test, or an install script (box test runs _basetest for those without a test)
                     mapfile -t COMPREPLY < <(compgen -W "$(_box_installed tests install)" -- "${cur}")
+                    ;;
+                logs)
+                    # an installed app, as for test, then one of swizzin's users
+                    if ((COMP_CWORD == 2)); then
+                        mapfile -t COMPREPLY < <(compgen -W "$(_box_installed tests install)" -- "${cur}")
+                    else
+                        mapfile -t COMPREPLY < <(compgen -W "-f -n $(cut -d: -f1 /root/*.info /root/.master.info 2> /dev/null | sort -u)" -- "${cur}")
+                    fi
+                    ;;
+                status)
+                    ((COMP_CWORD == 2)) && mapfile -t COMPREPLY < <(compgen -W "--refresh" -- "${cur}")
                     ;;
                 deluser | chpasswd | fix-downloads)
                     # swizzin's users, from root's password files: nothing for an account that cannot read them

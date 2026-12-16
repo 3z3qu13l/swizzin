@@ -48,24 +48,31 @@ _add_users() {
             continue
         fi
 
-        # get random available port
-        port=$(port 10000 12000)
+        # a config kept by box remove, with its database and the account in it, is used again as it is
+        if _as_user "$user" test -f "/home/$user/.config/autobrr/config.toml"; then
+            echo_info "autobrr of $user uses its kept settings and database again"
+            port=$(_user_conf_port "$user" "/home/$user/.config/autobrr/config.toml" port)
+            _get_user_password "$user" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user" >> "$log" 2>&1 ||
+                echo_warn "Could not give autobrr of $user its current password (see $log)"
+        else
+            # get random available port
+            port=$(port 10000 12000)
 
-        # generate a sessionSecret
-        sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
+            # generate a sessionSecret
+            sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
 
-        # its default (legacy) base URL mode only works behind a proxy that strips /autobrr/: the root on its own port
-        base_url=/
-        host=0.0.0.0
-        # behind nginx from its first start: nginx/autobrr.sh only moves an autobrr installed before nginx
-        if [[ -f /install/.nginx.lock ]]; then
-            base_url=/autobrr/
-            host=127.0.0.1
-        fi
+            # its default (legacy) base URL mode only works behind a proxy that strips /autobrr/: the root on its own port
+            base_url=/
+            host=0.0.0.0
+            # behind nginx from its first start: nginx/autobrr.sh only moves an autobrr installed before nginx
+            if [[ -f /install/.nginx.lock ]]; then
+                base_url=/autobrr/
+                host=127.0.0.1
+            fi
 
-        _as_user "$user" mkdir -p "/home/$user/.config/autobrr/"
+            _as_user "$user" mkdir -p "/home/$user/.config/autobrr/"
 
-        _as_user "$user" tee "/home/$user/.config/autobrr/config.toml" > /dev/null << CFG
+            _as_user "$user" tee "/home/$user/.config/autobrr/config.toml" > /dev/null << CFG
 # config.toml
 # Hostname / IP
 #
@@ -103,10 +110,11 @@ logLevel = "DEBUG"
 sessionSecret = "${sessionSecret}"
 CFG
 
-        _get_user_password "$user" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" create-user "$user" >> "$log" 2>&1 || {
-            echo_error "Failed to execute autobrrctl command (see $log)"
-            exit 1
-        }
+            _get_user_password "$user" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" create-user "$user" >> "$log" 2>&1 || {
+                echo_error "Failed to execute autobrrctl command (see $log)"
+                exit 1
+            }
+        fi
 
         systemctl enable -q --now autobrr@"${user}" 2>&1 | tee -a $log
         echo_progress_done "Started autobrr for $user"

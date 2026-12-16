@@ -5,8 +5,14 @@
 rm_if_exists /etc/systemd/system/jfago.service.d
 remove_unit jfago
 
-rm_if_exists /opt/jfago
-userdel -rf jfago > /dev/null 2>&1
+# its settings, Jellyfin login and invites stay, with the account that owns them, unless the master asks;
+# JFAGO_PURGE=yes answers without a question
+if ask_purge jfago "Delete jfa-go's settings, Jellyfin login and invites in /opt/jfago?"; then
+    rm_owned_dir /opt/jfago
+    userdel -rf jfago > /dev/null 2>&1
+else
+    echo_info "jfa-go's data stays in /opt/jfago: a new install uses it again"
+fi
 
 apt_remove jfa-go crudini
 

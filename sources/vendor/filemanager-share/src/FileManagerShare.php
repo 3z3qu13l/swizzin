@@ -53,21 +53,6 @@ class FileManagerShare extends WebController
     }
 
     /**
-     * @param $encrypted
-     * @param $withKey
-     * @return array
-     * @throws Exception
-     */
-    public static function From($encrypted, $withKey): array
-    {
-        Crypt::setEncryptionKey($withKey);
-
-        $data = json_decode(Crypt::fromEncoded(trim($encrypted, '/'))->getString(), true);
-
-        return ['user' => $data[0], 'token' => $data[1]];
-    }
-
-    /**
      * @param $params
      * @return array
      * @throws Exception
@@ -95,7 +80,6 @@ class FileManagerShare extends WebController
             throw new Exception('Link limit reached');
         }
 
-        $currentUser = User::getUser();
         $token = null;
 
         foreach ($files as $file) {
@@ -111,10 +95,6 @@ class FileManagerShare extends WebController
                 $token = Crypt::randomChars();
             } while ($this->read(self::getStoreFile($token)));
 
-            !empty($password) && Crypt::setEncryptionKey($password);
-
-            $this->encoder->setString(json_encode(['u' => $currentUser]));
-
             $now = time();
             $this->data = [
                 'file' => $file,
@@ -123,7 +103,7 @@ class FileManagerShare extends WebController
                 'expire' => ($duration > 0) ? $now + (3600 * $duration) : 0,
                 'hasPass' => !empty($password),
                 'downloads' => 0,
-                'credentials' => $this->encoder->getEncoded()
+                'credentials' => empty($password) ? null : password_hash($password, PASSWORD_DEFAULT)
             ];
 
             $this->write($token);
@@ -272,16 +252,7 @@ class FileManagerShare extends WebController
 
     public function isValidPassword($pass)
     {
-        Crypt::setEncryptionKey($pass);
-
-        try {
-            $credentials = json_decode(Crypt::fromEncoded($this->data['credentials'])->getString(), true);
-        } catch (Exception $e) {
-            // invalid pass
-            $credentials = [];
-        }
-
-        return isset($credentials['u']);
+        return is_string($this->data['credentials'] ?? null) && password_verify($pass, $this->data['credentials']);
     }
 
     public function del($input)
@@ -302,38 +273,6 @@ class FileManagerShare extends WebController
         }
 
         return array_merge($this->show(), ['error' => 0]);
-    }
-
-    public function edit($id, $duration, $password)
-    {
-        global $conf;
-
-        if (!isset($this->data[$id])) {
-            die('Invalid link');
-        }
-
-        if ($duration !== FALSE) {
-            if ($conf['nolimit'] == 0) {
-                if ($duration == 0) {
-                    die('No limit not allowed');
-                }
-            }
-            if ($this->islimited('duration', $duration)) {
-                die('Invalid duration');
-            }
-            if ($duration > 0) {
-                $this->data[$id]['expire'] = time() + (3600 * $duration);
-            } else {
-                $this->data[$id]['expire'] = time() + (3600 * 876000);
-            }
-        }
-
-        if ($password === FALSE) {
-            $this->data[$id]['password'] = '';
-        } else {
-            $this->data[$id]['password'] = $password;
-        }
-        //$this->write();
     }
 
 }

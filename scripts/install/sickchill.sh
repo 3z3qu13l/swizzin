@@ -15,11 +15,14 @@ apt_install $LIST
 python3_venv ${user} sickchill
 
 echo_progress_start "Cloning SickChill"
-git clone https://github.com/SickChill/SickChill.git /opt/sickchill >> ${log} 2>&1 || {
+# a checkout box remove kept, with the settings and database in it, is used again
+if [[ -d /opt/sickchill/.git ]]; then
+    git_update_kept /opt/sickchill
+elif ! git clone https://github.com/SickChill/SickChill.git /opt/sickchill >> ${log} 2>&1; then
     # a folder left by an earlier install that failed later makes git clone refuse
     echo_error "Could not clone SickChill into /opt/sickchill, see ${log}. If /opt/sickchill is left from an earlier attempt, delete it, then run box install sickchill again"
     exit 1
-}
+fi
 chown -R $user: /opt/sickchill
 echo_progress_done
 

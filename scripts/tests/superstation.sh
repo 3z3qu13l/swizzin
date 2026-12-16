@@ -8,6 +8,7 @@
 
 check_service "superstation" || BAD=true
 check_port_curl "$(superstation_port)" || BAD=true
+check_login_asked "Superstation" "http://127.0.0.1:$(superstation_port)/api/config" || BAD=true
 if [[ -f /install/.nginx.lock ]]; then
     echo_log_only "Checking if superstation is reachable via nginx"
     curl -sSfk --connect-timeout 10 --max-time 30 "https://127.0.0.1:$(superstation_nginx_port)/" -o /dev/null >> "$log" 2>&1 || {

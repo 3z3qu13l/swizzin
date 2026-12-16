@@ -1,5 +1,5 @@
 #!/bin/bash
-# ask: Yes/No questions read from the terminal
+# ask: Yes/No questions read from the terminal, and the data question of box remove
 
 # ask <question> [Y|N]: returns 0 for yes, 1 for no, asking again until the answer is valid. Without a terminal
 # (dashboard, cron, ssh without -t) or under box upgrade --all it answers the default, or stops the script when
@@ -54,3 +54,11 @@ ask() {
     done
 }
 export -f ask
+
+# ask_purge <app> <question>: returns 0 when box remove deletes the app's data: <APP>_PURGE=yes, or that variable
+# empty and <question> answered yes (default no, also without a terminal); <APP>_PURGE=no keeps it without a question
+ask_purge() {
+    local var=${1^^}_PURGE
+    [[ ${!var:-} == yes ]] || { [[ -z ${!var:-} ]] && ask "$2" N; }
+}
+export -f ask_purge

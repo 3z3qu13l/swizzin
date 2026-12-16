@@ -17,11 +17,16 @@
 . /etc/swizzin/sources/functions/deluge
 
 readarray -t users < <(_get_user_list)
+# the users' torrents, labels and settings stay unless the master asks; DELUGE_PURGE=yes answers without a question.
+# The downloads always stay
+purge=
+ask_purge deluge "Delete the users' Deluge torrents, settings and watch folders in ~/.config/deluge and ~/dwatch?" && purge=1
 for u in "${users[@]}"; do
     systemctl disable --now -q deluged@$u
     systemctl disable --now -q deluge-web@$u
-    rm_as_user "$u" "/home/$u/.config/deluge" "/home/${u}/dwatch"
+    [[ -n $purge ]] && rm_as_user "$u" "/home/$u/.config/deluge" "/home/${u}/dwatch"
 done
+[[ -z $purge ]] && echo_info "The users' Deluge torrents stay in ~/.config/deluge: a new install uses them again, with new settings"
 
 rm /etc/systemd/system/deluged@.service
 rm /etc/systemd/system/deluge-web@.service

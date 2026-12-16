@@ -13,7 +13,9 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx
 fi
 # TRANSFERSH_PURGE=yes or no answers without a question
-if [[ $TRANSFERSH_PURGE == yes ]] || { [[ -z $TRANSFERSH_PURGE ]] && ask "Delete the shared files in /home/${user}/transfersh?" N; }; then
+if ask_purge transfersh "Delete the shared files in /home/${user}/transfersh?"; then
     rm_as_user "$user" "/home/${user}/transfersh"
+else
+    echo_info "The shared files stay in /home/${user}/transfersh"
 fi
 rm_if_exists /install/.transfersh.lock

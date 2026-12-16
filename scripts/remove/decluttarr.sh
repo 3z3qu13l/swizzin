@@ -12,7 +12,7 @@ remove_unit decluttarr
 rm_if_exists "$decluttarr_dir"
 
 # its config and logs stay unless the master asks; DECLUTTARR_PURGE=yes answers without a question
-if [[ $DECLUTTARR_PURGE == yes ]] || { [[ -z $DECLUTTARR_PURGE ]] && ask "Delete Decluttarr's config and logs in ${datadir}?" N; }; then
+if ask_purge decluttarr "Delete Decluttarr's config and logs in ${datadir}?"; then
     rm_as_user "$user" "$datadir"
 else
     echo_info "Decluttarr's config stays in ${datadir}: a new install uses it again"

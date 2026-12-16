@@ -5,10 +5,15 @@
 . /etc/swizzin/sources/functions/libtorrent
 
 mapfile -t users < <(_get_user_list)
+# the users' torrents and settings stay unless the master asks; QBITTORRENT_PURGE=yes answers without a question.
+# The downloads always stay
+purge=
+ask_purge qbittorrent "Delete the users' qBittorrent torrents and settings in ~/.config/qBittorrent?" && purge=1
 for user in ${users[@]}; do
     systemctl disable --now -q qbittorrent@${user}
-    rm_as_user "${user}" "/home/${user}/.config/qBittorrent"
+    [[ -n $purge ]] && rm_as_user "${user}" "/home/${user}/.config/qBittorrent"
 done
+[[ -z $purge ]] && echo_info "The users' qBittorrent torrents stay in ~/.config/qBittorrent: a new install uses them again, with new settings"
 rm -f /etc/systemd/system/qbittorrent@.service
 systemctl daemon-reload
 # swizzin's packages (libtorrent-rasterbar, qt6-swizzin, zlib-ng) are in no apt source: apt stops the script on a

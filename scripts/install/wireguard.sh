@@ -51,8 +51,8 @@ function _install_wg() {
         mkdir /etc/wireguard
     fi
 
-    chown -R root:root /etc/wireguard/
-    chmod -R 700 /etc/wireguard
+    chown root:root /etc/wireguard
+    chmod 700 /etc/wireguard
 
     # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! modprobe wireguard >> $log 2>&1; then
@@ -110,10 +110,11 @@ function _mkconf_wg() {
     fi
     echo_progress_start "Configuring Wireguard for $u"
 
-    serverpriv=$(wg genkey)
-    serverpub=$(wg pubkey <<< "$serverpriv")
-    peerpriv=$(wg genkey)
-    peerpub=$(wg pubkey <<< "$peerpriv")
+    # keys a box remove kept are used again: the user's client config keeps working
+    serverpriv=$(_as_user "$u" cat "/home/$u/.wireguard/server/wg${uid}.key" 2> /dev/null)
+    serverpub=$(wg pubkey <<< "$serverpriv" 2> /dev/null) || { serverpriv=$(wg genkey) && serverpub=$(wg pubkey <<< "$serverpriv"); }
+    peerpriv=$(_as_user "$u" cat "/home/$u/.wireguard/client/$u.key" 2> /dev/null)
+    peerpub=$(wg pubkey <<< "$peerpriv" 2> /dev/null) || { peerpriv=$(wg genkey) && peerpub=$(wg pubkey <<< "$peerpriv"); }
 
     # 700 folders keep the keys private whatever mode tee gives the files
     if ! _as_user "$u" mkdir -p -m 700 /home/$u/.wireguard /home/$u/.wireguard/{server,client} >> "$log" 2>&1 ||
@@ -127,6 +128,8 @@ function _mkconf_wg() {
     echo "$peerpub" | _as_user "$u" tee /home/$u/.wireguard/client/$u.pub > /dev/null
 
     wg_written+=("$(id -u $u)")
+    # it holds the server's private key
+    install -m 600 /dev/null "/etc/wireguard/wg$(id -u "$u").conf"
     cat > "/etc/wireguard/wg$(id -u "$u").conf" << EOWGS
 [Interface]
 Address = ${subnet}1

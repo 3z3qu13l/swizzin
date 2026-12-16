@@ -47,19 +47,26 @@ _add_master() {
         exit 1
     fi
 
-    # get random available port
-    port=$(port 10000 10200)
+    # a config kept by box remove, with its database and the account in it, is used again as it is
+    if _as_user "$user" test -f "/home/$user/.config/netronome/config.toml"; then
+        echo_info "netronome of $user uses its kept settings and database again"
+        port=$(_user_conf_port "$user" "/home/$user/.config/netronome/config.toml" port)
+        _get_user_password "$user" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user" >> "$log" 2>&1 ||
+            echo_warn "Could not give netronome its current password (see $log)"
+    else
+        # get random available port
+        port=$(port 10000 10200)
 
-    # generate a sessionSecret
-    sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
+        # generate a sessionSecret
+        sessionSecret="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
 
-    # behind nginx from its first start: nginx/netronome.sh only moves a netronome installed before nginx
-    host=0.0.0.0
-    [[ -f /install/.nginx.lock ]] && host=127.0.0.1
+        # behind nginx from its first start: nginx/netronome.sh only moves a netronome installed before nginx
+        host=0.0.0.0
+        [[ -f /install/.nginx.lock ]] && host=127.0.0.1
 
-    _as_user "$user" mkdir -p "/home/$user/.config/netronome/"
+        _as_user "$user" mkdir -p "/home/$user/.config/netronome/"
 
-    _as_user "$user" tee "/home/$user/.config/netronome/config.toml" > /dev/null << CFG
+        _as_user "$user" tee "/home/$user/.config/netronome/config.toml" > /dev/null << CFG
 # Netronome Configuration
 
 [database]
@@ -85,10 +92,11 @@ parallel_conns = 4
 session_secret = "${sessionSecret}"
 CFG
 
-    _get_user_password "$user" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" create-user "$user" >> "$log" 2>&1 || {
-        echo_error "Failed to execute netronome command"
-        exit 1
-    }
+        _get_user_password "$user" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" create-user "$user" >> "$log" 2>&1 || {
+            echo_error "Failed to execute netronome command"
+            exit 1
+        }
+    fi
 
     systemctl enable -q --now netronome@"${user}" 2>&1 | tee -a $log
     echo_progress_done "Started netronome for $user"

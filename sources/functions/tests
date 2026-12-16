@@ -227,11 +227,11 @@ check_user_url() {
 }
 
 # check_login_asked <name> <url> [<code>]: fails unless the app answers <code> (401 by default) at this local URL to a
-# request without its login, as it would to another local account (or the network, off nginx). Give it only a URL where
-# such a request is not counted as a refused login (qBittorrent bans after 5)
+# request without its login, made as nobody, an account with no rights: as it would to another local account (or the
+# network, off nginx). Give it only a URL where such a request is not counted as a refused login (qBittorrent bans after 5)
 check_login_asked() {
     local code
-    code=$(curl -s --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "$2")
+    code=$(cd / && runuser -u nobody -- curl -s --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "$2")
     [[ $code == "${3:-401}" ]] && return 0
     if [[ $code == 000 ]]; then
         echo_warn "$1 did not answer on $2"
