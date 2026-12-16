@@ -16,7 +16,7 @@ rm_if_exists "${seerr_dir}.old"
 # the users, requests and settings stay unless the master asks; SEERR_PURGE=yes answers without a question
 datadir=$(_seerr_datadir)
 if ask_purge seerr "Delete Seerr's users, requests and settings in ${datadir}?"; then
-    rm_if_exists "$datadir"
+    rm_as_user "$(_get_master_username)" "$datadir"
 else
     echo_info "Seerr's data stays in ${datadir}: a new install uses it again"
 fi
