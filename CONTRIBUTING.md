@@ -169,8 +169,22 @@ The following options can be used with any of the exported functions above to ov
 ## Printing into the terminal
 Please use the functions exported from `sources/functions/color_echo` that are available whenever something is ran from the context of either `box` or `setup.sh`.
 
+### Output rules
+The terminal shows a summary; `$log` keeps the detail. Apply these rules to the lines you add or change (no mass rewrite):
+* One line per fact. A step that succeeds with nothing to say prints nothing, or is folded into a count (`Checked 12 users`).
+* A failure says what failed and where to look: `Sonarr did not start, see $log`, never a bare `failed`.
+* A command the admin should run goes on its own line, ready to copy, with nothing else on it.
+* No blank lines, banners or separators between steps.
+* Tool output (apt, curl, git, compilers) goes to `$log`, never to the terminal.
+
+Example, a download that fails:
+```text
+Before:  Downloading Navidrome... failed
+After:   The Navidrome download did not pass its checksum check, see /root/logs/swizzin.log
+```
+
 ### Formatting prints
-* Instead of making a sequence of the same exact echo calls to make new line separation, please use the `\n`, or make your quoted text span multiple lines (with no pre-pending white spaces) instead. THe output will be nicely indented. as a result.
+* Instead of making a sequence of the same exact echo calls to make new line separation, please use the `\n`, or make your quoted text span multiple lines (with no pre-pending white spaces) instead. The output will be nicely indented as a result.
 * In general, there should be no un-styled prints thrown at the end-user.
 
 ### Logging
