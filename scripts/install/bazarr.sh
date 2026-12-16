@@ -44,12 +44,22 @@ _install() {
     echo_progress_done "Souce downloaded"
 
     echo_progress_start "Extracting zip"
+    # the data box remove kept moves aside, by a rename, then back into the new release
+    kept_data=
+    if [[ -d /opt/bazarr/data && ! -L /opt/bazarr/data ]]; then
+        kept_data=$(mktemp -d /opt/bazarr-data.XXXXXX) || exit 1
+        mv /opt/bazarr/data "$kept_data/" || exit 1
+    fi
     rm -rf /opt/bazarr
     mkdir /opt/bazarr
     unzip "$archive" -d /opt/bazarr >> $log 2>&1 || {
         echo_error "Failed to extract zip"
+        [[ -n $kept_data ]] && echo_info "The kept data of Bazarr is in ${kept_data}/data"
         exit 1
     }
+    if [[ -n $kept_data ]]; then
+        mv "$kept_data/data" /opt/bazarr/data && rmdir "$kept_data"
+    fi
     echo_progress_done "Zip extracted"
 
     chown -R "${user}": /opt/bazarr
@@ -93,6 +103,16 @@ ARRC
 }
 
 _config() {
+    #shellcheck source=sources/functions/bazarr
+    . /etc/swizzin/sources/functions/bazarr
+    # a config.yaml box remove kept: its settings stay, the master's login gets their current password
+    if _as_user "$user" test -f "$bazarr_config"; then
+        echo_info "Bazarr uses its kept settings again"
+        bazarr_set_login "$user" "$(_get_user_password "$user")" own || echo_warn "Bazarr's login is not the master's, left as it is (see $log)"
+        return
+    fi
+    # one left by an install stopped before Bazarr's first start: the sections below are appended
+    _as_user "$user" rm -f /opt/bazarr/data/config/config.ini
     #shellcheck source=sources/functions/servarr
     . /etc/swizzin/sources/functions/servarr
     sonarr_config=false
@@ -110,8 +130,6 @@ _config() {
     fi
 
     # its own login too, the one nginx passes on: other local accounts reach its port without going through nginx
-    #shellcheck source=sources/functions/bazarr
-    . /etc/swizzin/sources/functions/bazarr
     password=$(_get_user_password "$user")
     if [[ -n $password ]]; then
         # quoted: Bazarr reads each value as a Python literal when it turns the ini into its config.yaml

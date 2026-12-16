@@ -17,19 +17,34 @@
 . /etc/swizzin/sources/functions/utils
 
 function _install() {
-    local u=$master
+    local u=$master conf=/home/$master/nzbget/nzbget.conf kept_conf='' p rc
     echo_progress_start "Installing nzbget for $u"
+    # a nzbget.conf box remove kept goes back in place after the installer, with its servers, categories and login
+    if (cd / && runuser -u "$u" -- test -f "$conf"); then
+        kept_conf=1
+        (cd / && runuser -u "$u" -- cp -p "$conf" "${conf}.swizzin-kept") || return 1
+    fi
     if ! (cd / && runuser -u "$u" -- sh "$nzbget_installer" --destdir /home/$u/nzbget) >> $log 2>&1; then
         echo_error "The nzbget installer failed for $u, see $log"
         return 1
     fi
+    if [[ -n $kept_conf ]] && ! (cd / && runuser -u "$u" -- mv -f "${conf}.swizzin-kept" "$conf"); then
+        echo_error "Could not put the kept ${conf} back: it is in ${conf}.swizzin-kept"
+        return 1
+    fi
     . /etc/swizzin/sources/functions/ssl
     create_self_ssl $u
-    (cd / && runuser -u "$u" -- sed -i -e "s/SecureControl=no/SecureControl=yes/g" -e "s/SecureCert=/SecureCert=\/home\/$u\/.ssl\/$u-self-signed.crt/g" -e "s/SecureKey=/SecureKey=\/home\/$u\/.ssl\/$u-self-signed.key/g" /home/$u/nzbget/nzbget.conf)
+    # only empty values: a kept conf already has its own. AuthorizedIP always empty: NZBGet's default 127.0.0.1, kept
+    # or not, lets every local account in without the login
+    (cd / && runuser -u "$u" -- sed -i -e "s/^SecureControl=no$/SecureControl=yes/" -e "s/^AuthorizedIP=.*/AuthorizedIP=/" -e "s|^SecureCert=$|SecureCert=/home/$u/.ssl/$u-self-signed.crt|" -e "s|^SecureKey=$|SecureKey=/home/$u/.ssl/$u-self-signed.key|" "$conf")
     # the home private first: nzbget.conf keeps the password in clear
     _home_private "$u" >> "$log" 2>&1
-    # NZBGet's published default login (nzbget/tegbzn6789) would let anyone in
-    if ! nzbget_new_login "$u"; then
+    # NZBGet's published default login (nzbget/tegbzn6789) would let anyone in; a kept random one stays, so the
+    # download clients that use it keep working
+    p=$(nzbget_password "$u") && [[ -n $kept_conf && $p != tegbzn6789 ]]
+    rc=$?
+    unset p
+    if ((rc != 0)) && ! nzbget_new_login "$u"; then
         echo_error "NZBGet is not started: its login could not be set (see $log)"
         return 1
     fi

@@ -110,10 +110,11 @@ function _mkconf_wg() {
     fi
     echo_progress_start "Configuring Wireguard for $u"
 
-    serverpriv=$(wg genkey)
-    serverpub=$(wg pubkey <<< "$serverpriv")
-    peerpriv=$(wg genkey)
-    peerpub=$(wg pubkey <<< "$peerpriv")
+    # keys a box remove kept are used again: the user's client config keeps working
+    serverpriv=$(_as_user "$u" cat "/home/$u/.wireguard/server/wg${uid}.key" 2> /dev/null)
+    serverpub=$(wg pubkey <<< "$serverpriv" 2> /dev/null) || { serverpriv=$(wg genkey) && serverpub=$(wg pubkey <<< "$serverpriv"); }
+    peerpriv=$(_as_user "$u" cat "/home/$u/.wireguard/client/$u.key" 2> /dev/null)
+    peerpub=$(wg pubkey <<< "$peerpriv" 2> /dev/null) || { peerpriv=$(wg genkey) && peerpub=$(wg pubkey <<< "$peerpriv"); }
 
     # 700 folders keep the keys private whatever mode tee gives the files
     if ! _as_user "$u" mkdir -p -m 700 /home/$u/.wireguard /home/$u/.wireguard/{server,client} >> "$log" 2>&1 ||

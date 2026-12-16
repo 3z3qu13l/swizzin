@@ -457,14 +457,17 @@ function upgrade_peruser_app() {
     echo_success "${app} upgraded"
 }
 
-# remove_peruser_app <app> [<file>...]: stops <app>@<user> and deletes ~/.config/<app> of every user, then the unit, /usr/bin/<app>, the given files, the nginx confs, the release tag and the lock
+# remove_peruser_app <app> [<file>...]: stops <app>@<user>, deletes ~/.config/<app> of every user only when ask_purge
+# says so (<APP>_PURGE), then the unit, /usr/bin/<app>, the given files, the nginx confs, the release tag and the lock
 function remove_peruser_app() {
-    local app=$1 user
+    local app=$1 user purge=
     shift
+    ask_purge "$app" "Delete the ${app} settings, database and login of its users in ~/.config/${app}?" && purge=1
     for user in $(_get_user_list); do
         systemctl disable --now -q "${app}@${user}"
-        rm_as_user "$user" "/home/${user}/.config/${app}"
+        [[ -n $purge ]] && rm_as_user "$user" "/home/${user}/.config/${app}"
     done
+    [[ -z $purge ]] && echo_info "The ${app} settings and database of its users stay in ~/.config/${app}: a new install uses them again"
     rm -f "/etc/systemd/system/${app}@.service" "/usr/bin/${app}" "/install/.${app}.tag" "$@"
     systemctl daemon-reload -q
     if [[ -f /install/.nginx.lock ]]; then

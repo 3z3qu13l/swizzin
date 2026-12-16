@@ -45,7 +45,6 @@ NZBGD
 # nzbget_new_login <user>: gives the user's NZBGet a random full-access login (ControlUsername=<user>, ControlPassword=
 # 48 hex digits), written as the user. It is not their swizzin password and box chpasswd leaves it: nginx sends it for
 # them (scripts/nginx/nzbget.sh), download clients read it in ~/nzbget/nzbget.conf. The caller restarts NZBGet.
-# Also empties NZBGet's default AuthorizedIP=127.0.0.1, which lets every local account in without the login.
 # Fails, the file left alone, when it has no login lines
 function nzbget_new_login() {
     local user=$1 conf="/home/$1/nzbget/nzbget.conf" pass
@@ -57,8 +56,7 @@ function nzbget_new_login() {
     pass=$(openssl rand -hex 24) || return 1
     SWIZ_USER=$user SWIZ_PASS=$pass _rewrite_file "$user" "$conf" awk '
         /^ControlUsername=/ { $0 = "ControlUsername=" ENVIRON["SWIZ_USER"] }
-        /^ControlPassword=/ { $0 = "ControlPassword=" ENVIRON["SWIZ_PASS"] }
-        /^AuthorizedIP=127\.0\.0\.1$/ { $0 = "AuthorizedIP=" } 1'
+        /^ControlPassword=/ { $0 = "ControlPassword=" ENVIRON["SWIZ_PASS"] } 1'
 }
 
 # nzbget_password <user>: prints the ControlPassword of the user's NZBGet, read as the user. Fails when it is missing

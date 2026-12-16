@@ -14,9 +14,11 @@ rutorrent_profiles_unmount || {
     echo_error "/srv/rutorrent/share/users is still mounted, ruTorrent was not removed"
     exit 1
 }
-rm -f /install/.rutorrent.nosymfollow.failed /install/.rutorrent.nginx-php.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign /install/.rutorrent.nginx-media.failed /install/.rutorrent.share.key
+rm -f /install/.rutorrent.nosymfollow.failed /install/.rutorrent.nginx-php.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign /install/.rutorrent.nginx-media.failed
 rm -rf /etc/nginx/apps/rutorrent.conf
 nginx_reload
+# the users' settings and share links stay unless the master asks; RUTORRENT_PURGE=yes answers without a question
+rutorrent_keep_profiles
 rutorrent_remove_account
 rtorrent_socket_acl_sync
 rutorrent_geoip_remove

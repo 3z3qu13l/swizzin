@@ -17,7 +17,8 @@
 
 echo_progress_start "Creating system user for znc"
 # a service account: no login shell. sudo -u, runuser -u and systemd start its commands without one
-useradd znc -m -s /usr/sbin/nologin
+# kept by box remove with its config
+id -u znc > /dev/null 2>&1 || useradd znc -m -s /usr/sbin/nologin
 passwd znc -l >> ${log} 2>&1
 echo_progress_done
 
@@ -39,7 +40,10 @@ ZNC
 systemctl enable -q znc
 echo_progress_done
 
-if [[ -t 0 ]]; then
+if [[ -f /home/znc/.znc/configs/znc.conf ]]; then
+    # kept by box remove: its users, networks and certificate stay as they are
+    echo_info "ZNC uses its kept configuration in /home/znc/.znc again"
+elif [[ -t 0 ]]; then
     echo_warn "ZNC configuration will now run. Please answer the following prompts"
     sleep 5
     sudo -H -u znc znc --makeconf

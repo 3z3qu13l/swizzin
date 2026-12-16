@@ -41,31 +41,35 @@ _nginx() {
 # _add_master: writes the master's config and login, then starts their shinkro
 _add_master() {
     echo_progress_start "Enabling shinkro for $user"
+    # a config kept by box remove, with its database and the account in it, is used again as it is
+    if _as_user "$user" test -f "/home/$user/.config/shinkro/config.toml"; then
+        echo_info "shinkro of $user uses its kept settings and database again"
+        port=$(_user_conf_port "$user" "/home/$user/.config/shinkro/config.toml" Port)
+    else
+        # get random available port
+        port=$(port 10000 12000)
 
-    # get random available port
-    port=$(port 10000 12000)
+        # generate sessionSecret (32 character hex string)
+        sessionSecret="$(head /dev/urandom | tr -dc A-Fa-f0-9 | head -c32)"
 
-    # generate sessionSecret (32 character hex string)
-    sessionSecret="$(head /dev/urandom | tr -dc A-Fa-f0-9 | head -c32)"
+        # generate encryptionKey (64 character hex string)
+        encryptionKey="$(head /dev/urandom | tr -dc A-Fa-f0-9 | head -c64)"
 
-    # generate encryptionKey (64 character hex string)
-    encryptionKey="$(head /dev/urandom | tr -dc A-Fa-f0-9 | head -c64)"
+        # behind nginx from its first start: nginx/shinkro.sh only moves a shinkro installed before nginx
+        host=0.0.0.0
+        [[ -f /install/.nginx.lock ]] && host=127.0.0.1
 
-    # behind nginx from its first start: nginx/shinkro.sh only moves a shinkro installed before nginx
-    host=0.0.0.0
-    [[ -f /install/.nginx.lock ]] && host=127.0.0.1
+        _as_user "$user" mkdir -p "/home/$user/.config/shinkro/"
 
-    _as_user "$user" mkdir -p "/home/$user/.config/shinkro/"
+        # Run shinkro setup to create config, DB, and admin user; the password on its command line is a throwaway one,
+        # every local account can read it there
+        _as_user "$user" /usr/bin/shinkro setup --config="/home/$user/.config/shinkro" --username="$user" --password="$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 16)" >> "$log" 2>&1 || {
+            echo_error "Failed to execute shinkro setup command"
+            exit 1
+        }
 
-    # Run shinkro setup to create config, DB, and admin user; the password on its command line is a throwaway one,
-    # every local account can read it there
-    _as_user "$user" /usr/bin/shinkro setup --config="/home/$user/.config/shinkro" --username="$user" --password="$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 16)" >> "$log" 2>&1 || {
-        echo_error "Failed to execute shinkro setup command"
-        exit 1
-    }
-
-    # Update config with our custom values (port, secrets, etc.)
-    _as_user "$user" tee "/home/$user/.config/shinkro/config.toml" > /dev/null << CFG
+        # Update config with our custom values (port, secrets, etc.)
+        _as_user "$user" tee "/home/$user/.config/shinkro/config.toml" > /dev/null << CFG
 Host = "${host}"
 Port = ${port}
 BaseUrl = "/shinkro/"
@@ -77,6 +81,7 @@ LogMaxSize = 50
 LogMaxBackups = 3
 CheckForUpdates = true
 CFG
+    fi
 
     shinkro_set_password "$user" "$(_get_user_password "$user")" || {
         echo_error "Failed to set the shinkro password of $user (see $log)"

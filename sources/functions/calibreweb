@@ -1,6 +1,10 @@
 #!/bin/bash
 # calibre-web: the password of its admin account in app.db, and kepubify for its Kobo conversion
 
+# where box remove keeps app.db (users, shelves, settings), root's only, for the next install
+# shellcheck disable=SC2034 # read by the scripts that source this file
+calibreweb_kept=/opt/calibreweb-app.db.kept
+
 # calibreweb_set_admin <library>: sets the password of calibre-web's admin to the one on stdin, hashed as calibre-web
 # does, and its library folder when <library> is not empty. As the calibreweb account; calibre-web must be stopped:
 # it writes its settings back from memory. Its password rules (8 characters with a digit, a lower and an upper case
