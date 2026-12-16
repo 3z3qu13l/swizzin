@@ -69,6 +69,7 @@ le_uninstall
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 rm -f "$nginx_restart_dropin"
+nginx_f2b_jail_remove
 rmdir --ignore-fail-on-non-empty "${nginx_restart_dropin%/*}" 2> /dev/null
 systemctl daemon-reload
 # rm would empty the profiles through the mount

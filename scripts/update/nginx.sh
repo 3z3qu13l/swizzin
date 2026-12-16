@@ -127,6 +127,8 @@ function update_nginx() {
     fi
 
     _nginx_http2_on
+    # servers installed before the jail
+    nginx_f2b_jail_write
 
     if [[ $(_nginx_conf_sum /etc/php) != "$php_before" ]]; then
         echo_progress_start "Restarting php-fpm"

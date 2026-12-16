@@ -2,10 +2,66 @@
 # nginx helpers: HTTPS listen lines with HTTP/2 in the form the installed nginx expects, its systemd restart policy,
 # the default site and snippets box install and box upgrade nginx write, whether a script changed the config of an
 # app behind it, whether an app still listens on every address, whether nginx accepts its config, the head of an
-# app's server block on its own HTTPS port
+# app's server block on its own HTTPS port, the fail2ban jail that bans wrong site passwords
 
 # read before systemctl edit's override.conf, which keeps the admin's own settings on top
 nginx_restart_dropin=/etc/systemd/system/nginx.service.d/10-swizzin-restart.conf
+# an admin's swizzin-nginx.local (or jail.local) next to it overrides it
+nginx_f2b_jail=/etc/fail2ban/jail.d/swizzin-nginx.conf
+
+# nginx_f2b_jail_write: has fail2ban ban for 1 hour an address that gives a wrong site password (nginx's basic auth)
+# 5 times in 10 minutes, from nginx's ports (80, 443, 8444 and the 10001-32001 range of apps on their own HTTPS port)
+# but never SSH's, and never the server's own addresses. Rewrites the jail and reloads fail2ban only when the jail
+# differs; warns when fail2ban is not installed or not running
+function nginx_f2b_jail_write() {
+    local conf ports ssh_port
+    if [[ ! -d ${nginx_f2b_jail%/*} ]]; then
+        echo_warn "fail2ban is not installed: wrong site passwords are not banned"
+        return 0
+    fi
+    # a banned address must keep SSH to lift a ban, also when SSH was moved into the apps' range
+    ports=10001:32001
+    ssh_port=$(sshd -T 2> /dev/null | awk '$1 == "port" {print $2; exit}')
+    if [[ $ssh_port =~ ^[0-9]+$ ]] && ((ssh_port >= 10001 && ssh_port <= 32001)); then
+        ports=
+        ((ssh_port > 10001)) && ports="10001:$((ssh_port - 1)),"
+        ((ssh_port < 32001)) && ports+="$((ssh_port + 1)):32001"
+        ports=${ports%,}
+    fi
+    # nginx logs the wrong passwords at the error level; a request without one, a browser's first, is not logged
+    conf=$(
+        cat << JAIL
+# Written by swizzin (box install nginx, box update). Your changes go in swizzin-nginx.local, which overrides it
+[nginx-http-auth]
+enabled = true
+backend = auto
+logpath = /var/log/nginx/error.log
+port = http,https,8444,${ports}
+maxretry = 5
+findtime = 10m
+bantime = 1h
+ignoreself = true
+JAIL
+    )
+    [[ $(cat "$nginx_f2b_jail" 2> /dev/null) == "$conf" ]] && return 0
+    printf '%s\n' "$conf" > "$nginx_f2b_jail"
+    if systemctl -q is-active fail2ban; then
+        # shellcheck disable=SC2154 # log is exported by globals.sh
+        fail2ban-client reload >> "$log" 2>&1 || echo_warn "fail2ban did not reload its config, see $log"
+    else
+        echo_warn "fail2ban is not running: wrong site passwords are banned once it starts"
+    fi
+}
+
+# nginx_f2b_jail_remove: deletes that jail, which would stop fail2ban starting once nginx's log is gone, and reloads
+# fail2ban when it runs
+function nginx_f2b_jail_remove() {
+    [[ -f $nginx_f2b_jail ]] || return 0
+    rm -f "$nginx_f2b_jail"
+    if systemctl -q is-active fail2ban; then
+        fail2ban-client reload >> "$log" 2>&1 || echo_warn "fail2ban did not reload its config, see $log"
+    fi
+}
 
 # nginx_unit_restart: lets systemd start nginx again after a crash (Debian's unit has no Restart=), at most 5 times in a minute.
 # Read at the daemon-reload, running nginx keeps running
