@@ -24,6 +24,7 @@ fi
 if ask_purge dispatcharr "Delete Dispatcharr's database, recordings and files in ${datadir}?"; then
     purge=yes
     rm_as_user "$user" "$datadir"
+    rm -f "$dispatcharr_xc_file"
     if command -v psql > /dev/null; then
         runuser -u postgres -- dropdb --if-exists "$dispatcharr_db" >> "$log" 2>&1 || echo_warn "Could not drop the PostgreSQL database ${dispatcharr_db} (see $log)"
         # the master's role only if the install created it, and unless it owns something else

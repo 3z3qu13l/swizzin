@@ -203,6 +203,12 @@ if ! dispatcharr_set_password "$user" "$pass"; then
     echo_error "Could not create the Dispatcharr account (see $log)"
     exit 1
 fi
+# the master's playlist and guide links, as the M3U and EPG ones close below
+dispatcharr_xc_password "$user" || echo_warn "Could not set the Dispatcharr XC password of ${user} (see $log)"
+if ! dispatcharr_close_m3u_epg; then
+    echo_error "Could not close Dispatcharr's M3U and EPG links to local networks (see $log)"
+    exit 1
+fi
 echo_progress_done
 
 echo_progress_start "Configuring nginx for Dispatcharr"
@@ -216,6 +222,9 @@ touch /install/.dispatcharr.lock
 
 echo_success "Dispatcharr installed, on https://<your server>:$(dispatcharr_nginx_port)"
 echo_info "Log in with your swizzin master credentials"
-echo_info "Xtream Codes clients log in with a user's XC password. The M3U, EPG and HDHomeRun links need no login from local networks, which include every account and PHP app on this server, and a stream link works from anywhere once known"
-echo_warn "On a shared server, remove the local networks from M3U / EPG in Settings, Network Access, and give players per-user Xtream Codes links"
+echo_info "The M3U, EPG and HDHomeRun links ask no login: they are closed to every address.
+Players use Xtream Codes links instead. A stream link works from anywhere once known"
+echo_info "Your playlist and guide, with your XC password in place of <password> (cat ${dispatcharr_xc_file}, or the one set in Dispatcharr):
+https://<your server>:$(dispatcharr_nginx_port)/get.php?username=${user}&password=<password>&type=m3u_plus
+https://<your server>:$(dispatcharr_nginx_port)/xmltv.php?username=${user}&password=<password>"
 echo_info "A Dispatcharr admin can run code as ${user} (plugins, connect scripts); logs: journalctl -u dispatcharr"

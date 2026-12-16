@@ -22,7 +22,7 @@ fi
 
 # No basic auth: the web interface sends its own Authorization header (a JWT), which basic auth would refuse, and
 # players cannot answer it. Dispatcharr checks its users itself: the interface and API need a login, Xtream Codes
-# clients a user's XC password, and the M3U and EPG links answer local networks only until allowed in its settings
+# clients a user's XC password, and the M3U and EPG links answer no address until allowed in its settings
 cat > "$dispatcharr_nginx_conf" << NGINX
 server {
 ${head}
@@ -43,6 +43,16 @@ ${head}
     proxy_pass http://127.0.0.1:${port};
     proxy_http_version 1.1;
     # live streams: no buffering, no time limit on a long watch
+    proxy_buffering off;
+    proxy_read_timeout 1d;
+    proxy_send_timeout 600s;
+  }
+
+  # Xtream Codes clients put the user's XC password in these addresses: kept out of nginx's access log
+  location ~ ^/(?:(?:get|xmltv|player_api)\.php$|(?:output|live|movie|series|timeshift)/) {
+    access_log off;
+    proxy_pass http://127.0.0.1:${port};
+    proxy_http_version 1.1;
     proxy_buffering off;
     proxy_read_timeout 1d;
     proxy_send_timeout 600s;
