@@ -178,7 +178,7 @@ if [[ -f /install/.transfersh.lock ]]; then
     echo_warn "transfer.sh cannot be reached without nginx: install nginx again, or remove transfer.sh"
 fi
 
-# Netdata stays on 127.0.0.1: it has no login, so on its own port it would show the server's state to anyone
+# Netdata stays on its socket, for nginx only: it has no login, so on a port it would show the server's state to anyone
 if [[ -f /install/.netdata.lock ]]; then
     echo_warn "Netdata cannot be reached without nginx: install nginx again, or remove Netdata"
 fi

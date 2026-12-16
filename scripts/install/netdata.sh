@@ -2,7 +2,7 @@
 # Netdata installer for swizzin
 # Author: liara
 
-# no login of its own: without nginx it would show the server's state to the network
+# no login of its own: it listens on a socket for nginx only, which lets in the master only
 if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "Web server not detected. Install nginx, then install Netdata again."
     exit 1
@@ -21,9 +21,9 @@ echo_progress_done
 
 echo_progress_start "Configuring nginx"
 if ! bash /usr/local/bin/swizzin/nginx/netdata.sh; then
-    # left running, it would show the server's state to the network without a password
+    # left running on its port, it would show the server's state to every local account without a password
     systemctl disable -q --now netdata netdata-updater.timer
-    echo_error "Netdata could not be restricted to 127.0.0.1, so it was stopped and disabled. Fix the cause, then run box install netdata again, or remove it with /usr/libexec/netdata/netdata-uninstaller.sh --yes -f (/opt/netdata/usr/libexec/netdata/netdata-uninstaller.sh for a static install)"
+    echo_error "Netdata could not be restricted to its socket for nginx, so it was stopped and disabled. Fix the cause, then run box install netdata again, or remove it with /usr/libexec/netdata/netdata-uninstaller.sh --yes -f (/opt/netdata/usr/libexec/netdata/netdata-uninstaller.sh for a static install)"
     exit 1
 fi
 systemctl reload nginx

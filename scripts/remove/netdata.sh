@@ -3,6 +3,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/netdata
+. /etc/swizzin/sources/functions/netdata
 
 if [[ -f /usr/libexec/netdata/netdata-uninstaller.sh ]]; then
     /usr/libexec/netdata/netdata-uninstaller.sh --yes --env /etc/netdata/.environment -f >> $log 2>&1 || {
@@ -24,6 +26,7 @@ fi
 # a system account only: never a person who happens to be called netdata
 if uid=$(id -u netdata 2> /dev/null) && ((uid < 1000)); then userdel -f netdata >> "$log" 2>&1; fi
 if getent group netdata > /dev/null; then groupdel netdata >> "$log" 2>&1; fi
-rm -f /etc/nginx/apps/netdata.conf
+rm -f /etc/nginx/apps/netdata.conf "$netdata_tmpfiles"
+rm -rf "${netdata_socket%/*}"
 nginx_reload
 rm -rf /install/.netdata.lock
