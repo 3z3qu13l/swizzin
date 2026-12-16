@@ -13,7 +13,7 @@ systemctl unmask -q netdata.service netdata-updater.timer 2> /dev/null
 
 echo_progress_start "Running netdata install script"
 # shellcheck disable=SC2154 # log is exported by globals.sh
-bash <(curl -Ssf --connect-timeout 10 --max-time 60 https://get.netdata.cloud/kickstart.sh 2>> "$log" || { echo "exit 1"; }) --non-interactive --stable-channel >> "$log" 2>&1 || {
+bash <(curl -Ssf --connect-timeout 10 --max-time 60 https://get.netdata.cloud/kickstart.sh 2>> "$log" || { echo "exit 1"; }) --non-interactive --stable-channel --disable-telemetry >> "$log" 2>&1 || {
     echo_error "Netdata install script failed, see $log"
     exit 1
 }
