@@ -51,8 +51,8 @@ function _install_wg() {
         mkdir /etc/wireguard
     fi
 
-    chown -R root:root /etc/wireguard/
-    chmod -R 700 /etc/wireguard
+    chown root:root /etc/wireguard
+    chmod 700 /etc/wireguard
 
     # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! modprobe wireguard >> $log 2>&1; then
@@ -127,6 +127,8 @@ function _mkconf_wg() {
     echo "$peerpub" | _as_user "$u" tee /home/$u/.wireguard/client/$u.pub > /dev/null
 
     wg_written+=("$(id -u $u)")
+    # it holds the server's private key
+    install -m 600 /dev/null "/etc/wireguard/wg$(id -u "$u").conf"
     cat > "/etc/wireguard/wg$(id -u "$u").conf" << EOWGS
 [Interface]
 Address = ${subnet}1
