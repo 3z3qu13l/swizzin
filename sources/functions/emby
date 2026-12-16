@@ -27,3 +27,57 @@ function emby_finish_wizard() {
     return 1
 }
 export -f emby_finish_wizard
+
+# _emby_call <token> <method> <path> [<json>]: calls Emby's API on 127.0.0.1 with this login token, the JSON as body,
+# and prints the answer; false unless 2xx. The token reaches curl as a config file and the body on stdin, never on its
+# command line
+function _emby_call() {
+    local body=(-o /dev/null)
+    [[ $2 == GET ]] && body=()
+    printf '%s' "$4" | curl -sf --max-time 10 -K <(printf 'header = "X-Emby-Token: %s"\n' "$(_curl_quote "$1")") -X "$2" \
+        -H 'Content-Type: application/json' "${body[@]}" ${4:+--data-binary @-} "http://127.0.0.1:8096/emby$3"
+}
+export -f _emby_call
+
+# emby_remote_filter <off|on>: off (behind nginx) makes Emby refuse every client but 127.0.0.1, nginx's address, and
+# hides the master from its login screens, which then show every account to any visitor; on lets remote clients in
+# again with every private network counted as local, X-Forwarded-For still ignored and the master staying hidden. Through Emby's API as
+# the master, read back: a value Emby rejects in system.xml makes it reset the whole file, first-run wizard included.
+# Applies live, no restart. False when Emby is stopped, the master's login is refused or a value did not stay
+function emby_remote_filter() {
+    local api=http://127.0.0.1:8096/emby user pw login token uid filter conf policy ret=0
+    if [[ $1 == off ]]; then
+        # every visitor through nginx looks local: no sign-in with the in-network easy password
+        filter='.EnableRemoteAccess = false | .LocalNetworkSubnets = ["127.0.0.1/32"] | .ProxyHeaderMode = "None" | .AllowLegacyLocalNetworkPassword = false'
+    else
+        # ProxyHeaderMode stays None: with no proxy left, X-Forwarded-For would only be forged
+        filter='.EnableRemoteAccess = true | .LocalNetworkSubnets = []'
+    fi
+    systemctl -q is-active emby-server || return 1
+    wait_http "$api/System/Info/Public" 120 -f || return 1
+    user=$(_get_master_username)
+    pw=$(_get_user_password "$user")
+    [[ -n $pw ]] || return 1
+    login=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{Username: $n, Pw: .}' |
+        curl -sf --max-time 10 -H 'X-Emby-Authorization: MediaBrowser Client="swizzin", Device="swizzin", DeviceId="swizzin", Version="1"' \
+            -H 'Content-Type: application/json' --data-binary @- "$api/Users/AuthenticateByName") || return 1
+    token=$(jq -r '.AccessToken // empty' <<< "$login")
+    uid=$(jq -r '.User.Id // empty' <<< "$login")
+    [[ -n $token && -n $uid ]] || return 1
+    # the filter changes nothing once the values are set: the same check before and after
+    conf=$(_emby_call "$token" GET /System/Configuration)
+    if ! jq -e "($filter) == . and .IsStartupWizardCompleted" <<< "$conf" > /dev/null 2>&1; then
+        { [[ -n $conf ]] && _emby_call "$token" POST /System/Configuration "$(jq -c "$filter" <<< "$conf")" &&
+            _emby_call "$token" GET /System/Configuration | jq -e "($filter) == . and .IsStartupWizardCompleted" > /dev/null 2>&1; } || ret=1
+    fi
+    if [[ $1 == off ]]; then
+        policy=$(_emby_call "$token" GET "/Users/$uid" | jq -c '.Policy // empty' 2> /dev/null)
+        if [[ $(jq -r '.IsHidden' <<< "$policy" 2> /dev/null) != true ]]; then
+            { [[ -n $policy ]] && _emby_call "$token" POST "/Users/$uid/Policy" "$(jq -c '.IsHidden = true' <<< "$policy")" &&
+                [[ $(_emby_call "$token" GET "/Users/$uid" | jq -r '.Policy.IsHidden' 2> /dev/null) == true ]]; } || ret=1
+        fi
+    fi
+    _emby_call "$token" POST /Sessions/Logout
+    return $ret
+}
+export -f emby_remote_filter

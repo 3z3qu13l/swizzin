@@ -7,5 +7,18 @@ check_service "emby-server" || BAD=true
 check_port "emby" || BAD=true
 check_port_curl "emby" || BAD=true
 check_nginx --open "emby" || BAD=true
+# behind nginx Emby refuses every client but 127.0.0.1 (scripts/nginx/emby.sh). This server's own addresses always count
+# as local to it, so its settings are read instead of a request
+if [[ -f /install/.nginx.lock ]]; then
+    emby_xml=/var/lib/emby/config/system.xml
+    remote=$(xml_value EnableRemoteAccess 2> /dev/null < "$emby_xml")
+    headers=$(xml_value ProxyHeaderMode 2> /dev/null < "$emby_xml")
+    subnets=$(tr -d ' \t\r\n' < "$emby_xml")
+    if [[ $remote != false || $headers != None ||
+        $subnets != *'<LocalNetworkSubnets><string>127.0.0.1/32</string></LocalNetworkSubnets>'* ]]; then
+        echo_warn "Emby answers every address on port 8096, over plain HTTP: run bash /etc/swizzin/scripts/nginx/emby.sh"
+        BAD=true
+    fi
+fi
 
 evaluate_bad "emby"

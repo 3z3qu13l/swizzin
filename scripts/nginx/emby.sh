@@ -19,3 +19,10 @@ location /emby/ {
 }
 EMB
 fi
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/emby
+. /etc/swizzin/sources/functions/emby
+# Emby listens on every address and has no setting to change it: port 8096, plain HTTP, would bypass nginx's HTTPS
+emby_remote_filter off ||
+    echo_warn "Emby still answers every address on port 8096, over plain HTTP: it is stopped, its first-run wizard is not done, or it refused the master's swizzin password (box chpasswd does not change Emby's). Fix that, then run bash /etc/swizzin/scripts/nginx/emby.sh"

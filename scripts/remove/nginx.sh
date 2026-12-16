@@ -604,6 +604,18 @@ if [[ -f /install/.jellyfin.lock ]] && grep -q '<string>127\.0\.0\.1</string>' /
     fi
 fi
 
+# Emby open again to other machines on its own port, with its own login. The master stays hidden from its login screens:
+# its name is typed, as behind nginx
+if [[ -f /install/.emby.lock ]] && grep -qs '<EnableRemoteAccess>false</EnableRemoteAccess>' /var/lib/emby/config/system.xml; then
+    #shellcheck source=sources/functions/emby
+    . /etc/swizzin/sources/functions/emby
+    if emby_remote_filter on; then
+        _now_open Emby "http://<your server>:8096/emby/"
+    else
+        echo_warn "Emby still refuses every machine but this server: it is stopped or it refused the master's swizzin password. Start it, open it through an SSH tunnel (ssh -L 8096:127.0.0.1:8096 <user>@<your server>, then http://127.0.0.1:8096/emby/), and in its Network settings turn on \"Allow remote connections to this Emby Server\" and empty \"LAN networks\""
+    fi
+fi
+
 # Webmin back at the root of its own HTTPS port: it has its own login, an account with sudo
 if [[ -f /install/.webmin.lock ]] && grep -qx 'bind=127.0.0.1' /etc/webmin/miniserv.conf; then
     sed -i -e '/^bind=127\.0\.0\.1$/d' -e '/^sockets=$/d' /etc/webmin/miniserv.conf

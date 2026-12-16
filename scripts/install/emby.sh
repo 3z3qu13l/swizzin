@@ -58,6 +58,10 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx
     echo_progress_done
 else
+    # data kept from an install behind nginx would still refuse every other machine
+    if grep -qs '<EnableRemoteAccess>false</EnableRemoteAccess>' /var/lib/emby/config/system.xml; then
+        emby_remote_filter on || echo_warn "Emby refuses every machine but this server: turn on \"Allow remote connections to this Emby Server\" in its Network settings"
+    fi
     echo_info "Emby will run on port 8096"
 fi
 firststart_online emby-server
