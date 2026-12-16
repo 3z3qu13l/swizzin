@@ -8,6 +8,8 @@
 
 check_service "uptimekuma" || BAD=true
 check_port_curl "$(uptimekuma_port)" || BAD=true
+# its metrics open without a login once "Disable Auth" is ticked in its settings
+check_login_asked "Uptime Kuma" "http://127.0.0.1:$(uptimekuma_port)/metrics" || BAD=true
 if [[ -f /install/.nginx.lock ]]; then
     echo_log_only "Checking if uptimekuma is reachable via nginx"
     curl -sSfk --connect-timeout 10 --max-time 30 "https://127.0.0.1:$(uptimekuma_nginx_port)/" -o /dev/null >> "$log" 2>&1 || {
