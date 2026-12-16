@@ -7,15 +7,7 @@ class Crypt
 
     protected $str;
 
-    // converts bas
-    public static $base64_replace = array(
-        '=' => '_',
-        '/' => '-',
-    );
-
-    protected static $enc_method = 'AES-256-CBC';
-    protected static $enc_key = 'mykey';
-    protected static $enc_control = '/K/';
+    protected static $enc_key = '';
 
 
     public function __construct($str = null)
@@ -39,21 +31,14 @@ class Crypt
 
     public function getEncoded()
     {
-        $encoded = self::encrypt($this->str . self::$enc_control);
-        return self::escapeBase64($encoded);
+        return self::encrypt($this->str);
     }
 
     public static function fromEncoded( $str)
     {
-        $base64 = self::unescapeBase64($str);
-        $decoded = self::decrypt($base64);
+        $decoded = self::decrypt($str);
 
-        $cLen = strlen(self::$enc_control);
-
-        // data integrity check
-        if (substr($decoded, -1 * $cLen) == self::$enc_control) {
-            $decoded = substr($decoded, 0, -1 * $cLen);
-        } else {
+        if ($decoded === false) {
             throw new \Exception('Invalid encoded data');
         }
 
@@ -62,17 +47,7 @@ class Crypt
 
     public static function setEncryptionKey($str)
     {
-        self::$enc_key = $str;
-    }
-
-    public static function escapeBase64($string)
-    {
-        return str_replace(array_keys(self::$base64_replace), array_values(self::$base64_replace), $string);
-    }
-
-    public static function unescapeBase64($string)
-    {
-        return str_replace(array_values(self::$base64_replace), array_keys(self::$base64_replace), $string);
+        self::$enc_key = (string)$str;
     }
 
     public static function randomChars($length = "32") {
@@ -88,39 +63,53 @@ class Crypt
         return $rnd;
     }
 
-    public static function decrypt($value = null)
+    // secretbox takes a 32-byte key: the server key is 32 random characters, a share password any length
+    protected static function key()
     {
-        if (is_null($value)) {
-            return null;
+        // no fallback key: a link sealed with a known key could be forged
+        if (self::$enc_key === '') {
+            throw new \RuntimeException('No share key set');
         }
 
-        $crypttext = base64_decode($value);
-
-
-        $ivlen = openssl_cipher_iv_length(self::$enc_method);
-        /* $iv = openssl_random_pseudo_bytes($ivlen);*/
-        // constant random
-        $iv = substr(md5(__CLASS__), 0, $ivlen);
-        $decrypttext = openssl_decrypt($crypttext, self::$enc_method, self::$enc_key, $options = 0, $iv);
-        $decrypttext = substr($decrypttext, strlen(bin2hex($iv)));
-
-        return $decrypttext;
+        return sodium_crypto_generichash(self::$enc_key, '', SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
     }
 
+    // false for anything this key did not encrypt: a changed byte, a link of the old format, garbage
+    public static function decrypt($value = null)
+    {
+        if (!is_string($value)) {
+            return false;
+        }
+
+        try {
+            $box = sodium_base642bin($value, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+        } catch (\SodiumException $e) {
+            return false;
+        }
+
+        if (strlen($box) < SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES) {
+            return false;
+        }
+
+        return sodium_crypto_secretbox_open(
+            substr($box, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
+            substr($box, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
+            self::key()
+        );
+    }
+
+    // URL-safe base64 of a random nonce and the sealed value: the same file shared twice gives two links
     public static function encrypt($value = null)
     {
         if (is_null($value)) {
             return null;
         }
 
-        $ivlen = openssl_cipher_iv_length(self::$enc_method);
-        /*     $iv = openssl_random_pseudo_bytes($ivlen);*/
-        // constant random
-        $iv = substr(md5(__CLASS__), 0, $ivlen);
-        $value = bin2hex($iv) . $value;
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
 
-        $crypttext = openssl_encrypt($value, self::$enc_method, self::$enc_key, $options = 0, $iv);
-
-        return trim(base64_encode($crypttext));
+        return sodium_bin2base64(
+            $nonce . sodium_crypto_secretbox($value, $nonce, self::key()),
+            SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING
+        );
     }
 }
