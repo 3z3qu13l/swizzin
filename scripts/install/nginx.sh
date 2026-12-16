@@ -143,6 +143,7 @@ else
 fi
 
 restart_php_fpm
+nginx_f2b_jail_write
 
 echo_success "Nginx installed"
 touch /install/.nginx.lock

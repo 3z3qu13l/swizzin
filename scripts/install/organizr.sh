@@ -108,7 +108,7 @@ enabled = true
 port = http,https
 filter = organizr-auth
 logpath = /srv/organizr_db/organizrLoginLog.json
-ignoreip = 127.0.0.1/24
+ignoreself = true
 EOF
 
     fail2ban-client reload >> "$log" 2>&1
