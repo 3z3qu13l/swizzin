@@ -12,7 +12,7 @@ rm_if_exists "${superstation_dir}.new"
 rm_if_exists "${superstation_dir}.old"
 # the profiles, lists and recordings stay unless the master asks; SUPERSTATION_PURGE=yes answers without a question
 datadir=$(_superstation_datadir)
-if [[ $SUPERSTATION_PURGE == yes ]] || { [[ -z $SUPERSTATION_PURGE ]] && ask "Delete Superstation's profiles, lists and recordings in ${datadir}?" N; }; then
+if ask_purge superstation "Delete Superstation's profiles, lists and recordings in ${datadir}?"; then
     rm -f "$datadir".*.bak.tar
     rm_if_exists "$datadir"
 else

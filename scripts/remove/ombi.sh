@@ -9,7 +9,7 @@ fi
 rm -rf /opt/Ombi /opt/Ombi.old /opt/Ombi.new
 
 # its users, requests and settings stay unless the master asks; OMBI_PURGE=yes answers without a question
-if [[ $OMBI_PURGE == yes ]] || { [[ -z $OMBI_PURGE ]] && ask "Delete Ombi's users, requests and settings in /etc/Ombi?" N; }; then
+if ask_purge ombi "Delete Ombi's users, requests and settings in /etc/Ombi?"; then
     rm -rf /etc/Ombi
     # kept with the data, so a new install reuses its uid and can still read them
     if id -u ombi > /dev/null 2>&1; then

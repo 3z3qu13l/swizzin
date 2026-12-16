@@ -7,7 +7,7 @@ readarray -t users < <(_get_user_list)
 # the users' torrents, resume files and stats stay unless the master asks; TRANSMISSION_PURGE=yes answers without a
 # question. The downloads in ~/transmission always stay
 purge=
-if [[ $TRANSMISSION_PURGE == yes ]] || { [[ -z $TRANSMISSION_PURGE ]] && ask "Delete the users' Transmission torrents, resume files and stats in ~/.config/transmission-daemon?" N; }; then
+if ask_purge transmission "Delete the users' Transmission torrents, resume files and stats in ~/.config/transmission-daemon?"; then
     purge=1
 fi
 for u in ${users[@]}; do

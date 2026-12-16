@@ -14,7 +14,7 @@ rm -f "$maintainerr_tmpfiles"
 rm_if_exists "${maintainerr_socket%/*}"
 # the rules, collections and settings stay unless the master asks; MAINTAINERR_PURGE=yes answers without a question
 datadir=$(_maintainerr_datadir)
-if [[ $MAINTAINERR_PURGE == yes ]] || { [[ -z $MAINTAINERR_PURGE ]] && ask "Delete Maintainerr's rules, collections and settings in ${datadir}?" N; }; then
+if ask_purge maintainerr "Delete Maintainerr's rules, collections and settings in ${datadir}?"; then
     rm_as_user "$(_get_master_username)" "$datadir"
 else
     echo_info "Maintainerr's data stays in ${datadir}: a new install uses it again"

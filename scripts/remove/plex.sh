@@ -36,7 +36,7 @@ function _removePlex() {
     rm /etc/default/plexmediaserver > /dev/null 2>&1
     # its library database, metadata and settings stay, with the account that owns them, unless the master asks;
     # PLEX_PURGE=yes answers without a question
-    if [[ $PLEX_PURGE == yes ]] || { [[ -z $PLEX_PURGE ]] && ask "Delete Plex's library database, metadata and settings in /var/lib/plexmediaserver?" N; }; then
+    if ask_purge plex "Delete Plex's library database, metadata and settings in /var/lib/plexmediaserver?"; then
         dpkg --purge plexmediaserver >> "$log" 2>&1
         rm -rf /var/lib/plexmediaserver
         userdel plex > /dev/null 2>&1

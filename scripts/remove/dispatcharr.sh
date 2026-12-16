@@ -21,7 +21,7 @@ if [[ $(swizdb get dispatcharr/data-mountpoint) == yes ]]; then
 fi
 
 # the channels, lists, recordings and database stay unless the master asks; DISPATCHARR_PURGE=yes answers without a question
-if [[ $DISPATCHARR_PURGE == yes ]] || { [[ -z $DISPATCHARR_PURGE ]] && ask "Delete Dispatcharr's database, recordings and files in ${datadir}?" N; }; then
+if ask_purge dispatcharr "Delete Dispatcharr's database, recordings and files in ${datadir}?"; then
     purge=yes
     rm_if_exists "$datadir"
     if command -v psql > /dev/null; then

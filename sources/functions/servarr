@@ -378,13 +378,9 @@ ARRNGINX
 # config and lock. Its database and settings in the master's ~/.config/<App> go only with <APP>_PURGE=yes, or when
 # that variable is empty and the master answers yes
 function servarr_remove() {
-    local app=$1 user var purge
+    local app=$1 user purge=
     user=$(_get_master_username)
-    var=${app^^}_PURGE
-    purge=${!var}
-    if [[ $purge == yes ]] || { [[ -z $purge ]] && ask "Delete ${app^}'s database and settings in /home/${user}/.config/${app^}?" N; }; then
-        purge=yes
-    fi
+    ask_purge "$app" "Delete ${app^}'s database and settings in /home/${user}/.config/${app^}?" && purge=yes
 
     remove_unit "$app"
     rm -rf "/opt/${app^}"
