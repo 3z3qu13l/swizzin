@@ -307,6 +307,7 @@ function _help() {
     echo -e "\t$(basename "$0") [ fix-downloads ] ${bold}username${normal}"
     echo -e "\t$(basename "$0") [ media-access ] ${bold}app${normal} ${bold}folder${normal}"
     echo -e "\t$(basename $0) [ test ] [ ${bold}pkg1${normal} ... ]"
+    echo -e "\t$(basename "$0") status [ --refresh ]"
     echo -e "\t$(basename "$0") logs ${bold}pkg${normal} [ ${bold}username${normal} ] [ -f ] [ -n ${bold}lines${normal} ]"
     echo -e "\t$(basename $0) update [ --dev ]"
     echo -e "\t$(basename $0) [ list | rtx | uninstall ]"
@@ -364,6 +365,9 @@ function _help() {
     printf "${sgformat}" "logs"
     echo -e "Shows the last 100 lines of an installed package's journal, of every user's instance unless a user is given. -f follows it, -n sets the number of lines. Says where the package writes its own log, when it has one" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               Example: box logs qbittorrent friend -f" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo
+    printf "${sgformat}" "status"
+    echo -e "One screen on the server: swizzin's version, each installed package's service, restarts, address, version and last box test, disk, memory and failed services, then the problems found. Exits 0 without a problem, 1 with one, 2 when it cannot read the state. --refresh checks GitHub again for the latest versions, kept 6 hours" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "rtx"
     echo -e "Installs or removes ruTorrent plugins and themes" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
@@ -1044,6 +1048,199 @@ function _logs() {
     journalctl "${args[@]}" -n "$lines" --no-pager "${follow[@]}"
 }
 
+# _status_version <app> <catalog row>: sets version to the app's installed version, with " -> <newer>" when apt or the
+# GitHub release cache (6 hours, checked again when refresh is set) knows a newer one; empty when the catalog cannot
+# tell without running the app. Clears refresh when GitHub does not answer
+function _status_version() {
+    local app=$1 dpkg file json key github apt pkg policy installed="" latest="" cached
+    IFS=$'\037' read -r dpkg file json key github apt <<< "$2"
+    version=""
+    pkg=$apt
+    [[ -z $pkg && -z $github ]] && pkg=$dpkg
+    if [[ -n $pkg ]]; then
+        policy=$(timeout 15 apt-cache policy -- "$pkg" 2> /dev/null)
+        installed=$(awk '$1 == "Installed:" && $2 != "(none)" {print $2}' <<< "$policy")
+        latest=$(awk '$1 == "Candidate:" && $2 != "(none)" {print $2}' <<< "$policy")
+    elif [[ -n $dpkg ]]; then
+        installed=$(dpkg-query -W -f='${Version}' -- "$dpkg" 2> /dev/null)
+    elif [[ -n $file ]]; then
+        # an app's files can sit on a mount that hangs
+        installed=$(timeout 5 head -n 1 -- "$file" 2> /dev/null)
+    elif [[ -n $json ]]; then
+        installed=$(timeout 5 jq -r --arg k "$key" '.[$k] // empty' -- "$json" 2> /dev/null)
+    elif [[ -f /install/.$app.tag ]]; then
+        installed=$(head -n 1 "/install/.$app.tag")
+    fi
+    if [[ -n $github ]]; then
+        if [[ -n $refresh ]]; then
+            if latest=$(github_latest_version "$github"); then
+                swizdb set "latest-version/$app" "$(date +%s) $latest"
+            else
+                echo_warn "GitHub did not answer: the latest versions are not checked again"
+                refresh=""
+            fi
+        fi
+        # dbdir is exported by swizdb
+        if [[ -z $latest ]] && cached=$(cat "$dbdir/latest-version/$app" 2> /dev/null) &&
+            [[ ${cached%% *} =~ ^[0-9]+$ ]] && (($(date +%s) - ${cached%% *} < 21600)); then
+            latest=${cached#* }
+        fi
+    fi
+    installed=${installed//[[:space:]]/}
+    installed=${installed#[vV]}
+    latest=${latest#[vV]}
+    version=${installed:0:30}
+    if [[ -n $installed && -n $latest ]] && dpkg --compare-versions "$latest" gt "$installed" 2> /dev/null; then
+        version+=" -> ${latest:0:30}"
+    fi
+}
+
+# box status [--refresh]: one screen on the server's health, from local reads. Exits 0 without a problem, 1 with one,
+# 2 when it cannot read systemd or /install, or on a usage error
+function _status() {
+    local refresh="" problems=() apps=() failed app units unit insts inst state restarts since down pid active key value st n ts p
+    local web port version test result at line target pct head behind fetched header listening
+    local -A catalog reported
+    case "$2${3:+ $3}" in
+        "") ;;
+        --refresh) refresh=true ;;
+        *)
+            echo_error "Correct usage: box status [--refresh]"
+            exit 2
+            ;;
+    esac
+    #shellcheck source=sources/functions/utils
+    . /etc/swizzin/sources/functions/utils
+    #shellcheck source=sources/functions/units
+    . /etc/swizzin/sources/functions/units
+    if [[ ! -r /install ]] || ! failed=$(timeout 10 systemctl list-units --failed --plain --no-legend 2> /dev/null); then
+        echo_error "Cannot read /install or systemd"
+        exit 2
+    fi
+    bell=false
+
+    head=$(git -C /etc/swizzin rev-parse --short HEAD 2> /dev/null)
+    # from the last fetch: no network
+    behind=$(git -C /etc/swizzin rev-list --count HEAD..origin/master 2> /dev/null)
+    fetched=$(date -r /etc/swizzin/.git/FETCH_HEAD +%F 2> /dev/null)
+    header="swizzin ${head:-unknown}"
+    if [[ ! $behind =~ ^[0-9]+$ ]]; then
+        header+=", origin/master unknown"
+    elif ((behind > 0)); then
+        header+=", $behind commits behind origin/master"
+    else
+        header+=", up to date with origin/master"
+    fi
+    header+=" (fetched ${fetched:-never}), $(_os_distro) $(_os_codename), $(uptime -p)"
+    [[ -f /run/reboot-required ]] && header+=", reboot required"
+    echo_info "$header"
+
+    while IFS=$'\037' read -r app line; do
+        catalog[$app]=$line
+    done < <(catalog_rows '[.version.dpkg, .version.file, .version.json, .version.key, .latest.github, .latest.apt]')
+    listening=$(timeout 10 ss -Hltnp 2> /dev/null)
+    printf '%s%-20s %-12s %8s  %-11s  %-20s %-26s %s%s\n' "$bold" APP STATE RESTARTS SINCE WEB VERSION "LAST TEST" "$normal"
+    mapfile -t apps < <(_get_installed_apps)
+    for app in "${apps[@]}"; do
+        # as box test: not the locks of apps box no longer has
+        [[ -f /etc/swizzin/scripts/tests/$app.sh || -f /etc/swizzin/scripts/install/$app.sh ]] || continue
+        state="-" restarts="" since="" pid="" web="" test=""
+        insts=() down=()
+        mapfile -t units < <(app_units "$app")
+        for unit in "${units[@]}"; do
+            if [[ $unit == *@ ]]; then
+                mapfile -t -O "${#insts[@]}" insts < <(timeout 10 systemctl list-units --all --plain --no-legend "${unit}*.service" 2> /dev/null | awk '{print $1}')
+            else
+                insts+=("$unit")
+            fi
+        done
+        if ((${#units[@]})); then
+            active=0 restarts=0
+            for inst in "${insts[@]}"; do
+                st="" n="" ts="" p=""
+                while IFS='=' read -r key value; do
+                    case $key in
+                        ActiveState) st=$value ;;
+                        NRestarts) n=$value ;;
+                        ActiveEnterTimestamp) ts=$value ;;
+                        MainPID) p=$value ;;
+                    esac
+                done < <(timeout 10 systemctl show -p ActiveState,NRestarts,ActiveEnterTimestamp,MainPID "$inst" 2> /dev/null)
+                [[ $n =~ ^[0-9]+$ ]] && restarts=$((restarts + n))
+                if [[ $st == active ]]; then
+                    active=$((active + 1))
+                    # "Mon 2026-12-15 10:01:02 UTC": 12-15 10:01
+                    [[ -z $since && -n $ts ]] && since=${ts#* } && since=${since:5:11}
+                    pid=$p
+                else
+                    down+=("$inst")
+                    # as systemctl --failed names it
+                    if [[ $inst == *.* ]]; then reported[$inst]=1; else reported[$inst.service]=1; fi
+                fi
+            done
+            # a template no user runs yet (rclone@ after its install) is not a problem
+            if ((${#insts[@]} == 0)); then
+                state=none
+            elif ((${#insts[@]} == 1)); then
+                state=${st:-unknown}
+            else
+                state="$active/${#insts[@]} up"
+                pid=""
+            fi
+            ((${#down[@]})) && problems+=("$app: ${down[*]} not active")
+        fi
+        if [[ -f /etc/nginx/apps/$app.conf ]]; then
+            # /<app>/ rather than an earlier /.well-known/carddav or /flood/api, else the first location
+            web=$(awk -v a="/$app" '$1 == "location" {
+                    l = ($2 == "^~" || $2 == "=") ? $3 : $2
+                    if (first == "") first = l
+                    if (tolower(l) == a || tolower(l) == a "/") { print l; found = 1; exit }
+                }
+                END { if (!found) print first }' "/etc/nginx/apps/$app.conf")
+        fi
+        # its own HTTPS port behind nginx (nginx_own_port), else the port its process listens on
+        if [[ -z $web && -f /install/.nginx.lock ]] && port=$(cat "$dbdir/$app/nginx-port" 2> /dev/null) && _valid_port "$port"; then
+            web=":$port"
+        elif [[ -z $web && $pid =~ ^[1-9][0-9]*$ ]]; then
+            port=$(awk -v p="pid=$pid," 'index($0, p) {n = split($4, a, ":"); print a[n]; exit}' <<< "$listening")
+            web=${port:+:$port}
+        fi
+        _status_version "$app" "${catalog[$app]}"
+        # written by box test
+        if read -r result at 2> /dev/null < "$dbdir/box-test/$app" && [[ $at =~ ^[0-9]+$ ]]; then
+            test="$result $(date -d "@$at" +%m-%d)"
+            [[ $result == fail ]] && problems+=("$app: its last box test failed")
+        fi
+        printf '%-20s %-12s %8s  %-11s  %-20s %-26s %s\n' "$app" "$state" "${restarts:--}" "${since:--}" "${web:--}" "${version:--}" "${test:--}"
+    done
+
+    line=""
+    while read -r target pct; do
+        pct=${pct%\%}
+        line+="$target $pct%  "
+        [[ $pct =~ ^[0-9]+$ ]] && ((pct >= 90)) && problems+=("$target is $pct% full")
+    done < <(timeout 10 df --output=target,pcent / /home 2> /dev/null | tail -n +2 | sort -u)
+    echo
+    printf '%s%-8s%s %s\n' "$bold" Disk "$normal" "${line:-unknown}"
+    printf '%s%-8s%s %s\n' "$bold" Memory "$normal" "$(free -m | awk '$1 == "Mem:" {m = $3 "/" $2 " MB"} $1 == "Swap:" {s = $3 "/" $2 " MB"} END {print "RAM " m ", swap " s}')"
+    line=""
+    while read -r unit _; do
+        [[ -n $unit ]] || continue
+        line+="$unit "
+        [[ -n ${reported[$unit]} ]] || problems+=("$unit failed")
+    done <<< "$failed"
+    printf '%s%-8s%s %s\n' "$bold" Failed "$normal" "${line:-none}"
+    echo
+    if ((${#problems[@]})); then
+        for line in "${problems[@]}"; do
+            echo_warn "$line"
+        done
+        echo_error "${#problems[@]} problem(s)"
+        exit 1
+    fi
+    echo_success "No problem found"
+}
+
 _run_tests() {
     shift
     if [[ -n $1 ]]; then
@@ -1067,15 +1264,19 @@ _run_tests() {
     export log
     touch "$log"
     for item in "${list[@]}"; do
+        result=pass
         if [ -f /etc/swizzin/scripts/tests/"$item".sh ]; then
             echo_log_only "Running test for $item"
-            bash /etc/swizzin/scripts/tests/"$item".sh || BAD="true"
+            bash /etc/swizzin/scripts/tests/"$item".sh || result=fail
 
         else
             echo_log_only "Running default test for $item.\nThis test is likely to fail in case the item is not a standard service+nginx app"
-            bash /etc/swizzin/scripts/tests/_basetest.sh "$item" || BAD="true"
+            bash /etc/swizzin/scripts/tests/_basetest.sh "$item" || result=fail
 
         fi
+        [[ $result == fail ]] && BAD="true"
+        # the last result of each installed app, for box status
+        [[ $item =~ ^[A-Za-z0-9_-]+$ && -f /install/.$item.lock ]] && swizdb set "box-test/$item" "$result $(date +%s)"
     done
 
     if [ "$BAD" == "true" ]; then
@@ -1215,6 +1416,10 @@ case "$1" in
         fi
         _logs "$@"
         exit $?
+        ;;
+    "status")
+        _status "$@"
+        exit 0
         ;;
     "test")
         _run_tests "$@"

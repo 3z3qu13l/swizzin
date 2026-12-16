@@ -4,6 +4,7 @@
 
 ### Added
 - `box logs <app> [<user>] [-f] [-n <lines>]` shows an app's journal without knowing its service name: the units of per-user apps (`qbittorrent@<user>`, every user's or the one given), of apps whose unit has another name (`emby-server`, `plexmediaserver`, `wg-quick@wg<uid>`) and of apps with two (Deluge, Dispatcharr). With swizdash, it also names the app's own log file. Bash completion offers the installed apps (#379).
+- `box status` shows on one screen whether the server is fine: swizzin's commit against `origin/master`, the OS, uptime, reboot required; per installed app its service state (per-user apps as `2/3 up`), restarts, active since, web address, version and last `box test`; disk, memory and failed services; then the problems. It exits `0` without a problem, `1` with one, `2` when it cannot read the state. Versions come from swizdash's catalog when swizdash is installed: apt's lists, or the latest GitHub release kept 6 hours in swizdb, checked again by `box status --refresh`, the only option that uses the network. `box test` now keeps each app's last result in swizdb (`box-test/<app>`) for it (#380).
 
 ### Security
 - The qBittorrent and Deluge builds check the Boost 1.85.0 source archive against its sha256, now kept in swizzin next to the version; a mirror that gives another file is skipped for the next one (#376).
