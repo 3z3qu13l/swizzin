@@ -20,7 +20,7 @@ This is [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), a fork of [swiz
 -   **ruTorrent**: `box rtx` works without svn and with ruTorrent 5; the [club-QuickBox](https://github.com/3z3qu13l/club-QuickBox) theme is installed for each user to pick; peer countries come from DB-IP's free database. There is no `/<user>` XMLRPC location: it let every PHP app behind nginx drive each user's rTorrent. External rTorrent clients (Sonarr, Radarr, autobrr, Transdroid, nzb360) use `https://<host>/rutorrent/plugins/httprpc/action.php` with the user's login.
 -   **Platforms**: Debian 12/13 and Ubuntu 24.04/26.04, on amd64 and arm64 only.
 -   **Ombi**: installs from its GitHub release on every OS, with the previous version and its databases put back when an upgrade does not start. Its apt repository, whose signing key current apt versions refuse, is not used.
--   **New box commands**: `box upgrade --all`, `box uninstall`, `box fix-downloads`, `box media-access`.
+-   **New box commands**: `box upgrade --all`, `box uninstall`, `box fix-downloads`, `box media-access`, `box logs`.
 
 ## What is swizzin?
 Swizzin is a light, modular seedbox solution that can be installed on Debian 12/13 or Ubuntu 24.04/26.04. The QuickBox package repo has been ported over for your installing pleasure.
@@ -161,6 +161,8 @@ Box functions:
 -   test - checks that the given installed packages run and answer (available tests are in scripts/tests)
     -   Usage: `box test qbittorrent`
     -   `--test` added to `install`, `remove`, `upgrade`, `update` or `adduser` (`box install sonarr --test`) runs `box test` on every installed package once the command is done; a `/etc/swizzin/.test.lock` file does it after every command.
+-   logs - shows the last 100 lines of an installed package's journal, without knowing its service name (per-user packages: every user's instance, or the one of the user given). `-f` follows it, `-n <lines>` shows more or fewer lines. When swizdash is installed, it also says where the package writes its own log.
+    -   Usage: `box logs qbittorrent`, `box logs qbittorrent friend -f`, `box logs sonarr -n 500`
 -   rtx - starts the r(u)Torrent extras management interface (`rtx` alone will also do)
     -   Usage: `box rtx` or `rtx`
 -   uninstall - removes every installed package (most removals ask before deleting the app's data), nginx last, then swizzin itself. The users, their homes and files, and the packages swizzin installs for itself (sudo, git, curl, fail2ban...) stay: it lists them at the end. Run it in a terminal over SSH.

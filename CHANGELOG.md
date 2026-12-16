@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- `box logs <app> [<user>] [-f] [-n <lines>]` shows an app's journal without knowing its service name: the units of per-user apps (`qbittorrent@<user>`, every user's or the one given), of apps whose unit has another name (`emby-server`, `plexmediaserver`, `wg-quick@wg<uid>`) and of apps with two (Deluge, Dispatcharr). With swizdash, it also names the app's own log file. Bash completion offers the installed apps (#379).
+
 ### Security
 - The qBittorrent and Deluge builds check the Boost 1.85.0 source archive against its sha256, now kept in swizzin next to the version; a mirror that gives another file is skipped for the next one (#376).
 - `box install nextcloud` checks the server archive against the `.sha256` file Nextcloud publishes next to it (`release_sum_ok`) before extracting it (#376).

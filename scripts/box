@@ -307,6 +307,7 @@ function _help() {
     echo -e "\t$(basename "$0") [ fix-downloads ] ${bold}username${normal}"
     echo -e "\t$(basename "$0") [ media-access ] ${bold}app${normal} ${bold}folder${normal}"
     echo -e "\t$(basename $0) [ test ] [ ${bold}pkg1${normal} ... ]"
+    echo -e "\t$(basename "$0") logs ${bold}pkg${normal} [ ${bold}username${normal} ] [ -f ] [ -n ${bold}lines${normal} ]"
     echo -e "\t$(basename $0) update [ --dev ]"
     echo -e "\t$(basename $0) [ list | rtx | uninstall ]"
     echo
@@ -359,6 +360,10 @@ function _help() {
     printf "${sgformat}" "test"
     echo -e "Checks that the given installed packages, or all of them, run and answer" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               Example: box test qbittorrent" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo
+    printf "${sgformat}" "logs"
+    echo -e "Shows the last 100 lines of an installed package's journal, of every user's instance unless a user is given. -f follows it, -n sets the number of lines. Says where the package writes its own log, when it has one" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "               Example: box logs qbittorrent friend -f" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "rtx"
     echo -e "Installs or removes ruTorrent plugins and themes" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
@@ -982,6 +987,63 @@ function _media_access() {
     fi
 }
 
+# box logs <app> [<user>] [-f] [-n <lines>]: the journal of the app's units, every user's instance when no user is given
+function _logs() {
+    local app=$2 user="" lines=100 follow=() units=() args=() unit file
+    shift 2
+    while (($#)); do
+        case $1 in
+            -f) follow=(-f) ;;
+            -n)
+                if [[ ! $2 =~ ^[0-9]+$ ]]; then
+                    echo_error "-n needs a number of lines"
+                    exit 1
+                fi
+                lines=$2
+                shift
+                ;;
+            *)
+                if [[ -n $user ]]; then
+                    echo_error "Correct usage: box logs <app> [<user>] [-f] [-n <lines>]"
+                    exit 1
+                fi
+                user=$1
+                ;;
+        esac
+        shift
+    done
+    if [[ ! $app =~ ^[A-Za-z0-9_-]+$ || ! -f /install/.$app.lock ]]; then
+        echo_error "$app is not installed"
+        exit 1
+    fi
+    if [[ -n $user ]] && ! _get_user_list | grep -qxF -- "$user"; then
+        echo_error "$user is not a swizzin user"
+        exit 1
+    fi
+    #shellcheck source=sources/functions/units
+    . /etc/swizzin/sources/functions/units
+    mapfile -t units < <(app_units "$app")
+    file=$(catalog_rows '[.paths.log]' | awk -F $'\037' -v a="$app" '$1 == a {print $2}')
+    file=${file//\{user\}/${user:-$(_get_master_username)}}
+    if ((${#units[@]} == 0)); then
+        echo_error "$app has no service, so nothing in the journal${file:+. Its own log: $file}"
+        exit 1
+    fi
+    if [[ -n $user && " ${units[*]} " != *"@ "* ]]; then
+        echo_error "$app runs one instance for every user: box logs $app"
+        exit 1
+    fi
+    for unit in "${units[@]}"; do
+        if [[ $unit == *@ && -z $user ]]; then
+            args+=(-u "${unit}*")
+        else
+            args+=(-u "$(app_unit_for "$unit" "$user")")
+        fi
+    done
+    [[ -n $file ]] && echo_info "$app also writes its own log: $file"
+    journalctl "${args[@]}" -n "$lines" --no-pager "${follow[@]}"
+}
+
 _run_tests() {
     shift
     if [[ -n $1 ]]; then
@@ -1145,6 +1207,14 @@ case "$1" in
     "list")
         _list
         exit 0
+        ;;
+    "logs")
+        if [[ -z $2 ]]; then
+            echo_error "Correct usage: box logs <app> [<user>] [-f] [-n <lines>]"
+            exit 1
+        fi
+        _logs "$@"
+        exit $?
         ;;
     "test")
         _run_tests "$@"

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# units: the systemd units of each app, and what swizdash's catalog knows of it, for box logs and box status
+
+# app_units <app>: prints the app's units, one per line, a template (run as <name>@<user>) ending in @. Nothing for an
+# app without one (ffmpeg, a PHP page). Default: <app>@ or <app>, whichever unit file exists; the others are listed here
+function app_units() {
+    case $1 in
+        btsync) echo resilio-sync ;;
+        deluge) printf '%s\n' deluged@ deluge-web@ ;;
+        delugeweb) echo deluge-web@ ;;
+        dispatcharr) printf '%s\n' dispatcharr dispatcharr-redis ;;
+        emby) echo emby-server ;;
+        plex) echo plexmediaserver ;;
+        quassel) echo quasselcore ;;
+        tailscale) echo tailscaled ;;
+        wireguard) echo wg-quick@ ;;
+        x2go) echo x2goserver ;;
+        *) timeout 10 systemctl list-unit-files --no-legend "$1.service" "$1@.service" 2> /dev/null | awk '{sub(/\.service$/, "", $1); print $1}' ;;
+    esac
+}
+
+# app_unit_for <unit> <user>: a unit of app_units, as the user's instance when it is a template (WireGuard's is named
+# after the user's uid)
+function app_unit_for() {
+    case $1 in
+        wg-quick@) echo "wg-quick@wg$(id -u -- "$2")" ;;
+        *@) echo "$1$2" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+# catalog_rows <jq array>: one line per app of swizdash's catalog (/opt/swizdash/catalog/apps.json), its id then the
+# array's fields, "" when unset, such as '[.paths.log]', separated by \x1f: not a space, so read keeps empty fields.
+# Nothing without swizdash
+function catalog_rows() {
+    [[ -f /opt/swizdash/catalog/apps.json ]] || return 0
+    jq -r ".apps[] | [.id] + ($1 | map(. // \"\" | tostring)) | join(\"\\u001f\")" /opt/swizdash/catalog/apps.json 2> /dev/null
+}
