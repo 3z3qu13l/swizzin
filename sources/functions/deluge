@@ -205,7 +205,7 @@ function dweb_check() {
     sed -i "s|ExecStart=.*|ExecStart=$(command -v deluged || echo /usr/bin/deluged) -d|g" /etc/systemd/system/deluged@.service
     sed -i "s|ExecStart=.*|ExecStart=${deluge_web_bin} -d|g" /etc/systemd/system/deluge-web@.service
     systemctl daemon-reload
-    local dconf new
+    local dconf new hosts local_id others
     for u in ${users[@]}; do
         # deluge-web saves web.conf over the file when it stops, which would undo the default_daemon edit below
         web_active=$(systemctl is-active "deluge-web@${u}")
@@ -216,24 +216,23 @@ function dweb_check() {
         DUDID=$(swizpy swizlogin deluge-host-id)
         DPORT=$(_as_user "$u" grep daemon_port "$dconf/core.conf" | grep -oP '\d+')
 
-        _write_user_file "$u" "$dconf/hostlist.conf" << DHL || echo_warn "Could not write Deluge's host list for $u"
-{
-  "file": 3,
-  "format": 1
-}{
-  "hosts": [
-    [
-      "${DUDID}",
-      "127.0.0.1",
-      ${DPORT},
-      "localclient",
-      "${localpass}"
-    ]
-  ]
-}
-DHL
-        if ! new=$(_as_user "$u" sed "s/\"default_daemon\":.*/\"default_daemon\": \"${DUDID}\",/g" "$dconf/web.conf") ||
-            ! printf '%s\n' "$new" | _write_user_file "$u" "$dconf/web.conf"; then
+        # the local daemon's entry, rewritten only when missing or outdated: the daemons the user added stay
+        hosts=$(_as_user "$u" timeout 5 cat "$dconf/hostlist.conf" 2> /dev/null)
+        local_id=$(SWIZ_PASS=$localpass jq -rs --argjson port "${DPORT:-0}" 'last.hosts[]? | select(.[1] == "127.0.0.1" and .[2] == $port and .[3] == "localclient" and .[4] == $ENV.SWIZ_PASS) | .[0]' <<< "$hosts" 2> /dev/null | head -1)
+        if [[ $local_id =~ ^[0-9a-f]+$ ]]; then
+            DUDID=$local_id
+        elif [[ ! $DPORT =~ ^[0-9]+$ ]]; then
+            echo_warn "Could not read the daemon port of $u in $dconf/core.conf: Deluge's host list and default daemon left as they are"
+            DUDID=
+        else
+            others=$(jq -cs --argjson port "$DPORT" '[last.hosts[]? | select(.[1] != "127.0.0.1" or .[2] != $port)]' <<< "$hosts" 2> /dev/null)
+            # the password reaches jq through the environment, out of the process list
+            SWIZ_PASS=$localpass jq -n --arg id "$DUDID" --argjson port "$DPORT" --argjson others "${others:-[]}" \
+                '{file: 3, format: 1}, {hosts: ([[$id, "127.0.0.1", $port, "localclient", $ENV.SWIZ_PASS]] + $others)}' |
+                _write_user_file "$u" "$dconf/hostlist.conf" || echo_warn "Could not write Deluge's host list for $u"
+        fi
+        if [[ -n $DUDID ]] && { ! new=$(_as_user "$u" sed "s/\"default_daemon\":.*/\"default_daemon\": \"${DUDID}\",/g" "$dconf/web.conf") ||
+            ! printf '%s\n' "$new" | _write_user_file "$u" "$dconf/web.conf"; }; then
             echo_warn "Could not set Deluge's default daemon for $u"
         fi
         if [[ $web_active == active ]]; then
