@@ -307,19 +307,45 @@ function release_restore() {
     done
 }
 
-# release_swap <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...: puts the build in
-# <dir>.new in place of <dir>; the unit, if it runs, stops for the swap only. When the first <file> (relative to the
-# data dir) exists, each one is first copied as the owner to <file>.<old version>.bak, the last copies replaced. The
-# unit then starts again and must pass the function <answers>, else the previous build and the copies are put back,
-# and must answer again. Exits on failure, the previous build left in place or put back
+# release_backup_tar <user> <dir> <archive> <folder>...: as the user, deletes the earlier <dir>.*.bak.tar archives, then
+# archives <dir> to <archive>, private to the user, without these folders of it. False when it fails, the archive deleted
+function release_backup_tar() {
+    local user=$1 dir=$2 archive=$3 f excludes=()
+    shift 3
+    for f in "$@"; do
+        excludes+=("--exclude=./$f")
+    done
+    _as_user "$user" rm -f -- "$dir".*.bak.tar
+    # shellcheck disable=SC2016 # $1 and $2 are the inner shell's arguments
+    _as_user "$user" sh -c 'umask 077 && dir=$1 archive=$2 && shift 2 && exec tar -C "$dir" "$@" -cf "$archive" .' \
+        sh "$dir" "$archive" "${excludes[@]}" >> "$log" 2>&1 && return 0
+    _as_user "$user" rm -f -- "$archive"
+    return 1
+}
+
+# release_swap [--tar] <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...: puts the
+# build in <dir>.new in place of <dir>; the unit, if it runs, stops for the swap only. When the first <file> (relative
+# to the data dir) exists, each one is first copied as the owner to <file>.<old version>.bak, the last copies replaced;
+# with --tar, the whole data dir is archived instead to <data dir>.<old version>.bak.tar without the other <file>s
+# (folders too big to copy: recordings, caches), and extracted back over it. The unit then starts again and must pass
+# the function <answers>, else the previous build and the copies are put back, and must answer again. Exits on
+# failure, the previous build left in place or put back
 function release_swap() {
-    local name=$1 unit=$2 dir=$3 version=$4 old_version=$5 answers=$6 user=$7 datadir=$8 backup='' failed active=''
+    local tar=''
+    [[ $1 == --tar ]] && tar=1 && shift
+    local name=$1 unit=$2 dir=$3 version=$4 old_version=$5 answers=$6 user=$7 datadir=$8 backup='' failed='' active=''
     shift 8
     systemctl -q is-active "$unit" && active=1 && systemctl stop "$unit"
     # the new version migrates the data on its first start: the last version's copy stays next to it
     if [[ -f $datadir/$1 ]]; then
         backup="${old_version:-old}.bak"
-        if ! release_backup "$user" "$datadir" "$backup" "$@"; then
+        if [[ -n $tar ]]; then
+            backup="${datadir}.${backup}.tar"
+            release_backup_tar "$user" "$datadir" "$backup" "${@:2}" || failed=1
+        else
+            release_backup "$user" "$datadir" "$backup" "$@" || failed=1
+        fi
+        if [[ -n $failed ]]; then
             rm -rf "${dir}.new"
             [[ -n $active ]] && systemctl start "$unit"
             echo_error "Could not back up the ${name} data, nothing changed"
@@ -352,10 +378,17 @@ function release_swap() {
                 echo_error "${name} ${version} did not start, and the previous version could not be put back: it is in ${dir}.old"
                 exit 1
             fi
-            failed=$(release_restore "$user" "$datadir" "$backup" "$@")
-            if [[ -n $failed ]]; then
-                echo_error "${name} ${version} did not start; ${old_version} is back, stopped, but these files could not be restored:${failed}. Copy each ${datadir}/<file>.${backup} over it as ${user}, then systemctl start ${unit}"
-                exit 1
+            if [[ -n $tar ]]; then
+                if ! _as_user "$user" tar -C "$datadir" -xf "$backup" >> "$log" 2>&1; then
+                    echo_error "${name} ${version} did not start; ${old_version} is back, stopped, but its data could not be restored. Extract ${backup} into ${datadir} as ${user}, then systemctl start ${unit}"
+                    exit 1
+                fi
+            else
+                failed=$(release_restore "$user" "$datadir" "$backup" "$@")
+                if [[ -n $failed ]]; then
+                    echo_error "${name} ${version} did not start; ${old_version} is back, stopped, but these files could not be restored:${failed}. Copy each ${datadir}/<file>.${backup} over it as ${user}, then systemctl start ${unit}"
+                    exit 1
+                fi
             fi
             systemctl start "$unit"
             if "$answers"; then
