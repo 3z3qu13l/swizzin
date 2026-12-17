@@ -24,11 +24,12 @@ function quota_sudoers() {
     local who=(www-data) w rules defaults=()
     # ruTorrent's own account, as swizzin created it: its diskspace plugin calls quota at every refresh
     if [[ -f /install/.rutorrent.account && $(id -u rutorrent 2> /dev/null) == "$(< /install/.rutorrent.account)" ]]; then who+=(rutorrent); fi
-    rules="Cmnd_Alias   QUOTA = /usr/bin/quota
+    # the only call: ruTorrent's diskspace plugin, quota -wu <user>
+    rules="Cmnd_Alias   QUOTA = /usr/bin/quota -wu *
 "
     for w in "${who[@]}"; do
         rules+="
-$w     ALL = (ALL) NOPASSWD: QUOTA"
+$w     ALL = (root) NOPASSWD: QUOTA"
         defaults+=("Defaults:$w !logfile" "Defaults:$w !syslog" "Defaults:$w !pam_session")
     done
     # keep the web server's frequent sudo calls out of the auth log where sudo allows it

@@ -64,6 +64,7 @@
 - `box adduser` and `box chpasswd` no longer pass a generated password to whiptail as an argument, where every account on the server could read it in the process list: it is shown from a file only root can read.
 - Web logins (`/etc/htpasswd`, `/etc/htpasswd.d/*`) are stored with SHA-512 crypt instead of apr1-MD5, which is quick to crack; the master's line is also their SSH and sudo password. `box update` rewrites the existing lines from each user's stored password, only where it still matches: a line set by hand stays as it is, `box chpasswd <user>` rewrites it.
 - Messages print file and user names as they are: a `\033` in a name a user chose was turned into a code for the terminal of root. Only `\n` and `\t` are still read in messages.
+- The sudo rules swizzin writes run their commands as root only, where they allowed any account, and the web server's quota rule allows `quota -wu <user>` only, the call of ruTorrent's disk space plugin. `box update` writes the existing rules again, through visudo, where they still have the old form.
 
 ### Fixed
 - `box upgrade calibre` restarts the Calibre content server, which kept running the old code.

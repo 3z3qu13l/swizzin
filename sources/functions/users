@@ -272,7 +272,7 @@ function _write_user_sudoers() {
 ' | tr a-f A-F)"
     _install_sudoers "$user" "Cmnd_Alias   ${alias} = /bin/systemctl stop flood@${user}, /bin/systemctl restart flood@${user}, /bin/systemctl start flood@${user}, /bin/systemctl start rtorrent@${user}, /bin/systemctl stop rtorrent@${user}, /bin/systemctl restart rtorrent@${user}, /bin/systemctl start deluged@${user}, /bin/systemctl stop deluged@${user}, /bin/systemctl restart deluged@${user}, /bin/systemctl start deluge-web@${user}, /bin/systemctl stop deluge-web@${user}, /bin/systemctl restart deluge-web@${user}, /bin/systemctl start qbittorrent@${user}, /bin/systemctl stop qbittorrent@${user}, /bin/systemctl restart qbittorrent@${user}, /bin/systemctl start transmission@${user}, /bin/systemctl stop transmission@${user}, /bin/systemctl restart transmission@${user}, /bin/systemctl start autobrr@${user}, /bin/systemctl stop autobrr@${user}, /bin/systemctl restart autobrr@${user}, /bin/systemctl start qui@${user}, /bin/systemctl stop qui@${user}, /bin/systemctl restart qui@${user}, /usr/local/bin/swizzin/box chpasswd ${user}, /usr/local/bin/swizzin/box fix-downloads ${user}
 
-${user}     ALL = (ALL) NOPASSWD: ${alias}" || {
+${user}     ALL = (root) NOPASSWD: ${alias}" || {
         echo_error "The sudo rule for $user is invalid and was not installed"
         return 1
     }
