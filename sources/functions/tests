@@ -81,7 +81,7 @@ _curl_nginx() {
 }
 
 # set_up_for <app> <user> <file>: true when the file the app's install writes for this user exists (checked as the user),
-# else logs that the user is skipped: the app was never set up for them, or their setup failed. The master is never
+# else warns that the user is skipped: the app was never set up for them, or their setup failed. The master is never
 # skipped: the install always sets the app up for them, so without the file the test fails (sets BAD), and a test whose
 # every instance is missing cannot pass
 set_up_for() {
@@ -91,7 +91,7 @@ set_up_for() {
         BAD=true
         return 1
     fi
-    echo_log_only "$1 is not set up for $2, skipping"
+    echo_warn "$1 is not set up for $2, skipped: $3 is missing"
     return 1
 }
 
