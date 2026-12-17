@@ -6,15 +6,19 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-# ombi_github_service: the ombi account, /etc/Ombi for its data, the service
+# ombi_github_service: the ombi account and group, /etc/Ombi for its data, the service. Fails with an error, the unit
+# left as it was, when the account, its group or the folder cannot be set up
 function ombi_github_service() {
-    adduser --system --disabled-password --disabled-login --home /var/empty --no-create-home --quiet --group ombi
-    if [[ ! -d /etc/Ombi ]]; then
-        mkdir -p /etc/Ombi
-        chown ombi:nogroup /etc/Ombi
+    # an account from Ombi's old apt package may have nogroup as its group: its own group is made its primary one
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    if ! { id -u ombi > /dev/null 2>&1 || adduser --system --disabled-password --disabled-login --home /var/empty --no-create-home --quiet --group ombi >> "$log" 2>&1; } ||
+        ! { getent group ombi > /dev/null || addgroup --system --quiet ombi >> "$log" 2>&1; } ||
+        ! { [[ $(id -gn ombi) == ombi ]] || usermod -g ombi ombi >> "$log" 2>&1; } ||
+        # its databases hold the API keys of Plex and the *arr apps: its own group, not nogroup, which other services share
+        ! mkdir -p /etc/Ombi || ! chown ombi:ombi /etc/Ombi || ! chmod 750 /etc/Ombi; then
+        echo_error "Could not set up the ombi account, its group or /etc/Ombi, see $log"
+        return 1
     fi
-    # its databases hold the API keys of Plex and the *arr apps
-    chmod 750 /etc/Ombi
     # a vendor unit: the ombi.service.d/override.conf of install/ and nginx/ombi.sh applies on top
     mkdir -p /usr/local/lib/systemd/system
     cat > /usr/local/lib/systemd/system/ombi.service << UNIT
@@ -24,7 +28,7 @@ After=network-online.target
 
 [Service]
 User=ombi
-Group=nogroup
+Group=ombi
 WorkingDirectory=/opt/Ombi/
 ExecStart=/opt/Ombi/Ombi --storage /etc/Ombi/
 Type=simple
@@ -78,9 +82,12 @@ function _ombi_fetch() {
 # Exits on failure, the current version left in place, or put back with its databases when the new one does not answer
 function ombi_github_upgrade() {
     _ombi_fetch || exit 1
-    ombi_github_service
+    if ! ombi_github_service; then
+        rm -rf "$ombi_tmp"
+        exit 1
+    fi
     # Ombi writes the base URL into its index.html when it starts
-    chown ombi:nogroup "$ombi_tmp/new/ClientApp/dist/browser/index.html"
+    chown ombi:ombi "$ombi_tmp/new/ClientApp/dist/browser/index.html"
     rm -rf /opt/Ombi.new
     if ! mv "$ombi_tmp/new" /opt/Ombi.new; then
         rm -rf "$ombi_tmp" /opt/Ombi.new

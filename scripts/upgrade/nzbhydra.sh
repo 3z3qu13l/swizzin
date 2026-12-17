@@ -27,34 +27,8 @@ fi
 # nzbhydra2.old: kept by an upgrade that did not start, installed again
 if [[ -z $localversion || -d /opt/nzbhydra2.old ]] || dpkg --compare-versions ${localversion#v} lt ${latestversion#v}; then
     echo_progress_start "Upgrading NZBHydra to ${latestversion}"
-    # downloaded first, so a failed download leaves the current install in place
-    archive=$(mktemp) || exit 1
-    tmp_cleanup_add "$archive"
-    wget --timeout=30 --tries=3 -O "$archive" ${latest} >> ${log} 2>&1 || {
-        echo_error "Failed to download NZBHydra ${latestversion}"
-        exit 1
-    }
-    release_digest_ok "$archive" "$latest" || {
-        echo_error "The NZBHydra ${latestversion} download did not pass its sha256 check, see ${log}"
-        exit 1
-    }
-    unzip -tq "$archive" >> ${log} 2>&1 || {
-        echo_error "The downloaded NZBHydra archive is corrupt"
-        exit 1
-    }
     # extracted next to the current install, which keeps running until the swap
-    rm -rf /opt/nzbhydra2.new
-    mkdir /opt/nzbhydra2.new
-    unzip "$archive" -d /opt/nzbhydra2.new >> ${log} 2>&1 || {
-        rm -rf /opt/nzbhydra2.new
-        echo_error "Failed to extract NZBHydra ${latestversion}, the current version is left in place"
-        exit 1
-    }
-
-    chmod +x /opt/nzbhydra2.new/core /opt/nzbhydra2.new/nzbhydra2wrapperPy3.py
-    echo "$latestversion" > /opt/nzbhydra2.new/.swizzin_version
-    chown -R ${username}: /opt/nzbhydra2.new
-
+    nzbhydra_fetch "$latest" "$latestversion" "$username" || exit 1
     echo_progress_done "Downloaded"
 
     # the new version migrates its database on its first start

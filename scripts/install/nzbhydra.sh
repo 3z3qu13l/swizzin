@@ -19,6 +19,8 @@ esac
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nzbhydra
+. /etc/swizzin/sources/functions/nzbhydra
 
 username=$(_get_master_username)
 
@@ -31,26 +33,13 @@ if [[ -z $latest ]]; then
 fi
 latestversion=$(echo $latest | grep -oP 'v\d+\.\d+\.\d+')
 echo_progress_start "Installing NZBHydra ${latestversion}"
-cd /opt || exit 1
-mkdir nzbhydra2
-cd nzbhydra2 || exit 1
-wget --timeout=30 --tries=3 -O nzbhydra2.zip ${latest} >> ${log} 2>&1 || {
-    echo_error "Could not download NZBHydra, see ${log}"
+nzbhydra_fetch "$latest" "$latestversion" "$username" || exit 1
+# a folder left by an install that failed is replaced, its service stopped if it started
+systemctl stop -q nzbhydra 2> /dev/null
+if ! rm -rf /opt/nzbhydra2 || ! mv /opt/nzbhydra2.new /opt/nzbhydra2; then
+    echo_error "Could not put NZBHydra in /opt/nzbhydra2, see ${log}"
     exit 1
-}
-release_digest_ok nzbhydra2.zip "$latest" || {
-    echo_error "The NZBHydra download did not pass its sha256 check, see ${log}"
-    exit 1
-}
-unzip nzbhydra2.zip >> ${log} 2>&1 || {
-    echo_error "Could not extract NZBHydra, see ${log}"
-    exit 1
-}
-rm -f nzbhydra2.zip
-
-chmod +x core nzbhydra2wrapperPy3.py
-echo "$latestversion" > /opt/nzbhydra2/.swizzin_version
-chown -R ${username}: /opt/nzbhydra2
+fi
 echo_progress_done
 
 _as_user "${username}" mkdir -p /home/${username}/.config/nzbhydra2 || {
@@ -88,8 +77,6 @@ firststart_offline nzbhydra
 systemctl enable -q --now nzbhydra 2>&1 | tee -a $log
 echo_progress_done "Service installed and nzbhydra started"
 
-#shellcheck source=sources/functions/nzbhydra
-. /etc/swizzin/sources/functions/nzbhydra
 echo_progress_start "Setting the NZBHydra login (the master's)"
 # stopped only once its first start is over
 if ! wait_http http://127.0.0.1:5076 120; then

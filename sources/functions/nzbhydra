@@ -1,10 +1,37 @@
 #!/bin/bash
-# NZBHydra2: its login (basic, the one nginx passes on) in ~/.config/nzbhydra2/nzbhydra.yml of the master, whether it
-# answers
+# NZBHydra2: its release download, its login (basic, the one nginx passes on) in ~/.config/nzbhydra2/nzbhydra.yml of the
+# master, whether it answers
 
 # nzbhydra_config <user>: prints the path of the user's nzbhydra.yml
 function nzbhydra_config() {
     echo "/home/$1/.config/nzbhydra2/nzbhydra.yml"
+}
+
+# nzbhydra_fetch <asset URL> <version> <owner>: downloads and checks (sha256) a release, then unpacks it in
+# /opt/nzbhydra2.new, given to <owner>, next to an install that keeps running. Fails with an error, nothing left behind
+function nzbhydra_fetch() {
+    local archive
+    archive=$(mktemp) || return 1
+    tmp_cleanup_add "$archive"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    if ! wget --timeout=30 --tries=3 -O "$archive" "$1" >> "$log" 2>&1; then
+        echo_error "Could not download NZBHydra ${2}, see ${log}"
+        return 1
+    fi
+    if ! release_digest_ok "$archive" "$1"; then
+        echo_error "The NZBHydra ${2} download did not pass its sha256 check, see ${log}"
+        return 1
+    fi
+    rm -rf /opt/nzbhydra2.new
+    mkdir /opt/nzbhydra2.new
+    if ! unzip -q "$archive" -d /opt/nzbhydra2.new >> "$log" 2>&1; then
+        rm -rf /opt/nzbhydra2.new
+        echo_error "Could not extract NZBHydra ${2}, see ${log}"
+        return 1
+    fi
+    chmod +x /opt/nzbhydra2.new/core /opt/nzbhydra2.new/nzbhydra2wrapperPy3.py
+    echo "$2" > /opt/nzbhydra2.new/.swizzin_version
+    chown -R "${3}": /opt/nzbhydra2.new
 }
 
 # _nzbhydra_answers: waits up to 3 minutes, a database migration included, for NZBHydra to answer on its port. Its
@@ -39,7 +66,6 @@ function nzbhydra_set_login() {
     local user=$1 conf hash obf active ret=0 i
     conf=$(nzbhydra_config "$user")
     if [[ -z $2 ]]; then
-        # shellcheck disable=SC2154 # log is exported by globals.sh
         echo "NZBHydra: no password for ${user}, login left as it is" >> "$log"
         return 1
     fi
