@@ -5,12 +5,14 @@
 #shellcheck source=sources/functions/calibreweb
 . /etc/swizzin/sources/functions/calibreweb
 
+# stopped before anything is deleted, and before app.db is moved: it writes its settings back when it stops
+remove_unit calibreweb
+
 # its users, shelves and settings (app.db) stay unless the master asks; CALIBREWEB_PURGE=yes answers without a
-# question. Stopped first: it writes its settings back when it stops. Moved out, root's, as its folder and account go
+# question. Moved out, root's, as its folder and account go
 if ask_purge calibreweb "Delete calibre-web's users, shelves and settings (/opt/calibreweb/app.db)?"; then
     rm -f "$calibreweb_kept"
 else
-    systemctl stop calibreweb >> "$log" 2>&1
     if [[ -f /opt/calibreweb/app.db && ! -L /opt/calibreweb/app.db ]] && mv /opt/calibreweb/app.db "$calibreweb_kept"; then
         chown root:root "$calibreweb_kept"
         chmod 600 "$calibreweb_kept"
@@ -21,8 +23,6 @@ rm -rf /opt/.venv/calibreweb
 rm -rf /opt/calibreweb
 rm -rf /opt/kepubify
 rm -f /usr/local/bin/kepubify
-
-remove_unit calibreweb
 
 if [[ -f /install/.nginx.lock ]]; then
     rm /etc/nginx/apps/calibreweb.conf
