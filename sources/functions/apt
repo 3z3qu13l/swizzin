@@ -309,6 +309,24 @@ apt_install() {
 }
 export -f apt_install
 
+# apt_install_masked <unit>... -- <apt_install argument>...: runs apt_install with these units masked, so the packages
+# cannot start them (a service on its defaults, with no login), then unmasks them. A mask link it made is also deleted
+# when the script ends (tmp_cleanup_add, sources/functions/utils), should apt stop the script
+apt_install_masked() {
+    local units=() unit
+    while [[ $# -gt 0 && $1 != -- ]]; do
+        units+=("${1}.service")
+        shift
+    done
+    shift
+    for unit in "${units[@]}"; do
+        systemctl mask -q "$unit" >> "$log" 2>&1 && tmp_cleanup_add "/etc/systemd/system/${unit}"
+    done
+    apt_install "$@"
+    systemctl unmask -q "${units[@]}" >> "$log" 2>&1
+}
+export -f apt_install_masked
+
 # apt_install_icu: installs the newest versioned ICU runtime (libicuNN), which .NET apps need; libicu-dev when apt lists none
 apt_install_icu() {
     local icu_pkg

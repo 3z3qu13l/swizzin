@@ -32,12 +32,7 @@ function _sab_answers() {
     _valid_port "$port" || port=8080
     # with no https_port of its own, HTTPS replaces HTTP on the port
     [[ $https == 1 && $https_port == - ]] && scheme=https
-    case $host in
-        - | 0.0.0.0 | ::) host=127.0.0.1 ;;
-        *:*) host="[${host}]" ;;
-    esac
-    [[ $host =~ ^[][0-9A-Za-z.:-]+$ ]] || host=127.0.0.1
-    wait_http "${scheme}://${host}:${port}/" 120 -k && return 0
+    wait_http "$(local_url "$scheme" "$host" "$port")" 120 -k && return 0
     [[ -n $venv_swap && -d /opt/sabnzbd.old && -n $had_ini ]] && _sab_venv_back
     return 1
 }
@@ -45,16 +40,13 @@ function _sab_answers() {
 # _sab_venv_back: puts the copy of the venv made before pip back in its place, by renames: a running SABnzbd is without
 # a venv only between two of them. When that fails, the copy stays out of the exit cleanup, and its path is printed
 function _sab_venv_back() {
-    local i
     venv_swap=
     rm -rf "${venv}.failed"
     if mv "$venv" "${venv}.failed" && mv "$venv_bak" "$venv"; then
         rm -rf "${venv}.failed"
         return 0
     fi
-    for i in "${!tmp_cleanup_paths[@]}"; do
-        [[ ${tmp_cleanup_paths[i]} == "$venv_bak" ]] && unset 'tmp_cleanup_paths[i]'
-    done
+    tmp_cleanup_keep "$venv_bak"
     echo_warn "Could not put back the venv of the previous SABnzbd: it is in ${venv_bak}. Run systemctl stop sabnzbd; rm -rf ${venv} ${venv}.failed; mv ${venv_bak} ${venv}; systemctl start sabnzbd"
     return 1
 }

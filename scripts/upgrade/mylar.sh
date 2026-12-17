@@ -15,13 +15,10 @@ fi
 # Puts the venv copied before pip back in its place. When that fails, the copy stays out of the exit cleanup, and its
 # path is printed
 function _mylar_venv_back() {
-    local i
     if mv /opt/.venv/mylar "$mylar_tmp/failed-venv" && mv "$venv_bak" /opt/.venv/mylar; then
         return 0
     fi
-    for i in "${!tmp_cleanup_paths[@]}"; do
-        [[ ${tmp_cleanup_paths[i]} == "$venv_bak" ]] && unset 'tmp_cleanup_paths[i]'
-    done
+    tmp_cleanup_keep "$venv_bak"
     echo_error "Could not put back the venv of the old Mylar: it is in ${venv_bak}. Run systemctl stop mylar; rm -rf /opt/.venv/mylar; mv ${venv_bak} /opt/.venv/mylar; systemctl start mylar"
     return 1
 }

@@ -23,16 +23,11 @@ function _lounge_answers() {
         console.log((c.https && c.https.enable) ? "https" : "http", c.host || "-", c.port || 9000);' \
         "${lounge_home}/config.js" 2>> "$log")
     _valid_port "$port" || port=9000
-    case $host in
-        unix:*)
-            wait_http http://localhost/ 60 --unix-socket "${host#unix:}"
-            return
-            ;;
-        - | 0.0.0.0 | ::) host=127.0.0.1 ;;
-        *:*) host="[${host}]" ;;
-    esac
-    [[ $host =~ ^[][0-9A-Za-z.:-]+$ ]] || host=127.0.0.1
-    wait_http "${scheme:-http}://${host}:${port}/" 60 -k
+    if [[ $host == unix:* ]]; then
+        wait_http http://localhost/ 60 --unix-socket "${host#unix:}"
+    else
+        wait_http "$(local_url "${scheme:-http}" "$host" "$port")" 60 -k
+    fi
 }
 
 # lounge_download_latest: installs the latest release from npm into ${lounge_dir}.new, as the lounge account, gives
