@@ -4,11 +4,14 @@
 
 #shellcheck source=sources/functions/node_app
 . /etc/swizzin/sources/functions/node_app
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 seerr_dir=/opt/seerr
 seerr_unit=/etc/systemd/system/seerr.service
 # The Node.js npm_install puts in /usr/bin, never an nvm one in root's PATH (see swizdash)
 seerr_node=/usr/bin/node
+# shellcheck disable=SC2034 # read by the scripts that source this file
 seerr_nginx_conf=/etc/nginx/sites-enabled/seerr
 
 function _seerr_datadir() {
@@ -18,11 +21,6 @@ function _seerr_datadir() {
 # Prints the port Seerr listens on, from its unit
 function seerr_port() {
     grep -oP '^Environment=PORT=\K[0-9]+' "$seerr_unit"
-}
-
-# Prints the HTTPS port nginx serves Seerr on, nothing without its server block
-function seerr_nginx_port() {
-    node_app_nginx_port "$seerr_nginx_conf"
 }
 
 # Prints the installed Seerr version, nothing when there is none

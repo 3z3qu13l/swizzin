@@ -12,7 +12,7 @@
 port=$(dispatcharr_port)
 ws_port=$(_dispatcharr_env DISPATCHARR_WS_PORT)
 # kept across box remove nginx, which deletes the site file
-listen_port=$(nginx_own_port dispatcharr "$(dispatcharr_nginx_port)" "$port" "$ws_port" "$(_dispatcharr_env REDIS_PORT)")
+listen_port=$(nginx_own_port dispatcharr "$(nginx_conf_port "$dispatcharr_nginx_conf")" "$port" "$ws_port" "$(_dispatcharr_env REDIS_PORT)")
 
 # a broken server block would take the whole nginx down
 if [[ -z $port || -z $ws_port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then

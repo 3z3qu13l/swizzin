@@ -10,7 +10,7 @@
 
 port=$(superstation_port)
 # kept across box remove nginx, which deletes the site file
-listen_port=$(nginx_own_port superstation "$(superstation_nginx_port)" "$port")
+listen_port=$(nginx_own_port superstation "$(nginx_conf_port "$superstation_nginx_conf")" "$port")
 
 # a broken server block would take the whole nginx down
 if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then

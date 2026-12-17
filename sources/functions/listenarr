@@ -2,6 +2,9 @@
 # Listenarr helpers: install the pinned release in /opt/listenarr, set the master's account
 # https://github.com/Listenarrs/Listenarr
 
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+
 listenarr_dir=/opt/listenarr
 # Listenarr publishes canary prereleases only, several a week, and no releases/latest: box installs this one,
 # and refuses a download that does not match its SHA-256. A new release is installed by updating the three
@@ -11,6 +14,7 @@ listenarr_asset="listenarr-1.11.2-5a7cbab-linux-x64.zip"
 listenarr_sha256="9035b8707e1863e30daed95f42cb5bdd392465074630d7f0a5daef8ecadb175e"
 listenarr_release="https://github.com/Listenarrs/Listenarr/releases/download/v${listenarr_version}-canary/${listenarr_asset}"
 listenarr_unit=/etc/systemd/system/listenarr.service
+# shellcheck disable=SC2034 # read by the scripts that source this file
 listenarr_nginx_conf=/etc/nginx/sites-enabled/listenarr
 
 # Prints the master's Listenarr directory, its content root: settings, database, cache and logs go in its config/
@@ -26,11 +30,6 @@ function listenarr_installed_version() {
 # Prints the port Listenarr listens on, from its unit
 function listenarr_port() {
     grep -oP '^Environment=ASPNETCORE_URLS=http://[^:]+:\K[0-9]+' "$listenarr_unit"
-}
-
-# Prints the HTTPS port nginx serves Listenarr on, nothing without its server block
-function listenarr_nginx_port() {
-    grep -oP 'listen \K[0-9]+' "$listenarr_nginx_conf" 2> /dev/null | head -1
 }
 
 # Installs the pinned release in $listenarr_dir (release_swap): the service, if it runs, stops for the swap only. Exits

@@ -5,11 +5,6 @@
 #shellcheck source=sources/functions/npm
 . /etc/swizzin/sources/functions/npm
 
-# node_app_nginx_port <server block file>: prints the HTTPS port nginx serves the app on, nothing without that file
-function node_app_nginx_port() {
-    grep -oP 'listen \K[0-9]+' "$1" 2> /dev/null | head -1
-}
-
 # node_app_fetch <name> <owner/repo> <tag> <dir>: downloads the source archive of that release and extracts it into
 # <dir>, emptied first, owned by root. Exits on failure, <dir> deleted
 function node_app_fetch() {

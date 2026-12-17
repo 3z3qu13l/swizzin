@@ -4,11 +4,14 @@
 
 #shellcheck source=sources/functions/node_app
 . /etc/swizzin/sources/functions/node_app
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 uptimekuma_dir=/opt/uptimekuma
 uptimekuma_unit=/etc/systemd/system/uptimekuma.service
 # The Node.js npm_install puts in /usr/bin, never an nvm one in root's PATH (see swizdash)
 uptimekuma_node=/usr/bin/node
+# shellcheck disable=SC2034 # read by the scripts that source this file
 uptimekuma_nginx_conf=/etc/nginx/sites-enabled/uptimekuma
 
 function _uptimekuma_datadir() {
@@ -18,11 +21,6 @@ function _uptimekuma_datadir() {
 # Prints the port Uptime Kuma listens on, from its unit
 function uptimekuma_port() {
     grep -oP '^Environment=UPTIME_KUMA_PORT=\K[0-9]+' "$uptimekuma_unit"
-}
-
-# Prints the HTTPS port nginx serves Uptime Kuma on, nothing without its server block
-function uptimekuma_nginx_port() {
-    node_app_nginx_port "$uptimekuma_nginx_conf"
 }
 
 # Uptime Kuma 2 needs Node.js 20.4 or newer, and npm, which Debian's nodejs package lacks

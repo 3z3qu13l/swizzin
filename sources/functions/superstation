@@ -4,11 +4,14 @@
 
 #shellcheck source=sources/functions/node_app
 . /etc/swizzin/sources/functions/node_app
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 superstation_dir=/opt/superstation
 superstation_unit=/etc/systemd/system/superstation.service
 # The Node.js npm_install puts in /usr/bin, never an nvm one in root's PATH (see swizdash)
 superstation_node=/usr/bin/node
+# shellcheck disable=SC2034 # read by the scripts that source this file
 superstation_nginx_conf=/etc/nginx/sites-enabled/superstation
 # the site password, shared with everyone who watches: never a swizzin login, readable by root only
 # shellcheck disable=SC2034 # read by the scripts that source this file
@@ -21,11 +24,6 @@ function _superstation_datadir() {
 # Prints the port Superstation listens on, from its unit
 function superstation_port() {
     grep -oP '^Environment=PORT=\K[0-9]+' "$superstation_unit"
-}
-
-# Prints the HTTPS port nginx serves Superstation on, nothing without its server block
-function superstation_nginx_port() {
-    node_app_nginx_port "$superstation_nginx_conf"
 }
 
 # Superstation needs Node.js 20 or newer, and nothing else from npm

@@ -220,11 +220,11 @@ systemctl enable -q dispatcharr >> "$log" 2>&1
 systemctl restart dispatcharr >> "$log" 2>&1
 touch /install/.dispatcharr.lock
 
-echo_success "Dispatcharr installed, on https://<your server>:$(dispatcharr_nginx_port)"
+echo_success "Dispatcharr installed, on https://<your server>:$(nginx_conf_port "$dispatcharr_nginx_conf")"
 echo_info "Log in with your swizzin master credentials"
 echo_info "The M3U, EPG and HDHomeRun links ask no login: they are closed to every address.
 Players use Xtream Codes links instead. A stream link works from anywhere once known"
 echo_info "Your playlist and guide, with your XC password in place of <password> (cat ${dispatcharr_xc_file}, or the one set in Dispatcharr):
-https://<your server>:$(dispatcharr_nginx_port)/get.php?username=${user}&password=<password>&type=m3u_plus
-https://<your server>:$(dispatcharr_nginx_port)/xmltv.php?username=${user}&password=<password>"
+https://<your server>:$(nginx_conf_port "$dispatcharr_nginx_conf")/get.php?username=${user}&password=<password>&type=m3u_plus
+https://<your server>:$(nginx_conf_port "$dispatcharr_nginx_conf")/xmltv.php?username=${user}&password=<password>"
 echo_info "A Dispatcharr admin can run code as ${user} (plugins, connect scripts); logs: journalctl -u dispatcharr"

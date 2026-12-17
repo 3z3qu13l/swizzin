@@ -6,7 +6,7 @@
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 
-listen_port=$(grep -oP 'listen \K[0-9]+' /etc/nginx/sites-enabled/swizdash 2> /dev/null | head -1)
+listen_port=$(nginx_conf_port /etc/nginx/sites-enabled/swizdash)
 # 8444 the first time, when free; then the port it had before box remove nginx deleted its site file
 if [[ -z $listen_port ]] && ! swizdb get swizdash/nginx-port > /dev/null 2>&1 && ! ss -Htln "sport = :8444" | grep -q .; then
     listen_port=8444

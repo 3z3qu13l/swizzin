@@ -10,7 +10,7 @@
 
 port=$(seerr_port)
 # kept across box remove nginx, which deletes the site file
-listen_port=$(nginx_own_port seerr "$(seerr_nginx_port)" "$port")
+listen_port=$(nginx_own_port seerr "$(nginx_conf_port "$seerr_nginx_conf")" "$port")
 
 master=$(_get_master_username)
 # a broken server block would take the whole nginx down

@@ -1,7 +1,7 @@
 #!/bin/bash
 # nginx helpers: HTTPS listen lines with HTTP/2 in the form the installed nginx expects, its systemd restart policy,
 # the default site and snippets box install and box upgrade nginx write, whether a script changed the config of an
-# app behind it, whether an app still listens on every address, whether nginx accepts its config, the head of an
+# app behind it, the port an app's server block listens on, whether an app still listens on every address, whether nginx accepts its config, the head of an
 # app's server block on its own HTTPS port, the fail2ban jail that bans wrong site passwords, the request limit of the
 # apps' own login pages, the HSTS line of a site with a Let's Encrypt certificate
 
@@ -234,6 +234,11 @@ function nginx_filter_changes() {
     shift 2
     old=$(cd / && runuser -u "$owner" -- timeout 5 cat -- "$file" 2> /dev/null) || return 0
     [[ $(printf '%s\n' "$old" | "$@") != "$old" ]]
+}
+
+# nginx_conf_port <server block file>: prints the first port the file listens on, nothing without that file
+function nginx_conf_port() {
+    grep -oP 'listen \K[0-9]+' "$1" 2> /dev/null | head -1
 }
 
 # nginx_listens_public <port>: succeeds when something listens on this TCP port on another address than 127.0.0.1 or
