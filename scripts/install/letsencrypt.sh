@@ -60,11 +60,6 @@ fi
 
 if [[ ${cf} == yes ]]; then
 
-    if [[ $hostname =~ (\.cf$|\.ga$|\.gq$|\.ml$|\.tk$) ]]; then
-        echo_error "Cloudflare does not support API calls for the following TLDs: cf, .ga, .gq, .ml, or .tk"
-        exit 1
-    fi
-
     if [[ -n $LE_CF_ZONE ]]; then
         LE_CF_ZONEEXISTS=no
     fi
