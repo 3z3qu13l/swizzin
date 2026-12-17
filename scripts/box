@@ -438,12 +438,25 @@ function _adduser() {
         echo_error "Could not create the user ${user} (see $log)"
         exit 1
     fi
-    _write_info "$user" "$pass" /root/"${user}".info
-    chpasswd <<< "${user}:${pass}" >> $log 2>&1
-    _htpasswd_set /etc/htpasswd "$user" <<< "$pass"
+    # the password file only once the system has the password: it makes the user a swizzin user
+    if ! chpasswd <<< "${user}:${pass}" >> $log 2>&1; then
+        echo_error "Could not set the password of ${user} (see $log)"
+        exit 1
+    fi
+    if ! _write_info "$user" "$pass" /root/"${user}".info; then
+        echo_error "Could not write /root/${user}.info"
+        exit 1
+    fi
     mkdir -p /etc/htpasswd.d/
-    _htpasswd_set /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass"
+    _htpasswd_set /etc/htpasswd "$user" <<< "$pass" && _htpasswd_set /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" || webfail=1
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
+    if [[ -n $webfail ]]; then
+        # only the system account stays, which box adduser takes again
+        rm -f /root/"${user}".info /etc/htpasswd.d/htpasswd."${user}"
+        htpasswd -D /etc/htpasswd "$user" >> "$log" 2>&1
+        echo_error "Could not write the web login of ${user} (see $log): run box adduser ${user} again"
+        exit 1
+    fi
 
     if [[ -f /install/.quota.lock ]]; then
         # setdisk asks the size when it gets none: max sets no limit
@@ -492,8 +505,11 @@ function _adduser() {
 
     if [[ -n $SETUP_USER ]]; then
         usermod -a -G sudo "$user"
+        if ! _write_info "$user" "$pass" /root/.master.info; then
+            echo_error "Could not write /root/.master.info"
+            exit 1
+        fi
         rm /root/"$user".info
-        _write_info "$user" "$pass" /root/.master.info
     elif [[ -z $SETUP_USER ]]; then # Only for non-master users, therefore only if this is not coming from setup.sh
         _write_user_sudoers "$user"
     fi
@@ -642,16 +658,23 @@ function _chpasswd() {
     # Flood changes its password only for a caller logged in with the old one, calibre-web's admin only from it
     oldpass=$(_get_user_password "$user")
 
-    master=$(cut -d: -f1 < /root/.master.info)
-    if [[ $user = "$master" ]]; then
-        _write_info "$user" "$pass" /root/.master.info
+    master=$(_get_master_username)
+    # the password files only once the system has the password: nothing is changed when it refuses it
+    if ! chpasswd <<< "${user}:${pass}" >> $log 2>&1; then
+        echo_error "Could not change the system password of $user (see $log)"
+        exit 1
     fi
-    _write_info "$user" "$pass" /root/"${user}".info
-    chpasswd <<< "${user}:${pass}" >> $log 2>&1 || echo_warn "Could not change the system password of $user (see $log)"
+    if [[ $user = "$master" ]] && ! _write_info "$user" "$pass" /root/.master.info; then
+        echo_error "Could not write /root/.master.info"
+        exit 1
+    fi
+    if ! _write_info "$user" "$pass" /root/"${user}".info; then
+        echo_error "Could not write /root/${user}.info"
+        exit 1
+    fi
     _htpasswd_set /etc/htpasswd "$user" <<< "$pass" || webfail=1
     mkdir -p /etc/htpasswd.d/
     _htpasswd_set /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" || webfail=1
-    [[ -n $webfail ]] && echo_warn "Could not change the web password of $user (see $log)"
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
     for app in autobrr bazarr btsync calibrecs calibreweb shinkro deluge dispatcharr emby filebrowserquantum flood gotify jackett jellyfin kavita komga lidarr listenarr lounge medusa mylar navidrome netronome nextcloud notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr superstation syncthing tautulli transmission uptimekuma znc; do
         if [[ -f /install/.${app}.lock ]]; then
@@ -933,9 +956,13 @@ function _chpasswd() {
             esac
         fi
     done
-    echo_success "Password for $user changed"
     pass=""
     unset pass
+    if [[ -n $webfail ]]; then
+        echo_warn "The password of $user is changed, except their web login (see $log): run box chpasswd $user again"
+        exit 1
+    fi
+    echo_success "Password for $user changed"
 }
 
 # A file moved (mv) into a download folder keeps its own permissions, often unreadable by nginx: the
