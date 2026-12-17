@@ -165,7 +165,12 @@ function apt_install_deluge() {
         apt_remove --purge '^deluge.*'
     fi
 
+    # masked while apt installs them: the packages would start their own instance with Deluge's default password. The
+    # mask links go when the script ends, should apt stop it
+    systemctl mask -q deluged.service >> "$log" 2>&1 && tmp_cleanup_add /etc/systemd/system/deluged.service
+    systemctl mask -q deluge-web.service >> "$log" 2>&1 && tmp_cleanup_add /etc/systemd/system/deluge-web.service
     apt_install deluged deluge-web deluge-console
+    systemctl unmask -q deluged.service deluge-web.service >> "$log" 2>&1
     deluge_disable_system_units
     update-rc.d deluged remove
     rm -f /etc/init.d/deluged

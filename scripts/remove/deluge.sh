@@ -30,6 +30,8 @@ done
 
 rm /etc/systemd/system/deluged@.service
 rm /etc/systemd/system/deluge-web@.service
+# masked by an install that stopped during apt
+systemctl unmask -q deluged.service deluge-web.service >> "$log" 2>&1
 systemctl daemon-reload
 apt_remove --purge '^deluge.*'
 # swizzin's build or the distribution's; apt stops the script on a name it does not know (universe off on Ubuntu)

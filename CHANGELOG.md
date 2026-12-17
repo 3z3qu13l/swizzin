@@ -154,6 +154,7 @@
 - shinkro's session secret and encryption key always have their full length: about one install in a thousand got a shorter key. Existing installs: check that `encryptionKey` in `~/.config/shinkro/config.toml` has 64 hex characters; changing it makes shinkro unable to read the secrets it already stored.
 - `box install plex` claims the server when Plex's `Preferences.xml` already holds an empty token, and reports a failure instead of "claimed" when it cannot write the token.
 - `box upgrade deluge` keeps the remote daemons users added to their host list: it rewrote each user's `hostlist.conf` with the local daemon only.
+- With the repo version of Deluge, the distribution's own `deluged` and `deluge-web` (web interface on every address, Deluge's default password) no longer run for a few seconds during the install: they are masked while apt installs them.
 
 ### Changed
 - CI: GitHub Actions, pre-commit and its hooks are pinned to fixed commits; Python formatting is checked with ruff format, and Python types with mypy in strict mode (`mypy.ini`). shellcheck's optional `which` and "quote safe variables" checks now run in editors: their names were misspelled, so shellcheck skipped them.
