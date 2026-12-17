@@ -8,7 +8,10 @@
 #   changes/dates in source files. Any modifications to our software
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 if [[ ! -f /etc/nginx/apps/emby.conf ]]; then
+    nginx_login_zone
     cat > /etc/nginx/apps/emby.conf << EMB
 location /emby/ {
   rewrite /emby/(.*) /\$1 break;
@@ -16,6 +19,14 @@ location /emby/ {
   proxy_set_header Upgrade \$http_upgrade;
   proxy_set_header Connection \$http_connection;
   proxy_pass        http://127.0.0.1:8096/;
+
+  # Emby's own login and password reset, which nothing else slows down. Its web client puts /emby once more before the API path
+  location ~* ^/emby/(emby/)?users/(authenticatebyname|[^/]+/authenticate|forgotpassword(/pin)?)\$ {
+    limit_req zone=swizzin_login burst=10 nodelay;
+    limit_req_status 429;
+    rewrite /emby/(.*) /\$1 break;
+    proxy_pass http://127.0.0.1:8096;
+  }
 }
 EMB
 fi

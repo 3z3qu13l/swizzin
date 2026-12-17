@@ -2,12 +2,14 @@
 # nginx helpers: HTTPS listen lines with HTTP/2 in the form the installed nginx expects, its systemd restart policy,
 # the default site and snippets box install and box upgrade nginx write, whether a script changed the config of an
 # app behind it, whether an app still listens on every address, whether nginx accepts its config, the head of an
-# app's server block on its own HTTPS port, the fail2ban jail that bans wrong site passwords
+# app's server block on its own HTTPS port, the fail2ban jail that bans wrong site passwords, the request limit of the
+# apps' own login pages
 
 # read before systemctl edit's override.conf, which keeps the admin's own settings on top
 nginx_restart_dropin=/etc/systemd/system/nginx.service.d/10-swizzin-restart.conf
 # an admin's swizzin-nginx.local (or jail.local) next to it overrides it
 nginx_f2b_jail=/etc/fail2ban/jail.d/swizzin-nginx.conf
+nginx_login_zone_conf=/etc/nginx/conf.d/swizzin.login-limit.conf
 
 # nginx_f2b_jail_write: has fail2ban ban for 1 hour an address that gives a wrong site password (nginx's basic auth)
 # 5 times in 10 minutes, from nginx's ports (80, 443, 8444 and the 10001-32001 range of apps on their own HTTPS port)
@@ -51,6 +53,16 @@ JAIL
     else
         echo_warn "fail2ban is not running: wrong site passwords are banned once it starts"
     fi
+}
+
+# nginx_login_zone: writes the limit_req zone swizzin_login (10 requests a minute per address, read in the http block
+# through conf.d), which the login location of an app that checks its own passwords uses. Part of nginx's base config;
+# those apps' nginx scripts also call it, for a server whose nginx was set up before it. Kept when unchanged
+function nginx_login_zone() {
+    local zone='limit_req_zone $binary_remote_addr zone=swizzin_login:1m rate=10r/m;'
+    [[ $(cat "$nginx_login_zone_conf" 2> /dev/null) == "$zone" ]] && return 0
+    mkdir -p "${nginx_login_zone_conf%/*}"
+    printf '%s\n' "$zone" > "$nginx_login_zone_conf"
 }
 
 # nginx_f2b_jail_remove: deletes that jail, which would stop fail2ban starting once nginx's log is gone, and reloads
@@ -108,7 +120,8 @@ function nginx_ssl_listen() {
 }
 
 # nginx_base_conf <php-fpm service>: writes the configs every app relies on: the default site (snakeoil certificate,
-# server_name _), the SSL and proxy snippets, and the PHP location of the fancyindex listings, which uses that pool
+# server_name _), the SSL and proxy snippets, the PHP location of the fancyindex listings, which uses that pool, and
+# the login request limit (nginx_login_zone)
 function nginx_base_conf() {
     local sock=$1
     cat > /etc/nginx/sites-enabled/default << NGC
@@ -217,6 +230,7 @@ location /fancyindex {
     }
 }
 FIAC
+    nginx_login_zone
 }
 
 # nginx_sum <owner> <file>...: prints one checksum of the files, read as the owner (a missing one counts as empty).

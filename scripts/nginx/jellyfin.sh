@@ -12,6 +12,7 @@ edit=(sed -z -e 's|<LocalNetworkAddresses />|<LocalNetworkAddresses>\n    <strin
 nginx_rewrite_stopped jellyfin "$owner" /etc/jellyfin/network.xml "Could not set Jellyfin's address, base URL and known proxy" "${edit[@]}"
 #
 # Create our nginx application conf for jellyfin
+nginx_login_zone
 cat > /etc/nginx/apps/jellyfin.conf <<- NGINXCONF
 	location /jellyfin {
 		proxy_pass https://127.0.0.1:8920;
@@ -36,5 +37,12 @@ cat > /etc/nginx/apps/jellyfin.conf <<- NGINXCONF
 		proxy_redirect                          off;
 		proxy_buffering                         off;
 		auth_basic                              off;
+		#
+		# Jellyfin's own login, which locks no account by default
+		location ~* ^/jellyfin/users/authenticatebyname\$ {
+			limit_req zone=swizzin_login burst=10 nodelay;
+			limit_req_status 429;
+			proxy_pass https://127.0.0.1:8920;
+		}
 	}
 NGINXCONF

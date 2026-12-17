@@ -3,6 +3,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/requestrr
 . /etc/swizzin/sources/functions/requestrr
 
@@ -14,6 +16,7 @@ if [[ -z $port ]]; then
 fi
 
 # no basic auth: Requestrr has its own login, its web UI sends its token in the same Authorization header
+nginx_login_zone
 cat > /etc/nginx/apps/requestrr.conf <<- NGX
 	location /requestrr/ {
 	    proxy_pass http://127.0.0.1:${port};
@@ -23,6 +26,13 @@ cat > /etc/nginx/apps/requestrr.conf <<- NGX
 	    proxy_set_header X-Forwarded-For \$remote_addr;
 	    proxy_set_header X-Forwarded-Proto \$scheme;
 	    auth_basic off;
+
+	    # its login, which nothing else slows down
+	    location ~* ^/requestrr/api/auth/login\$ {
+	        limit_req zone=swizzin_login burst=10 nodelay;
+	        limit_req_status 429;
+	        proxy_pass http://127.0.0.1:${port};
+	    }
 	}
 NGX
 
