@@ -318,6 +318,7 @@ export -f _htpasswd_perms
 function _htpasswd_set() {
     local hash tmp rc=0
     hash=$(openssl passwd -6 -stdin 2>> "$log") || return 1
+    # shellcheck disable=SC2016 # a literal hash prefix
     [[ $hash == '$6$'* ]] || return 1
     tmp=$(umask 077 && mktemp /etc/.htpasswd.XXXXXX) || return 1
     if [[ -f $1 ]]; then awk -F: -v u="$2" '$1 != u' "$1" > "$tmp" || rc=1; fi

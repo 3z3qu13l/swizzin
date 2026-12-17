@@ -9,6 +9,7 @@
 # since), 2 for any other answer
 qbt_login() {
     local out code
+    # shellcheck disable=SC2016 # the $ are jq's
     out=$(login_body "$2" '"username=\($u | @uri)&password=\(. | @uri)"' |
         curl -s --connect-timeout 10 --max-time 30 --data-binary @- -w '\n%{http_code}' "$1")
     code=${out##*$'\n'}

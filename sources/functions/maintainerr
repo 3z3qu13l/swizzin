@@ -86,6 +86,7 @@ function maintainerr_download_latest() {
     # the packages' install scripts run as the master, not root; Yarn's cache and the caches go away with the build.
     # The last step leaves out the build tools
     chown -R "$user:" "$new"
+    # shellcheck disable=SC2016 # expanded by the sh it starts
     if [[ ! -f $new/$yarn ]] ||
         ! (cd "$new" && runuser -u "$user" -- env HOME="$new" CI=true TURBO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 SCARF_ANALYTICS=false \
             YARN="$yarn" sh -c '"$0" "$YARN" install --immutable && "$0" "$YARN" build &&

@@ -942,9 +942,11 @@ function _chpasswd() {
                     SWIZ_PASS="$pass" _rewrite_file "$user" /home/$user/.config/deluge/auth \
                         awk -F: -v u="$user" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1' ||
                         echo_warn "Could not change the Deluge daemon password of $user (see $log)"
+                    # shellcheck disable=SC2016 # the $ are awk's
                     if [[ -z $DWP ]] || ! SWIZ_SALT="$DWSALT" SWIZ_SHA1="$DWP" _rewrite_file "$user" /home/$user/.config/deluge/web.conf \
                         awk '/pwd_salt/ { $0 = "  \"pwd_salt\": \"" ENVIRON["SWIZ_SALT"] "\"," } /pwd_sha1/ { $0 = "  \"pwd_sha1\": \"" ENVIRON["SWIZ_SHA1"] "\"," } 1'; then
                         echo_warn "Could not change the Deluge web password of $user (see $log)"
+                    # shellcheck disable=SC2016 # the $ are awk's
                     fi
                     [[ $dactive == active ]] && systemctl start deluged@${user} >> $log 2>&1
                     [[ $dwactive == active ]] && systemctl start deluge-web@${user} >> $log 2>&1
@@ -998,6 +1000,7 @@ function _chpasswd() {
                     SWIZ_PASS=$(printf %s "$pass" | jq -Rs .) _rewrite_file "$user" /home/$user/.config/transmission-daemon/settings.json \
                         awk 'ENVIRON["SWIZ_PASS"] != "" && /"rpc-password"/ { $0 = "  \"rpc-password\": " ENVIRON["SWIZ_PASS"] "," } 1' ||
                         echo_warn "Could not change the Transmission password of $user (see $log)"
+                    # shellcheck disable=SC2016 # the $ are awk's
                     [[ $tmactive == active ]] && systemctl start transmission@${user} >> $log 2>&1
                     ;;
                 *) ;;
@@ -1144,6 +1147,7 @@ function _status_version() {
         installed=$(timeout 5 jq -r --arg k "$key" '.[$k] // empty' -- "$json" 2> /dev/null)
     elif [[ -f /install/.$app.tag ]]; then
         installed=$(head -n 1 "/install/.$app.tag")
+        # shellcheck disable=SC2016 # the $ are jq's
     fi
     if [[ -n $github ]]; then
         if [[ -n $refresh ]]; then

@@ -55,6 +55,7 @@ function nzbget_new_login() {
     fi
     # letters and digits only: NZBGet rewrites ${...} and a leading ~/ in its values, and nginx gets it in its config
     pass=$(openssl rand -hex 24) || return 1
+    # shellcheck disable=SC2016 # the $ are awk's
     SWIZ_USER=$user SWIZ_PASS=$pass _rewrite_file "$user" "$conf" awk '
         /^ControlUsername=/ { $0 = "ControlUsername=" ENVIRON["SWIZ_USER"] }
         /^ControlPassword=/ { $0 = "ControlPassword=" ENVIRON["SWIZ_PASS"] } 1'

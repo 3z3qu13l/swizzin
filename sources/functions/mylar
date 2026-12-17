@@ -102,6 +102,7 @@ function mylar_set_login() {
     active=$(systemctl is-active mylar)
     # it writes its config when it stops
     [[ $active == active ]] && systemctl stop mylar
+    # shellcheck disable=SC2016 # the $ are awk's
     SWIZ_USER=$1 SWIZ_PASS=${2//\%/%%} _rewrite_file "$1" "$conf" awk '
         function add() {
             if (!a) print "authentication = 1"

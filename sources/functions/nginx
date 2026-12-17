@@ -60,6 +60,7 @@ JAIL
 # through conf.d), which the login location of an app that checks its own passwords uses. Part of nginx's base config;
 # those apps' nginx scripts also call it, for a server whose nginx was set up before it. Kept when unchanged
 function nginx_login_zone() {
+    # shellcheck disable=SC2016 # nginx variables, written as they are
     local zone='limit_req_zone $binary_remote_addr zone=swizzin_login:1m rate=10r/m;'
     [[ $(cat "$nginx_login_zone_conf" 2> /dev/null) == "$zone" ]] && return 0
     mkdir -p "${nginx_login_zone_conf%/*}"

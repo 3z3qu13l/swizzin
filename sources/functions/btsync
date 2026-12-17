@@ -36,6 +36,7 @@ function btsync_set_login() {
     salt=$(openssl rand -hex 16) || return 1
     hash=$(printf '%s%s' "$salt" "$2" | sha256sum | cut -d' ' -f1)
     [[ $hash =~ ^[0-9a-f]{64}$ ]] || return 1
+    # shellcheck disable=SC2016 # the $ are jq's
     BTS_L="$1" BTS_H="$hash" BTS_S="$salt" _btsync_conf_edit \
         '.webui += {login: $ENV.BTS_L, password_hash_unified: $ENV.BTS_H, password_hash_salt_unified: $ENV.BTS_S, force_https: true} | del(.webui.password, .webui.password_hash)'
 }
@@ -47,6 +48,7 @@ function btsync_listen() {
 
 # btsync_set_listen <address:port>: makes the web UI listen there, restarting Resilio Sync if it runs
 function btsync_set_listen() {
+    # shellcheck disable=SC2016 # the $ are jq's
     BTS_A="$1" _btsync_conf_edit '.webui.listen = $ENV.BTS_A' || return 1
     systemctl try-restart resilio-sync >> "$log" 2>&1
 }

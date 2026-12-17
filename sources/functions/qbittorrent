@@ -358,6 +358,7 @@ QBTCONF
 # Read as the user: the file is theirs and may be a symlink to anything
 function qbittorrent_webui_setting() {
     # [WebUI] wins: the one 5.3 reads if a stale [Preferences] key is left behind
+    # shellcheck disable=SC2016 # the $ are awk's
     runuser -u "$1" -- timeout 5 awk -F= -v k="$2" '/^\[/ {s = $0} s == "[WebUI]" && $1 == k {print $2; f = 1; exit} s == "[Preferences]" && $1 == "WebUI\\" k && !o {o = 1; v = $2} END {if (!f && o) print v}' "/home/$1/.config/qBittorrent/qBittorrent.conf" 2> /dev/null
 }
 
@@ -375,6 +376,7 @@ function qbittorrent_webui_before_53() {
     systemctl stop "qbittorrent@${user}"
     # [WebUI] goes: 5.3 would read it first, over settings changed meanwhile. MigrationVersion goes back to 10, the
     # step before 5.3 moved the keys, so 5.3 moves them again even if this instance never starts on the older version
+    # shellcheck disable=SC2016 # the $ are awk's
     _rewrite_file "$user" "$conf" awk '
         { line[++n] = $0 }
         /^\[/ { s = $0; next }
@@ -409,6 +411,7 @@ function qbittorrent_chpasswd() {
     fi
     systemctl stop qbittorrent@${user}
     # the hash through the environment, out of the process list; 5.3 keeps it as Password_PBKDF2 in [WebUI]
+    # shellcheck disable=SC2016 # the $ are awk's
     QBT_HASH="\"@ByteArray($hashed)\"" _rewrite_file "${user}" /home/${user}/.config/qBittorrent/qBittorrent.conf awk '
         /^\[/ {s = $0}
         index($0, "WebUI\\Password") == 1 {print "WebUI\\Password_PBKDF2=" ENVIRON["QBT_HASH"]; next}

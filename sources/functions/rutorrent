@@ -273,6 +273,7 @@ function _rutorrent_perms() {
         fi
     done
     # both write the profile: ruTorrent's PHP from the web, the user's rTorrent through initplugins.php
+    # shellcheck disable=SC2016 # matches the PHP variable as written
     sed -i 's/^\(\s*\$profileMask\s*=\s*\)0777;/\10770;/' "$r/conf/config.php"
 
     # share first, root's and closed to others: share/users can then no longer be swapped for a link
@@ -931,6 +932,7 @@ function rutorrent_perms_needed() {
     w=$(rutorrent_web_account)
     [[ -n $(find "$r" -path "$r/share" -prune -o \( ! -user root -o -type f -links +1 \) -print -quit) ]] ||
         [[ $(stat -c %U "$r/share" 2> /dev/null) != root || $(stat -c %U "$r/share/users" 2> /dev/null) != root || ! -k $r/share/users ]] ||
+    # shellcheck disable=SC2016 # matches the PHP variable as written
         ! getfacl -cp "$r/share/users" 2> /dev/null | grep -q "^user:$w:rwx" ||
         [[ -f /install/.rutorrent.tag ]] ||
         grep -qE '^\s*\$profileMask\s*=\s*0777;' "$r/conf/config.php" ||

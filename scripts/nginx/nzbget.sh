@@ -29,6 +29,7 @@ fi
 # the upstreams older installs wrote for each user's instance
 rm -f /etc/nginx/conf.d/*.nzbget.conf
 install -m 600 /dev/null "$auth"
+# shellcheck disable=SC2016 # nginx variables, written as they are
 printf 'map $remote_user $nzbget_auth {\n  default "Basic %s";\n}\n' "$(printf '%s:%s' "$u" "$pass" | base64 -w0)" > "$auth"
 pass=''
 

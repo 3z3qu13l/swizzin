@@ -227,6 +227,7 @@ function servarr_nginx_config() {
         printf '<Config>\n%s\n</Config>\n' "$lines" | _write_user_file "$master" "$file"
     else
         # the app writes one element per line; an empty value as <Key />
+        # shellcheck disable=SC2016 # the $ are awk's
         SWIZ_KEYS=$keys SWIZ_LINES=$lines _rewrite_file "$master" "$file" awk '
             $0 ~ "^[[:space:]]*<(" ENVIRON["SWIZ_KEYS"] ")[[:space:]>/]" { next }
             /^[[:space:]]*<\/Config>/ && !done { print ENVIRON["SWIZ_LINES"]; done = 1 }

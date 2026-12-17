@@ -25,5 +25,6 @@ function jackett_set_password() {
     [[ -z $key ]] && key=$(tr -dc 'a-z0-9' < /dev/urandom | head -c 32)
     hash=$(printf '%s%s' "$1" "$key" | iconv -f UTF-8 -t UTF-16LE | sha512sum | cut -d' ' -f1)
     # through the environment, off the command lines
+    # shellcheck disable=SC2016 # the $ are jq's
     JACKETT_KEY="$key" JACKETT_HASH="$hash" _jackett_set '.APIKey = $ENV.JACKETT_KEY | .AdminPassword = $ENV.JACKETT_HASH'
 }

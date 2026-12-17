@@ -24,6 +24,7 @@ apt_install par2 p7zip-full python3-dev python3-setuptools python3-pip python3-v
 # as it was before pip, so the previous release starts with its own
 function _sab_answers() {
     local host port https https_port scheme=http
+    # shellcheck disable=SC2016 # the $ are awk's
     read -r host port https https_port < <(_as_user "$user" timeout 5 awk -F' *= *' '
         /^\[/ { s = $0; next }
         s == "[misc]" && $1 ~ /^(host|port|enable_https|https_port)$/ { gsub(/"/, "", $2); v[$1] = $2 }
