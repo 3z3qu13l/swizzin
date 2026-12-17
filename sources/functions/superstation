@@ -10,6 +10,8 @@ superstation_unit=/etc/systemd/system/superstation.service
 # The Node.js npm_install puts in /usr/bin, never an nvm one in root's PATH (see swizdash)
 superstation_node=/usr/bin/node
 superstation_nginx_conf=/etc/nginx/sites-enabled/superstation
+# the site password, shared with everyone who watches: never a swizzin login, readable by root only
+superstation_password_file=/root/.superstation-password
 
 function _superstation_datadir() {
     echo "/home/$(_get_master_username)/.config/superstation"
@@ -137,7 +139,7 @@ function superstation_download_latest() {
 # data on a new install, so the setup page never opens. Stops the server while it writes, starts it again if it ran
 function superstation_set_password() {
     local user=$1 pass=$2 active ret=0
-    # _get_user_password prints nothing without /root/<user>.info: the site would open with no password
+    # an empty password would leave the site open
     if [[ -z $pass ]]; then
         echo "Superstation: no password for ${user}, site password left as it is" >> "$log"
         return 1
