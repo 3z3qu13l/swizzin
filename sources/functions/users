@@ -48,7 +48,7 @@ function _get_user_list() {
             output+="$(cut -d: -f1 < "$file")\n"
         fi
     done
-    output+=$(cut -d: -f1 < /root/.master.info)
+    output+=$(_get_master_username)
     # no empty line (a missing or empty info file): mapfile would keep it as a user
     echo -e "$output" | sort -u | sed '/^$/d'
 }

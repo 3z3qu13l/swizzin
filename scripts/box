@@ -475,7 +475,7 @@ function _adduser() {
     fi
 
     if [[ -z $SETUP_USER ]]; then #If this is not coming from setup.sh...
-        if [[ "$(cut -d: -f1 < /root/.master.info 2> /dev/null)" = "$user" ]]; then
+        if [[ "$(_get_master_username 2> /dev/null)" = "$user" ]]; then
             echo_error "User already exists within swizzin"
             exit 1
         fi
