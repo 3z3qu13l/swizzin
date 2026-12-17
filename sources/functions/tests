@@ -47,7 +47,7 @@ check_service() {
     if [[ $started =~ ^[1-9][0-9]*$ && $up =~ ^[0-9]+$ ]] && ((up - started / 1000000 < 60)); then
         fresh_until=$(($(date +%s) + 60 - (up - started / 1000000)))
     fi
-    return $ret
+    return "$ret"
 }
 
 # _retry_fresh <command...>: runs the check, then again every 2 seconds while the service check_service saw started less
@@ -292,7 +292,9 @@ _nobody_get() {
     local out
     while :; do
         out=$(cd / && runuser -u nobody -- curl -s --connect-timeout 10 --max-time 30 -w '\n%{http_code}' "${@:2}" "$1")
-        [[ ${out##*$'\n'} =~ ^(000|5..)$ ]] && (($(date +%s) < ${fresh_until:-0})) || break
+        if ! [[ ${out##*$'\n'} =~ ^(000|5..)$ ]] || (($(date +%s) >= ${fresh_until:-0})); then
+            break
+        fi
         sleep 2
     done
     printf '%s\n' "$out"
