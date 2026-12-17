@@ -13,10 +13,8 @@ repos:
     rev: 745eface02aef23e168a8afb6b5737818efbea95 # frozen: v0.11.0.1
     hooks:
       - id: shellcheck
-        args: ["--severity=warning"]
       - id: shellcheck
         name: shellcheck (sourced files)
-        args: ["--severity=warning"]
         types: [file]
         files: ^sources/(functions/|bash_completion$)
   - repo: https://github.com/astral-sh/ruff-pre-commit
