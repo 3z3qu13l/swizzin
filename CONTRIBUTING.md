@@ -346,3 +346,18 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
 - Removing an app: delete its install and upgrade scripts. Keep `remove/<app>.sh` for servers that still have it, its `nginx/` and `tests/` scripts while an update script or `box install/upgrade/remove nginx` still needs them, a warning-only `update/<app>.sh` if useful, and print a hint in `box` if something replaces it.
 - Every server running this fork was set up from 2026-12-01 on: a state that no install, upgrade, update or remove script has produced since then needs no update step, warning or remove script. A state a current install, or an upgrade between supported releases (Debian 12→13, Ubuntu 24.04→26.04), can still produce stays handled, and so does a check that can fail at any time (an install that could not finish a step and asks to rerun `box update`).
 - Two years, for states produced since: an update script, or a block of one, is deleted once the state it handles could not exist on any server updated in the last two years: no install has produced that state for two years, and its fix ran on every `box update` since. A warning that replaced such a fix goes with it. The remove script and the warning of an app removed more than two years ago are deleted too: `box remove <app>` then tells the admin to remove it by hand. A security warning and its remove script stay while the app can still run.
+
+## Adding a qBittorrent version
+The qBittorrent version menu is a fixed list on purpose: each minor version gets its own tested Qt and libtorrent minimums in `qbittorrent_version_info`. To add one (5.4 below), in `sources/functions/qbittorrent`:
+
+- `whiptail_qbittorrent`: a `latestv54` line, its menu entry after `Repo` (raise the menu's list height with it) and its `case` branch.
+- `qbittorrent_version_info`: the minor versions `latest` picks from (`grep -E '^5\.[1-4]\.'`), a `case` branch with the version's `libtorrent_minimum_version` (for each libtorrent branch, `RC_1_2` and `RC_2_0`), `stdcver` and `qt_minimum_version`, read from the release's own build requirements, and the range named in the error message.
+- What the new version changes for swizzin: a setting moved or renamed in `qBittorrent.conf` (as 5.3 moved the WebUI keys: `qbittorrent_webui_setting`, `qbittorrent_webui_before_53`, called by the upgrade on a downgrade), the login answers `scripts/tests/qbittorrent.sh` reads, and the authentication `scripts/nginx/qbittorrent.sh` relies on.
+
+Dropping the oldest version removes its menu entry, its `case` branch and the code only it used. Update the README ("Versions"), the changelog, and the qbittorrent row of `docs/test-matrix.md` when its notes change.
+
+Build and test on a VM, on each supported OS (Debian 12 and Ubuntu 24.04 also cover the `qt6-swizzin` path when their own Qt is older than the minimum), with both libtorrent branches (`LIBTORRENT_VERSION=RC_1_2` and `RC_2_0`) and two users:
+
+- `QBITTORRENT_VERSION=<5.4.x> box install qbittorrent` on a fresh server, then `box test qbittorrent`;
+- `box upgrade qbittorrent` from the previous minor version to the new one, and back: each user's port and password survive, `box test qbittorrent` passes;
+- each user logs in to their own web UI through nginx, and `box chpasswd <user>` changes their qBittorrent password.
