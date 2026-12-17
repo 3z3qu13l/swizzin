@@ -54,6 +54,16 @@ cat > /etc/systemd/system/transfersh.service <<- SERV
 	ExecStart=${transfersh_bin} --provider local --basedir ${datadir}/files --temp-path ${datadir}/.tmp --listener 127.0.0.1:${port} --proxy-path transfersh --purge-days 14 --purge-interval 1
 	Restart=always
 	RestartSec=2
+	NoNewPrivileges=yes
+	PrivateTmp=yes
+	ProtectSystem=strict
+	ProtectHome=read-only
+	ReadWritePaths=${datadir}
+	ProtectKernelTunables=yes
+	ProtectKernelModules=yes
+	ProtectControlGroups=yes
+	RestrictSUIDSGID=yes
+	LockPersonality=yes
 
 	[Install]
 	WantedBy=multi-user.target
