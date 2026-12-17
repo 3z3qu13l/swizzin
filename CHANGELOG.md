@@ -165,6 +165,7 @@
 - `box adduser` and `box chpasswd` set the system password first and stop when a step fails, instead of announcing a success with the password files and the account out of step. A web login `box chpasswd` could not write ends it with a warning and a non-zero exit.
 - The password strength check no longer accepts any password that contains "OK": it read the word anywhere in cracklib's answer, which starts with the password.
 - `box update` runs every update script even when one fails, lists the failed ones and exits non-zero; `box upgrade` still upgrades the app. The ZNC certificate step only warns, as vsftpd's does: on a server where it found no certificate, it stopped every `box update` and `box upgrade`.
+- Only one box command that changes the server runs at a time: two `box chpasswd` could lose one change of `/etc/htpasswd`, and a command during `box update` ran scripts being replaced. Another one says "Waiting for another box command to finish...", waits up to 30 minutes, then fails with a message. `status`, `logs`, `list`, `help` and `test` never wait.
 
 ### Changed
 - CI: GitHub Actions, pre-commit and its hooks are pinned to fixed commits; Python formatting is checked with ruff format, and Python types with mypy in strict mode (`mypy.ini`). shellcheck's optional `which` and "quote safe variables" checks now run in editors: their names were misspelled, so shellcheck skipped them.

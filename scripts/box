@@ -16,6 +16,65 @@
 
 #shellcheck source=sources/globals.sh
 . /etc/swizzin/sources/globals.sh
+# _box_lock_holder <lock>: "pid <n>, box <command>" of the box that holds the lock, from /proc/locks; never its other
+# arguments, which can hold a password
+function _box_lock_holder() {
+    local ino pid child cmd
+    ino=$(stat -c %i "$1") || return
+    # flock -o holds it: the box it runs is its child. "->" lines are the ones waiting
+    pid=$(awk -v i="$ino" '$2 != "->" && $6 ~ ":" i "$" {print $5; exit}' /proc/locks)
+    [[ $pid =~ ^[0-9]+$ ]] || return
+    child=$(pgrep -P "$pid" | head -1)
+    [[ -n $child ]] && cmd=$(tr '\0' '\n' < "/proc/$child/cmdline" 2> /dev/null | sed -n 3p)
+    printf 'pid %s, box %s' "$pid" "${cmd:-?}"
+}
+export -f _box_lock_holder
+# One box at a time changes the server: two would overwrite each other's /etc/htpasswd, or run scripts that box update
+# is replacing. A box its scripts run holds it already (SWIZZIN_BOX_LOCK). Held by flock, not by box: with -o an app
+# process a script leaves running does not keep it. A busy lock is waited for, up to 30 minutes: swizdash runs each
+# install or removal as a box of its own
+box_cmd=$1
+[[ $box_cmd == --test ]] && box_cmd=$2
+case $box_cmd in
+    help | -h | --help | list | logs | status | test) ;;
+    *)
+        if [[ -z $SWIZZIN_BOX_LOCK ]]; then
+            box_lock=/run/swizzin-box.lock
+            # root's only: any account that can open it, even read-only, could flock it and block every box. One made
+            # with another mode is made again: an account may hold it open already
+            [[ -e $box_lock && $(stat -c %a "$box_lock") != 600 ]] && rm -f "$box_lock"
+            (umask 077 && : >> "$box_lock")
+            if [[ -L $box_lock || ! -f $box_lock || ! -O $box_lock ]]; then
+                echo_error "$box_lock is not a file of root's: remove it and run box again"
+                exit 1
+            fi
+            # a password given as an argument goes to the box below in its environment, and exec replaces this
+            # process: neither keeps it in the process list
+            box_args=() n=0 k=0
+            for a in "$@"; do [[ $a == --test ]] || n=$((n + 1)); done
+            for a in "$@"; do
+                [[ $a == --test ]] || k=$((k + 1))
+                if [[ $box_cmd =~ ^(adduser|chpasswd)$ && $n == 3 && $k == 3 && $a != --test ]]; then
+                    export BOX_PASSWORD=$a
+                else
+                    box_args+=("$a")
+                fi
+            done
+            export SWIZZIN_BOX_LOCK=1
+            # shellcheck disable=SC2016 # expanded by the bash it starts
+            exec bash -c '
+                flock -n -o -E 200 "$1" bash "${@:2}"
+                rc=$?
+                if ((rc == 200)); then
+                    echo_info "Waiting for another box command to finish ($(_box_lock_holder "$1"))..."
+                    flock -w 1800 -o -E 200 "$1" bash "${@:2}"
+                    rc=$?
+                    ((rc == 200)) && echo_error "Another box command is running: try again once it is done"
+                fi
+                exit "$rc"' box-lock "$box_lock" "$0" "${box_args[@]}"
+        fi
+        ;;
+esac
 # adduser and chpasswd: a password in the environment stays out of the process list, which every account can read.
 # Unset at once, so no program box starts inherits it
 box_password=${BOX_PASSWORD-}
