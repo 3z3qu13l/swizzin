@@ -440,15 +440,9 @@ function _adduser() {
     fi
     _write_info "$user" "$pass" /root/"${user}".info
     chpasswd <<< "${user}:${pass}" >> $log 2>&1
-    if [[ -f /etc/htpasswd ]]; then
-        echo_log_only "htpasswd file exists"
-        htpasswd -i /etc/htpasswd "$user" <<< "$pass" >> $log 2>&1
-    else
-        echo_log_only "creating htpasswd file"
-        (umask 077 && htpasswd -i -c /etc/htpasswd "$user" <<< "$pass" >> $log 2>&1)
-    fi
+    _htpasswd_set /etc/htpasswd "$user" <<< "$pass"
     mkdir -p /etc/htpasswd.d/
-    (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
+    _htpasswd_set /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass"
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
 
     if [[ -f /install/.quota.lock ]]; then
@@ -654,9 +648,9 @@ function _chpasswd() {
     fi
     _write_info "$user" "$pass" /root/"${user}".info
     chpasswd <<< "${user}:${pass}" >> $log 2>&1 || echo_warn "Could not change the system password of $user (see $log)"
-    htpasswd -i /etc/htpasswd "$user" <<< "$pass" >> $log 2>&1 || webfail=1
+    _htpasswd_set /etc/htpasswd "$user" <<< "$pass" || webfail=1
     mkdir -p /etc/htpasswd.d/
-    (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1) || webfail=1
+    _htpasswd_set /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" || webfail=1
     [[ -n $webfail ]] && echo_warn "Could not change the web password of $user (see $log)"
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
     for app in autobrr bazarr btsync calibrecs calibreweb shinkro deluge dispatcharr emby filebrowserquantum flood gotify jackett jellyfin kavita komga lidarr listenarr lounge medusa mylar navidrome netronome nextcloud notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr superstation syncthing tautulli transmission uptimekuma znc; do

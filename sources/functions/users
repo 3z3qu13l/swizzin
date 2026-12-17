@@ -310,6 +310,26 @@ function _htpasswd_perms() {
 }
 export -f _htpasswd_perms
 
+# _htpasswd_set <file> <user>: adds or replaces the user's line of a web login file with the SHA-512 crypt hash of the
+# password on stdin (openssl reads it there: it stays out of the process list). The new content is built aside, then
+# copied over the file only once complete, so the file keeps its mode and ACL; a new one is root's only, until
+# _htpasswd_perms
+function _htpasswd_set() {
+    local hash tmp rc=0
+    hash=$(openssl passwd -6 -stdin 2>> "$log") || return 1
+    [[ $hash == '$6$'* ]] || return 1
+    tmp=$(umask 077 && mktemp /etc/.htpasswd.XXXXXX) || return 1
+    if [[ -f $1 ]]; then awk -F: -v u="$2" '$1 != u' "$1" > "$tmp" || rc=1; fi
+    if ((rc == 0)) && printf '%s\n' "$2:$hash" >> "$tmp"; then
+        (umask 077 && cat "$tmp" > "$1") || rc=1
+    else
+        rc=1
+    fi
+    rm -f "$tmp"
+    return $rc
+}
+export -f _htpasswd_set
+
 # Homes are 750 and www-data (nginx, PHP) is in no user's group. www-data lists the home, for ruTorrent's
 # folder picker, so it also reads the world-readable files there.
 # setfacl runs as the user: a symlink they placed in their home never makes root change another file

@@ -62,6 +62,7 @@
 - An unattended ZNC install (no terminal) stops with an error when it finds no master password, where it gave ZNC's admin an empty one.
 - Bazarr's config folder, which holds the Sonarr and Radarr API keys and its login hash, is private from its creation, where every account could read it until the end of the install.
 - `box adduser` and `box chpasswd` no longer pass a generated password to whiptail as an argument, where every account on the server could read it in the process list: it is shown from a file only root can read.
+- Web logins (`/etc/htpasswd`, `/etc/htpasswd.d/*`) are stored with SHA-512 crypt instead of apr1-MD5, which is quick to crack; the master's line is also their SSH and sudo password. `box update` rewrites the existing lines from each user's stored password, only where it still matches: a line set by hand stays as it is, `box chpasswd <user>` rewrites it.
 
 ### Fixed
 - `box upgrade calibre` restarts the Calibre content server, which kept running the old code.
