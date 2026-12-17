@@ -161,17 +161,23 @@ location ^~ /nextcloud {
     gzip_comp_level 4;
     gzip_min_length 256;
     gzip_proxied expired no-cache no-store private no_last_modified no_etag auth;
-    gzip_types application/atom+xml application/javascript application/json application/ld+json application/manifest+json application/rss+xml application/vnd.geo+json application/vnd.ms-fontobject application/x-font-ttf application/x-web-app-manifest+json application/xhtml+xml application/xml font/opentype image/bmp image/svg+xml image/x-icon text/cache-manifest text/css text/plain text/vcard text/vnd.rim.location.xloc text/vtt text/x-component text/x-cross-domain-policy;
+    gzip_types application/atom+xml text/javascript application/javascript application/json application/ld+json application/manifest+json application/rss+xml application/vnd.geo+json application/vnd.ms-fontobject application/wasm application/x-font-ttf application/x-web-app-manifest+json application/xhtml+xml application/xml font/opentype image/bmp image/svg+xml image/x-icon text/cache-manifest text/css text/plain text/vcard text/vnd.rim.location.xloc text/vtt text/x-component text/x-cross-domain-policy;
 
     # Uncomment if your server is build with the ngx_pagespeed module
     # This module is currently not supported.
     #pagespeed off;
 
+    # the JavaScript modules: nginx's mime.types may not know .mjs, and a browser refuses a module of another type
+    include mime.types;
+    types {
+        text/javascript mjs;
+    }
+
     location /nextcloud {
         rewrite ^ /nextcloud/index.php;
     }
 
-    location ~ ^\/nextcloud\/(?:build|tests|config|lib|3rdparty|templates|data)\/ {
+    location ~ ^\/nextcloud\/(?:build|tests|config|lib|3rdparty|templates|data)(?:\$|\/) {
         deny all;
     }
     location ~ ^\/nextcloud\/(?:\.|autotest|occ|issue|indie|db_|console) {
@@ -204,35 +210,27 @@ location ^~ /nextcloud {
 
     # Adding the cache control header for js, css and map files
     # Make sure it is BELOW the PHP block
-    location ~ ^\/nextcloud\/.+[^\/]\.(?:css|js|woff2?|svg|gif|map)\$ {
+    location ~ ^\/nextcloud\/.+[^\/]\.(?:css|js|mjs|svg|gif|ico|jpg|png|webp|wasm|tflite|map|ogg|flac|mp4|webm)\$ {
         try_files \$uri /nextcloud/index.php\$request_uri;
         add_header Cache-Control "public, max-age=15778463";
-        # Add headers to serve security related headers  (It is intended
-        # to have those duplicated to the ones above)
-        # Before enabling Strict-Transport-Security headers please read
-        # into this topic first.
-        #add_header Strict-Transport-Security "max-age=15768000; includeSubDomains; preload;" always;
-        #
-        # WARNING: Only add the preload option once you read about
-        # the consequences in https://hstspreload.org/. This option
-        # will add the domain to a hardcoded list that is shipped
-        # in all major browsers and getting removed from this list
-        # could take several months.
+        # the security headers again: an add_header here drops the ones of the levels above
         add_header Referrer-Policy "no-referrer" always;
         add_header X-Content-Type-Options "nosniff" always;
-        add_header X-Download-Options "noopen" always;
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Permitted-Cross-Domain-Policies "none" always;
-        add_header X-Robots-Tag "none" always;
-        add_header X-XSS-Protection "1; mode=block" always;
-
-        # Optional: Don't log access to assets
+        add_header X-Robots-Tag "noindex, nofollow" always;
         access_log off;
     }
 
-    location ~ ^\/nextcloud\/.+[^\/]\.(?:png|html|ttf|ico|jpg|jpeg|bcmap)\$ {
+    location ~ ^\/nextcloud\/.+[^\/]\.(?:otf|woff2?)\$ {
         try_files \$uri /nextcloud/index.php\$request_uri;
-        # Optional: Don't log access to other assets
+        expires 7d;
+        access_log off;
+    }
+
+    # served as files too: /nextcloud sends everything else to index.php
+    location ~ ^\/nextcloud\/.+[^\/]\.(?:html|ttf|jpeg|bcmap)\$ {
+        try_files \$uri /nextcloud/index.php\$request_uri;
         access_log off;
     }
 }
