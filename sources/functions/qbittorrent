@@ -317,6 +317,8 @@ function qbittorrent_user_config() {
     runuser -u "${user}" -- mkdir -p /home/${user}/.config/qBittorrent /home/${user}/torrents/qbittorrent
     _www_acl_served "${user}" torrents/qbittorrent >> $log 2>&1 || echo_warn "Could not let nginx read /home/${user}/torrents/qbittorrent"
     runuser -u "${user}" -- rm -f /home/${user}/.config/qBittorrent/qBittorrent.conf
+    # reverse proxy support stays off: a local account could send a made-up X-Forwarded-For on the user's port and
+    # never meet the 5-try ban, guessing the user's swizzin password, which is also their Linux one
     runuser -u "${user}" -- tee /home/${user}/.config/qBittorrent/qBittorrent.conf > /dev/null << QBTCONF || {
 [BitTorrent]
 Session\DisableAutoTMMByDefault=false
