@@ -42,7 +42,7 @@ case $DELUGE_VERSION in
         apt_install_deluge
         ;;
     *)
-        detect_libtorrent_rasterbar_conflict deluge
+        libtorrent_record_repo_packages deluge
         deluge_version_info
         install_fpm
 
