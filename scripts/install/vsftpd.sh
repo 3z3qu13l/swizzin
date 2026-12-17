@@ -29,6 +29,7 @@ use_localtime=YES
 xferlog_enable=YES
 connect_from_port_20=YES
 utf8_filesystem=YES
+# off: with TLS 1.3, some clients fail the data connection when vsftpd requires the control session to be reused
 require_ssl_reuse=NO
 rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem
 rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key
@@ -40,6 +41,10 @@ ssl_sslv3=NO
 ssl_tlsv1=NO
 pam_service_name=vsftpd
 secure_chroot_dir=/var/run/vsftpd/empty
+# passive data connections on a fixed range a firewall can open: above the apps' ports (10001-32001), below Plex
+# (32400) and rTorrent's blocks (33000 up)
+pasv_min_port=32002
+pasv_max_port=32101
 
 #ascii_upload_enable=YES
 #ascii_download_enable=YES
@@ -77,7 +82,7 @@ if [[ -d ${vsftpd_jail%/*} ]]; then
 enabled = true
 backend = auto
 logpath = /var/log/vsftpd.log
-port = ftp,ftp-data,ftps,ftps-data
+port = ftp,ftp-data,ftps,ftps-data,32002:32101
 maxretry = 5
 findtime = 10m
 bantime = 1h
