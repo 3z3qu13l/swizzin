@@ -11,7 +11,7 @@
 
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
-user=$(cut -d: -f1 < /root/.master.info)
+user=$(_get_master_username)
 
 cat > /etc/nginx/apps/bazarr.conf << BAZN
 location /bazarr/ {

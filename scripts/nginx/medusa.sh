@@ -10,7 +10,7 @@
 #   under the GPL along with build & install instructions.
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
-user=$(cut -d: -f1 < /root/.master.info)
+user=$(_get_master_username)
 
 if [[ ! -f /etc/nginx/apps/medusa.conf ]]; then
     cat > /etc/nginx/apps/medusa.conf << SRC

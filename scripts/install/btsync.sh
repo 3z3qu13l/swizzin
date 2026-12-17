@@ -19,7 +19,7 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/btsync
 . /etc/swizzin/sources/functions/btsync
-MASTER=$(cut -d: -f1 < /root/.master.info)
+MASTER=$(_get_master_username)
 # _get_user_password prints nothing without /root/<master>.info: never an open web UI
 pass=$(_get_user_password "$MASTER")
 if [[ -z $pass ]]; then
