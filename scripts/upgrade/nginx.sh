@@ -50,6 +50,7 @@ if [[ ! $hostname == "_" ]]; then
     if le_cert_ready "$hostname"; then
         sed -i "s/ssl_certificate .*/ssl_certificate \/etc\/nginx\/ssl\/${hostname}\/fullchain.pem;/g" /etc/nginx/sites-enabled/default
         sed -i "s/ssl_certificate_key .*/ssl_certificate_key \/etc\/nginx\/ssl\/${hostname}\/key.pem;/g" /etc/nginx/sites-enabled/default
+        nginx_hsts_default
     fi
 fi
 

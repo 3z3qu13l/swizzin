@@ -208,6 +208,7 @@ if [[ $main == yes ]]; then
     rm -f "$defaultconf_backup"
     sed -i "s/ssl_certificate .*/ssl_certificate \/etc\/nginx\/ssl\/${hostname}\/fullchain.pem;/g" /etc/nginx/sites-enabled/default
     sed -i "s/ssl_certificate_key .*/ssl_certificate_key \/etc\/nginx\/ssl\/${hostname}\/key.pem;/g" /etc/nginx/sites-enabled/default
+    nginx_hsts_default
     # the apps on their own HTTPS port copy the main site's certificate when their server block is written
     for app in /etc/swizzin/scripts/nginx/*.sh; do
         grep -q 'nginx_ssl_server_head ' "$app" || continue

@@ -3,7 +3,7 @@
 # the default site and snippets box install and box upgrade nginx write, whether a script changed the config of an
 # app behind it, whether an app still listens on every address, whether nginx accepts its config, the head of an
 # app's server block on its own HTTPS port, the fail2ban jail that bans wrong site passwords, the request limit of the
-# apps' own login pages
+# apps' own login pages, the HSTS line of a site with a Let's Encrypt certificate
 
 # read before systemctl edit's override.conf, which keeps the admin's own settings on top
 nginx_restart_dropin=/etc/systemd/system/nginx.service.d/10-swizzin-restart.conf
@@ -169,10 +169,7 @@ ssl_ciphers ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDS
 ssl_ecdh_curve auto;
 ssl_session_cache shared:SSL:10m;
 ssl_session_tickets off;
-# Disable preloading HSTS for now.  You can use the commented out header line that includes
-# the "preload" directive if you understand the implications.
-#add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
-#add_header X-Frame-Options DENY;
+# HSTS is in the server blocks that have a Let's Encrypt certificate (nginx_hsts), never with the self-signed one
 add_header X-Frame-Options SAMEORIGIN;
 add_header X-Content-Type-Options nosniff;
 SSC
@@ -313,4 +310,27 @@ function nginx_ssl_server_head() {
     [[ -n $cert && -n $key ]] || return 1
     nginx_ssl_listen "$1"
     printf '  server_name _;\n  ssl_certificate %s;\n  ssl_certificate_key %s;\n  include snippets/ssl-params.conf;\n  server_tokens off;\n' "$cert" "$key"
+    nginx_hsts "$cert"
+}
+
+# nginx_hsts <certificate>: prints the line that has browsers come back to this host over HTTPS only, for 6 months
+# (no subdomains, no preload), when the certificate is Let's Encrypt's (under /etc/nginx/ssl). Nothing with the
+# self-signed one: browsers would then refuse the site with no way past their warning
+function nginx_hsts() {
+    if [[ $1 == /etc/nginx/ssl/* ]]; then
+        printf '  add_header Strict-Transport-Security "max-age=15552000" always;\n'
+    fi
+}
+
+# nginx_hsts_default: gives the main site's HTTPS server block the HSTS line of its certificate (nginx_hsts), or
+# takes it away
+function nginx_hsts_default() {
+    local f=/etc/nginx/sites-enabled/default cert new
+    cert=$(grep -m1 -oP '^\s*ssl_certificate\s+\K[^;]+' "$f")
+    new=$(awk -v h="$(nginx_hsts "$cert")" '
+        /^[ \t]*add_header Strict-Transport-Security / { next }
+        { print }
+        h != "" && !done && /^[ \t]*ssl_certificate_key / { print h; done = 1 }
+    ' "$f") || return 1
+    printf '%s\n' "$new" > "$f"
 }
