@@ -3,28 +3,18 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/calibre
+. /etc/swizzin/sources/functions/calibre
 
 master=$(_get_master_username)
 
-if [ -z "$CALIBRE_LIBRARY_PATH" ]; then
-    if ! CALIBRE_LIBRARY_PATH="$(swizdb get calibre/library_path)"; then
-        CALIBRE_LIBRARY_PATH="/home/$master/Calibre Library"
-        swizdb set "calibre/library_path" "$CALIBRE_LIBRARY_PATH"
-    fi
-else
-    echo_info "Setting calibre/library_path = $CALIBRE_LIBRARY_PATH"
-    swizdb set "calibre/library_path" "$CALIBRE_LIBRARY_PATH"
-fi
+calibre_library_path "$master"
 
 _install() {
     apt_install xdg-utils wget xz-utils libxcb-xinerama0 libfontconfig libgl1 libopengl0 libxcb-cursor0 libxkbcommon0
     echo_progress_start "Installing calibre"
     if [[ $(_os_arch) = "amd64" ]]; then
-        # a fixed /tmp file a local user made first is kept when wget cannot write it, and root would run it
-        installer=$(mktemp) || exit 1
-        tmp_cleanup_add "$installer"
-        if ! wget --timeout=30 --tries=3 https://download.calibre-ebook.com/linux-installer.sh -O "$installer" >> $log 2>&1 ||
-            ! bash "$installer" install_dir=/opt >> $log 2>&1; then
+        if ! calibre_run_installer; then
             echo_error "failed to install calibre"
             exit 1
         fi
@@ -37,7 +27,6 @@ _install() {
 
 _library() {
     if [ -e "$CALIBRE_LIBRARY_PATH" ]; then
-        # echo_info "Library "
         echo_info "Skipping library creation of $CALIBRE_LIBRARY_PATH"
         return 0
     fi

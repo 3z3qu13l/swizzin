@@ -7,18 +7,12 @@ fi
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/calibre
+. /etc/swizzin/sources/functions/calibre
 
 master=$(_get_master_username)
 
-if [ -z "$CALIBRE_LIBRARY_PATH" ]; then
-    if ! CALIBRE_LIBRARY_PATH="$(swizdb get calibre/library_path)"; then
-        CALIBRE_LIBRARY_PATH="/home/$master/Calibre Library"
-        swizdb set "calibre/library_path" "$CALIBRE_LIBRARY_PATH"
-    fi
-else
-    echo_info "Setting calibre/library_path = $CALIBRE_LIBRARY_PATH"
-    swizdb set "calibre/library_path" "$CALIBRE_LIBRARY_PATH"
-fi
+calibre_library_path "$master"
 
 _systemd() {
     # its own login, the master's: other local accounts reach its port without going through nginx

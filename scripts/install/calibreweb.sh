@@ -9,6 +9,8 @@ clbWebUser="calibreweb" # or make this master user?
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/calibreweb
 . /etc/swizzin/sources/functions/calibreweb
+#shellcheck source=sources/functions/calibre
+. /etc/swizzin/sources/functions/calibre
 
 # the code would go inside a folder left by an earlier install
 if [[ -e $calibrewebdir ]]; then
@@ -25,15 +27,7 @@ if [[ -z $calibreweb_pass ]]; then
     exit 1
 fi
 
-if [ -z "$CALIBRE_LIBRARY_PATH" ]; then
-    if ! CALIBRE_LIBRARY_PATH="$(swizdb get calibre/library_path)"; then
-        CALIBRE_LIBRARY_PATH="/home/$master/Calibre Library"
-        swizdb set "calibre/library_path" "$CALIBRE_LIBRARY_PATH"
-    fi
-else
-    echo_info "Setting calibre/library_path = $CALIBRE_LIBRARY_PATH"
-    swizdb set "calibre/library_path" "$CALIBRE_LIBRARY_PATH"
-fi
+calibre_library_path "$master"
 
 if [[ ! -f /install/.calibre.lock ]]; then    # If it's not installed from swizzin
     if [ ! -e "$CALIBRE_LIBRARY_PATH" ]; then # If the default location does not exist OR the variable is not set...
