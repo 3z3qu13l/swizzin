@@ -777,6 +777,13 @@ function rutorrent_nginx_media_needed() {
         [[ $(cat /install/.rutorrent.nginx-media.failed 2> /dev/null) != "$(_rutorrent_nginx_media_sum)" ]]
 }
 
+# rutorrent_nginx_reload: reloads nginx, except while box install or upgrade nginx writes every app's config again
+# (SWIZZIN_NGINX_BATCH): it reloads once they are all back
+function rutorrent_nginx_reload() {
+    [[ -n $SWIZZIN_NGINX_BATCH ]] && return 0
+    systemctl reload nginx >> "$log" 2>&1
+}
+
 # nginx's /rutorrent location, and the public links, go to ruTorrent's pool. Put back as they were if nginx
 # refuses it or does not reload
 function rutorrent_nginx_php() {
@@ -788,13 +795,13 @@ function rutorrent_nginx_php() {
     sed -i -E 's|fastcgi_pass\s+unix:[^;]*;|fastcgi_pass unix:/run/php-fpm-rutorrent.sock;|' "$f"
     _rutorrent_nginx_public > "$p"
     if grep -q 'fastcgi_pass unix:/run/php-fpm-rutorrent.sock;' "$f" && nginx -t >> "$log" 2>&1 &&
-        systemctl reload nginx >> "$log" 2>&1; then
+        rutorrent_nginx_reload; then
         rm -f "$bak" /install/.rutorrent.nginx-php.failed
         return 0
     fi
     cat "$bak" > "$f"
     rm -f "$bak" "$p"
-    systemctl reload nginx >> "$log" 2>&1
+    rutorrent_nginx_reload
     # not tried again on that conf until it changes
     md5sum < "$f" > /install/.rutorrent.nginx-php.failed
     echo_warn "nginx refused to send ruTorrent's PHP to its own pool, /etc/nginx/apps/rutorrent.conf was left as it was"

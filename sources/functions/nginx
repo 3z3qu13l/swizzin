@@ -146,6 +146,11 @@ $(nginx_ssl_listen 443 default_server)
   location ~ /\.ht {
     deny all;
   }
+
+  # Organizr's database and settings (user hashes, API keys), should its own config be missing: root serves /srv
+  location ~ ^/organizr(_db|/data/config)(/|$) {
+    deny all;
+  }
 }
 NGC
 

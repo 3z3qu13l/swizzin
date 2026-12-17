@@ -111,8 +111,8 @@ cat_config
 
 echo_progress_done "Fancyindex installed"
 
-# no script of scripts/nginx writes Nextcloud's config: box remove nginx kept it aside. Before the app loop: an app
-# script (ruTorrent) reloads nginx, which would serve /srv/nextcloud as plain files until then
+# no script of scripts/nginx writes Nextcloud's config: box remove nginx kept it aside. Before the app loop: should an
+# app script reload nginx, it would serve /srv/nextcloud as plain files until then
 if [[ -f /install/.nextcloud.lock && -f /root/nextcloud.nginx.conf ]]; then
     mv /root/nextcloud.nginx.conf /etc/nginx/apps/nextcloud.conf
     chown root:root /etc/nginx/apps/nextcloud.conf
@@ -124,6 +124,8 @@ elif [[ -f /install/.nextcloud.lock && ! -f /etc/nginx/apps/nextcloud.conf ]]; t
 fi
 
 mapfile -t locks < <(find /usr/local/bin/swizzin/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r)
+# no script reloads nginx before every app config is written: nginx is restarted below
+export SWIZZIN_NGINX_BATCH=1
 for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then

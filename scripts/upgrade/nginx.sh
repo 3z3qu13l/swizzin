@@ -11,14 +11,6 @@ if [[ ! -f /install/.nginx.lock ]]; then
     exit 1
 fi
 
-for i in "${locks[@]}"; do
-    app=${i}
-    if [[ -f /install/.$app.lock ]]; then
-        # not its per-user upstreams in conf.d: the app's script rewrites them, and keeps one whose port it cannot read
-        rm -f /etc/nginx/apps/$app.conf
-    fi
-done
-
 # the client scripts write their downloads listing again only when it is missing
 for listing in $(_download_listings); do
     rm -f "/etc/nginx/apps/${listing}.conf"
@@ -61,10 +53,15 @@ if [[ ! $hostname == "_" ]]; then
     fi
 fi
 
+# each config is deleted just before its script writes it again, and no script reloads nginx meanwhile: an app config
+# missing at a reload would leave its files to the default site, which serves /srv as they are
+export SWIZZIN_NGINX_BATCH=1
 for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then
         echo_progress_start "Reinstalling nginx config for $app"
+        # not its per-user upstreams in conf.d: the app's script rewrites them, and keeps one whose port it cannot read
+        rm -f /etc/nginx/apps/$app.conf
         /usr/local/bin/swizzin/nginx/$app.sh
         echo_progress_done
     fi

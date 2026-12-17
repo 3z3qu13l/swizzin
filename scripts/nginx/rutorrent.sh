@@ -34,7 +34,9 @@ rutorrent_user_config
 rutorrent_setup
 # ruTorrent as www-data (an account named rutorrent swizzin did not create) gets the sockets here
 rtorrent_socket_acl_sync
-echo_progress_start "Reloading nginx"
-systemctl reload nginx >> $log 2>&1
-echo_progress_done
+if [[ -z $SWIZZIN_NGINX_BATCH ]]; then
+    echo_progress_start "Reloading nginx"
+    systemctl reload nginx >> "$log" 2>&1
+    echo_progress_done
+fi
 touch /install/.rutorrent.lock
