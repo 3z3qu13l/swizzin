@@ -4,10 +4,11 @@
 #
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 
 remove_unit sickgear
-sudo rm /etc/nginx/apps/sickgear.conf > /dev/null 2>&1
-sudo rm /install/.sickgear.lock
+rm -f /etc/nginx/apps/sickgear.conf
 nginx_reload
 # its settings, shows and history stay in its folder unless the master asks; SICKGEAR_PURGE=yes answers without a question
 if ask_purge sickgear "Delete SickGear's settings, shows and history in /opt/sickgear?"; then
@@ -15,8 +16,5 @@ if ask_purge sickgear "Delete SickGear's settings, shows and history in /opt/sic
 else
     echo_info "SickGear stays in /opt/sickgear, its settings, shows and history included: a new install uses them again"
 fi
-rm -rf /opt/.venv/sickgear
-if [ -z "$(ls -A /opt/.venv)" ]; then
-    rm -rf /opt/.venv
-fi
+python3_venv_remove sickgear
 rm -f /install/.sickgear.lock

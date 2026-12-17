@@ -26,6 +26,12 @@ function python3_venv() {
     echo_progress_done "Venv set up"
 }
 
+# python3_venv_remove <app>: deletes /opt/.venv/<app>, its content as its owner (rm_owned_dir), then /opt/.venv once empty
+function python3_venv_remove() {
+    rm_owned_dir "/opt/.venv/$1"
+    rmdir /opt/.venv 2> /dev/null || true
+}
+
 # python3_venv_run <app> <command> [args]: runs /opt/.venv/<app>/bin/<command> as the venv's owner; refuses a root-owned venv
 function python3_venv_run() {
     local venv=/opt/.venv/$1

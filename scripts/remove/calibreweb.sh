@@ -4,6 +4,8 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/calibreweb
 . /etc/swizzin/sources/functions/calibreweb
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 
 # stopped before anything is deleted, and before app.db is moved: it writes its settings back when it stops
 remove_unit calibreweb
@@ -19,8 +21,9 @@ else
         echo_info "calibre-web's users, shelves and settings stay in ${calibreweb_kept}: a new install uses them again"
     fi
 fi
-rm -rf /opt/.venv/calibreweb
-rm -rf /opt/calibreweb
+# both are the calibreweb account's: their content goes as that account
+python3_venv_remove calibreweb
+rm_owned_dir /opt/calibreweb
 rm -rf /opt/kepubify
 rm -f /usr/local/bin/kepubify
 
