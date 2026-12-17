@@ -17,38 +17,14 @@
 #
 #################################################################################
 
-green=$(tput setaf 2)
-yellow=$(tput setaf 3)
-bold=$(tput bold)
-normal=$(tput sgr0)
-
 #shellcheck source=sources/functions/quota
 . /etc/swizzin/sources/functions/quota
 
 [[ -z $QUOTA_MOUNT ]] && _no_terminal && QUOTA_MOUNT=root
 if [[ -z $QUOTA_MOUNT ]]; then
-    echo
-    echo "##################################################################################"
-    echo "#${bold} By default the quota script will use ${green}/${normal} ${bold}as the${normal}"
-    echo "#${bold} primary partition for mounting quotas.${normal}"
-    echo "#"
-    echo "#${bold} Some providers, such as OVH and SYS force ${green}/home${normal} ${bold}as the primary mount ${normal}"
-    echo "#${bold} on their server setups. So if you have an OVH or SYS server and have not"
-    echo "#${bold} modified your partitions, it is safe to choose option ${yellow}2)${normal} ${bold}below.${normal}"
-    echo "#"
-    echo "#${bold} If you are not sure:${normal}"
-    echo "#${bold} I have listed out your current partitions below. Your mountpoint will be"
-    echo "#${bold} listed as ${green}/home${normal} ${bold}or ${green}/${normal}${bold}. ${normal}"
-    echo "#"
-    echo "#${bold} Typically, the partition with the most space assigned is your default.${normal}"
-    echo "##################################################################################"
-    echo
     lsblk
-    echo
-    echo -e "${bold}${yellow}1)${normal} / - ${green}root mount${normal}"
-    echo -e "${bold}${yellow}2)${normal} /home - ${green}home mount${normal}"
-    echo -ne "${bold}${yellow}What is your mount point for user quotas?${normal} (Default ${green}1${normal}): "
-    read version
+    echo_query "Quotas go on the partition that holds the homes. 1) / or 2) /home, when /home is a partition of its own (some providers do it)" "1"
+    read -r version
     case $version in
         2) QUOTA_MOUNT=home ;;
         *) QUOTA_MOUNT=root ;;
@@ -62,8 +38,7 @@ case $QUOTA_MOUNT in
         exit 1
         ;;
 esac
-echo "Using ${green}$QUOTA_MOUNT mount${normal} for quotas"
-echo
+echo_info "Using the $mnt mount for quotas"
 
 function _installquota() {
     local line opts hook edited kver flavour image_abi extra_abi

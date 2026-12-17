@@ -10,10 +10,6 @@ fi
 swizdb set bash_completion/apps.list "$(find "/etc/swizzin/scripts/install/" -type f -exec basename {} \; | sort)"
 swizdb set bash_completion/upgrade.list "$(find "/etc/swizzin/scripts/upgrade/" -type f -exec basename {} \; | sort)"
 
-# Check to make sure the completion file /etc/swizzin/sources/bash_completion is set to 644
-if [[ $(stat -c '%A' /etc/swizzin/sources/bash_completion) != '-rw-r--r--' ]]; then
-    chmod 644 '/etc/swizzin/sources/bash_completion'
-fi
 # Check to make sure the directory $(swizdb path bash_completion) is set to 755
 if [[ $(stat -c '%A' "$(swizdb path bash_completion)") != 'drwxr-xr-x' ]]; then
     chmod 755 "$(swizdb path bash_completion)"
