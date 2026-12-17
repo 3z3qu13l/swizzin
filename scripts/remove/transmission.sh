@@ -1,6 +1,8 @@
 #!/bin/bash
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/transmission
+. /etc/swizzin/sources/functions/transmission
 
 echo_log_only "Removing Transmission"
 readarray -t users < <(_get_user_list)
@@ -23,7 +25,7 @@ for u in ${users[@]}; do
     fi
 done
 
-add-apt-repository --remove ppa:transmissionbt/ppa -y >> $log 2>&1
+_transmission_ppa_available && add-apt-repository --remove ppa:transmissionbt/ppa -y >> "$log" 2>&1
 apt_remove --purge transmission-common transmission-cli transmission-daemon
 echo_log_only "Removing service file and nginx configs"
 rm /etc/systemd/system/transmission@.service

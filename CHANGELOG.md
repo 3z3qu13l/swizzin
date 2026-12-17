@@ -148,6 +148,7 @@
 - `box upgrade sabnzbd` installs the new release's Python dependencies before touching the current code, and puts back the previous code, venv, `sabnzbd.ini` and history database when pip fails or the new release does not answer after its restart. It deleted the current code first and restarted SABnzbd even when pip had failed.
 - A rolled-back `box upgrade mylar` also puts back the venv as it was before the upgrade, where it kept the new release's requirements under the old code.
 - `box upgrade emby` stops with an error on a server without Emby, instead of saying it is up to date.
+- `box remove transmission` no longer runs `add-apt-repository` on Debian, where the Transmission PPA is never added.
 
 ### Changed
 - CI: GitHub Actions, pre-commit and its hooks are pinned to fixed commits; Python formatting is checked with ruff format, and Python types with mypy in strict mode (`mypy.ini`). shellcheck's optional `which` and "quote safe variables" checks now run in editors: their names were misspelled, so shellcheck skipped them.
