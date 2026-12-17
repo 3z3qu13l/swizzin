@@ -102,6 +102,14 @@ if [[ -d /srv/organizr || -d /srv/organizr_db ]]; then
 fi
 rm_if_exists "/install/.organizr.lock"
 
+# LibreSpeed needs nginx and goes with it, as ruTorrent does: it keeps no data. .new and .old are left by an interrupted
+# upgrade
+if [[ -f /install/.librespeed.lock ]]; then
+    rm -rf /srv/librespeed /srv/librespeed.new /srv/librespeed.old
+    rm -f /install/.librespeed.lock
+    echo_warn "LibreSpeed needs nginx and was removed with it: run box install librespeed after box install nginx to get it back"
+fi
+
 # Without nginx, Transmission's own port is the only way in again
 if [[ -f /install/.transmission.lock ]]; then
     #shellcheck source=sources/functions/transmission
