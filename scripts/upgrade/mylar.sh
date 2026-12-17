@@ -1,6 +1,6 @@
 #!/bin/bash
-# Mylar upgrader for Swizzin: the new release stays only once it answers, otherwise the old code, config.ini and
-# mylar.db come back
+# Mylar upgrader for Swizzin: the new release stays only once it answers, otherwise the old code, venv, config.ini
+# and mylar.db come back
 # Author: Brett
 # Copyright (C) 2021 Swizzin
 
@@ -12,13 +12,28 @@ if [[ ! -f /install/.mylar.lock ]]; then
     exit 1
 fi
 
-# Puts the old code back, then config.ini and mylar.db as they were before the upgrade, and exits
+# Puts the venv copied before pip back in its place. When that fails, the copy stays out of the exit cleanup, and its
+# path is printed
+function _mylar_venv_back() {
+    local i
+    if mv /opt/.venv/mylar "$mylar_tmp/failed-venv" && mv "$venv_bak" /opt/.venv/mylar; then
+        return 0
+    fi
+    for i in "${!tmp_cleanup_paths[@]}"; do
+        [[ ${tmp_cleanup_paths[i]} == "$venv_bak" ]] && unset 'tmp_cleanup_paths[i]'
+    done
+    echo_error "Could not put back the venv of the old Mylar: it is in ${venv_bak}. Run systemctl stop mylar; rm -rf /opt/.venv/mylar; mv ${venv_bak} /opt/.venv/mylar; systemctl start mylar"
+    return 1
+}
+
+# Puts the old code and venv back, then config.ini and mylar.db as they were before the upgrade, and exits
 function _mylar_rollback() {
     systemctl -q stop mylar
     if { [[ -e /opt/mylar ]] && ! mv /opt/mylar "$mylar_tmp/failed"; } || ! mv "$mylar_tmp/old" /opt/mylar; then
         echo_error "Could not upgrade Mylar, nor put the old one back: it is in $mylar_tmp/old, its config.ini and mylar.db in $backup"
         exit 1
     fi
+    _mylar_venv_back || exit 1
     _as_user "$master" cp -p "${backed_up[@]/#/$backup/}" "$conf_dir/" 2>> "$log" ||
         echo_warn "Could not put back Mylar's config.ini and mylar.db: copy them from $backup to $conf_dir"
     rm -rf "$mylar_tmp"
@@ -45,6 +60,14 @@ port=$(mylar_port "$master") || {
     echo_error "Mylar's http_port in ${conf_dir}/config.ini is not a number, not upgrading"
     exit 1
 }
+# _download_latest installs the new release's requirements into the venv
+venv_bak=/opt/.venv/mylar.bak
+rm -rf "$venv_bak"
+tmp_cleanup_add "$venv_bak"
+cp -a /opt/.venv/mylar "$venv_bak" || {
+    echo_error "Could not copy Mylar's venv before upgrading it, not upgrading"
+    exit 1
+}
 _download_latest
 
 was_active=$(systemctl is-active mylar)
@@ -58,6 +81,7 @@ done
 # as the master: their folder
 if ! _as_user "$master" mkdir -p "$backup" 2>> "$log" ||
     ! _as_user "$master" cp -p "${backed_up[@]/#/$conf_dir/}" "$backup/" 2>> "$log"; then
+    _mylar_venv_back
     rm -rf "$mylar_tmp"
     [[ $was_active == active ]] && systemctl -q start mylar
     echo_error "Could not back up Mylar's config.ini and mylar.db, not upgrading (see $log)"
@@ -67,6 +91,7 @@ echo_progress_done
 
 echo_progress_start "Installing Mylar ${mylar_latest}"
 if ! mv /opt/mylar "$mylar_tmp/old"; then
+    _mylar_venv_back
     rm -rf "$mylar_tmp"
     [[ $was_active == active ]] && systemctl -q start mylar
     echo_error "Could not move the old Mylar aside, not upgrading"
