@@ -10,6 +10,11 @@
 #   under the GPL along with build & install instructions.
 #
 
+# the package starts vsftpd on Debian's own config, plain FTP without TLS, until the one below is written. Never left
+# masked, also when apt fails and stops this script
+# shellcheck disable=SC2154 # log is exported by globals.sh
+systemctl mask -q vsftpd.service >> "$log" 2>&1
+trap 'systemctl unmask -q vsftpd.service >> "$log" 2>&1' EXIT
 apt_install vsftpd ssl-cert
 
 # TLS 1.2 at least: ssl_tlsv1=NO turns TLS 1.0 off. vsftpd 3.0.5 (Debian 13, Ubuntu) has TLS 1.1 off by default;
@@ -29,6 +34,7 @@ use_localtime=YES
 xferlog_enable=YES
 connect_from_port_20=YES
 utf8_filesystem=YES
+# off: with TLS 1.3, some clients fail the data connection when vsftpd requires the control session to be reused
 require_ssl_reuse=NO
 rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem
 rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key
@@ -40,6 +46,10 @@ ssl_sslv3=NO
 ssl_tlsv1=NO
 pam_service_name=vsftpd
 secure_chroot_dir=/var/run/vsftpd/empty
+# passive data connections on a fixed range a firewall can open: above the apps' ports (10001-32001), below Plex
+# (32400) and rTorrent's blocks (33000 up)
+pasv_min_port=32002
+pasv_max_port=32101
 
 #ascii_upload_enable=YES
 #ascii_download_enable=YES
@@ -62,8 +72,36 @@ VSC
 . /etc/swizzin/sources/functions/letsencrypt
 le_vsftpd_hook
 
+systemctl unmask -q vsftpd.service >> "$log" 2>&1
+trap - EXIT
+systemctl enable -q vsftpd >> "$log" 2>&1
 systemctl restart vsftpd
 echo_progress_done "Configured vsftpd"
+
+# the master's FTP password is also their SSH one: wrong ones are banned as the site's are (nginx_f2b_jail_write),
+# with fail2ban's own vsftpd filter on vsftpd's log
+vsftpd_jail=/etc/fail2ban/jail.d/swizzin-vsftpd.conf
+if [[ -d ${vsftpd_jail%/*} ]]; then
+    # fail2ban does not start with a jail whose log is missing, and vsftpd writes it at the first connection only
+    touch /var/log/vsftpd.log
+    cat > "$vsftpd_jail" << JAIL
+# Written by swizzin (box install vsftpd). Your changes go in swizzin-vsftpd.local, which overrides it
+[vsftpd]
+enabled = true
+backend = auto
+logpath = /var/log/vsftpd.log
+port = ftp,ftp-data,ftps,ftps-data,32002:32101
+maxretry = 5
+findtime = 10m
+bantime = 1h
+ignoreself = true
+JAIL
+    if systemctl -q is-active fail2ban; then
+        fail2ban-client reload >> "$log" 2>&1 || echo_warn "fail2ban did not reload its config, see $log"
+    fi
+else
+    echo_warn "fail2ban is not installed: wrong FTP passwords are not banned"
+fi
 
 echo_success "Vsftpd installed"
 touch /install/.vsftpd.lock

@@ -44,37 +44,14 @@ case $codename in
         ;;
 esac
 
-# Prepare the /etc/nginx/ssl/ for openssl dhparm generation
-mkdir -p /etc/nginx/ssl/
-chmod 700 /etc/nginx/ssl
-cd /etc/nginx/ssl || exit 1
-
-# Create temp.log for openssl dhparm generation to prevent a race condition with logging
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
-templog="/root/logs/temp.log"
-rm_if_exists $templog
-touch $templog
 
-# Start openssl dhparam as a background task using temp.log
-openssl dhparam -out dhparam.pem 2048 >> $templog 2>&1 &
-
-# Install packages for nginx in the foreground
 APT="nginx libnginx-mod-http-fancyindex ssl-cert php-fpm libfcgi0ldbl php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring ${opcache} php-zip"
 apt_install $APT
 
-# Wait for the background task of openssl dhparm generation to finish
-wait
-
-# Append the results of temp.log to swizzin.log and remove temp.log
-echo_log_only "Begin of OpenSSL dhparm results"
-cat $templog >> $log 2>&1
-echo_log_only "End of OpenSSL dhparm results"
-rm_if_exists $templog
-
-# Began configuring nginx in the foreground
 mkdir -p /srv
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
@@ -111,8 +88,8 @@ cat_config
 
 echo_progress_done "Fancyindex installed"
 
-# no script of scripts/nginx writes Nextcloud's config: box remove nginx kept it aside. Before the app loop: an app
-# script (ruTorrent) reloads nginx, which would serve /srv/nextcloud as plain files until then
+# no script of scripts/nginx writes Nextcloud's config: box remove nginx kept it aside. Before the app loop: should an
+# app script reload nginx, it would serve /srv/nextcloud as plain files until then
 if [[ -f /install/.nextcloud.lock && -f /root/nextcloud.nginx.conf ]]; then
     mv /root/nextcloud.nginx.conf /etc/nginx/apps/nextcloud.conf
     chown root:root /etc/nginx/apps/nextcloud.conf
@@ -123,12 +100,14 @@ elif [[ -f /install/.nextcloud.lock && ! -f /etc/nginx/apps/nextcloud.conf ]]; t
     echo_warn "Nextcloud's nginx config was not kept: Nextcloud is blocked. Run box remove nextcloud, then box install nextcloud"
 fi
 
-mapfile -t locks < <(find /usr/local/bin/swizzin/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r)
+mapfile -t locks < <(find /etc/swizzin/scripts/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r)
+# no script reloads nginx before every app config is written: nginx is restarted below
+export SWIZZIN_NGINX_BATCH=1
 for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then
         echo_progress_start "Installing nginx config for $app"
-        bash /usr/local/bin/swizzin/nginx/$app.sh
+        bash /etc/swizzin/scripts/nginx/$app.sh
         echo_progress_done "Nginx config for $app installed"
     fi
 done

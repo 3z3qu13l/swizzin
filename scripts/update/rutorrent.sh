@@ -64,6 +64,18 @@ if [ -f /install/.rutorrent.lock ]; then
         reload_php_fpm
         echo_progress_done
     fi
+    # written off before: a page on another site could make a logged-in browser drive its user's rTorrent. Only once
+    # nginx gives the API clients, which send no Origin or Referer, one: they would get 403
+    if grep -q '^\s*\$enableCSRFCheck = false;' /srv/rutorrent/conf/config.php 2> /dev/null; then
+        echo_progress_start "Turning on ruTorrent's check that requests come from its own page"
+        if rutorrent_nginx_referer && systemctl reload nginx >> "$log" 2>&1; then
+            sed -i 's/^\(\s*\)\$enableCSRFCheck = false;/\1$enableCSRFCheck = true;/' /srv/rutorrent/conf/config.php
+            fmplugs=1
+        else
+            echo_warn "ruTorrent's check stays off, box update tries again"
+        fi
+        echo_progress_done
+    fi
     # the opcache would keep serving the old files for minutes
     if [[ $fmplugs == 1 ]]; then /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();' >> "$log" 2>&1; fi
 fi

@@ -4,20 +4,12 @@
 # Author: liara
 
 hostname=$(grep -m1 "server_name" /etc/nginx/sites-enabled/default | awk '{print $2}' | sed 's/;//g')
-mapfile -t locks < <(find /usr/local/bin/swizzin/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r)
+mapfile -t locks < <(find /etc/swizzin/scripts/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r)
 
 if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "nginx doesn't appear to be installed. What do you hope to accomplish by running this script?"
     exit 1
 fi
-
-for i in "${locks[@]}"; do
-    app=${i}
-    if [[ -f /install/.$app.lock ]]; then
-        # not its per-user upstreams in conf.d: the app's script rewrites them, and keeps one whose port it cannot read
-        rm -f /etc/nginx/apps/$app.conf
-    fi
-done
 
 # the client scripts write their downloads listing again only when it is missing
 for listing in $(_download_listings); do
@@ -58,14 +50,20 @@ if [[ ! $hostname == "_" ]]; then
     if le_cert_ready "$hostname"; then
         sed -i "s/ssl_certificate .*/ssl_certificate \/etc\/nginx\/ssl\/${hostname}\/fullchain.pem;/g" /etc/nginx/sites-enabled/default
         sed -i "s/ssl_certificate_key .*/ssl_certificate_key \/etc\/nginx\/ssl\/${hostname}\/key.pem;/g" /etc/nginx/sites-enabled/default
+        nginx_hsts_default
     fi
 fi
 
+# each config is deleted just before its script writes it again, and no script reloads nginx meanwhile: an app config
+# missing at a reload would leave its files to the default site, which serves /srv as they are
+export SWIZZIN_NGINX_BATCH=1
 for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then
         echo_progress_start "Reinstalling nginx config for $app"
-        /usr/local/bin/swizzin/nginx/$app.sh
+        # not its per-user upstreams in conf.d: the app's script rewrites them, and keeps one whose port it cannot read
+        rm -f /etc/nginx/apps/$app.conf
+        /etc/swizzin/scripts/nginx/$app.sh
         echo_progress_done
     fi
 done

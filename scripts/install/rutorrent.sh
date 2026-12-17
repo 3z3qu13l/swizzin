@@ -23,7 +23,7 @@ if [[ -n $1 ]]; then
     exit
 fi
 
-bash /usr/local/bin/swizzin/nginx/rutorrent.sh || {
+bash /etc/swizzin/scripts/nginx/rutorrent.sh || {
     echo_error "Something went wrong"
     exit 1
 }
