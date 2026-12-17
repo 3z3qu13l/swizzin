@@ -117,9 +117,9 @@ _apt_wait_locks() {
         for f in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock; do
             ino=$(stat -c %i "$f" 2> /dev/null) || continue
             # an inode number is only unique on one disk: check the locking process really has this file open
-            for pid in $(awk -v i="$ino" '$6 ~ ":" i "$" {print $5}' /proc/locks); do
+            while read -r pid; do
                 if [[ $(readlink -f /proc/$pid/fd/* 2> /dev/null) == *"$f"* ]]; then held=1; fi
-            done
+            done < <(awk -v i="$ino" '$6 ~ ":" i "$" {print $5}' /proc/locks)
         done
         [[ -n $held ]] || return 0
         if ((i == 0)); then echo_info "Waiting for another apt or dpkg to finish"; fi

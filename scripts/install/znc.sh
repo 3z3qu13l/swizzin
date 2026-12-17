@@ -105,6 +105,6 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 systemctl start znc
-echo "$(grep Port /home/znc/.znc/configs/znc.conf | sed -e 's/^[ \t]*//')" > /install/.znc.lock
-echo "$(grep SSL /home/znc/.znc/configs/znc.conf | sed -e 's/^[ \t]*//')" >> /install/.znc.lock
+grep Port /home/znc/.znc/configs/znc.conf | sed -e 's/^[ \t]*//' > /install/.znc.lock
+grep SSL /home/znc/.znc/configs/znc.conf | sed -e 's/^[ \t]*//' >> /install/.znc.lock
 echo_success "ZNC installed"

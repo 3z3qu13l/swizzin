@@ -221,13 +221,13 @@ function build_libtorrent_rakshasa() {
 function download_libtorrent_rakshasa() {
     libtorrentloc="https://github.com/rakshasa/libtorrent/archive/refs/tags/v${libtorrentver}.tar.gz"
     # private to root: a local user could create a fixed /tmp path first and swap what root builds and installs
-    libtorrent_tmp=$(mktemp -d) && mkdir "$libtorrent_tmp/src" || {
+    { libtorrent_tmp=$(mktemp -d) && mkdir "$libtorrent_tmp/src"; } || {
         echo_error "Could not create a build folder for libtorrent"
         exit 1
     }
     tmp_cleanup_add "$libtorrent_tmp"
-    curl -sfL --connect-timeout 10 --speed-limit 1024 --speed-time 60 ${libtorrentloc} -o "$libtorrent_tmp/libtorrent.tar.gz" &&
-        tar -xf "$libtorrent_tmp/libtorrent.tar.gz" -C "$libtorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1 || {
+    { curl -sfL --connect-timeout 10 --speed-limit 1024 --speed-time 60 ${libtorrentloc} -o "$libtorrent_tmp/libtorrent.tar.gz" &&
+        tar -xf "$libtorrent_tmp/libtorrent.tar.gz" -C "$libtorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1; } || {
         echo_error "Could not download libtorrent ${libtorrentver}"
         exit 1
     }
@@ -272,13 +272,13 @@ function build_rtorrent() {
 
 function download_rtorrent() {
     rtorrentloc="https://github.com/rakshasa/rtorrent/archive/refs/tags/v${rtorrentver}.tar.gz"
-    rtorrent_tmp=$(mktemp -d) && mkdir "$rtorrent_tmp/src" || {
+    { rtorrent_tmp=$(mktemp -d) && mkdir "$rtorrent_tmp/src"; } || {
         echo_error "Could not create a build folder for rtorrent"
         exit 1
     }
     tmp_cleanup_add "$rtorrent_tmp"
-    curl -sfL --connect-timeout 10 --speed-limit 1024 --speed-time 60 ${rtorrentloc} -o "$rtorrent_tmp/rtorrent.tar.gz" &&
-        tar -xzf "$rtorrent_tmp/rtorrent.tar.gz" -C "$rtorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1 || {
+    { curl -sfL --connect-timeout 10 --speed-limit 1024 --speed-time 60 ${rtorrentloc} -o "$rtorrent_tmp/rtorrent.tar.gz" &&
+        tar -xzf "$rtorrent_tmp/rtorrent.tar.gz" -C "$rtorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1; } || {
         echo_error "Could not download rtorrent ${rtorrentver}"
         exit 1
     }

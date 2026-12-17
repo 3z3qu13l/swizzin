@@ -22,7 +22,7 @@ if [[ -n ${PLEX_CLAIM+set} ]]; then
 else
     echo_info "Please visit https://www.plex.tv/claim, login, copy your plex claim token to your clipboard and paste it here. This will automatically claim your server! Otherwise, you can leave this blank and to tunnel to the port instead."
     echo_query "Insert your Plex claim token" "e.g. 'claim-...' or blank"
-    read 'claim'
+    read -r claim
 fi
 
 echo_progress_start "Installing plex keys and sources ... "

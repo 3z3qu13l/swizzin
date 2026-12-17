@@ -452,11 +452,10 @@ function _list() {
     done
     ((width += 2))
     printf -v spacing '%*s' "$width" ''
-    sgformat="${bold}%-${width}s${normal}"
     for app in "${repo[@]}"; do
         description=$(grep -m 1 "\['${app^^}'\]" $locale | cut -d= -f2 | sed "s/ '//g" | sed "s/';//g" | sed "s/\\\'/'/g")
         if [[ -z $description ]]; then description="Description missing"; fi
-        printf "${sgformat}" "$app"
+        printf '%s%-*s%s' "$bold" "$width" "$app" "$normal"
         echo -e "${description}\n" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
 
     done
@@ -667,9 +666,11 @@ function _deluser() {
     uid=$(id -u "${user}")
     # a quota is kept on the uid, which the next account may be given
     [[ -f /install/.quota.lock ]] && setquota -u "${user}" 0 0 0 0 -a >> "$log" 2>&1
-    crontab -r -u "${user}" >> $log 2>&1
-    pkill -KILL -u "${user}" >> $log 2>&1
-    userdel -f "${user}" >> $log 2>&1
+    {
+        crontab -r -u "${user}"
+        pkill -KILL -u "${user}"
+        userdel -f "${user}"
+    } >> "$log" 2>&1
     if id "${user}" > /dev/null 2>&1; then
         echo_error "The account ${user} could not be deleted, see ${log}"
         exit 1
@@ -941,6 +942,7 @@ function _chpasswd() {
                     systemctl stop deluge-web@${user} >> $log 2>&1
                     DWSALT=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
                     DWP=$(printf %s "$pass" | swizpy swizlogin deluge-web "${DWSALT}" 2>> "$log")
+                    # shellcheck disable=SC2016 # the $ are awk's
                     SWIZ_PASS="$pass" _rewrite_file "$user" /home/$user/.config/deluge/auth \
                         awk -F: -v u="$user" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1' ||
                         echo_warn "Could not change the Deluge daemon password of $user (see $log)"
@@ -948,7 +950,6 @@ function _chpasswd() {
                     if [[ -z $DWP ]] || ! SWIZ_SALT="$DWSALT" SWIZ_SHA1="$DWP" _rewrite_file "$user" /home/$user/.config/deluge/web.conf \
                         awk '/pwd_salt/ { $0 = "  \"pwd_salt\": \"" ENVIRON["SWIZ_SALT"] "\"," } /pwd_sha1/ { $0 = "  \"pwd_sha1\": \"" ENVIRON["SWIZ_SHA1"] "\"," } 1'; then
                         echo_warn "Could not change the Deluge web password of $user (see $log)"
-                    # shellcheck disable=SC2016 # the $ are awk's
                     fi
                     [[ $dactive == active ]] && systemctl start deluged@${user} >> $log 2>&1
                     [[ $dwactive == active ]] && systemctl start deluge-web@${user} >> $log 2>&1
@@ -999,10 +1000,10 @@ function _chpasswd() {
                     tmactive=$(systemctl is-active transmission@${user})
                     # it saves its settings over the file when it stops
                     systemctl stop transmission@${user} >> $log 2>&1
+                    # shellcheck disable=SC2016 # the $ are awk's
                     SWIZ_PASS=$(printf %s "$pass" | jq -Rs .) _rewrite_file "$user" /home/$user/.config/transmission-daemon/settings.json \
                         awk 'ENVIRON["SWIZ_PASS"] != "" && /"rpc-password"/ { $0 = "  \"rpc-password\": " ENVIRON["SWIZ_PASS"] "," } 1' ||
                         echo_warn "Could not change the Transmission password of $user (see $log)"
-                    # shellcheck disable=SC2016 # the $ are awk's
                     [[ $tmactive == active ]] && systemctl start transmission@${user} >> $log 2>&1
                     ;;
                 *) ;;
@@ -1146,10 +1147,10 @@ function _status_version() {
         # an app's files can sit on a mount that hangs
         installed=$(timeout 5 head -n 1 -- "$file" 2> /dev/null)
     elif [[ -n $json ]]; then
+        # shellcheck disable=SC2016 # the $ are jq's
         installed=$(timeout 5 jq -r --arg k "$key" '.[$k] // empty' -- "$json" 2> /dev/null)
     elif [[ -f /install/.$app.tag ]]; then
         installed=$(head -n 1 "/install/.$app.tag")
-        # shellcheck disable=SC2016 # the $ are jq's
     fi
     if [[ -n $github ]]; then
         if [[ -n $refresh ]]; then
@@ -1244,10 +1245,10 @@ function _status() {
                         NRestarts) n=$value ;;
                         ActiveEnterTimestamp) ts=$value ;;
                         MainPID) p=$value ;;
+                        *) ;;
                     esac
                 done < <(timeout 10 systemctl show -p ActiveState,NRestarts,ActiveEnterTimestamp,MainPID "$inst" 2> /dev/null)
                 [[ $n =~ ^[0-9]+$ ]] && restarts=$((restarts + n))
-                        *) ;;
                 if [[ $st == active ]]; then
                     active=$((active + 1))
                     # "Mon 2026-12-15 10:01:02 UTC": 12-15 10:01
@@ -1476,7 +1477,7 @@ case "$1" in
             dev="--dev"
             shift
         fi
-        if [[ ! $2 ]]; then
+        if [[ -z $2 ]]; then
             echo_error "You must choose at least one package to update."
             exit 1
         fi

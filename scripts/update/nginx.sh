@@ -93,7 +93,7 @@ function update_nginx() {
         apt_install php-opcache
     fi
     cd /etc/php || return 1
-    phpv=$(ls -d */ | cut -d/ -f1)
+    phpv=$(find . -mindepth 1 -maxdepth 1 -type d -printf '%f\n')
     # Reconfigure php.ini for php-fpm, enable opcache php module, set environment PATH var for php
     for version in $phpv; do
         if [[ -f /etc/php/$version/fpm/php.ini ]]; then

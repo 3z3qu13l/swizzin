@@ -95,9 +95,11 @@ function _installquota() {
         echo_error "$mnt could not be remounted with quotas (an ext4 file system is needed): /etc/fstab is back as it was"
         exit 1
     fi
-    quotacheck -uMF vfsv1 "$mnt" >> "${log}" 2>&1
-    quotaon -uv "$mnt" >> "${log}" 2>&1
-    systemctl start quota >> "${log}" 2>&1
+    {
+        quotacheck -uMF vfsv1 "$mnt"
+        quotaon -uv "$mnt"
+        systemctl start quota
+    } >> "${log}" 2>&1
     quota_on "$mnt" || echo_warn "User quotas are not on for $mnt, see $log"
 
     if [[ -d /srv/rutorrent ]]; then

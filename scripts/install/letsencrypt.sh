@@ -23,7 +23,7 @@ ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 
 if [[ -z $LE_HOSTNAME ]]; then
     echo_query "Enter domain name to secure with LE"
-    read -e hostname
+    read -re hostname
 else
     hostname=$LE_HOSTNAME
 fi
@@ -95,14 +95,14 @@ if [[ ${cf} == yes ]]; then
     else
         if [[ -z $LE_CF_API ]]; then
             echo_query "Enter CF API key"
-            read -e api
+            read -re api
         else
             api=$LE_CF_API
         fi
 
         if [[ -z $LE_CF_EMAIL ]]; then
             echo_query "CF Email"
-            read -e email
+            read -re email
         else
             email=$LE_CF_EMAIL
         fi
@@ -122,7 +122,7 @@ if [[ ${cf} == yes ]]; then
 
         if [[ -z $LE_CF_ZONE ]]; then
             echo_query "Zone Name (example.com)"
-            read -e zone
+            read -re zone
         else
             zone=$LE_CF_ZONE
         fi

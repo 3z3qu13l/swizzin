@@ -22,7 +22,7 @@ function _setdisk() {
         echo -n "Username: "
         read -r username
     else
-        if [[ ! $(id -u "$username") ]]; then
+        if ! id -u "$username" > /dev/null; then
             echo "User does not exist. Exiting"
             return 1
         fi

@@ -46,8 +46,8 @@ _nginx() {
 
 _flood_port() {
     flood_port=$(port 3300 3400)
-    _as_user "${user}" mkdir -p /home/${user}/.config/flood &&
-        flood_set_port "$user" "$flood_port" || {
+    { _as_user "${user}" mkdir -p /home/${user}/.config/flood &&
+        flood_set_port "$user" "$flood_port"; } || {
         echo_warn "Could not write Flood's port for ${user}: Flood is not started for ${user}"
         return 1
     }

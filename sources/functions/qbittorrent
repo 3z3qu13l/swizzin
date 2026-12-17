@@ -209,7 +209,7 @@ function build_qbittorrent() {
     apt_install --no-recommends "${LIST[@]}" "${OS_DEPS[@]}"
     install_qt
     # private to root: a local user could create a fixed /tmp path first and swap what root builds and installs
-    qbittorrent_tmp=$(mktemp -d) && mkdir "$qbittorrent_tmp/src" || {
+    { qbittorrent_tmp=$(mktemp -d) && mkdir "$qbittorrent_tmp/src"; } || {
         echo_error "Could not create a build folder for qBittorrent"
         exit 1
     }

@@ -56,7 +56,7 @@ mkdir -p /srv
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
 cd /etc/php || exit 1
-phpv=$(ls -d */ | cut -d/ -f1)
+phpv=$(find . -mindepth 1 -maxdepth 1 -type d -printf '%f\n')
 echo_progress_start "Making adjustments to PHP"
 for version in $phpv; do
     php_fpm_settings "$version"
