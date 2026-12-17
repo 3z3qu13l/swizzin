@@ -100,14 +100,14 @@ elif [[ -f /install/.nextcloud.lock && ! -f /etc/nginx/apps/nextcloud.conf ]]; t
     echo_warn "Nextcloud's nginx config was not kept: Nextcloud is blocked. Run box remove nextcloud, then box install nextcloud"
 fi
 
-mapfile -t locks < <(find /usr/local/bin/swizzin/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r)
+mapfile -t locks < <(find /etc/swizzin/scripts/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r)
 # no script reloads nginx before every app config is written: nginx is restarted below
 export SWIZZIN_NGINX_BATCH=1
 for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then
         echo_progress_start "Installing nginx config for $app"
-        bash /usr/local/bin/swizzin/nginx/$app.sh
+        bash /etc/swizzin/scripts/nginx/$app.sh
         echo_progress_done "Nginx config for $app installed"
     fi
 done

@@ -4,7 +4,7 @@
 # Author: liara
 
 hostname=$(grep -m1 "server_name" /etc/nginx/sites-enabled/default | awk '{print $2}' | sed 's/;//g')
-mapfile -t locks < <(find /usr/local/bin/swizzin/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r)
+mapfile -t locks < <(find /etc/swizzin/scripts/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r)
 
 if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "nginx doesn't appear to be installed. What do you hope to accomplish by running this script?"
@@ -62,7 +62,7 @@ for i in "${locks[@]}"; do
         echo_progress_start "Reinstalling nginx config for $app"
         # not its per-user upstreams in conf.d: the app's script rewrites them, and keeps one whose port it cannot read
         rm -f /etc/nginx/apps/$app.conf
-        /usr/local/bin/swizzin/nginx/$app.sh
+        /etc/swizzin/scripts/nginx/$app.sh
         echo_progress_done
     fi
 done
