@@ -29,7 +29,7 @@ Any application added, removed or renamed (`scripts/install/<app>.sh`) also has 
 - changes what `box remove nginx` does to an app (`scripts/remove/nginx.sh`), its web address, its architectures, its env vars or a fact in its Notes (unit name, "Needs nginx", dependencies);
 - changes the apps `box upgrade --all` skips (`_upgrade_all` in `scripts/box`).
 
-The matrix must match the scripts: a `—` or `gen.` cell that became wrong misleads the person testing.
+The matrix must match the scripts: a `—` cell that became wrong misleads the person testing.
 
 ## Script rules
 

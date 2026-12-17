@@ -58,7 +58,7 @@ Run the server with **two users**: the master and a second one added with `box a
 - [ ] LibreSpeed, ruTorrent, Organizr and Nextcloud, which only nginx serves: with `/install/.nginx.lock` moved away (`mv /install/.nginx.lock /root/`), the test fails, saying nginx is not installed. Put it back.
 - [ ] Gotify, Kavita, Komga, Navidrome, FileBrowser Quantum and transfer.sh: the test checks that the app answers on its own port, also without nginx.
 - [ ] Apps whose own login is the only one (nginx asks none): the test checks, as `nobody`, that a request without that login on the app's own port is refused: Gotify (`/current/user`), Navidrome (`/navidrome/api/user`), Komga (`/komga/api/v1/libraries`), Kavita (`/kavita/api/settings`), FileBrowser Quantum (`/filebrowserquantum/api/resources`), Emby (`/emby/System/Configuration`), Jellyfin (`https://127.0.0.1:8920/jellyfin/System/Info`, also 200 while its wizard is open) jfa-go once its setup is done (`/jfa-go/users`) and Sportarr (`/sportarr/api/v1/system/status`): 401; Ombi (`/ombi/api/v1/Identity/Users`): 401; Seerr (`/api/v1/auth/me`): 403; calibre-web (`/` on port 8083): 302 to its login page; Tautulli (`/tautulli/home`) and SABnzbd (`/sabnzbd/config/`, which also has the site password): 303 to their login page; Webmin (`https://127.0.0.1:10000/sysinfo.cgi`): 200 with its login form (`session_login.cgi`); transfer.sh: an upload (`PUT`) without the login nginx hands it, 401. Without nginx the path has no app prefix. On a correct install each answers that code: another one is a bug of the test, report it. To see one fail: copy `/etc/transfersh.env`, delete its `HTTP_AUTH_PASS` line, `systemctl restart transfersh`: `box test transfersh` fails (400, its answer to an empty upload, instead of 401). Put the file back and restart it.
-- [ ] "gen." in the matrix: no dedicated test, `box test` runs the generic one (service named like the app, port read from its nginx conf, page through nginx). No app has it now.
+- [ ] `box test <app>` for an installed app without a test script fails, saying it has no test (every app has one: this only shows when one goes missing).
 
 ### `box chpasswd <user>`
 
@@ -90,7 +90,7 @@ For the apps marked in the Users column, each user gets their own instance.
 
 ## Matrix
 
-Legend: ☐ to test, — not provided, gen. generic test.
+Legend: ☐ to test, — not provided.
 
 - **Web**: `/<app>/` is a page under the main site, behind nginx. "port" is its own HTTPS port, shown at the end of the install. "direct" is a port of its own without nginx. Blank means no web page.
 - **Users**: one instance per user, set up by `box adduser` and removed by `box deluser`.

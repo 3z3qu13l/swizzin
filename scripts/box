@@ -1324,7 +1324,7 @@ _run_tests() {
         . /etc/swizzin/sources/functions/utils
         local item
         list=()
-        # left out: the locks of apps box no longer has, with neither a test nor an install script (for _basetest)
+        # left out: the locks of apps box no longer has, with neither a test nor an install script
         while read -r item; do
             [[ -f /etc/swizzin/scripts/tests/$item.sh || -f /etc/swizzin/scripts/install/$item.sh ]] && list+=("$item")
         done < <(_get_installed_apps)
@@ -1343,9 +1343,8 @@ _run_tests() {
             bash /etc/swizzin/scripts/tests/"$item".sh || result=fail
 
         else
-            echo_log_only "Running default test for $item.\nThis test is likely to fail in case the item is not a standard service+nginx app"
-            bash /etc/swizzin/scripts/tests/_basetest.sh "$item" || result=fail
-
+            echo_warn "$item has no test (/etc/swizzin/scripts/tests/$item.sh)"
+            result=fail
         fi
         [[ $result == fail ]] && BAD="true"
         # the last result of each installed app, for box status

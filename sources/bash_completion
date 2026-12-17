@@ -47,7 +47,7 @@ _command_complete() {
                     mapfile -t COMPREPLY < <(compgen -W "--dev" -- "${cur}")
                     ;;
                 test)
-                    # the installed apps with a test, or an install script (box test runs _basetest for those without a test)
+                    # the installed apps with a test, or an install script (box test then says the app has no test)
                     mapfile -t COMPREPLY < <(compgen -W "$(_box_installed tests install)" -- "${cur}")
                     ;;
                 logs)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gotify tests: _basetest cannot read its port from scripts/nginx/gotify.sh
+# Gotify tests: its port is in its own settings, not in scripts/nginx/gotify.sh
 
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
