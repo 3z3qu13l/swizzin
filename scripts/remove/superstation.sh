@@ -14,6 +14,7 @@ rm_if_exists "${superstation_dir}.old"
 datadir=$(_superstation_datadir)
 if ask_purge superstation "Delete Superstation's profiles, lists and recordings in ${datadir}?"; then
     rm_as_user "$(_get_master_username)" "$datadir" "$datadir".*.bak.tar
+    rm -f "$superstation_password_file"
 else
     echo_info "Superstation's data stays in ${datadir}: a new install uses it again"
 fi

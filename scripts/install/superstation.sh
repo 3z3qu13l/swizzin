@@ -9,11 +9,11 @@
 
 user=$(_get_master_username)
 datadir=$(_superstation_datadir)
-# the site password is the master's, checked before anything is installed
-pass=$(_get_user_password "$user")
-if [[ -z $pass ]] || ((${#pass} < 6)); then
-    echo_error "Superstation needs the master password, of at least 6 characters (box chpasswd ${user})"
-    exit 1
+# a reinstall keeps the site password the household already has
+pass=$(cat "$superstation_password_file" 2> /dev/null)
+if [[ -z $pass ]]; then
+    pass=$(openssl rand -hex 16) || exit 1
+    (umask 077 && printf '%s\n' "$pass" > "$superstation_password_file")
 fi
 port=$(port 10001 32001)
 # nginx serves it on its own HTTPS port, nginx/superstation.sh
@@ -89,6 +89,5 @@ if [[ -f /install/.nginx.lock ]]; then
 else
     echo_success "Superstation installed, on http://<your server>:${port}"
 fi
-echo_info "The site password is your swizzin master password; the first profile you create is the admin"
-echo_warn "Everyone who watches needs this password, and it also opens SSH and sudo: share it only with people you trust"
+echo_info "The site password, shared with everyone who watches, is in ${superstation_password_file} (cat ${superstation_password_file}); the first profile you create is the admin"
 echo_info "To fill it, add IPTV lists (M3U playlists): public ones by country, language or category are at https://github.com/iptv-org/iptv/blob/master/PLAYLISTS.md"

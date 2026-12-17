@@ -16,13 +16,20 @@ function python3_venv() {
     chown root: /opt/.venv
     chmod 755 /opt/.venv
     mkdir -p /opt/.venv/${app}
-    chown -R ${user}: /opt/.venv/${app}
+    # the folder only: the user writes what goes in it, and root never walks a tree they can change
+    chown ${user}: /opt/.venv/${app}
     # shellcheck disable=SC2154 # log is exported by globals.sh
     (cd / && runuser -u ${user} -- python3 -m venv /opt/.venv/${app}) >> "${log}" 2>&1 || {
         echo_error "Could not create the ${app} venv, see ${log}"
         exit 1
     }
     echo_progress_done "Venv set up"
+}
+
+# python3_venv_remove <app>: deletes /opt/.venv/<app>, its content as its owner (rm_owned_dir), then /opt/.venv once empty
+function python3_venv_remove() {
+    rm_owned_dir "/opt/.venv/$1"
+    rmdir /opt/.venv 2> /dev/null || true
 }
 
 # python3_venv_run <app> <command> [args]: runs /opt/.venv/<app>/bin/<command> as the venv's owner; refuses a root-owned venv

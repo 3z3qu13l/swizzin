@@ -15,10 +15,10 @@ function _transfersh_wait() {
     wait_http "http://127.0.0.1:$(_transfersh_port)/health.html" 30 -f --max-time 5
 }
 
-# Downloads the latest transfer.sh release to $transfersh_bin, checked against its published sha256.
-# A release that does not start goes back to the previous one.
+# Downloads the latest transfer.sh release, checked against its published sha256, and swaps it in place of
+# /opt/transfersh (release_swap). A release that does not start goes back to the previous one. Exits on failure
 function transfersh_download_latest() {
-    local arch version url tmp active='' dir=${transfersh_bin%/*}
+    local arch version url dir=${transfersh_bin%/*} user
     case "$(_os_arch)" in
         amd64) arch=amd64 ;;
         arm64) arch=arm64-v8a ;;
@@ -35,34 +35,22 @@ function transfersh_download_latest() {
     url="https://github.com/dutchcoders/transfer.sh/releases/download/${version}/transfersh-${version}-linux-${arch}"
 
     echo_progress_start "Downloading transfer.sh ${version}"
-    mkdir -p "$dir"
-    tmp=$(mktemp "${transfersh_bin}.XXXXXX")
+    rm -rf "${dir}.new"
+    mkdir -p "${dir}.new"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$tmp" >> "$log" 2>&1 || ! release_sum_ok "$tmp" "$url" "${url##*/}.sha256sum"; then
-        rm -f "$tmp"
+    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "${dir}.new/${transfersh_bin##*/}" >> "$log" 2>&1 ||
+        ! release_sum_ok "${dir}.new/${transfersh_bin##*/}" "$url" "${url##*/}.sha256sum"; then
+        rm -rf "${dir}.new"
         echo_error "Could not download transfer.sh"
         exit 1
     fi
-    chmod 755 "$tmp"
-    systemctl -q is-active transfersh && active=1 && systemctl stop transfersh
-    if [[ -f $transfersh_bin ]]; then
-        cp -p "$transfersh_bin" "${transfersh_bin}.old"
-        cp -p "$dir/.swizzin-version" "$dir/.swizzin-version.old" 2> /dev/null
-    fi
-    mv "$tmp" "$transfersh_bin"
-    echo "$version" > "$dir/.swizzin-version"
+    chmod 755 "${dir}.new/${transfersh_bin##*/}"
+    echo "$version" > "${dir}.new/.swizzin-version"
     echo_progress_done
-    if [[ -n $active ]]; then
-        systemctl start transfersh
-        if [[ -f ${transfersh_bin}.old ]] && ! _transfersh_wait; then
-            systemctl stop transfersh
-            mv "${transfersh_bin}.old" "$transfersh_bin"
-            mv "$dir/.swizzin-version.old" "$dir/.swizzin-version" 2> /dev/null
-            systemctl start transfersh
-            echo_error "transfer.sh ${version} did not start: the previous release is back"
-            exit 1
-        fi
-    fi
-    rm -f "${transfersh_bin}.old" "$dir/.swizzin-version.old"
-    return 0
+
+    user=$(_get_master_username)
+    # transfer.sh keeps no data a release migrates: the marker of its folder stands in for it, so that a release that
+    # does not start still goes back to the previous one
+    release_swap transfer.sh transfersh "$dir" "$version" "$(cat "$dir/.swizzin-version" 2> /dev/null)" _transfersh_wait \
+        "$user" "/home/${user}/transfersh" .swizzin-transfersh
 }

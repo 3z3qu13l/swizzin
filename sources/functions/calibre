@@ -1,0 +1,26 @@
+#!/bin/bash
+# Calibre: the library path calibre, calibrecs and calibreweb share, and calibre's own installer
+
+# calibre_library_path <master>: sets CALIBRE_LIBRARY_PATH to the one given in the environment, else the recorded one,
+# else the master's ~/Calibre Library, and records it (swizdb calibre/library_path)
+function calibre_library_path() {
+    if [[ -z $CALIBRE_LIBRARY_PATH ]]; then
+        CALIBRE_LIBRARY_PATH=$(swizdb get calibre/library_path) && return 0
+        CALIBRE_LIBRARY_PATH="/home/$1/Calibre Library"
+    else
+        echo_info "Setting calibre/library_path = $CALIBRE_LIBRARY_PATH"
+    fi
+    swizdb set calibre/library_path "$CALIBRE_LIBRARY_PATH"
+}
+
+# calibre_run_installer: downloads calibre's installer and runs it, which installs or upgrades calibre in /opt/calibre
+# (amd64 only). Output to $log; false when either step fails
+function calibre_run_installer() {
+    local installer
+    # a fixed /tmp file a local user made first is kept when wget cannot write it, and root would run it
+    installer=$(mktemp) || return 1
+    tmp_cleanup_add "$installer"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    wget --timeout=30 --tries=3 https://download.calibre-ebook.com/linux-installer.sh -O "$installer" >> "$log" 2>&1 &&
+        bash "$installer" install_dir=/opt >> "$log" 2>&1
+}

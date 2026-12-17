@@ -7,18 +7,12 @@ fi
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/calibre
+. /etc/swizzin/sources/functions/calibre
 
 master=$(_get_master_username)
 
-if [ -z "$CALIBRE_LIBRARY_PATH" ]; then
-    if ! CALIBRE_LIBRARY_PATH="$(swizdb get calibre/library_path)"; then
-        CALIBRE_LIBRARY_PATH="/home/$master/Calibre Library"
-        swizdb set "calibre/library_path" "$CALIBRE_LIBRARY_PATH"
-    fi
-else
-    echo_info "Setting calibre/library_path = $CALIBRE_LIBRARY_PATH"
-    swizdb set "calibre/library_path" "$CALIBRE_LIBRARY_PATH"
-fi
+calibre_library_path "$master"
 
 _systemd() {
     # its own login, the master's: other local accounts reach its port without going through nginx
@@ -36,7 +30,7 @@ After=network.target
 Type=simple
 User=$master
 Group=$master
-ExecStart=/usr/bin/calibre-server --max-opds-items=30 --max-opds-ungrouped-items=100 --port 8089 --enable-auth --userdb=$(calibrecs_userdb "$master") "${CALIBRE_LIBRARY_PATH:=CALIBRE_LIBRARY_PATH_GOES_HERE}"
+ExecStart=/usr/bin/calibre-server --max-opds-items=30 --max-opds-ungrouped-items=100 --port 8089 --enable-auth --userdb=$(calibrecs_userdb "$master") "$CALIBRE_LIBRARY_PATH"
 Restart=on-failure
 RestartSec=10
 
@@ -56,20 +50,19 @@ _nginx() {
         systemctl reload nginx
         echo_progress_done "nginx configured"
     fi
-
-    if [[ "$CALIBRE_LIBRARY_SKIP" = "true" ]]; then
-        echo_info "Please modify /etc/systemd/system/calibrecs.service to point to your library accordingly later."
-        return
-    fi
-
 }
 
 _systemd
 _nginx
 
-echo_progress_start "Enabling Calibre Content Server"
-systemctl enable --now -q calibrecs
-echo_progress_done "Calibre CS enabled"
+# without a library calibre-server exits at once, and systemd would start it again every 10 seconds
+if _test_as "$master" -f "$CALIBRE_LIBRARY_PATH/metadata.db"; then
+    echo_progress_start "Enabling Calibre Content Server"
+    systemctl enable --now -q calibrecs
+    echo_progress_done "Calibre CS enabled"
+else
+    echo_warn "There is no Calibre library in ${CALIBRE_LIBRARY_PATH} yet, so the content server is not started. Once it exists (calibredb add <book> --with-library \"${CALIBRE_LIBRARY_PATH}\", as ${master}), run: systemctl enable --now calibrecs"
+fi
 
 echo_success "Calibre content server installed"
 

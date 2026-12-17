@@ -2,14 +2,17 @@
 # Superstation IPTV helpers: install a release in /opt/superstation, set the site password
 # https://github.com/austin-72/superstation-iptv
 
-#shellcheck source=sources/functions/npm
-. /etc/swizzin/sources/functions/npm
+#shellcheck source=sources/functions/node_app
+. /etc/swizzin/sources/functions/node_app
 
 superstation_dir=/opt/superstation
 superstation_unit=/etc/systemd/system/superstation.service
 # The Node.js npm_install puts in /usr/bin, never an nvm one in root's PATH (see swizdash)
 superstation_node=/usr/bin/node
 superstation_nginx_conf=/etc/nginx/sites-enabled/superstation
+# the site password, shared with everyone who watches: never a swizzin login, readable by root only
+# shellcheck disable=SC2034 # read by the scripts that source this file
+superstation_password_file=/root/.superstation-password
 
 function _superstation_datadir() {
     echo "/home/$(_get_master_username)/.config/superstation"
@@ -22,7 +25,7 @@ function superstation_port() {
 
 # Prints the HTTPS port nginx serves Superstation on, nothing without its server block
 function superstation_nginx_port() {
-    grep -oP 'listen \K[0-9]+' "$superstation_nginx_conf" 2> /dev/null | head -1
+    node_app_nginx_port "$superstation_nginx_conf"
 }
 
 # Superstation needs Node.js 20 or newer, and nothing else from npm
@@ -39,7 +42,7 @@ function _superstation_answers() {
 # the swap only. Exits on failure, the current version left in place, or put back with its data when the new
 # one does not answer after starting
 function superstation_download_latest() {
-    local user datadir version old_version backup='' tmp new="${superstation_dir}.new" active=''
+    local user datadir version old_version backup='' new="${superstation_dir}.new" active=''
     user=$(_get_master_username)
     datadir=$(_superstation_datadir)
     _superstation_node_ok || npm_install
@@ -53,27 +56,16 @@ function superstation_download_latest() {
         exit 1
     fi
 
-    echo_progress_start "Downloading Superstation ${version}"
-    tmp=$(mktemp)
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp" "https://github.com/austin-72/superstation-iptv/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
-        rm -f "$tmp"
-        echo_error "Could not download Superstation"
-        exit 1
-    fi
-    rm -rf "$new"
-    mkdir -p "$new"
-    if ! tar -xzf "$tmp" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1 || [[ ! -f $new/server.js ]]; then
-        rm -rf "$tmp" "$new"
+    node_app_fetch Superstation austin-72/superstation-iptv "$version" "$new"
+    if [[ ! -f $new/server.js ]]; then
+        rm -rf "$new"
         echo_error "The Superstation archive is damaged"
         exit 1
     fi
-    rm -f "$tmp"
     # root owns the code: the service must not be able to change what it runs (its own updater stays off)
-    chown -R root:root "$new"
     chmod -R u=rwX,go=rX "$new"
     # read by box upgrade: package.json's version may not follow the release tags
     echo "${version#v}" > "$new/.swizzin-version"
-    echo_progress_done
 
     systemctl -q is-active superstation && active=1 && systemctl stop superstation
     # the new version may change the data on its first start: the last version's copy stays next to it, without
@@ -137,7 +129,7 @@ function superstation_download_latest() {
 # data on a new install, so the setup page never opens. Stops the server while it writes, starts it again if it ran
 function superstation_set_password() {
     local user=$1 pass=$2 active ret=0
-    # _get_user_password prints nothing without /root/<user>.info: the site would open with no password
+    # an empty password would leave the site open
     if [[ -z $pass ]]; then
         echo "Superstation: no password for ${user}, site password left as it is" >> "$log"
         return 1

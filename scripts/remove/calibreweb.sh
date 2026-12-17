@@ -4,25 +4,28 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/calibreweb
 . /etc/swizzin/sources/functions/calibreweb
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
+
+# stopped before anything is deleted, and before app.db is moved: it writes its settings back when it stops
+remove_unit calibreweb
 
 # its users, shelves and settings (app.db) stay unless the master asks; CALIBREWEB_PURGE=yes answers without a
-# question. Stopped first: it writes its settings back when it stops. Moved out, root's, as its folder and account go
+# question. Moved out, root's, as its folder and account go
 if ask_purge calibreweb "Delete calibre-web's users, shelves and settings (/opt/calibreweb/app.db)?"; then
     rm -f "$calibreweb_kept"
 else
-    systemctl stop calibreweb >> "$log" 2>&1
     if [[ -f /opt/calibreweb/app.db && ! -L /opt/calibreweb/app.db ]] && mv /opt/calibreweb/app.db "$calibreweb_kept"; then
         chown root:root "$calibreweb_kept"
         chmod 600 "$calibreweb_kept"
         echo_info "calibre-web's users, shelves and settings stay in ${calibreweb_kept}: a new install uses them again"
     fi
 fi
-rm -rf /opt/.venv/calibreweb
-rm -rf /opt/calibreweb
+# both are the calibreweb account's: their content goes as that account
+python3_venv_remove calibreweb
+rm_owned_dir /opt/calibreweb
 rm -rf /opt/kepubify
 rm -f /usr/local/bin/kepubify
-
-remove_unit calibreweb
 
 if [[ -f /install/.nginx.lock ]]; then
     rm /etc/nginx/apps/calibreweb.conf
@@ -31,8 +34,9 @@ fi
 
 if library=$(swizdb get calibre/library_path) && library=$(readlink -f -- "$library") && [[ -d $library ]]; then
     # the books calibre-web added would stay owned by its uid, for the next account to get it. First, so
-    # _media_acl_drop, run as the owner, reaches them too
-    chown -R --from=calibreweb "$(stat -c %U "$library")": "$library"
+    # _media_acl_drop, run as the owner, reaches them too. The library's owner can change it while root walks it:
+    # find never follows a link, and -execdir names each file from its own folder, never through a path it could swap
+    find "$library" -user calibreweb -execdir chown -h "$(stat -c %U "$library")": {} + 2>> "$log"
     _media_acl_drop calibreweb "$library" >> "$log" 2>&1
 fi
 _media_access_drop calibreweb >> "$log" 2>&1

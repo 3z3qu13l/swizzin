@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/calibre
+. /etc/swizzin/sources/functions/calibre
 
 if [ ! -f /install/.calibre.lock ]; then
     echo_error "Calibre is not installed"
@@ -9,18 +11,15 @@ fi
 
 case "$(_os_arch)" in
     amd64)
-        # a fixed /tmp file a local user made first is kept when wget cannot write it, and root would run it
-        installer=$(mktemp) || exit 1
-        tmp_cleanup_add "$installer"
-        if ! wget --timeout=30 --tries=3 https://download.calibre-ebook.com/linux-installer.sh -O "$installer" >> $log 2>&1 ||
-            ! bash "$installer" install_dir=/opt >> $log 2>&1; then
+        if ! calibre_run_installer; then
             echo_error "failed to upgrade calibre"
             exit 1
         fi
         ;;
     *)
-        # echo_info "No upgrader yet! Your installation is currently managed by apt. Please use that in the meantime"
         apt_install --only-upgrade calibre
         ;;
 esac
+# the content server runs calibre's code: it would keep the old one until its next restart
+systemctl try-restart calibrecs >> "$log" 2>&1
 echo_success "Calibre upgraded"
