@@ -1315,8 +1315,8 @@ function _status() {
     echo_success "No problem found"
 }
 
+# _run_tests [<app>...]: box test of the given apps, or of every installed one
 _run_tests() {
-    shift
     if [[ -n $1 ]]; then
         list=("$@")
     else
@@ -1334,7 +1334,6 @@ _run_tests() {
     export bell=false
     oldlog="$log"
     log="/root/logs/tests-$(date +%Y.%m.%d-%H:%M:%S).txt"
-    # log='./test-results.txt'
     export log
     touch "$log"
     for item in "${list[@]}"; do
@@ -1495,7 +1494,7 @@ case "$1" in
         exit 0
         ;;
     "test")
-        _run_tests "$@"
+        _run_tests "${@:2}"
         exit 0 # No need to double-run tests
         ;;
     *)
