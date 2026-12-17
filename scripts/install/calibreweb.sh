@@ -11,6 +11,8 @@ clbWebUser="calibreweb" # or make this master user?
 . /etc/swizzin/sources/functions/calibreweb
 #shellcheck source=sources/functions/calibre
 . /etc/swizzin/sources/functions/calibre
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 
 # the code would go inside a folder left by an earlier install
 if [[ -e $calibrewebdir ]]; then
@@ -49,10 +51,6 @@ function _install_dependencies_calibreweb() {
 
 function _install_calibreweb() {
     apt_install python3-pip python3-dev python3-venv
-    mkdir -p /opt/.venv/calibreweb
-    echo_progress_start "Creating venv for calibreweb"
-    python3 -m venv /opt/.venv/calibreweb
-    echo_progress_done "Venv created"
 
     echo_progress_start "Downloading calibreweb source code archive"
     tag=$(github_latest_version janeczku/calibre-web) || {
@@ -90,7 +88,6 @@ function _install_calibreweb() {
     chown -R $clbWebUser:$clbWebUser $calibrewebdir
     # app.db holds the admin hash and the mail settings
     chmod 700 "$calibrewebdir"
-    chown -R ${clbWebUser}: /opt/.venv/calibreweb
     # Calibre-web edits the library, and gets nothing else of the home
     if [[ -d $CALIBRE_LIBRARY_PATH ]]; then
         out=$(_media_acl $clbWebUser "$CALIBRE_LIBRARY_PATH" rwX 2>&1) || echo_warn "calibreweb cannot reach $CALIBRE_LIBRARY_PATH: $out"
@@ -98,6 +95,8 @@ function _install_calibreweb() {
         echo_info "Once your Calibre library exists, run: box media-access calibreweb <library folder>"
     fi
     echo_progress_done
+
+    python3_venv $clbWebUser calibreweb
 
     echo_progress_start "Installing python dependencies"
     # shellcheck disable=SC2024 # root writes its own log: the app account must not
