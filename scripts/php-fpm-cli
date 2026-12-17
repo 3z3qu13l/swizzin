@@ -93,7 +93,7 @@ init() {
     fi
 }
 
-if [[ -z $(which cgi-fcgi) ]]; then
+if ! command -v cgi-fcgi > /dev/null; then
     apt_install --recommends libfcgi-bin libfcgi0ldbl
 fi
 init "$@" && main
