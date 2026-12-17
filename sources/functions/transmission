@@ -87,7 +87,11 @@ function _install_transmission() {
             fi
         fi
     fi
+    # masked while apt installs it: the package would start its own daemon on its defaults. The mask link goes when the
+    # script ends, should apt stop it
+    systemctl mask -q transmission-daemon.service >> "$log" 2>&1 && tmp_cleanup_add /etc/systemd/system/transmission-daemon.service
     apt_install transmission-cli transmission-common transmission-daemon
+    systemctl unmask -q transmission-daemon.service >> "$log" 2>&1
     echo_progress_start "Disabling default non-multiuser service"
     systemctl disable -q --now transmission-daemon >> "$log" 2>&1
     echo_progress_done

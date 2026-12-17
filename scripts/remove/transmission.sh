@@ -27,6 +27,8 @@ done
 
 _transmission_ppa_available && add-apt-repository --remove ppa:transmissionbt/ppa -y >> "$log" 2>&1
 apt_remove --purge transmission-common transmission-cli transmission-daemon
+# masked by an install that stopped during apt
+systemctl unmask -q transmission-daemon.service >> "$log" 2>&1
 echo_log_only "Removing service file and nginx configs"
 rm /etc/systemd/system/transmission@.service
 rm /etc/nginx/apps/transmission.conf >> "$log" 2>&1
