@@ -2,6 +2,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 
 remove_unit bazarr
 
@@ -13,10 +15,7 @@ elif [[ -d /opt/bazarr ]]; then
     _as_user "$(stat -c %U /opt/bazarr)" find /opt/bazarr -mindepth 1 -maxdepth 1 ! -name data -exec rm -rf {} + 2>> "$log"
     echo_info "Bazarr's data stays in /opt/bazarr/data: a new install uses it again"
 fi
-rm -rf /opt/.venv/bazarr
-if [ -z "$(ls -A /opt/.venv)" ]; then
-    rm -rf /opt/.venv
-fi
+python3_venv_remove bazarr
 
 rm -rf /etc/nginx/apps/bazarr.conf
 nginx_reload
