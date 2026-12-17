@@ -33,7 +33,7 @@ function _installBTSync1() {
         echo_error "The Resilio Sync signing key could not be downloaded"
         exit 1
     }
-    echo "deb [signed-by=/usr/share/keyrings/btsync-archive-keyring.gpg] http://linux-packages.resilio.com/resilio-sync/deb resilio-sync non-free" > /etc/apt/sources.list.d/btsync.list
+    echo "deb [signed-by=/usr/share/keyrings/btsync-archive-keyring.gpg] https://linux-packages.resilio.com/resilio-sync/deb resilio-sync non-free" > /etc/apt/sources.list.d/btsync.list
     apt_update
 }
 
