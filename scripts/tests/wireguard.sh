@@ -12,7 +12,7 @@ for user in "${users[@]}"; do
     }
     atleastonerunning=true
 
-    check_enabled_service "wg-quick@$iface" || BAD=true
+    check_service "wg-quick@$iface" || BAD=true
 
     wg show "$iface" >> "$log" 2>&1 || {
         BAD=true

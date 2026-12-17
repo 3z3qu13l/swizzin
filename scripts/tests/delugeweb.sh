@@ -34,7 +34,7 @@ for user in "${users[@]}"; do
 
     atleastonerunning=true
 
-    check_enabled_service "deluge-web@$user" || {
+    check_service "deluge-web@$user" || {
         BAD=true
         continue
     }

@@ -30,7 +30,7 @@ for user in "${users[@]}"; do
 
     atleastonerunning=true
 
-    check_enabled_service "qbittorrent@$user" || {
+    check_service "qbittorrent@$user" || {
         BAD=true
         continue
     }

@@ -5,7 +5,7 @@
 
 user=$(_get_master_username)
 confpath="/home/${user}/.config/netronome/config.toml"
-check_enabled_service "netronome@$user" || BAD=true
+check_service "netronome@$user" || BAD=true
 if port=$(_user_conf_port "$user" "$confpath" port); then
     check_user_url "$user" "$port" "$confpath" base_url || BAD=true
     check_login_asked "Netronome" "$(user_local_url "$user" "$port" "$confpath" base_url)api/speedtest/history" || BAD=true

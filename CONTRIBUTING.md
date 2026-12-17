@@ -317,11 +317,12 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `flood_auth_url <user>`.
   - `sources/functions/syncthing`: `syncthing_gui_address <user> <from> <to>`.
   - `sources/functions/tests`:
+    - `check_service <unit>` for the unit (for a template, its instance) to be enabled, so it starts again after a reboot, and active;
     - `local_url <port> <base>` for the local URL of an app with the base path read from its config;
     - `user_local_url <user> <port> <conf> <key>` for that URL with the base path read from a user's config;
     - `check_user_url <user> <port> <conf> <key>` to query a user's app at that URL;
     - `check_login_asked <name> <url> [<code>]` for a test that the app asks for its login (401, or the code it gives);
-    - for per-user apps, `set_up_for <app> <user> <file>` (skips only a user the app was never set up for, by a file its install writes), then `check_enabled_service <unit>` (enabled and active);
+    - for per-user apps, `set_up_for <app> <user> <file>` (skips only a user the app was never set up for, by a file its install writes), then `check_service <unit>` on the user's instance;
     - `check_own_login <name> <login> <target> <user>` for an app that logs in through its own API (`login_json <url> <who>` as `<login>` for a JSON `{username, password}` login, or a function of the test built on `login_body <who> <jq filter>`);
     - `check_accounts <name> <account>...` (account names on stdin, never a secret: the instance holds its user's account only; `db_accounts <autobrr|qui> <user> <database>` reads them from an app's SQLite database).
 - An app on its own HTTPS port gets it from `nginx_own_port` in its nginx script, starts its server block with `nginx_ssl_server_head <port>` (listen lines, the main site's certificate, SSL settings: it fails when the main site has no certificate), and checks the block it writes with `nginx_site_check <file> <app name>` (`sources/functions/nginx`). Its remove script runs `swizdb clear <app>/nginx-port`. `box install letsencrypt` runs again every nginx script that calls `nginx_ssl_server_head`, so the app gets the new certificate.

@@ -67,6 +67,7 @@
 - The sudo rules swizzin writes run their commands as root only, where they allowed any account, and the web server's quota rule allows `quota -wu <user>` only, the call of ruTorrent's disk space plugin. `box update` writes the existing rules again, through visudo, where they still have the old form.
 
 ### Fixed
+- `box test` checks that the service of each app is enabled, so it starts again after a reboot (for a per-user app, the user's instance): most tests only checked that it was running, so an app someone had disabled passed its test, and `box status`, until the next reboot left it stopped. Fix such an app with `systemctl enable <unit>`.
 - `box upgrade calibre` restarts the Calibre content server, which kept running the old code.
 - `box install calibrecs` starts the content server only once the Calibre library exists (its `metadata.db`), and otherwise says how to start it; it restarted every 10 seconds without a library.
 - `box remove calibreweb` stops calibre-web before deleting its code, deletes its code and venv as the calibreweb account, and gives calibre-web's books back to the library's owner without walking the library with `chown -R`.

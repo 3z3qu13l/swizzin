@@ -20,16 +20,21 @@ get_port() {
     fi
 }
 
-# Attempts to verify that the service for an application specified by $1 is running.
-# Sets fresh_until to a minute after the service started, for _retry_fresh
+# check_service <unit>: fails, with a warning for each, unless the unit is enabled (it starts again after a reboot; for a
+# template, its instance: <app>@<user>) and active. A static unit counts as enabled. Sets fresh_until to a minute after
+# the service started, for _retry_fresh
 check_service() {
-    echo_log_only "Checking $1 service is active"
-    local unit=$1 started up
+    echo_log_only "Checking $1 service is enabled and active"
+    local unit=$1 started up ret=0
     fresh_until=0
     [[ $unit =~ \.(service|socket|timer|path|mount|target)$ ]] || unit+=.service
     # left by an install that was killed before it ended (firststart_offline)
     [[ -f /etc/systemd/system/$unit.d/swizzin-firststart.conf ]] &&
         echo_warn "Only this server reaches $unit while /etc/systemd/system/$unit.d/swizzin-firststart.conf exists: an install did not finish. Delete it if the app has its login, then systemctl daemon-reload and systemctl restart $unit"
+    systemctl -q is-enabled "$unit" 2> /dev/null || {
+        echo_warn "$unit is not enabled: it will not start after a reboot (systemctl enable $unit)"
+        ret=1
+    }
     systemctl -q is-active "$1" || {
         # shellcheck disable=SC2154 # log is exported by globals.sh
         systemctl status "$1" >> $log 2>&1
@@ -42,7 +47,7 @@ check_service() {
     if [[ $started =~ ^[1-9][0-9]*$ && $up =~ ^[0-9]+$ ]] && ((up - started / 1000000 < 60)); then
         fresh_until=$(($(date +%s) + 60 - (up - started / 1000000)))
     fi
-    return 0
+    return $ret
 }
 
 # _retry_fresh <command...>: runs the check, then again every 2 seconds while the service check_service saw started less
@@ -81,17 +86,6 @@ set_up_for() {
     _test_as "$2" -e "$3" && return 0
     echo_log_only "$1 is not set up for $2, skipping"
     return 1
-}
-
-# check_enabled_service <unit>: fails, with a warning for each, unless the unit is enabled (starts at boot) and active
-check_enabled_service() {
-    local ret=0
-    systemctl -q is-enabled "$1" 2> /dev/null || {
-        echo_warn "$1 is not enabled"
-        ret=1
-    }
-    check_service "$1" || ret=1
-    return $ret
 }
 
 # check_nginx [--open] <path> [<extra curl options>] [<user>]: fails unless https://127.0.0.1/<path> answers with the

@@ -10,7 +10,7 @@ for user in "${users[@]}"; do
 
     atleastonerunning=true
 
-    check_enabled_service "autobrr@$user" || {
+    check_service "autobrr@$user" || {
         BAD=true
         continue
     }
