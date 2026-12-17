@@ -284,7 +284,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `root_own_tree <dir>` to give root a tree a user built (a venv, a build), without following its links;
     - `build_check_resources <name> <RAM MB> <disk MB>` to warn before a build on the server;
     - `wait_http` to wait for an app to answer (below);
-    - `release_swap <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...` to put a build made in `<dir>.new` in place, with a copy of the data files and the previous build put back when the app does not answer;
+    - `release_swap [--tar] <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...` to put a build made in `<dir>.new` in place, with a copy of the data files and the previous build put back when the app does not answer; with `--tar`, the whole data folder is archived instead, without the folders named after the first file (Superstation's recordings and caches);
     - `release_backup <user> <dir> <suffix> <file>...` and `release_restore <user> <dir> <suffix> <file>...`, that copy of the data files and its restore, for an app whose own swap cannot use `release_swap` (Kavita, whose data lives inside its release folder);
     - `rm_as_user <user> <path>...` to delete in a user's home as the user, with a warning for what is left;
     - `rm_owned_dir <dir>` to delete a folder under `/opt` that a user or an app account owns (its content as the owner, then the empty folder as root);
@@ -307,9 +307,10 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `_install_sudoers <name> <content> [<fallback>]` for a sudoers drop-in checked by `visudo`;
     - `_download_listing_conf <name> <location> <folder>` for the nginx listing of a torrent client's downloads (add `<name>` to `_download_listings`, which `box fix-downloads` and the ACL cleanup read).
   - `sources/functions/nginx`:
-    - `nginx_ssl_listen <port> [<listen option>...]` for the listen lines of an app on its own HTTPS port, and `nginx_own_port <app> <port of its site file> <app port>...` to choose that port (kept across `box remove nginx` in swizdb `<app>/nginx-port`);
+    - `nginx_ssl_listen <port> [<listen option>...]` for the listen lines of an app on its own HTTPS port, and `nginx_own_port <app> <port of its site file> <app port>...` to choose that port (kept across `box remove nginx` in swizdb `<app>/nginx-port`), and `nginx_conf_port <server block file>` to read the port back;
     - `nginx_sum <owner> <file>...` (a checksum taken before and after an edit) and `nginx_filter_changes <owner> <file> <filter...>` (whether a `_rewrite_file` filter would change the file, for an app that writes its config when it stops), so an nginx script restarts its app only for a change; `nginx_rewrite_restart <unit> <owner> <file> <warning> <filter...>` and, stopping the app around the edit, `nginx_rewrite_stopped` with the same arguments, do the whole sequence;
-    - `nginx_listens_public <port>` to restart the app anyway when it still listens on every address (a run stopped before the restart).
+    - `nginx_listens_public <port>` to restart the app anyway when it still listens on every address (a run stopped before the restart);
+    - `nginx_drop_site_password <app>` to turn the site password off in `/etc/nginx/apps/<app>.conf` once the app has its own login (Kavita, Komga).
   - `sources/functions/flood`:
     - `flood_port <user>` and `flood_set_port <user> <port>` (the root-owned drop-in `flood@<user>.service.d/swizzin-port.conf` that gives the port);
     - `flood_register <user>` (the user's Flood account, made at install so no other local account makes it first);
