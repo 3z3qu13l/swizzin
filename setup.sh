@@ -220,8 +220,9 @@ function _preparation() {
 
     bash /etc/swizzin/scripts/update/08-bbr.sh
 
-    nofile=$(grep "DefaultLimitNOFILE=500000" /etc/systemd/system.conf)
-    if [[ ! "$nofile" ]]; then echo "DefaultLimitNOFILE=500000" >> /etc/systemd/system.conf; fi
+    # with its own section: /etc/systemd/system.conf may be missing, and a line added there outside [Manager] is ignored
+    mkdir -p /etc/systemd/system.conf.d
+    printf '[Manager]\nDefaultLimitNOFILE=500000\n' > /etc/systemd/system.conf.d/swizzin-nofile.conf
     echo_progress_done "Setup succesful"
     echo
 }

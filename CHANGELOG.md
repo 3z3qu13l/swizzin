@@ -168,6 +168,7 @@
 - Only one box command that changes the server runs at a time: two `box chpasswd` could lose one change of `/etc/htpasswd`, and a command during `box update` ran scripts being replaced. Another one says "Waiting for another box command to finish...", waits up to 30 minutes, then fails with a message. `status`, `logs`, `list`, `help` and `test` never wait.
 - `box deluser` no longer kills the processes of other accounts that have the deleted user's home open, a root shell sitting there included.
 - `setup.sh` checks the release and the architecture before changing anything on the server, instead of after running apt and cloning swizzin.
+- `setup.sh` sets the open-files limit in `/etc/systemd/system.conf.d/swizzin-nofile.conf`, with its `[Manager]` section: the line it appended to `/etc/systemd/system.conf` was ignored when that file was missing. Existing servers: remove the `DefaultLimitNOFILE=500000` line setup appended to `/etc/systemd/system.conf`, run `printf '[Manager]\nDefaultLimitNOFILE=500000\n' > /etc/systemd/system.conf.d/swizzin-nofile.conf`, then `systemctl daemon-reexec`.
 
 ### Changed
 - CI: GitHub Actions, pre-commit and its hooks are pinned to fixed commits; Python formatting is checked with ruff format, and Python types with mypy in strict mode (`mypy.ini`). shellcheck's optional `which` and "quote safe variables" checks now run in editors: their names were misspelled, so shellcheck skipped them.
