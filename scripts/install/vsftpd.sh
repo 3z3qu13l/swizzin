@@ -65,5 +65,30 @@ le_vsftpd_hook
 systemctl restart vsftpd
 echo_progress_done "Configured vsftpd"
 
+# the master's FTP password is also their SSH one: wrong ones are banned as the site's are (nginx_f2b_jail_write),
+# with fail2ban's own vsftpd filter on vsftpd's log
+vsftpd_jail=/etc/fail2ban/jail.d/swizzin-vsftpd.conf
+if [[ -d ${vsftpd_jail%/*} ]]; then
+    # fail2ban does not start with a jail whose log is missing, and vsftpd writes it at the first connection only
+    touch /var/log/vsftpd.log
+    cat > "$vsftpd_jail" << JAIL
+# Written by swizzin (box install vsftpd). Your changes go in swizzin-vsftpd.local, which overrides it
+[vsftpd]
+enabled = true
+backend = auto
+logpath = /var/log/vsftpd.log
+port = ftp,ftp-data,ftps,ftps-data
+maxretry = 5
+findtime = 10m
+bantime = 1h
+ignoreself = true
+JAIL
+    if systemctl -q is-active fail2ban; then
+        fail2ban-client reload >> "$log" 2>&1 || echo_warn "fail2ban did not reload its config, see $log"
+    fi
+else
+    echo_warn "fail2ban is not installed: wrong FTP passwords are not banned"
+fi
+
 echo_success "Vsftpd installed"
 touch /install/.vsftpd.lock
