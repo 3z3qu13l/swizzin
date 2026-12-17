@@ -5,8 +5,13 @@
 
 remove_unit lounge
 
-yarn --non-interactive global remove thelounge >> /dev/null 2>&1
-yarn --non-interactive cache clean >> /dev/null 2>&1
+rm -rf /opt/thelounge /opt/thelounge.new /opt/thelounge.old
+rm -f /usr/local/bin/thelounge
+# an install made before /opt/thelounge, with yarn global
+if command -v yarn > /dev/null; then
+    yarn --non-interactive global remove thelounge >> /dev/null 2>&1
+    yarn --non-interactive cache clean >> /dev/null 2>&1
+fi
 
 # its accounts, networks and chat logs stay, with the account that owns them, unless the master asks; LOUNGE_PURGE=yes
 # answers without a question

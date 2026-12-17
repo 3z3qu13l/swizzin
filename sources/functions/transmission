@@ -87,7 +87,8 @@ function _install_transmission() {
             fi
         fi
     fi
-    apt_install transmission-cli transmission-common transmission-daemon
+    # the package would start its own daemon on its defaults
+    apt_install_masked transmission-daemon -- transmission-cli transmission-common transmission-daemon
     echo_progress_start "Disabling default non-multiuser service"
     systemctl disable -q --now transmission-daemon >> "$log" 2>&1
     echo_progress_done

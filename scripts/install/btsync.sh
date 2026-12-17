@@ -19,7 +19,7 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/btsync
 . /etc/swizzin/sources/functions/btsync
-MASTER=$(cut -d: -f1 < /root/.master.info)
+MASTER=$(_get_master_username)
 # _get_user_password prints nothing without /root/<master>.info: never an open web UI
 pass=$(_get_user_password "$MASTER")
 if [[ -z $pass ]]; then
@@ -33,7 +33,7 @@ function _installBTSync1() {
         echo_error "The Resilio Sync signing key could not be downloaded"
         exit 1
     }
-    echo "deb [signed-by=/usr/share/keyrings/btsync-archive-keyring.gpg] http://linux-packages.resilio.com/resilio-sync/deb resilio-sync non-free" > /etc/apt/sources.list.d/btsync.list
+    echo "deb [signed-by=/usr/share/keyrings/btsync-archive-keyring.gpg] https://linux-packages.resilio.com/resilio-sync/deb resilio-sync non-free" > /etc/apt/sources.list.d/btsync.list
     apt_update
 }
 

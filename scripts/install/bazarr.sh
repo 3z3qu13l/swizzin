@@ -14,7 +14,7 @@
 
 _install() {
 
-    user=$(cut -d: -f1 < /root/.master.info)
+    user=$(_get_master_username)
     #shellcheck source=sources/functions/python
     . /etc/swizzin/sources/functions/python
 
@@ -70,10 +70,12 @@ _install() {
         echo_error "Dependencies failed to install"
         exit 1
     }
-    _as_user "$user" mkdir -p /opt/bazarr/data/config/ || {
+    # the Sonarr and Radarr API keys and the login go in there, and Bazarr writes with umask 0002: the master's only,
+    # before the first file is written
+    if ! _as_user "$user" mkdir -p /opt/bazarr/data/config/ || ! _as_user "$user" chmod 700 /opt/bazarr/data/config; then
         echo_error "Could not create /opt/bazarr/data/config as ${user}"
         exit 1
-    }
+    fi
     echo_progress_done "Dependencies installed"
 }
 
@@ -203,7 +205,6 @@ RestartSec=5
 SuccessExitStatus=156
 Type=simple
 ExecStart=/opt/.venv/bazarr/bin/python3 /opt/bazarr/bazarr.py
-WorkingDirectory=/opt/bazarr
 KillSignal=SIGINT
 TimeoutStopSec=20
 SyslogIdentifier=bazarr.${user}
@@ -213,8 +214,6 @@ WantedBy=multi-user.target
 BAZ
 
     chown -R ${user}: /opt/bazarr
-    # the Sonarr and Radarr API keys are in there, and Bazarr writes with umask 0002: the master's only (as the owner)
-    runuser -u "$user" -- chmod 700 /opt/bazarr/data/config
 
     systemctl enable -q --now bazarr 2>&1 | tee -a $log
     echo_progress_done "Service started"

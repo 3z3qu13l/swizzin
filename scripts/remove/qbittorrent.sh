@@ -21,6 +21,7 @@ systemctl daemon-reload
 for pkg in qbittorrent-nox libtorrent-rasterbar qt6-swizzin zlib-ng; do
     check_installed "$pkg" && apt_remove "$pkg"
 done
+libtorrent_remove_leftovers deluge qbittorrent-nox libtorrent-rasterbar
 
 if [[ ! -f /install/.deluge.lock ]]; then
     apt_remove --purge '^libtorrent-rasterbar*'

@@ -42,8 +42,9 @@ function qbittorrent_version_info() {
     if [[ ${QBITTORRENT_VERSION} == "latest" ]]; then
         QBITTORRENT_VERSION=$(timeout 60 git ls-remote -t --refs https://github.com/qbittorrent/qBittorrent.git | awk '{sub("refs/tags/release-", ""); print $2 }' | grep -v -e "beta" -e "rc" | grep -E '^5\.[1-3]\.' | sort -Vr | head -n1)
     fi
-    CFLAGS="-O3 -march=native"
-    CXXFLAGS="-O3 -march=native"
+    # no -march: a build for this CPU only would crash once the server, or its VM, runs on another
+    CFLAGS="-O3"
+    CXXFLAGS="-O3"
     case $QBITTORRENT_VERSION in
         5.1.*)
             libtorrent_set_branch
@@ -71,7 +72,9 @@ function skip_libtorrent_qbittorrent() {
     if [[ -f /usr/local/lib/libtorrent-rasterbar.a ]]; then
         libtorrent_current_version=$(strings /usr/local/lib/libtorrent-rasterbar.a | grep -m1 -P 'libtorrent/\d+\.\d+\.\d+\.\d+' | cut -d/ -f2)
         if dpkg --compare-versions ${libtorrent_current_version} ge ${libtorrent_minimum_version}; then
-            if dpkg -s libtorrent-rasterbar | grep -q ${stdcver} && whiptail_skip_libtorrent_rasterbar; then
+            # a -march=native build crashes on another CPU: built again
+            if dpkg -s libtorrent-rasterbar | grep -q ${stdcver} && ! dpkg -s libtorrent-rasterbar | grep -q march=native &&
+                whiptail_skip_libtorrent_rasterbar; then
                 return
             fi
         fi
@@ -183,7 +186,7 @@ function build_libtorrent_qbittorrent() {
     #Fix pkgconfig paths/quirks
     sed -i "s|$libtorrent_tmp/dist||g" "$libtorrent_tmp/dist/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc"
     sed -i 's|-ltorrent-rasterbar|-l:libtorrent-rasterbar.a|g' "$libtorrent_tmp/dist/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc"
-    tag=" static with ${stdcver} O3 march=native"
+    tag=" static with ${stdcver} O3"
     mkdir -p /root/dist
     fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rasterbar_VERSION.deb -s dir -t deb -n libtorrent-rasterbar --version ${VERSION} --description "Libtorrent rasterbar compiled by swizzin$tag" >> ${log} 2>&1 || {
         echo_error "Error packaging libtorrent-rasterbar, check $log"
@@ -218,7 +221,7 @@ function build_qbittorrent() {
     rm -f "$qbittorrent_tmp/release.tar.gz"
 
     cd "$qbittorrent_tmp/src" || exit 1
-    tag=" static with ${stdcver} O3 march=native"
+    tag=" static with ${stdcver} O3"
     # boost variables, also when the libtorrent build was skipped
     booststrap
     PATH=/opt/local/bin:${PATH} cmake -Wno-dev -Wno-deprecated -G Ninja -B build \
@@ -314,6 +317,8 @@ function qbittorrent_user_config() {
     runuser -u "${user}" -- mkdir -p /home/${user}/.config/qBittorrent /home/${user}/torrents/qbittorrent
     _www_acl_served "${user}" torrents/qbittorrent >> $log 2>&1 || echo_warn "Could not let nginx read /home/${user}/torrents/qbittorrent"
     runuser -u "${user}" -- rm -f /home/${user}/.config/qBittorrent/qBittorrent.conf
+    # reverse proxy support stays off: a local account could send a made-up X-Forwarded-For on the user's port and
+    # never meet the 5-try ban, guessing the user's swizzin password, which is also their Linux one
     runuser -u "${user}" -- tee /home/${user}/.config/qBittorrent/qBittorrent.conf > /dev/null << QBTCONF || {
 [BitTorrent]
 Session\DisableAutoTMMByDefault=false

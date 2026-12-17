@@ -234,6 +234,8 @@ if [[ -n $1 ]]; then
     exit 0
 fi
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 . /etc/swizzin/sources/functions/transmission
 _install_transmission
 _mkservice_transmission

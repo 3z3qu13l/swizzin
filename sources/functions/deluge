@@ -47,8 +47,10 @@ function skip_libtorrent_deluge() {
     if command -v deluged > /dev/null 2>&1; then
         libtorrent_current_version=$(deluged --version | grep libtorrent | grep -oP '\d+\.\d+\.\d+(\.\d+)?' || echo "0.0.0.0")
         # only swizzin's own python3-libtorrent: the distribution's is removed by cleanup_repo_libtorrent once the build replaces deluge-common
+        # a -march=native build crashes on another CPU: built again
         if dpkg --compare-versions ${libtorrent_current_version} ge ${libtorrent_minimum_version} &&
-            dpkg -s python3-libtorrent 2> /dev/null | grep -q swizzin && whiptail_skip_libtorrent_rasterbar; then
+            dpkg -s python3-libtorrent 2> /dev/null | grep -q swizzin && ! dpkg -s python3-libtorrent | grep -q march=native &&
+            whiptail_skip_libtorrent_rasterbar; then
             return
         fi
     fi
@@ -72,8 +74,10 @@ function build_libtorrent_deluge() {
     fi
     # libtorrent may reference zstd (e.g. v2 protocol); ensure the python module links libzstd explicitly.
     # Without this, --as-needed can drop -lzstd and deluged fails at import: undefined symbol ZSTD_initCStream
-    echo "using gcc : : : <cflags>\"-O3 -march=native -std=c++17\" <cxxflags>\"-O3 -march=native -std=c++17\" <linkflags>\"-Wl,--no-as-needed -lzstd${jitterentropy} -Wl,--as-needed\" ;" > /root/user-config.jam
+    echo "using gcc : : : <cflags>\"-O3 -std=c++17\" <cxxflags>\"-O3 -std=c++17\" <linkflags>\"-Wl,--no-as-needed -lzstd${jitterentropy} -Wl,--as-needed\" ;" > /root/user-config.jam
     echo "using python : ${pythonmajor} : /usr/bin/${pythonver} : /usr/include/python${pythonmajor} : /usr/lib/python${pythonmajor} ;" >> /root/user-config.jam
+    # read by b2 from root's home: deleted when the script ends
+    tmp_cleanup_add /root/user-config.jam
 
     libtorrent_clone
 
@@ -99,7 +103,7 @@ function build_libtorrent_deluge() {
         echo_error "The boost build of the libtorrent python binding did not complete successfully, see $log"
         exit 1
     }
-    tag=" static with c++17 O3 march=native"
+    tag=" static with c++17 O3"
     mkdir -p /root/dist
     fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/${python}-libtorrent_VERSION.deb -s dir -t deb -n ${python}-libtorrent -d libzstd1 "${jitterentropy_dep[@]}" --version ${VERSION} --description "Libtorrent rasterbar python binding compiled by swizzin$tag" >> ${log} 2>&1 || {
         echo_error "Error packaging ${python}-libtorrent. Setup will exit"
@@ -165,7 +169,8 @@ function apt_install_deluge() {
         apt_remove --purge '^deluge.*'
     fi
 
-    apt_install deluged deluge-web deluge-console
+    # the packages would start their own instance with Deluge's default password
+    apt_install_masked deluged deluge-web -- deluged deluge-web deluge-console
     deluge_disable_system_units
     update-rc.d deluged remove
     rm -f /etc/init.d/deluged
@@ -205,7 +210,7 @@ function dweb_check() {
     sed -i "s|ExecStart=.*|ExecStart=$(command -v deluged || echo /usr/bin/deluged) -d|g" /etc/systemd/system/deluged@.service
     sed -i "s|ExecStart=.*|ExecStart=${deluge_web_bin} -d|g" /etc/systemd/system/deluge-web@.service
     systemctl daemon-reload
-    local dconf new
+    local dconf new hosts local_id others
     for u in ${users[@]}; do
         # deluge-web saves web.conf over the file when it stops, which would undo the default_daemon edit below
         web_active=$(systemctl is-active "deluge-web@${u}")
@@ -216,24 +221,23 @@ function dweb_check() {
         DUDID=$(swizpy swizlogin deluge-host-id)
         DPORT=$(_as_user "$u" grep daemon_port "$dconf/core.conf" | grep -oP '\d+')
 
-        _write_user_file "$u" "$dconf/hostlist.conf" << DHL || echo_warn "Could not write Deluge's host list for $u"
-{
-  "file": 3,
-  "format": 1
-}{
-  "hosts": [
-    [
-      "${DUDID}",
-      "127.0.0.1",
-      ${DPORT},
-      "localclient",
-      "${localpass}"
-    ]
-  ]
-}
-DHL
-        if ! new=$(_as_user "$u" sed "s/\"default_daemon\":.*/\"default_daemon\": \"${DUDID}\",/g" "$dconf/web.conf") ||
-            ! printf '%s\n' "$new" | _write_user_file "$u" "$dconf/web.conf"; then
+        # the local daemon's entry, rewritten only when missing or outdated: the daemons the user added stay
+        hosts=$(_as_user "$u" timeout 5 cat "$dconf/hostlist.conf" 2> /dev/null)
+        local_id=$(SWIZ_PASS=$localpass jq -rs --argjson port "${DPORT:-0}" 'last.hosts[]? | select(.[1] == "127.0.0.1" and .[2] == $port and .[3] == "localclient" and .[4] == $ENV.SWIZ_PASS) | .[0]' <<< "$hosts" 2> /dev/null | head -1)
+        if [[ $local_id =~ ^[0-9a-f]+$ ]]; then
+            DUDID=$local_id
+        elif [[ ! $DPORT =~ ^[0-9]+$ ]]; then
+            echo_warn "Could not read the daemon port of $u in $dconf/core.conf: Deluge's host list and default daemon left as they are"
+            DUDID=
+        else
+            others=$(jq -cs --argjson port "$DPORT" '[last.hosts[]? | select(.[1] != "127.0.0.1" or .[2] != $port)]' <<< "$hosts" 2> /dev/null)
+            # the password reaches jq through the environment, out of the process list
+            SWIZ_PASS=$localpass jq -n --arg id "$DUDID" --argjson port "$DPORT" --argjson others "${others:-[]}" \
+                '{file: 3, format: 1}, {hosts: ([[$id, "127.0.0.1", $port, "localclient", $ENV.SWIZ_PASS]] + $others)}' |
+                _write_user_file "$u" "$dconf/hostlist.conf" || echo_warn "Could not write Deluge's host list for $u"
+        fi
+        if [[ -n $DUDID ]] && { ! new=$(_as_user "$u" sed "s/\"default_daemon\":.*/\"default_daemon\": \"${DUDID}\",/g" "$dconf/web.conf") ||
+            ! printf '%s\n' "$new" | _write_user_file "$u" "$dconf/web.conf"; }; then
             echo_warn "Could not set Deluge's default daemon for $u"
         fi
         if [[ $web_active == active ]]; then

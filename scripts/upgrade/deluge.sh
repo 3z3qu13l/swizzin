@@ -20,11 +20,10 @@ mapfile -t users < <(_get_user_list)
 
 case ${DELUGE_VERSION} in
     [Rr][Ee][Pp][Oo])
-        check_shared_libtorrent_rasterbar deluge
         apt_install_deluge
         ;;
     *)
-        detect_libtorrent_rasterbar_conflict deluge
+        libtorrent_record_repo_packages deluge
         deluge_version_info
 
         install_fpm

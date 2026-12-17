@@ -600,6 +600,30 @@ function tmp_cleanup_add() {
     tmp_exit_trap
 }
 
+# tmp_cleanup_keep <path>...: takes these paths out of what tmp_exit removes, such as a backup copy a failed restore
+# leaves for the admin
+function tmp_cleanup_keep() {
+    local path i
+    for path in "$@"; do
+        for i in "${!tmp_cleanup_paths[@]}"; do
+            [[ ${tmp_cleanup_paths[i]} == "$path" ]] && unset 'tmp_cleanup_paths[i]'
+        done
+    done
+}
+
+# local_url <scheme> <host> <port>: prints the URL this server reaches an app at, from the host and port it listens on:
+# an empty host, -, 0.0.0.0 or :: (every address) gives 127.0.0.1, an IPv6 address goes in brackets, a host with
+# other characters gives 127.0.0.1
+function local_url() {
+    local host=$2
+    case $host in
+        "" | - | 0.0.0.0 | ::) host=127.0.0.1 ;;
+        *:*) host="[${host}]" ;;
+    esac
+    [[ $host =~ ^[][0-9A-Za-z.:-]+$ ]] || host=127.0.0.1
+    echo "${1}://${host}:${3}/"
+}
+
 # tmp_exit_trap: makes tmp_exit the EXIT trap, unless the script has set its own (which calls tmp_exit)
 function tmp_exit_trap() {
     [[ -n $(trap -p EXIT) ]] || trap tmp_exit EXIT

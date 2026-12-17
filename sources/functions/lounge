@@ -1,0 +1,117 @@
+#!/bin/bash
+# The Lounge helpers: release install in /opt/thelounge and swap with a health check, the move from yarn global
+
+#shellcheck source=sources/functions/npm
+. /etc/swizzin/sources/functions/npm
+
+lounge_dir=/opt/thelounge
+lounge_home=/opt/lounge/.thelounge
+# the command box chpasswd and the unit run; its #!/usr/bin/env node finds /usr/bin/node
+lounge_bin=/usr/local/bin/thelounge
+
+# Prints the installed version, written by lounge_download_latest
+function lounge_installed_version() {
+    cat "${lounge_dir}/.swizzin-version" 2> /dev/null
+}
+
+# _lounge_answers: waits up to a minute for The Lounge to answer where config.js has it listen (host, port, https),
+# read by Node.js as the lounge account, the way The Lounge reads it
+function _lounge_answers() {
+    local scheme host port
+    read -r scheme host port < <(_as_user lounge timeout 10 /usr/bin/node -e '
+        const c = require(process.argv[1]);
+        console.log((c.https && c.https.enable) ? "https" : "http", c.host || "-", c.port || 9000);' \
+        "${lounge_home}/config.js" 2>> "$log")
+    _valid_port "$port" || port=9000
+    if [[ $host == unix:* ]]; then
+        wait_http http://localhost/ 60 --unix-socket "${host#unix:}"
+    else
+        wait_http "$(local_url "${scheme:-http}" "$host" "$port")" 60 -k
+    fi
+}
+
+# lounge_download_latest: installs the latest release from npm into ${lounge_dir}.new, as the lounge account, gives
+# it to root, then swaps it in place of $lounge_dir (release_swap): the service, if it runs, stops for the swap only.
+# Exits on failure, the current version left in place, or put back with config.js and the users' files when the new
+# one does not answer after starting
+function lounge_download_latest() {
+    local version new="${lounge_dir}.new" users
+    npm_install
+    version=$(github_latest_version thelounge/thelounge)
+    if [[ -z $version ]]; then
+        echo_error "Could not find the latest The Lounge release"
+        exit 1
+    fi
+
+    echo_progress_start "Installing The Lounge ${version#v}"
+    rm -rf "$new"
+    mkdir -p "$new"
+    # the packages' install scripts run as the lounge account, not root; the npm cache goes away with the build
+    chown lounge:lounge "$new"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    if ! (cd "$new" && runuser -u lounge -- env HOME="$new" npm_config_cache="$new/.npm-cache" \
+        /usr/bin/npm install --prefix "$new" --omit=dev --no-audit --no-fund "thelounge@${version#v}") >> "$log" 2>&1 ||
+        [[ ! -f $new/node_modules/thelounge/index.js ]] ||
+        ! (cd "$new/node_modules/thelounge" && runuser -u lounge -- /usr/bin/node -e 'require("irc-framework"); require("express")') >> "$log" 2>&1; then
+        rm -rf "$new"
+        echo_error "Could not install The Lounge ${version#v} (see $log)"
+        exit 1
+    fi
+    _as_user lounge rm -rf "$new/.npm-cache" "$new/.npm"
+    # root owns the code: the service must not be able to change what it runs
+    if ! root_own_tree "$new"; then
+        rm -rf "$new"
+        echo_error "Could not give The Lounge to root"
+        exit 1
+    fi
+    echo "${version#v}" > "$new/.swizzin-version"
+    echo_progress_done
+
+    # a new release may rewrite the users' files when it starts
+    users=()
+    if [[ -d $lounge_home/users ]]; then
+        mapfile -t users < <(_as_user lounge find "$lounge_home/users" -maxdepth 1 -type f -name '*.json' -printf 'users/%f\n' 2> /dev/null)
+    fi
+    # the unit runs the command: pointed at $lounge_dir first, so the health check tests the code swapped in
+    ln -sfn "${lounge_dir}/node_modules/thelounge/index.js" "$lounge_bin"
+    release_swap "The Lounge" lounge "$lounge_dir" "$version" "$(lounge_installed_version)" _lounge_answers lounge "$lounge_home" \
+        config.js "${users[@]}"
+}
+
+# lounge_from_yarn_global: moves an install made with yarn global (before swizzin used $lounge_dir) to $lounge_dir,
+# same version, so the upgrade that follows can roll back to it. Puts the yarn one back and exits when the moved copy
+# does not answer; removes the yarn global package once it does
+function lounge_from_yarn_global() {
+    local old new="${lounge_dir}.new"
+    [[ -d $lounge_dir ]] && return 0
+    old=$(readlink -f "$lounge_bin")
+    old=${old%/thelounge/index.js}
+    if [[ $old != */node_modules || ! -d $old ]]; then
+        echo_error "${lounge_bin} does not lead to The Lounge installed with yarn global, nor is ${lounge_dir} there: not upgrading. To install the latest release without one to go back to: box remove lounge (its data stays unless you ask), then box install lounge"
+        exit 1
+    fi
+    echo_progress_start "Moving The Lounge to ${lounge_dir}"
+    rm -rf "$new"
+    if ! mkdir -p "$new" || ! cp -a "$old" "$new/node_modules" || ! root_own_tree "$new" || ! mv "$new" "$lounge_dir"; then
+        rm -rf "$new"
+        echo_error "Could not copy The Lounge to ${lounge_dir}, nothing changed"
+        exit 1
+    fi
+    node_package_field "${lounge_dir}/node_modules/thelounge/package.json" version > "${lounge_dir}/.swizzin-version"
+    ln -sfn "${lounge_dir}/node_modules/thelounge/index.js" "$lounge_bin"
+    if systemctl -q is-active lounge; then
+        systemctl restart lounge
+        if ! _lounge_answers; then
+            ln -sfn "${old}/thelounge/index.js" "$lounge_bin"
+            rm -rf "$lounge_dir"
+            systemctl restart lounge
+            echo_error "The Lounge did not answer from ${lounge_dir}: it runs from yarn global again, not upgraded"
+            exit 1
+        fi
+    fi
+    yarn --non-interactive global remove thelounge >> "$log" 2>&1
+    yarn --non-interactive cache clean >> "$log" 2>&1
+    # yarn removes the command it had made
+    ln -sfn "${lounge_dir}/node_modules/thelounge/index.js" "$lounge_bin"
+    echo_progress_done
+}

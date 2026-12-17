@@ -15,6 +15,8 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/deluge
 . /etc/swizzin/sources/functions/deluge
+#shellcheck source=sources/functions/libtorrent
+. /etc/swizzin/sources/functions/libtorrent
 
 readarray -t users < <(_get_user_list)
 # the users' torrents, labels and settings stay unless the master asks; DELUGE_PURGE=yes answers without a question.
@@ -30,6 +32,8 @@ done
 
 rm /etc/systemd/system/deluged@.service
 rm /etc/systemd/system/deluge-web@.service
+# masked by an install that stopped during apt
+systemctl unmask -q deluged.service deluge-web.service >> "$log" 2>&1
 systemctl daemon-reload
 apt_remove --purge '^deluge.*'
 # swizzin's build or the distribution's; apt stops the script on a name it does not know (universe off on Ubuntu)
@@ -38,6 +42,7 @@ check_installed python3-libtorrent && apt_remove python3-libtorrent
 if [[ ! -f /install/.qbittorrent.lock ]]; then
     apt_remove --purge '^libtorrent-rasterbar*'
 fi
+libtorrent_remove_leftovers qbittorrent deluge-common python3-libtorrent
 
 rm -f /etc/nginx/apps/deluge.conf > /dev/null 2>&1
 served=$(_served_rel /etc/nginx/apps/dindex.conf torrents/deluge)

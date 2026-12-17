@@ -135,5 +135,3 @@ touch /install/.jellyfin.lock
 #
 echo_success "Jellyfin installed"
 echo_info "Jellyfin reads none of your folders yet. For each library folder, run: box media-access jellyfin <folder>"
-#
-exit

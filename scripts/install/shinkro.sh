@@ -50,10 +50,10 @@ _add_master() {
         port=$(port 10000 12000)
 
         # generate sessionSecret (32 character hex string)
-        sessionSecret="$(head /dev/urandom | tr -dc A-Fa-f0-9 | head -c32)"
+        sessionSecret=$(openssl rand -hex 16)
 
         # generate encryptionKey (64 character hex string)
-        encryptionKey="$(head /dev/urandom | tr -dc A-Fa-f0-9 | head -c64)"
+        encryptionKey=$(openssl rand -hex 32)
 
         # behind nginx from its first start: nginx/shinkro.sh only moves a shinkro installed before nginx
         host=0.0.0.0

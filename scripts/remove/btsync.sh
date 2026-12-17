@@ -19,7 +19,7 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/btsync
 . /etc/swizzin/sources/functions/btsync
-MASTER=$(cut -d: -f1 < /root/.master.info)
+MASTER=$(_get_master_username)
 
 function _removeBTSync() {
     systemctl stop -q resilio-sync

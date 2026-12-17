@@ -2,7 +2,7 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-user=$(cut -d: -f1 < /root/.master.info)
+user=$(_get_master_username)
 
 remove_unit sabnzbd
 rm -rf /opt/sabnzbd
