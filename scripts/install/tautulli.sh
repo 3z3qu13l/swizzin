@@ -24,8 +24,14 @@ user=$(_get_master_username)
 # Tautulli ships its libraries in its repo: the venv only needs the system Python (3.11 or newer)
 apt_install python3-venv
 
-# before the venv, which belongs to it
-adduser --system --no-create-home tautulli >> "${log}" 2>&1
+# before the venv, which belongs to it. Its own group, not nogroup, which other services share: an older account with
+# nogroup gets it as its primary group
+if ! { id -u tautulli > /dev/null 2>&1 || adduser --system --group --no-create-home tautulli >> "${log}" 2>&1; } ||
+    ! { getent group tautulli > /dev/null || addgroup --system --quiet tautulli >> "${log}" 2>&1; } ||
+    ! { [[ $(id -gn tautulli) == tautulli ]] || usermod -g tautulli tautulli >> "${log}" 2>&1; }; then
+    echo_error "Could not set up the tautulli account or its group, see ${log}"
+    exit 1
+fi
 
 python3_venv tautulli tautulli
 
@@ -34,7 +40,12 @@ echo_progress_start "Cloning latest Tautulli repo"
 # a checkout box remove kept, with the settings and database in it, is used again
 if [[ -d /opt/tautulli/.git ]]; then
     git_update_kept /opt/tautulli
-elif ! git clone https://github.com/Tautulli/Tautulli.git tautulli >> "${log}" 2>&1; then
+    # the folder only: the account wrote what is in it, and root never walks a tree it can change
+    chown tautulli:tautulli /opt/tautulli
+elif git clone https://github.com/Tautulli/Tautulli.git tautulli >> "${log}" 2>&1; then
+    # only root wrote the clone
+    chown -R tautulli:tautulli /opt/tautulli
+else
     # a folder left by an earlier install that failed later makes git clone refuse
     echo_error "Could not clone Tautulli into /opt/tautulli, see ${log}. If /opt/tautulli is left from an earlier attempt, delete it, then run box install tautulli again"
     exit 1
@@ -42,7 +53,6 @@ fi
 echo_progress_done
 
 echo_progress_start "Setting up Tautulli"
-chown tautulli:nogroup -R /opt/tautulli
 # its config holds the Plex token and API key, its database the watch history
 chmod 700 /opt/tautulli
 # behind nginx from its first start: nginx/tautulli.sh only moves a Tautulli installed before nginx
@@ -70,7 +80,7 @@ ExecStart=/opt/.venv/tautulli/bin/python3 /opt/tautulli/Tautulli.py --quiet --da
 GuessMainPID=no
 Type=forking
 User=tautulli
-Group=nogroup
+Group=tautulli
 NoNewPrivileges=yes
 # no Google Analytics event at each start: it sends the Plex server's ID and the country of the server's address. Beats
 # config.ini and the first-run wizard's box
