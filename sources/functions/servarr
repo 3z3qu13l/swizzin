@@ -269,6 +269,8 @@ function servarr_install() {
     echo_progress_done "Archive downloaded"
 
     echo_progress_start "Extracting archive"
+    # a folder left by an install that failed (stopped) holds what the app's own updater wrote, as the master
+    rm_owned_dir "/opt/${app^}"
     if ! tar xfv "$archive" --directory /opt/ --no-same-owner >> "$log" 2>&1; then
         echo_error "Failed to extract"
         return 1

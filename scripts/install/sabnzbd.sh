@@ -28,7 +28,9 @@ install_rar
 python3_venv ${user} sabnzbd
 
 echo_progress_start "Downloading and extracting sabnzbd"
-mkdir -p /opt/sabnzbd
+# a folder left by an install that failed is the master's, who could have put links in it
+rm_owned_dir /opt/sabnzbd
+mkdir /opt/sabnzbd || exit 1
 # not a fixed name in /tmp, where any user could put their own archive first
 sab_dir=$(mktemp -d) || exit 1
 wget --timeout=30 --tries=3 -O "$sab_dir/sabnzbd.tar.gz" "$latest" >> "${log}" 2>&1 || {

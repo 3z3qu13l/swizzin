@@ -26,8 +26,9 @@ function organizr_install() {
         echo_progress_start "Cloning the Organizr Repo"
         # shellcheck disable=SC2154 # log is exported by globals.sh
         git clone -b v2-master https://github.com/causefx/Organizr $organizr_dir --depth 1 >> "$log" 2>&1
-        chown -R www-data:www-data $organizr_dir
+        # while only root can write in the fresh clone
         chmod 0700 -R $organizr_dir
+        chown -R www-data:www-data $organizr_dir
         echo_progress_done "Organizr cloned"
     fi
 
@@ -48,10 +49,11 @@ function organizr_nginx() {
 ####### Databse bootstrapping
 function organizr_setup() {
     mkdir ${organizr_dir}_db -p
-    chown -R www-data:www-data ${organizr_dir}_db
+    # the folder only: what is in it, and the app's folder, Organizr wrote as www-data
+    chown www-data:www-data ${organizr_dir}_db
     # the database: every Organizr user's hash and API key
     chmod 700 ${organizr_dir}_db
-    chmod 0700 -R $organizr_dir
+    _as_user www-data chmod 0700 -R $organizr_dir
 
     user=$(_get_master_username)
     pass=$(_get_user_password "$user")

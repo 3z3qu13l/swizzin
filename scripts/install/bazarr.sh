@@ -62,7 +62,11 @@ _install() {
     fi
     echo_progress_done "Zip extracted"
 
-    chown -R "${user}": /opt/bazarr
+    # the kept data is already the master's, who could have put links in it: root never walks it
+    skip=()
+    [[ -n $kept_data ]] && skip=(-path /opt/bazarr/data -prune -o)
+    find /opt/bazarr -mindepth 1 "${skip[@]}" -exec chown -h "${user}": {} +
+    chown "${user}": /opt/bazarr
 
     echo_progress_start "Installing python dependencies"
     # shellcheck disable=SC2024 # root writes its own log: the app account must not
@@ -212,8 +216,6 @@ SyslogIdentifier=bazarr.${user}
 [Install]
 WantedBy=multi-user.target
 BAZ
-
-    chown -R ${user}: /opt/bazarr
 
     systemctl enable -q --now bazarr 2>&1 | tee -a $log
     echo_progress_done "Service started"

@@ -53,6 +53,3 @@ location ^~ /organizr_db {
 ORGNGINX
 
 reload_php_fpm
-
-# the install writes this conf before its clone
-[[ -d /srv/organizr ]] && chown -R www-data:www-data /srv/organizr

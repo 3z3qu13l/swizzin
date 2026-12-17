@@ -31,7 +31,6 @@ module.exports = {
 };
 EOF
 
-    chown -R lounge: /opt/lounge
     # users/*.json hold the bcrypt hash of the master's swizzin password
     chmod 700 /opt/lounge
 
@@ -100,7 +99,6 @@ function _add_master() {
 	"sessions": {}
 }
 EOU
-    chown -R lounge: /opt/lounge
     echo_progress_done "Added $u to lounge"
 }
 
