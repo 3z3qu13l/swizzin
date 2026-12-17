@@ -89,7 +89,7 @@ function update_nginx() {
     phpversion=$(php_service_version)
     # php-opcache is a virtual package on Debian 13, which apt_install always takes for missing: its versioned one is checked.
     # PHP 8.5 (resolute) builds opcache in, there is no php-opcache package any more
-    if [[ $(lsb_release -cs) != resolute ]] && ! check_installed "php${phpversion}-opcache"; then
+    if [[ $(_os_codename) != resolute ]] && ! check_installed "php${phpversion}-opcache"; then
         apt_install php-opcache
     fi
     cd /etc/php || return 1

@@ -198,14 +198,6 @@ _option_parse "$@"
 _os() {
     if [ ! -d /install ]; then mkdir /install; fi
     if [ ! -d /root/logs ]; then mkdir /root/logs; fi
-    if ! which lsb_release > /dev/null; then
-        echo -e "...\tInstalling lsb-release" # Okay MAYBE there's one more depend until we gut this app in favour of /etc/os-release
-        # scripts/update/nginx.sh reads the release with it
-        apt-get install -o DPkg::Lock::Timeout=600 lsb-release -y -qq >> $log || { # DO NOT PUT MORE DEPENDENCIES HERE
-            echo_error "Could not install lsb-release (is apt busy?): see $log and run setup again"
-            exit 1
-        }
-    fi
 }
 
 function _preparation() {
