@@ -6,15 +6,12 @@ function _install() {
 
     useradd lounge --system -m -d /opt/lounge
 
-    echo_progress_start "Installing lounge from npm"
+    lounge_download_latest
+    echo_progress_start "Installing the zenburn theme"
+    # in ~/.thelounge/packages of the lounge account
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    yarn --non-interactive global add thelounge >> $log 2>&1 || {
-        echo_error "Lounge failed to install"
-        exit 1
-    }
-    yarn --non-interactive cache clean >> $log 2>&1
-    # shellcheck disable=SC2024 # root writes its own log: the app account must not
-    sudo -u lounge bash -c "thelounge install thelounge-theme-zenburn" >> $log 2>&1
+    _as_user lounge env HOME=/opt/lounge "$lounge_bin" install thelounge-theme-zenburn >> "$log" 2>&1 ||
+        echo_warn "Could not install The Lounge's zenburn theme (see $log)"
     echo_progress_done
 
     # as the lounge account: over a folder kept by box remove, root would follow a link it planted
@@ -107,9 +104,10 @@ EOU
     echo_progress_done "Added $u to lounge"
 }
 
-#shellcheck source=sources/functions/npm
-. /etc/swizzin/sources/functions/npm
-yarn_install || exit 1
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/lounge
+. /etc/swizzin/sources/functions/lounge
 _install
 _add_master
 
