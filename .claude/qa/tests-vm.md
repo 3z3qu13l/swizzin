@@ -19,7 +19,7 @@ What "fresh install that succeeds" tests do not see. Drawn from the checklists o
 
 Set the test server up with the default umask (022), unless the umask is what you test: a setup run under `umask 077` created `/etc/nginx` and `/etc/htpasswd.d` readable by root only, and nginx answered 500 (tracked in #230).
 
-- [ ] **Old server updated** (installed with an earlier version of the fork, then `box update`), not only a fresh install. Typical leftovers: old systemd files with `%I`, `adoptopenjdk` Java, uninstalled packages in "rc" state. [systemd_template, first_run_wizard, new_jvm_app, deb_to_tarball]
+- [ ] **Old server updated** (installed with an earlier release of the fork, then `box update`), not only a fresh install. No server predates 2026-12-01: a state only an older version produced needs no test. Typical leftover: uninstalled packages in "rc" state. [deb_to_tarball]
 - [ ] **At least two users**, one of them not the master. Check that the other user was not restarted or reconfigured for no reason. [update_repair_blocks]
 - [ ] **`box update` run twice in a row**: the second pass changes nothing and shows no warning. [vendored_plugin_migration, acl_migration]
 - [ ] **Interrupted migration** (Ctrl+C halfway, then rerun): the server picks up from an intermediate state without breaking. [bash_installer, ownership_migration]
@@ -71,15 +71,15 @@ Set the test server up with the default umask (022), unless the umask is what yo
 
 ## 7. Who can reach what
 
-Run with the master, `alice` and `bob` (`box adduser`), on each app the change touches. Use curl with `-w '%{http_code}'` only. Credentials go through `-K -` on stdin and are read from `/root/<user>.info` into variables, never printed. [multi-user access checklist of the review agent, #306, #308]
+Run with the master and two other users (`box adduser`), on each app the change touches. Use curl with `-w '%{http_code}'` only. Credentials go through `-K -` on stdin and are read from `/root/<user>.info` into variables, never printed. [multi-user access checklist of the review agent, #306, #308]
 
-- [ ] **Site password**: `https://127.0.0.1/<app>/` with the master's, alice's and no login. The codes must match the app's model in the wiki App catalog (Users column): a master-only app refuses alice (401), a per-user app shows each user their own instance.
+- [ ] **Site password**: `https://127.0.0.1/<app>/` with the master's, another user's and no login. The codes must match the app's model in the wiki App catalog (Users column): a master-only app refuses the other user (401), a per-user app shows each user their own instance.
 - [ ] **The app's own login**: the expected account gets in, every other one is refused.
 - [ ] **`box chpasswd`**:
   - [ ] the user's new password works everywhere that user logs in, and the old one is refused;
-  - [ ] `box chpasswd <master>` leaves alice's apps alone, and the reverse;
-  - [ ] as alice, `sudo box chpasswd alice <new>` changes no shared or admin account that is not hers.
-- [ ] **Per-user instances**: as alice, the URL or port of bob's instance answers 401 or 403, never bob's data.
+  - [ ] `box chpasswd <master>` leaves another user's apps alone, and the reverse;
+  - [ ] as another user, `sudo box chpasswd <that user> <new>` changes no shared or admin account that is not theirs.
+- [ ] **Per-user instances**: as one other user, the URL or port of the second one's instance answers 401 or 403, never their data.
 
 ## Checks at the end of each test
 

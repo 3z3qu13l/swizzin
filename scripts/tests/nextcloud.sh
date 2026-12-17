@@ -12,6 +12,9 @@ if [[ -f /install/.nginx.lock ]]; then
         echo_warn "Querying https://127.0.0.1/nextcloud/status.php failed"
         BAD="true"
     }
+else
+    echo_warn "Nextcloud cannot be reached without nginx"
+    BAD="true"
 fi
 
 evaluate_bad "nextcloud"

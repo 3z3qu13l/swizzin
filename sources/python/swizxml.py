@@ -18,23 +18,23 @@ def xml_value(document: str, query: str) -> str | None:
         root = ET.fromstring(document)
     except ET.ParseError:
         return None
-    if query.startswith('@'):
+    if query.startswith("@"):
         return root.get(query[1:])
     # iter: the root first, then its descendants in document order; a tag, never a path expression
     element = next(root.iter(query), None)
     if element is None:
         return None
-    return element.text or ''
+    return element.text or ""
 
 
 def main(argv: list[str]) -> None:
-    if len(argv) != 1 or argv[0] in ('', '@'):
-        sys.exit('usage: swizxml.py <tag>|@<attribute> < document')
+    if len(argv) != 1 or argv[0] in ("", "@"):
+        sys.exit("usage: swizxml.py <tag>|@<attribute> < document")
     value = xml_value(sys.stdin.read(), argv[0])
     if value is None:
         sys.exit(1)
     print(value)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main(sys.argv[1:])

@@ -1,6 +1,6 @@
 # TL;DR:
 
-1. Familiarize yourself with the documentation and code available at [swizzin Dev Docs](https://swizzin.ltd/dev/intro).
+1. Familiarize yourself with this guide and the code.
 1. Make sure your PRs target the `master` branch.
 1. PRs should meet specific criteria, including a completed checklist
     - If your PR doesn't meet the criteria, mark it as "Draft PR" and optionally prepend the title with `WIP:`.
@@ -19,7 +19,7 @@
 # Contributing guidelines
 Here are a couple things to take into account when contributing to swizzin.
 
-There is a large amount of further documentation and guidance available in our docs https://swizzin.ltd/dev/intro. You are expected to familiarise yourself with the documentation and the code.
+This guide and the code are the documentation of this fork: upstream's docs do not cover it. You are expected to familiarise yourself with both.
 
 In case anything is not clear, we're always happy to explain and teach why/how these things are done; feel free to ask in an issue of this fork.
 
@@ -66,16 +66,17 @@ These are just some super useful ones we really like that you should give a shot
 ## Bash code styleguide
 
 ### Formatting
-We are a 4-space gang. Please make sure to run your code through `shfmt` with the right flags specified. Check the first chapter here.
+We are a 4-space gang. Please make sure to run your code through `shfmt` with the right flags specified (see [Editor plugins and tooling](#editor-plugins-and-tooling)).
 
 ### Before pushing
 Run `pre-commit run --all-files` before every `git push`, not only before opening the PR, and after every fix commit.
 
-- It is the command the `lint` workflow runs, with the versions pinned in `.pre-commit-config.yaml`: shfmt, shellcheck following the files a script sources (`external-sources=true` in `.shellcheckrc`), ruff and the shebang check. The workflow also runs `python3 -m unittest discover -s tests/python`: run it too when `sources/python` or `tests/python` changes.
+- It is the command the `lint` workflow runs, with the versions pinned in `.pre-commit-config.yaml`: shfmt, shellcheck following the files a script sources (`external-sources=true` in `.shellcheckrc`), ruff (lint and format), mypy (Python types, strict, `mypy.ini`) and the shebang check. The workflow also runs `python3 -m unittest discover -s tests/python`: run it too when `sources/python` or `tests/python` changes.
 - Commit first: it checks the files git tracks as they are on disk. An uncommitted change is not what the CI will see, and a new file not yet added is not checked at all.
 - It checks every file, not only the ones your branch changed: a change in one file can break the check of another that sources it (a function defined twice, a helper sourced after its first use), and a change to `.shellcheckrc` reaches them all.
 - `bash -n` and `shfmt` alone do not replace it: they miss what shellcheck reports.
 - It fails on shellcheck warnings and errors (`--severity=warning`, #342). Fix the code; a `# shellcheck disable=SCxxxx` goes on the line, with the reason, only for a false positive or a pattern meant as it is (#342). For `$log` and the other variables box exports, put `# shellcheck disable=SC2154 # log is exported by globals.sh` on the first line that uses it.
+- The hook versions are pinned by commit (`# frozen:` comments) and nothing updates them on its own: `pre-commit autoupdate --freeze` moves them, then update `pre-commit==` in `.github/workflows/lint.yml` to the same release of pre-commit.
 - On Windows, `pip install pre-commit` and run it as `python -m pre_commit ...`; the hooks install their own shellcheck and shfmt.
 
 ### Shellcheck
@@ -208,7 +209,6 @@ There is a wide choice of "styles" to choose from, please use them appropriately
 * `echo_warn` is meant to alert the user to some of the following examples:
   * Something irrecoverable is about to happen
   * A user-recoverable error has been encountered
-  * Basic problems with
 * `echo_warn_open <app> <url>` warns that an app installed without nginx listens on every address, at `<url>` (`http://` for plain HTTP, `https://` for its own self-signed certificate), and that installing nginx moves it behind HTTPS. Print it in the install of a new app reached on its own port when nginx is not installed (older apps print only their address).
 * `echo_info` is meant to highlight to user some important information such as the following examples:
   * ports that have been chosen
@@ -245,7 +245,7 @@ Bash calls the programs; whatever has to parse a structured file or compute a ha
 - `swizaccounts.py`: the account names of an app's SQLite database (autobrr, qui), for `box test`.
 - `swizxml.py`: one value of an XML document (`config.xml`, Plex's `Preferences.xml`), through `xml_value <tag>|@<attribute> < file`. JSON stays with `jq`.
 
-`sources/functions/swizpy` (sourced by `globals.sh`) runs them: `swizpy <module> [args]` as root, and as an app's account `code=$(swizpy_code swizlogin) || return 1` then `runuser -u <user> -- python3 -I -c "$code" ...`, since that account cannot read `/etc/swizzin`. Modules use the standard library only and run on Python 3.11 or newer (Debian 12's; an app's venv, made from the system Python, may run them), with type hints. Each module has tests in `tests/python` (`python3 -m unittest discover -s tests/python`, run by the CI), and `ruff check` runs in pre-commit (`ruff.toml`).
+`sources/functions/swizpy` (sourced by `globals.sh`) runs them: `swizpy <module> [args]` as root, and as an app's account `code=$(swizpy_code swizlogin) || return 1` then `runuser -u <user> -- python3 -I -c "$code" ...`, since that account cannot read `/etc/swizzin`. Modules use the standard library only and run on Python 3.11 or newer (Debian 12's; an app's venv, made from the system Python, may run them), with type hints. Each module has tests in `tests/python` (`python3 -m unittest discover -s tests/python`, run by the CI), `ruff check` and `ruff format` run in pre-commit (`ruff.toml`), and so does mypy in strict mode (`mypy.ini`): every function, tests included, is fully annotated.
 
 ## Service files
 Please include service files for application management. Use the `%i` feature for multi-user applications, avoid for single-instance applications.
@@ -271,7 +271,59 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
 - Code that install, update and upgrade share goes in `sources/functions/<app>`, with a header line and one line per function (arguments, effect): see `sources/functions/syncthing`.
 - An app whose unit is not named `<app>` or `<app>@`, or that has more than one, gets its line in `app_units <app>` (`sources/functions/units`), which `box logs` and `box status` read; `app_unit_for <unit> <user>` names a template's instance for a user, and `catalog_rows <jq array>` reads fields of swizdash's catalog (log files, how to read versions).
 - Use the shared helpers rather than your own: `_get_master_username`, `_get_user_list`, `_get_user_password`, `apt_install`/`apt_remove`/`apt_key_install`, `apt_install_icu` for the ICU library of the .NET apps, `github_latest_version`, `port <low> <high>`, `swizdb`, `_os_codename`/`_os_distro`/`_os_arch`, and the `echo_*` functions with `>> "$log" 2>&1`.
-- In `sources/functions/utils` (sourced by the script): `github_release_asset <owner/repo> <regex>` for a release download URL, `release_up_to_date <name> <owner/repo> <installed version>` at the top of an upgrade script, so the latest release already installed is not downloaded and restarted again (the install writes its version where the upgrade reads it), `release_sum_ok <file> <asset_url> <sums_name>` to check a release download against the sums file its release publishes next to it, `release_digest_ok <file> <asset_url>` to check a GitHub release download against the sha256 GitHub's API gives for it (its `digest`; fails for an asset uploaded before June 2025, which has none, and warns why it failed: GitHub's API out of reach or rate-limited, no sha256, or a different one), `remove_unit <unit>...` and `nginx_reload` for remove scripts, `upgrade_peruser_app <app> <owner/repo>` and `remove_peruser_app <app> [<file>...]` (asks before deleting their `~/.config/<app>`) for the binary apps run as `<app>@<user>` (autobrr and qui for every user, netronome and shinkro for the master only), `install_release_bins <archive> <binary>...` to install only the binaries of a release archive as root's, `release_bins_latest <app> <owner/repo> <amd64 name> <asset end> <sums name> <binary>...` to download, check and install those of the latest `linux_<arch>` release archive and record its tag for `upgrade_peruser_app`, `root_own_tree <dir>` to give root a tree a user built (a venv, a build), without following its links, `build_check_resources <name> <RAM MB> <disk MB>` to warn before a build on the server, `wait_http` to wait for an app to answer (below), `release_swap <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...` to put a build made in `<dir>.new` in place, with a copy of the data files and the previous build put back when the app does not answer, `release_backup <user> <dir> <suffix> <file>...` and `release_restore <user> <dir> <suffix> <file>...`, that copy of the data files and its restore, for an app whose own swap cannot use `release_swap` (Kavita, whose data lives inside its release folder), `rm_as_user <user> <path>...` to delete in a user's home as the user, with a warning for what is left, `rm_owned_dir <dir>` to delete a folder under `/opt` that a user or an app account owns (its content as the owner, then the empty folder as root), `git_update_kept <dir>` to update a git checkout a remove kept (`git pull --ff-only` as its owner, a warning when it fails), `tmp_cleanup_add <path>...` right after each `mktemp` (the file or folder is removed when the script ends, failed or not, by the EXIT trap it shares with `tmp_exec`; a script that sets its own EXIT trap calls `tmp_exit` in it). `sources/functions/npm` has `node_package_field <package.json> <key>` to read a field of a Node.js package without running it. `sources/functions/fpm` has `install_fpm` and `apply_root_patch <file> <label>` (applies the admin's own `/root/<file>` patch to a source tree before a build, when it exists). `sources/functions/php` has `php_service_version`, `restart_php_fpm` and `php_fpm_settings <version>` (swizzin's php.ini values and `env[PATH]` in that PHP's FPM config, which the nginx install and update share). `sources/functions/servarr` has `servarr_install <app>`, `servarr_nginx <app>`, `servarr_remove <app>` and `servarr_test <app>`, the whole install, nginx, remove and test scripts of Sonarr, Radarr, Lidarr and Prowlarr (what differs between them is in `_servarr_app`), `servarr_config_dir <app>`, the first step of an *arr install (creates the master's `~/.config/<App>` as the master, fails before anything is downloaded), `servarr_url <urlbase>` and `servarr_api <app>` (local URL and API key, for apps that connect to them), `servarr_config <app>` (its `config.xml`, read as the master), `servarr_set_login <app> <user> <password> [own]` and `servarr_login_on <app> <user> <password>` (the app's own login) and `servarr_nginx_config <app> <port> <ssl port> <branch> <log level>` (the `config.xml` settings behind nginx, rewritten only when one swizzin enforces is wrong) for the *arr apps, `sources/functions/users` has `_as_user <user> <command...>`, `_rewrite_file <owner> <file> <filter...>` and `_write_user_file <owner> <file>` (content on stdin, replaced through a temporary file) for anything root reads or writes in a user's home, `_user_conf_port <user> <file> <key>` to read a port from a user's config and `_valid_port <value>` to check one (1-65535), `_bcrypt [<cost>]` for a bcrypt hash of the password on stdin, `_install_sudoers <name> <content> [<fallback>]` for a sudoers drop-in checked by `visudo`, `_download_listing_conf <name> <location> <folder>` for the nginx listing of a torrent client's downloads (add `<name>` to `_download_listings`, which `box fix-downloads` and the ACL cleanup read), `sources/functions/nginx` has `nginx_ssl_listen <port> [<listen option>...]` for the listen lines of an app on its own HTTPS port and `nginx_own_port <app> <port of its site file> <app port>...` to choose that port (kept across `box remove nginx` in swizdb `<app>/nginx-port`), `nginx_sum <owner> <file>...` (a checksum taken before and after an edit) and `nginx_filter_changes <owner> <file> <filter...>` (whether a `_rewrite_file` filter would change the file, for an app that writes its config when it stops) so an nginx script restarts its app only for a change (`nginx_rewrite_restart <unit> <owner> <file> <warning> <filter...>` and, stopping the app around the edit, `nginx_rewrite_stopped` with the same arguments, do the whole sequence), and `nginx_listens_public <port>` to restart it anyway when it still listens on every address (a run stopped before the restart), `sources/functions/flood` has `flood_port <user>` and `flood_set_port <user> <port>` (the root-owned drop-in `flood@<user>.service.d/swizzin-port.conf` that gives the port), `flood_register <user>` (the user's Flood account, made at install so no other local account makes it first) and `flood_listen_no_nginx [<user>]` (Flood without nginx: opened only once every user has their Flood account), `sources/functions/syncthing` has `syncthing_gui_address <user> <from> <to>`, `sources/functions/tests` has `local_url <port> <base>` for the local URL of an app with the base path read from its config, `user_local_url <user> <port> <conf> <key>` for that URL with the base path read from a user's config, `check_user_url <user> <port> <conf> <key>` to query a user's app at that URL, `check_login_asked <name> <url> [<code>]` for a test that the app asks for its login (401, or the code it gives), and for per-user apps `set_up_for <app> <user> <file>` (skips only a user the app was never set up for, by a file its install writes) then `check_enabled_service <unit>` (enabled and active), `check_own_login <name> <login> <target> <user>` for an app that logs in through its own API (`login_json <url> <who>` as `<login>` for a JSON `{username, password}` login, or a function of the test built on `login_body <who> <jq filter>`), and `check_accounts <name> <account>...` (account names on stdin, never a secret: the instance holds its user's account only; `db_accounts <autobrr|qui> <user> <database>` reads them from an app's SQLite database). `sources/functions/flood` also has `flood_auth_url <user>`.
+- Shared helpers, by file:
+  - `sources/functions/utils` (sourced by the script):
+    - `github_release_asset <owner/repo> <regex>` for a release download URL;
+    - `release_up_to_date <name> <owner/repo> <installed version>` at the top of an upgrade script, so the latest release already installed is not downloaded and restarted again (the install writes its version where the upgrade reads it);
+    - `release_sum_ok <file> <asset_url> <sums_name>` to check a release download against the sums file its release publishes next to it;
+    - `release_digest_ok <file> <asset_url>` to check a GitHub release download against the sha256 GitHub's API gives for it (its `digest`; fails for an asset uploaded before June 2025, which has none, and warns why it failed: GitHub's API out of reach or rate-limited, no sha256, or a different one);
+    - `remove_unit <unit>...` and `nginx_reload` for remove scripts;
+    - `upgrade_peruser_app <app> <owner/repo>` and `remove_peruser_app <app> [<file>...]` (asks before deleting their `~/.config/<app>`) for the binary apps run as `<app>@<user>` (autobrr and qui for every user, netronome and shinkro for the master only);
+    - `install_release_bins <archive> <binary>...` to install only the binaries of a release archive as root's;
+    - `release_bins_latest <app> <owner/repo> <amd64 name> <asset end> <sums name> <binary>...` to download, check and install those of the latest `linux_<arch>` release archive and record its tag for `upgrade_peruser_app`;
+    - `root_own_tree <dir>` to give root a tree a user built (a venv, a build), without following its links;
+    - `build_check_resources <name> <RAM MB> <disk MB>` to warn before a build on the server;
+    - `wait_http` to wait for an app to answer (below);
+    - `release_swap <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...` to put a build made in `<dir>.new` in place, with a copy of the data files and the previous build put back when the app does not answer;
+    - `release_backup <user> <dir> <suffix> <file>...` and `release_restore <user> <dir> <suffix> <file>...`, that copy of the data files and its restore, for an app whose own swap cannot use `release_swap` (Kavita, whose data lives inside its release folder);
+    - `rm_as_user <user> <path>...` to delete in a user's home as the user, with a warning for what is left;
+    - `rm_owned_dir <dir>` to delete a folder under `/opt` that a user or an app account owns (its content as the owner, then the empty folder as root);
+    - `git_update_kept <dir>` to update a git checkout a remove kept (`git pull --ff-only` as its owner, a warning when it fails);
+    - `tmp_cleanup_add <path>...` right after each `mktemp` (the file or folder is removed when the script ends, failed or not, by the EXIT trap it shares with `tmp_exec`; a script that sets its own EXIT trap calls `tmp_exit` in it).
+  - `sources/functions/npm`: `node_package_field <package.json> <key>` to read a field of a Node.js package without running it.
+  - `sources/functions/fpm`: `install_fpm` and `apply_root_patch <file> <label>` (applies the admin's own `/root/<file>` patch to a source tree before a build, when it exists).
+  - `sources/functions/php`: `php_service_version`, `restart_php_fpm` and `php_fpm_settings <version>` (swizzin's php.ini values and `env[PATH]` in that PHP's FPM config, which the nginx install and update share).
+  - `sources/functions/servarr`, for the *arr apps:
+    - `servarr_install <app>`, `servarr_nginx <app>`, `servarr_remove <app>` and `servarr_test <app>`, the whole install, nginx, remove and test scripts of Sonarr, Radarr, Lidarr and Prowlarr (what differs between them is in `_servarr_app`);
+    - `servarr_config_dir <app>`, the first step of an *arr install (creates the master's `~/.config/<App>` as the master, fails before anything is downloaded);
+    - `servarr_url <urlbase>` and `servarr_api <app>` (local URL and API key, for apps that connect to them);
+    - `servarr_config <app>` (its `config.xml`, read as the master);
+    - `servarr_set_login <app> <user> <password> [own]` and `servarr_login_on <app> <user> <password>` (the app's own login);
+    - `servarr_nginx_config <app> <port> <ssl port> <branch> <log level>` (the `config.xml` settings behind nginx, rewritten only when one swizzin enforces is wrong).
+  - `sources/functions/users`:
+    - `_as_user <user> <command...>`, `_rewrite_file <owner> <file> <filter...>` and `_write_user_file <owner> <file>` (content on stdin, replaced through a temporary file) for anything root reads or writes in a user's home;
+    - `_user_conf_port <user> <file> <key>` to read a port from a user's config and `_valid_port <value>` to check one (1-65535);
+    - `_bcrypt [<cost>]` for a bcrypt hash of the password on stdin;
+    - `_install_sudoers <name> <content> [<fallback>]` for a sudoers drop-in checked by `visudo`;
+    - `_download_listing_conf <name> <location> <folder>` for the nginx listing of a torrent client's downloads (add `<name>` to `_download_listings`, which `box fix-downloads` and the ACL cleanup read).
+  - `sources/functions/nginx`:
+    - `nginx_ssl_listen <port> [<listen option>...]` for the listen lines of an app on its own HTTPS port, and `nginx_own_port <app> <port of its site file> <app port>...` to choose that port (kept across `box remove nginx` in swizdb `<app>/nginx-port`);
+    - `nginx_sum <owner> <file>...` (a checksum taken before and after an edit) and `nginx_filter_changes <owner> <file> <filter...>` (whether a `_rewrite_file` filter would change the file, for an app that writes its config when it stops), so an nginx script restarts its app only for a change; `nginx_rewrite_restart <unit> <owner> <file> <warning> <filter...>` and, stopping the app around the edit, `nginx_rewrite_stopped` with the same arguments, do the whole sequence;
+    - `nginx_listens_public <port>` to restart the app anyway when it still listens on every address (a run stopped before the restart).
+  - `sources/functions/flood`:
+    - `flood_port <user>` and `flood_set_port <user> <port>` (the root-owned drop-in `flood@<user>.service.d/swizzin-port.conf` that gives the port);
+    - `flood_register <user>` (the user's Flood account, made at install so no other local account makes it first);
+    - `flood_listen_no_nginx [<user>]` (Flood without nginx: opened only once every user has their Flood account);
+    - `flood_auth_url <user>`.
+  - `sources/functions/syncthing`: `syncthing_gui_address <user> <from> <to>`.
+  - `sources/functions/tests`:
+    - `local_url <port> <base>` for the local URL of an app with the base path read from its config;
+    - `user_local_url <user> <port> <conf> <key>` for that URL with the base path read from a user's config;
+    - `check_user_url <user> <port> <conf> <key>` to query a user's app at that URL;
+    - `check_login_asked <name> <url> [<code>]` for a test that the app asks for its login (401, or the code it gives);
+    - for per-user apps, `set_up_for <app> <user> <file>` (skips only a user the app was never set up for, by a file its install writes), then `check_enabled_service <unit>` (enabled and active);
+    - `check_own_login <name> <login> <target> <user>` for an app that logs in through its own API (`login_json <url> <who>` as `<login>` for a JSON `{username, password}` login, or a function of the test built on `login_body <who> <jq filter>`);
+    - `check_accounts <name> <account>...` (account names on stdin, never a secret: the instance holds its user's account only; `db_accounts <autobrr|qui> <user> <database>` reads them from an app's SQLite database).
 - An app on its own HTTPS port gets it from `nginx_own_port` in its nginx script, starts its server block with `nginx_ssl_server_head <port>` (listen lines, the main site's certificate, SSL settings: it fails when the main site has no certificate), and checks the block it writes with `nginx_site_check <file> <app name>` (`sources/functions/nginx`). Its remove script runs `swizdb clear <app>/nginx-port`. `box install letsencrypt` runs again every nginx script that calls `nginx_ssl_server_head`, so the app gets the new certificate.
 - A location that proxies to an app includes `snippets/proxy.conf` or sets `proxy_set_header X-Forwarded-For $remote_addr;`, never `$proxy_add_x_forwarded_for`: that one keeps the address list the client sent, and an app reading its first address would trust an address the client chose.
 - Every question needs an environment variable that answers it, prefixed with the app's name (`<APP>_PURGE`, ports). Add it to `unattended.example.env` in the same PR, commented out, with what an empty value does.
@@ -294,3 +346,18 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
 - Removing an app: delete its install and upgrade scripts. Keep `remove/<app>.sh` for servers that still have it, its `nginx/` and `tests/` scripts while an update script or `box install/upgrade/remove nginx` still needs them, a warning-only `update/<app>.sh` if useful, and print a hint in `box` if something replaces it.
 - Every server running this fork was set up from 2026-12-01 on: a state that no install, upgrade, update or remove script has produced since then needs no update step, warning or remove script. A state a current install, or an upgrade between supported releases (Debian 12→13, Ubuntu 24.04→26.04), can still produce stays handled, and so does a check that can fail at any time (an install that could not finish a step and asks to rerun `box update`).
 - Two years, for states produced since: an update script, or a block of one, is deleted once the state it handles could not exist on any server updated in the last two years: no install has produced that state for two years, and its fix ran on every `box update` since. A warning that replaced such a fix goes with it. The remove script and the warning of an app removed more than two years ago are deleted too: `box remove <app>` then tells the admin to remove it by hand. A security warning and its remove script stay while the app can still run.
+
+## Adding a qBittorrent version
+The qBittorrent version menu is a fixed list on purpose: each minor version gets its own tested Qt and libtorrent minimums in `qbittorrent_version_info`. To add one (5.4 below), in `sources/functions/qbittorrent`:
+
+- `whiptail_qbittorrent`: a `latestv54` line, its menu entry after `Repo` (raise the menu's list height with it) and its `case` branch.
+- `qbittorrent_version_info`: the minor versions `latest` picks from (`grep -E '^5\.[1-4]\.'`), a `case` branch with the version's `libtorrent_minimum_version` (for each libtorrent branch, `RC_1_2` and `RC_2_0`), `stdcver` and `qt_minimum_version`, read from the release's own build requirements, and the range named in the error message.
+- What the new version changes for swizzin: a setting moved or renamed in `qBittorrent.conf` (as 5.3 moved the WebUI keys: `qbittorrent_webui_setting`, `qbittorrent_webui_before_53`, called by the upgrade on a downgrade), the login answers `scripts/tests/qbittorrent.sh` reads, and the authentication `scripts/nginx/qbittorrent.sh` relies on.
+
+Dropping the oldest version removes its menu entry, its `case` branch and the code only it used. Update the README ("Versions"), the changelog, and the qbittorrent row of `docs/test-matrix.md` when its notes change.
+
+Build and test on a VM, on each supported OS (Debian 12 and Ubuntu 24.04 also cover the `qt6-swizzin` path when their own Qt is older than the minimum), with both libtorrent branches (`LIBTORRENT_VERSION=RC_1_2` and `RC_2_0`) and two users:
+
+- `QBITTORRENT_VERSION=<5.4.x> box install qbittorrent` on a fresh server, then `box test qbittorrent`;
+- `box upgrade qbittorrent` from the previous minor version to the new one, and back: each user's port and password survive, `box test qbittorrent` passes;
+- each user logs in to their own web UI through nginx, and `box chpasswd <user>` changes their qBittorrent password.
