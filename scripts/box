@@ -602,9 +602,6 @@ function _deluser() {
         echo_error "Something is mounted in /home/${user} (${mounted}): unmount it, then run box deluser again"
         exit 1
     fi
-    # box and the admin's shell would be killed below with the processes in the home
-    cd / || exit 1
-
     echo_warn "This will delete the user '${user}' and all associated configs and subdirectories.\nTHIS ACTION CANNOT BE UNDONE.\nRemoval will start as soon as you confirm this message."
     # without a terminal, DELUSER_CONFIRM=<user> confirms; the name, not yes, so a leftover value cannot delete someone else
     if [[ -n $DELUSER_CONFIRM ]]; then
@@ -660,7 +657,6 @@ function _deluser() {
     outside=$(find /home/"${user}" -xdev -type l -lname '/*' ! -lname "/home/${user}/*" -printf '%l\n' 2> /dev/null | sort -u | head -5 | tr '\n' ' ')
     [[ -n $outside ]] && echo_info "Kept, outside /home/${user}, owned by an account that will no longer exist: ${outside}"
 
-    lsof -t /home/${user} | grep -vx -e "$$" -e "$PPID" | xargs -r -I % kill -9 %
     _www_acl_drop_all "$user" >> $log 2>&1
     # deluser dropped --force (Debian 13) and then removes nothing; userdel -f works on every release.
     # It leaves the group while another account (Plex, Jellyfin...) is in it, groupdel below removes it. The home is removed below.
