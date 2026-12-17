@@ -76,6 +76,7 @@ Run `pre-commit run --all-files` before every `git push`, not only before openin
 - It checks every file, not only the ones your branch changed: a change in one file can break the check of another that sources it (a function defined twice, a helper sourced after its first use), and a change to `.shellcheckrc` reaches them all.
 - `bash -n` and `shfmt` alone do not replace it: they miss what shellcheck reports.
 - It fails on shellcheck warnings and errors (`--severity=warning`, #342). Fix the code; a `# shellcheck disable=SCxxxx` goes on the line, with the reason, only for a false positive or a pattern meant as it is (#342). For `$log` and the other variables box exports, put `# shellcheck disable=SC2154 # log is exported by globals.sh` on the first line that uses it.
+- The hook versions are pinned by commit (`# frozen:` comments) and nothing updates them on its own: `pre-commit autoupdate --freeze` moves them, then update `pre-commit==` in `.github/workflows/lint.yml` to the same release of pre-commit.
 - On Windows, `pip install pre-commit` and run it as `python -m pre_commit ...`; the hooks install their own shellcheck and shfmt.
 
 ### Shellcheck
