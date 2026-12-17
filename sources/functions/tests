@@ -118,6 +118,13 @@ check_nginx() {
     [[ -n $open ]] || check_nginx_auth "$1"
 }
 
+# require_nginx <name>: fails, with a warning, without nginx: for an app only nginx serves, which check_nginx would skip
+require_nginx() {
+    [[ -f /install/.nginx.lock ]] && return 0
+    echo_warn "$1 is only reached through nginx, which is not installed: box install nginx"
+    return 1
+}
+
 # check_nginx_auth <path>|<https URL>: fails unless https://127.0.0.1/<path> (or the URL, for an app on its own HTTPS
 # port), queried without a login, ends on nginx's 401 (its realm, not an app's own login): a conf that lost its
 # auth_basic leaves the app open to anyone. Passes without nginx

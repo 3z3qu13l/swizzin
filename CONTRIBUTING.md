@@ -318,6 +318,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
   - `sources/functions/syncthing`: `syncthing_gui_address <user> <from> <to>`.
   - `sources/functions/tests`:
     - `check_service <unit>` for the unit (for a template, its instance) to be enabled, so it starts again after a reboot, and active;
+    - `require_nginx <name>` for an app only nginx serves: `check_nginx` skips without nginx, this fails;
     - `local_url <port> <base>` for the local URL of an app with the base path read from its config;
     - `user_local_url <user> <port> <conf> <key>` for that URL with the base path read from a user's config;
     - `check_user_url <user> <port> <conf> <key>` to query a user's app at that URL;

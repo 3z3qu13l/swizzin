@@ -3,7 +3,7 @@
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
 
-if [[ -f /install/.nginx.lock ]]; then
+if require_nginx "Nextcloud"; then
     echo_log_only "Checking if nextcloud is reachable via nginx"
     # Without the site password, which Nextcloud takes as a login of its own. status.php answers 400 to a host
     # Nextcloud does not trust, and 500 with the database down
@@ -13,7 +13,6 @@ if [[ -f /install/.nginx.lock ]]; then
         BAD="true"
     }
 else
-    echo_warn "Nextcloud cannot be reached without nginx"
     BAD="true"
 fi
 

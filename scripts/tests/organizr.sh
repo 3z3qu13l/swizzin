@@ -6,6 +6,7 @@
 . /etc/swizzin/sources/functions/organizr
 
 # Organizr has no service: nginx and PHP-FPM serve it.
+require_nginx "Organizr" || BAD=true
 check_nginx "organizr" || BAD=true
 # its setup page answers 200 too, and whoever runs it becomes the admin
 organizr_setup_done || {
