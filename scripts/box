@@ -133,12 +133,8 @@ function _install() {
     whiptail --title "Install Software" --checklist --noitem --separate-output "Make some choices:" 15 26 7 "${installa[@]}" 2> "$results"
 
     readarray -t result < "$results"
-    for result in "${result[@]}"; do
-        echo_info "Installing ${result}"
-        bash "/usr/local/bin/swizzin/install/${result}.sh"
-    done
-
     rm -f "$results"
+    ((${#result[@]})) && _cli install "${result[@]}"
     _function
 }
 
@@ -154,11 +150,8 @@ function _remove() {
     results=$(mktemp)
     whiptail --title "Remove Software" --noitem --checklist --separate-output "Make some choices:" 15 26 7 "${removea[@]}" 2> "$results"
     readarray -t result < "$results"
-    for result in "${result[@]}"; do
-        echo_info "Removing ${result}"
-        bash /usr/local/bin/swizzin/remove/${result}.sh
-    done
     rm -f "$results"
+    ((${#result[@]})) && _clr remove "${result[@]}"
     _function
 }
 
