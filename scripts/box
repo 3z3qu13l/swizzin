@@ -94,7 +94,7 @@ function _log_args() {
 }
 echo_log_only ">>>> \`box $(_log_args "$@")\`"
 echo_log_only "git @ $(git --git-dir=/etc/swizzin/.git rev-parse --short HEAD 2>&1)"
-normal=$(tput sgr0)
+normal=$nc
 # The apps set up for each user: box adduser sets them up in this order (ruTorrent after rTorrent, qui after
 # qBittorrent), box deluser takes them away
 peruser_apps=(rtorrent rutorrent deluge autobrr flood transmission wireguard qbittorrent qui)

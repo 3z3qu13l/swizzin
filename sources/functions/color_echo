@@ -8,26 +8,26 @@ export full_width="true"           # Whether output should be as wide as the ter
 export width_cap="140"             # Applies when full-width is false. If terminal has less cols then this, the max terminal width is used.
 export strip_ansi_from_log="false" # Whether the log should keep ansi escape characters (colors, etc) or not to ensure human readability
 
+# without TERM (cron, the dashboard) tput fails: no colours then, rather than an error for each
 # colours
-red=$(tput setaf 1 || tput AF 1)
-green=$(tput setaf 2 || tput AF 2)
-yellow=$(tput setaf 3 || tput AF 3)
-blue=$(tput setaf 4 || tput AF 4)
-cyan=$(tput setaf 6 || tput AF 6)
+red=$(tput setaf 1 2> /dev/null || tput AF 1 2> /dev/null)
+green=$(tput setaf 2 2> /dev/null || tput AF 2 2> /dev/null)
+yellow=$(tput setaf 3 2> /dev/null || tput AF 3 2> /dev/null)
+blue=$(tput setaf 4 2> /dev/null || tput AF 4 2> /dev/null)
+cyan=$(tput setaf 6 2> /dev/null || tput AF 6 2> /dev/null)
 
 # reset
-nc="$(tput sgr0)"
+nc="$(tput sgr0 2> /dev/null)"
 
 # modifiers
-bold=$(tput bold || tput md)   # Start boldrbold="\e[21m"
-dim=$(tput dim)                # Start dim
-under=$(tput smul || tput us)  # Start under
-italic=$(tput sitm || tput ZH) # Start italic
-# resetAllModes="\e[21m\e[22m\e[24m\e[25m\e[27m\e[28m"
+bold=$(tput bold 2> /dev/null || tput md 2> /dev/null)   # Start bold
+dim=$(tput dim 2> /dev/null)                             # Start dim
+under=$(tput smul 2> /dev/null || tput us 2> /dev/null)  # Start under
+italic=$(tput sitm 2> /dev/null || tput ZH 2> /dev/null) # Start italic
 export red green yellow blue cyan nc bold dim under italic
 
 ring_the_bell() {
-    [[ $bell == "true" ]] && tput bel
+    [[ $bell == "true" ]] && tput bel 2> /dev/null
 }
 export -f ring_the_bell
 
