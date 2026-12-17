@@ -66,9 +66,9 @@ git clone https://github.com/<your-fork>/swizzin.git
 sudo bash swizzin/setup.sh --local
 ```
 
-Want to specify the user and their password? And the packages to have installed? Use the `--user` and `--pass` flags, and add packages as arguments! On a server that already has other accounts, prefer the `--env` file below (`pass=`) or let setup ask: every account can read a `--pass` in the process list while the install runs.
+Want to specify the user and their password? And the packages to have installed? Give the password in `BOX_PASSWORD`, the user with `--user`, and add packages as arguments! The `--env` file below (`pass=`) works too. `--pass <password>` still works, but every account on the server can read it in the process list while the install runs.
 ```bash
-bash /etc/swizzin/setup.sh --unattend qbittorrent nginx swizdash --user tester --pass test1234
+BOX_PASSWORD=<password> bash /etc/swizzin/setup.sh --unattend qbittorrent nginx swizdash --user <name>
 ```
 
 Want something a bit more complex, specify package install variables, don't want a super long command to type, and store the configuration? Use the `--env` flag with your custom `env` file! (see the [unattended.example.env](unattended.example.env) file for an example)

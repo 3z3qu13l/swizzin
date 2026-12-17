@@ -83,6 +83,9 @@ _source_setup "$@"
 
 echo_log_only "$os on $arch"
 function _option_parse() {
+    # BOX_PASSWORD=<password> bash setup.sh: out of the process list, which every account can read
+    if [[ -n $BOX_PASSWORD ]]; then pass=$BOX_PASSWORD; fi
+    unset BOX_PASSWORD
     while test $# -gt 0; do
         case "$1" in
             --user)
@@ -93,7 +96,7 @@ function _option_parse() {
             --pass | --password)
                 shift
                 pass="$1"
-                echo -e "\tPass = $pass" #Not an echo_info as we don't want this to hit the logs
+                [[ -n $pass ]] && echo_warn "Every account on this server can read a --pass in the process list while setup runs: give it as BOX_PASSWORD=<password> bash setup.sh, or in an --env file"
                 ;;
             --skip-cracklib)
                 export SKIPCRACKLIB=true
