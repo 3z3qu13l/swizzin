@@ -29,10 +29,11 @@ function _notifiarr_answers() {
     wait_http "http://127.0.0.1:$(notifiarr_port)/notifiarr/" 60 -f
 }
 
-# Downloads the latest Notifiarr release, checked against the release's checksums, to $notifiarr_bin. A running
-# Notifiarr restarts on it, and gets the previous binary back if it does not answer. Exits on failure
+# Downloads the latest Notifiarr release, checked against the release's checksums, and swaps it in place of
+# /opt/notifiarr (release_swap): a running Notifiarr restarts on it, and gets the previous binary and its config back
+# if it does not answer. Exits on failure
 function notifiarr_download_latest() {
-    local arch version asset url tmp active
+    local arch version asset url tmp conf dir=${notifiarr_bin%/*}
     case "$(_os_arch)" in
         amd64 | arm64) arch=$(_os_arch) ;;
         *)
@@ -61,27 +62,16 @@ function notifiarr_download_latest() {
         echo_error "The Notifiarr download did not pass its checksum check, see $log"
         exit 1
     fi
-    mkdir -p "${notifiarr_bin%/*}"
-    install -m 755 "$tmp/${asset%.gz}" "${notifiarr_bin}.new"
+    rm -rf "${dir}.new"
+    install -D -m 755 "$tmp/${asset%.gz}" "${dir}.new/${notifiarr_bin##*/}"
     rm -rf "$tmp"
+    # the dashboard reads the installed version here
+    echo "${version#[vV]}" > "${dir}.new/VERSION"
     echo_progress_done
 
-    active=$(systemctl is-active notifiarr 2> /dev/null)
-    [[ -f $notifiarr_bin ]] && mv -f "$notifiarr_bin" "${notifiarr_bin}.old"
-    mv -f "${notifiarr_bin}.new" "$notifiarr_bin"
-    if [[ $active == active ]]; then
-        systemctl restart notifiarr >> "$log" 2>&1
-        if ! _notifiarr_answers && [[ -f ${notifiarr_bin}.old ]]; then
-            mv -f "${notifiarr_bin}.old" "$notifiarr_bin"
-            systemctl restart notifiarr >> "$log" 2>&1
-            echo_error "Notifiarr ${version} did not start (journalctl -u notifiarr): the previous version is back"
-            exit 1
-        fi
-    fi
-    rm -f "${notifiarr_bin}.old"
-    # the dashboard reads the installed version here
-    echo "${version#[vV]}" > "${notifiarr_bin%/*}/VERSION"
-    return 0
+    conf=$(_notifiarr_conf)
+    release_swap Notifiarr notifiarr "$dir" "$version" "$(cat "$dir/VERSION" 2> /dev/null)" _notifiarr_answers \
+        "$(_get_master_username)" "${conf%/*}" "${conf##*/}"
 }
 
 # _notifiarr_hash <user> <password>: prints what Notifiarr checks its login against: a bcrypt of user:password.
