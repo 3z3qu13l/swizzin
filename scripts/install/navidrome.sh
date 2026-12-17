@@ -97,6 +97,7 @@ _navidromeconfig() {
 		Port = "${http_port}"
 		Address = "127.0.0.1"
 		BaseUrl = ""
+		EnableInsightsCollector = false
 	SERV
     echo_progress_done "Configuration installed"
 }

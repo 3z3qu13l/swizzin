@@ -77,6 +77,26 @@ function syncthing_has_login() {
     return 1
 }
 
+# syncthing_crash_reports_off <user>: turns off the crash reports the user's Syncthing sends to crash.syncthing.net after
+# a panic (on by default; usage reporting stays opt-in), in its config (v2 and v1 locations), as the user. Stops
+# Syncthing while it writes, starts it again if it ran. Fails when no config holds the setting or a rewrite failed
+function syncthing_crash_reports_off() {
+    local f active ret=1
+    active=$(systemctl is-active "syncthing@$1")
+    # a running Syncthing would write back its own copy of the config
+    [[ $active == active ]] && systemctl stop "syncthing@$1"
+    for f in "/home/$1/.local/state/syncthing/config.xml" "/home/$1/.config/syncthing/config.xml"; do
+        _as_user "$1" grep -qs '<crashReportingEnabled>' "$f" || continue
+        _rewrite_file "$1" "$f" sed 's|<crashReportingEnabled>true</crashReportingEnabled>|<crashReportingEnabled>false</crashReportingEnabled>|' || {
+            ret=2
+            continue
+        }
+        [[ $ret == 1 ]] && ret=0
+    done
+    [[ $active == active ]] && systemctl start "syncthing@$1"
+    [[ $ret == 0 ]]
+}
+
 # syncthing_gui_address <user> <from> <to>: moves the web page of the user's Syncthing from address <from> (127.0.0.1 or
 # 0.0.0.0) to <to>, same port, in the <gui> block of its config, as the user. A running Syncthing would write back its
 # own copy: it is stopped meanwhile. Returns 0 when it moved, 1 when the rewrite failed, 2 when it was not on <from>
