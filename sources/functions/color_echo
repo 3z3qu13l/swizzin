@@ -8,26 +8,26 @@ export full_width="true"           # Whether output should be as wide as the ter
 export width_cap="140"             # Applies when full-width is false. If terminal has less cols then this, the max terminal width is used.
 export strip_ansi_from_log="false" # Whether the log should keep ansi escape characters (colors, etc) or not to ensure human readability
 
+# without TERM (cron, the dashboard) tput fails: no colours then, rather than an error for each
 # colours
-red=$(tput setaf 1 || tput AF 1)
-green=$(tput setaf 2 || tput AF 2)
-yellow=$(tput setaf 3 || tput AF 3)
-blue=$(tput setaf 4 || tput AF 4)
-cyan=$(tput setaf 6 || tput AF 6)
+red=$(tput setaf 1 2> /dev/null || tput AF 1 2> /dev/null)
+green=$(tput setaf 2 2> /dev/null || tput AF 2 2> /dev/null)
+yellow=$(tput setaf 3 2> /dev/null || tput AF 3 2> /dev/null)
+blue=$(tput setaf 4 2> /dev/null || tput AF 4 2> /dev/null)
+cyan=$(tput setaf 6 2> /dev/null || tput AF 6 2> /dev/null)
 
 # reset
-nc="$(tput sgr0)"
+nc="$(tput sgr0 2> /dev/null)"
 
 # modifiers
-bold=$(tput bold || tput md)   # Start boldrbold="\e[21m"
-dim=$(tput dim)                # Start dim
-under=$(tput smul || tput us)  # Start under
-italic=$(tput sitm || tput ZH) # Start italic
-# resetAllModes="\e[21m\e[22m\e[24m\e[25m\e[27m\e[28m"
+bold=$(tput bold 2> /dev/null || tput md 2> /dev/null)   # Start bold
+dim=$(tput dim 2> /dev/null)                             # Start dim
+under=$(tput smul 2> /dev/null || tput us 2> /dev/null)  # Start under
+italic=$(tput sitm 2> /dev/null || tput ZH 2> /dev/null) # Start italic
 export red green yellow blue cyan nc bold dim under italic
 
 ring_the_bell() {
-    [[ $bell == "true" ]] && tput bel
+    [[ $bell == "true" ]] && tput bel 2> /dev/null
 }
 export -f ring_the_bell
 
@@ -116,7 +116,7 @@ echo_progress_done() {
     else
         message="$1"
     fi
-    colorprint "" "${green}${dim}\u2714   ${italic}$message"
+    colorprint "" "${green}${dim}✔   ${italic}$message"
 }
 export -f echo_progress_done
 
@@ -168,24 +168,26 @@ export -f echo_log_only
 # $log = location of the file to log into
 function colorprint() {
     heading="$1\t"
-    body="$2"
+    # \n and \t only: the body can hold a file or user name, whose other \ sequences would reach the terminal as codes
+    body=${2//\\n/$'\n'}
+    body=${body//\\t/$'\t'}
     # If the optional logfile was specified...
     if [[ -n $log ]]; then
         printf '%b' "${dim}[$(LANG=en_US date +"%a %b %d %T")]${nc} " | strip_ansi >> "$log"
         # ...and if function called was `echo_log_only`, do not print to stdout ad forward straight to file
         # echo "${FUNCNAME[ 1 ]}"
         if [[ ${FUNCNAME[1]} == "echo_log_only" ]]; then
-            printf '%b\n' "${heading}${body}${nc}" | strip_ansi >> "$log"
+            printf '%b%s%s\n' "${heading}" "${body}" "${nc}" | strip_ansi >> "$log"
         else # otherwise append it
             #Wrapped for the user
             printf '%b' "${heading}"
-            printf '%b\n' "${body}${nc}" | do_the_wrap
+            printf '%s%s\n' "${body}" "${nc}" | do_the_wrap
             #Unwrapped for the log
-            printf '%b\n' "${heading}${body}${nc}" | strip_ansi >> "$log"
+            printf '%b%s%s\n' "${heading}" "${body}" "${nc}" | strip_ansi >> "$log"
         fi
     else # If log was not specified...
         printf '%b' "${heading}"
-        printf '%b\n' "${body}${nc}" | do_the_wrap
+        printf '%s%s\n' "${body}" "${nc}" | do_the_wrap
     fi
 }
 export -f colorprint

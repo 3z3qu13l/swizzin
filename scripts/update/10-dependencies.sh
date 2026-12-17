@@ -80,6 +80,9 @@ if [[ $trigger_apt_update == "true" ]]; then
 fi
 
 #space-separated list of required GLOBAL SWIZZIN dependencies (NOT application specific ones)
-dependencies="whiptail git sudo curl wget lsof rsyslog fail2ban apache2-utils acl vnstat tcl tcl-dev build-essential dirmngr jq python3 net-tools gnupg2 cracklib-runtime unzip ccze cron"
+dependencies="whiptail git sudo curl wget lsof rsyslog fail2ban apache2-utils openssl acl vnstat build-essential jq python3 net-tools gnupg2 cracklib-runtime unzip ccze cron logrotate"
 
 apt_install "${dependencies[@]}"
+
+# box writes to /root/logs at every command, and each box test leaves a file there
+install -m 644 /etc/swizzin/sources/logrotate.conf /etc/logrotate.d/swizzin

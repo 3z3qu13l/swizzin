@@ -16,6 +16,65 @@
 
 #shellcheck source=sources/globals.sh
 . /etc/swizzin/sources/globals.sh
+# _box_lock_holder <lock>: "pid <n>, box <command>" of the box that holds the lock, from /proc/locks; never its other
+# arguments, which can hold a password
+function _box_lock_holder() {
+    local ino pid child cmd
+    ino=$(stat -c %i "$1") || return
+    # flock -o holds it: the box it runs is its child. "->" lines are the ones waiting
+    pid=$(awk -v i="$ino" '$2 != "->" && $6 ~ ":" i "$" {print $5; exit}' /proc/locks)
+    [[ $pid =~ ^[0-9]+$ ]] || return
+    child=$(pgrep -P "$pid" | head -1)
+    [[ -n $child ]] && cmd=$(tr '\0' '\n' < "/proc/$child/cmdline" 2> /dev/null | sed -n 3p)
+    printf 'pid %s, box %s' "$pid" "${cmd:-?}"
+}
+export -f _box_lock_holder
+# One box at a time changes the server: two would overwrite each other's /etc/htpasswd, or run scripts that box update
+# is replacing. A box its scripts run holds it already (SWIZZIN_BOX_LOCK). Held by flock, not by box: with -o an app
+# process a script leaves running does not keep it. A busy lock is waited for, up to 30 minutes: swizdash runs each
+# install or removal as a box of its own
+box_cmd=$1
+[[ $box_cmd == --test ]] && box_cmd=$2
+case $box_cmd in
+    help | -h | --help | list | logs | status | test) ;;
+    *)
+        if [[ -z $SWIZZIN_BOX_LOCK ]]; then
+            box_lock=/run/swizzin-box.lock
+            # root's only: any account that can open it, even read-only, could flock it and block every box. One made
+            # with another mode is made again: an account may hold it open already
+            [[ -e $box_lock && $(stat -c %a "$box_lock") != 600 ]] && rm -f "$box_lock"
+            (umask 077 && : >> "$box_lock")
+            if [[ -L $box_lock || ! -f $box_lock || ! -O $box_lock ]]; then
+                echo_error "$box_lock is not a file of root's: remove it and run box again"
+                exit 1
+            fi
+            # a password given as an argument goes to the box below in its environment, and exec replaces this
+            # process: neither keeps it in the process list
+            box_args=() n=0 k=0
+            for a in "$@"; do [[ $a == --test ]] || n=$((n + 1)); done
+            for a in "$@"; do
+                [[ $a == --test ]] || k=$((k + 1))
+                if [[ $box_cmd =~ ^(adduser|chpasswd)$ && $n == 3 && $k == 3 && $a != --test ]]; then
+                    export BOX_PASSWORD=$a
+                else
+                    box_args+=("$a")
+                fi
+            done
+            export SWIZZIN_BOX_LOCK=1
+            # shellcheck disable=SC2016 # expanded by the bash it starts
+            exec bash -c '
+                flock -n -o -E 200 "$1" bash "${@:2}"
+                rc=$?
+                if ((rc == 200)); then
+                    echo_info "Waiting for another box command to finish ($(_box_lock_holder "$1"))..."
+                    flock -w 1800 -o -E 200 "$1" bash "${@:2}"
+                    rc=$?
+                    ((rc == 200)) && echo_error "Another box command is running: try again once it is done"
+                fi
+                exit "$rc"' box-lock "$box_lock" "$0" "${box_args[@]}"
+        fi
+        ;;
+esac
 # adduser and chpasswd: a password in the environment stays out of the process list, which every account can read.
 # Unset at once, so no program box starts inherits it
 box_password=${BOX_PASSWORD-}
@@ -35,7 +94,7 @@ function _log_args() {
 }
 echo_log_only ">>>> \`box $(_log_args "$@")\`"
 echo_log_only "git @ $(git --git-dir=/etc/swizzin/.git rev-parse --short HEAD 2>&1)"
-normal=$(tput sgr0)
+normal=$nc
 # The apps set up for each user: box adduser sets them up in this order (ruTorrent after rTorrent, qui after
 # qBittorrent), box deluser takes them away
 peruser_apps=(rtorrent rutorrent deluge autobrr flood transmission wireguard qbittorrent qui)
@@ -74,12 +133,8 @@ function _install() {
     whiptail --title "Install Software" --checklist --noitem --separate-output "Make some choices:" 15 26 7 "${installa[@]}" 2> "$results"
 
     readarray -t result < "$results"
-    for result in "${result[@]}"; do
-        echo_info "Installing ${result}"
-        bash "/usr/local/bin/swizzin/install/${result}.sh"
-    done
-
     rm -f "$results"
+    ((${#result[@]})) && _cli install "${result[@]}"
     _function
 }
 
@@ -95,11 +150,8 @@ function _remove() {
     results=$(mktemp)
     whiptail --title "Remove Software" --noitem --checklist --separate-output "Make some choices:" 15 26 7 "${removea[@]}" 2> "$results"
     readarray -t result < "$results"
-    for result in "${result[@]}"; do
-        echo_info "Removing ${result}"
-        bash /usr/local/bin/swizzin/remove/${result}.sh
-    done
     rm -f "$results"
+    ((${#result[@]})) && _clr remove "${result[@]}"
     _function
 }
 
@@ -240,9 +292,15 @@ We URGE you to migrate to a supported release if/while you still have the chance
     #shellcheck source=sources/globals.sh
     . /etc/swizzin/sources/globals.sh
 
+    # every script runs: one that fails (an app's certificate) must not hold back the others
+    local f failed=()
     for f in /etc/swizzin/scripts/update/*; do
-        bash "$f" || exit 1
+        bash "$f" || failed+=("${f##*/}")
     done
+    if ((${#failed[@]})); then
+        echo_error "These update scripts failed: ${failed[*]}"
+        return 1
+    fi
 }
 
 function _upgrade() {
@@ -315,18 +373,19 @@ function _help() {
     echo -e "\t$(basename "$0") status [ --refresh ]"
     echo -e "\t$(basename "$0") logs ${bold}pkg${normal} [ ${bold}username${normal} ] [ -f ] [ -n ${bold}lines${normal} ]"
     echo -e "\t$(basename $0) update [ --dev ]"
-    echo -e "\t$(basename $0) [ list | rtx | uninstall ]"
+    echo -e "\t$(basename "$0") rtx [ install-plugin | remove-plugin | install-theme | remove-theme ] [ ${bold}name${normal} ... ]"
+    echo -e "\t$(basename $0) [ list | uninstall ]"
     echo
     echo -e "Note: install, remove, upgrade and test take package names. List and update take none\n" | fmt --goal=66 --tagged-paragraph
     echo -e "Add --test to install, remove, upgrade, update or adduser to run box test on every installed package once it is done (a /etc/swizzin/.test.lock file does it after every command)\n" | fmt --goal=66 --tagged-paragraph
     echo
     printf "${sgformat}" "install"
     echo -e "The install function requires at least one package name as an argument but will accept multiples" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
-    echo -e "               Example: box install quassel syncthing znc" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "               Example: box install quassel syncthing znc (or box it)" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "remove"
     echo -e "The remove function requires at least one package name as an argument but will accept multiples" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
-    echo -e "               Example: box remove quassel syncthing znc" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "               Example: box remove quassel syncthing znc (or box rm)" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "upgrade"
     echo -e "Runs box update first (with --dev: without git), then the associated upgrade script." | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
@@ -375,7 +434,8 @@ function _help() {
     echo -e "One screen on the server: swizzin's version, each installed package's service, restarts, address, version and last box test, disk, memory and failed services, then the problems found. Exits 0 without a problem, 1 with one, 2 when it cannot read the state. --refresh checks GitHub again for the latest versions, kept 6 hours" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "rtx"
-    echo -e "Installs or removes ruTorrent plugins and themes" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "Installs or removes ruTorrent plugins and themes; without a subcommand it opens a menu. Short forms: itp, rmp, itt, rmt" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "               Example: box rtx install-theme Oblivion" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "uninstall"
     echo -e "Removes every installed package, nginx last, then swizzin itself. The users, their homes and the packages swizzin installs for itself stay" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
@@ -417,7 +477,7 @@ function _adduser() {
     fi
 
     if [[ -z $SETUP_USER ]]; then #If this is not coming from setup.sh...
-        if [[ "$(cut -d: -f1 < /root/.master.info 2> /dev/null)" = "$user" ]]; then
+        if [[ "$(_get_master_username 2> /dev/null)" = "$user" ]]; then
             echo_error "User already exists within swizzin"
             exit 1
         fi
@@ -438,18 +498,25 @@ function _adduser() {
         echo_error "Could not create the user ${user} (see $log)"
         exit 1
     fi
-    _write_info "$user" "$pass" /root/"${user}".info
-    chpasswd <<< "${user}:${pass}" >> $log 2>&1
-    if [[ -f /etc/htpasswd ]]; then
-        echo_log_only "htpasswd file exists"
-        htpasswd -i /etc/htpasswd "$user" <<< "$pass" >> $log 2>&1
-    else
-        echo_log_only "creating htpasswd file"
-        (umask 077 && htpasswd -i -c /etc/htpasswd "$user" <<< "$pass" >> $log 2>&1)
+    # the password file only once the system has the password: it makes the user a swizzin user
+    if ! chpasswd <<< "${user}:${pass}" >> $log 2>&1; then
+        echo_error "Could not set the password of ${user} (see $log)"
+        exit 1
+    fi
+    if ! _write_info "$user" "$pass" /root/"${user}".info; then
+        echo_error "Could not write /root/${user}.info"
+        exit 1
     fi
     mkdir -p /etc/htpasswd.d/
-    (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1)
+    _htpasswd_set /etc/htpasswd "$user" <<< "$pass" && _htpasswd_set /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" || webfail=1
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
+    if [[ -n $webfail ]]; then
+        # only the system account stays, which box adduser takes again
+        rm -f /root/"${user}".info /etc/htpasswd.d/htpasswd."${user}"
+        htpasswd -D /etc/htpasswd "$user" >> "$log" 2>&1
+        echo_error "Could not write the web login of ${user} (see $log): run box adduser ${user} again"
+        exit 1
+    fi
 
     if [[ -f /install/.quota.lock ]]; then
         # setdisk asks the size when it gets none: max sets no limit
@@ -498,8 +565,11 @@ function _adduser() {
 
     if [[ -n $SETUP_USER ]]; then
         usermod -a -G sudo "$user"
+        if ! _write_info "$user" "$pass" /root/.master.info; then
+            echo_error "Could not write /root/.master.info"
+            exit 1
+        fi
         rm /root/"$user".info
-        _write_info "$user" "$pass" /root/.master.info
     elif [[ -z $SETUP_USER ]]; then # Only for non-master users, therefore only if this is not coming from setup.sh
         _write_user_sudoers "$user"
     fi
@@ -534,9 +604,6 @@ function _deluser() {
         echo_error "Something is mounted in /home/${user} (${mounted}): unmount it, then run box deluser again"
         exit 1
     fi
-    # box and the admin's shell would be killed below with the processes in the home
-    cd / || exit 1
-
     echo_warn "This will delete the user '${user}' and all associated configs and subdirectories.\nTHIS ACTION CANNOT BE UNDONE.\nRemoval will start as soon as you confirm this message."
     # without a terminal, DELUSER_CONFIRM=<user> confirms; the name, not yes, so a leftover value cannot delete someone else
     if [[ -n $DELUSER_CONFIRM ]]; then
@@ -552,9 +619,8 @@ function _deluser() {
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 deluge)
-                    app="{deluged,deluge-web}"
-                    eval systemctl disable ${app}@${user}
-                    eval systemctl stop ${app}@${user}
+                    systemctl disable deluged@"${user}" deluge-web@"${user}"
+                    systemctl stop deluged@"${user}" deluge-web@"${user}"
                     ;;
                 rutorrent)
                     rm -rf /srv/rutorrent/conf/users/${user}
@@ -592,7 +658,6 @@ function _deluser() {
     outside=$(find /home/"${user}" -xdev -type l -lname '/*' ! -lname "/home/${user}/*" -printf '%l\n' 2> /dev/null | sort -u | head -5 | tr '\n' ' ')
     [[ -n $outside ]] && echo_info "Kept, outside /home/${user}, owned by an account that will no longer exist: ${outside}"
 
-    lsof -t /home/${user} | grep -vx -e "$$" -e "$PPID" | xargs -r -I % kill -9 %
     _www_acl_drop_all "$user" >> $log 2>&1
     # deluser dropped --force (Debian 13) and then removes nothing; userdel -f works on every release.
     # It leaves the group while another account (Plex, Jellyfin...) is in it, groupdel below removes it. The home is removed below.
@@ -648,18 +713,25 @@ function _chpasswd() {
     # Flood changes its password only for a caller logged in with the old one, calibre-web's admin only from it
     oldpass=$(_get_user_password "$user")
 
-    master=$(cut -d: -f1 < /root/.master.info)
-    if [[ $user = "$master" ]]; then
-        _write_info "$user" "$pass" /root/.master.info
+    master=$(_get_master_username)
+    # the password files only once the system has the password: nothing is changed when it refuses it
+    if ! chpasswd <<< "${user}:${pass}" >> $log 2>&1; then
+        echo_error "Could not change the system password of $user (see $log)"
+        exit 1
     fi
-    _write_info "$user" "$pass" /root/"${user}".info
-    chpasswd <<< "${user}:${pass}" >> $log 2>&1 || echo_warn "Could not change the system password of $user (see $log)"
-    htpasswd -i /etc/htpasswd "$user" <<< "$pass" >> $log 2>&1 || webfail=1
+    if [[ $user = "$master" ]] && ! _write_info "$user" "$pass" /root/.master.info; then
+        echo_error "Could not write /root/.master.info"
+        exit 1
+    fi
+    if ! _write_info "$user" "$pass" /root/"${user}".info; then
+        echo_error "Could not write /root/${user}.info"
+        exit 1
+    fi
+    _htpasswd_set /etc/htpasswd "$user" <<< "$pass" || webfail=1
     mkdir -p /etc/htpasswd.d/
-    (umask 077 && htpasswd -i -c /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" >> $log 2>&1) || webfail=1
-    [[ -n $webfail ]] && echo_warn "Could not change the web password of $user (see $log)"
+    _htpasswd_set /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" || webfail=1
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr bazarr btsync calibrecs calibreweb shinkro deluge dispatcharr emby filebrowserquantum flood gotify jackett jellyfin kavita komga lidarr listenarr lounge medusa mylar navidrome netronome nextcloud notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr superstation syncthing tautulli transmission uptimekuma znc; do
+    for app in autobrr bazarr btsync calibrecs calibreweb shinkro deluge dispatcharr emby filebrowserquantum flood gotify jackett jellyfin kavita komga lidarr listenarr lounge medusa mylar navidrome netronome nextcloud notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr syncthing tautulli transmission uptimekuma znc; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 lidarr | prowlarr | radarr | sonarr)
@@ -828,13 +900,6 @@ function _chpasswd() {
                         sportarr_set_password "$user" "$pass" || echo_warn "Could not change the Sportarr password (see $log)"
                     fi
                     ;;
-                superstation)
-                    # one site password for the household: the master's
-                    if [[ $user == "$master" ]]; then
-                        . /etc/swizzin/sources/functions/superstation
-                        superstation_set_password "$user" "$pass" || echo_warn "Could not change the Superstation password (see $log)"
-                    fi
-                    ;;
                 listenarr)
                     # only the master has an account
                     if [[ $user == "$master" ]]; then
@@ -939,9 +1004,13 @@ function _chpasswd() {
             esac
         fi
     done
-    echo_success "Password for $user changed"
     pass=""
     unset pass
+    if [[ -n $webfail ]]; then
+        echo_warn "The password of $user is changed, except their web login (see $log): run box chpasswd $user again"
+        exit 1
+    fi
+    echo_success "Password for $user changed"
 }
 
 # A file moved (mv) into a download folder keeps its own permissions, often unreadable by nginx: the
@@ -1246,8 +1315,8 @@ function _status() {
     echo_success "No problem found"
 }
 
+# _run_tests [<app>...]: box test of the given apps, or of every installed one
 _run_tests() {
-    shift
     if [[ -n $1 ]]; then
         list=("$@")
     else
@@ -1265,7 +1334,6 @@ _run_tests() {
     export bell=false
     oldlog="$log"
     log="/root/logs/tests-$(date +%Y.%m.%d-%H:%M:%S).txt"
-    # log='./test-results.txt'
     export log
     touch "$log"
     for item in "${list[@]}"; do
@@ -1294,11 +1362,10 @@ _run_tests() {
 
 }
 
-branch_name="$(git -C /etc/swizzin symbolic-ref HEAD 2> /dev/null)" || branch_name="(unnamed branch)" # detached HEAD
-branch_name=${branch_name##refs/heads/}
-
-if [[ $branch_name != 'master' ]]; then
-    echo_info "Currently on branch: $branch_name"
+# box update leaves HEAD detached on origin/master: only another commit (a test branch, local commits) is worth a word
+if [[ $(git -C /etc/swizzin rev-parse HEAD 2> /dev/null) != "$(git -C /etc/swizzin rev-parse origin/master 2> /dev/null)" ]]; then
+    branch_name=$(git -C /etc/swizzin symbolic-ref --short -q HEAD) || branch_name="a detached HEAD"
+    echo_info "Currently on $branch_name ($(git -C /etc/swizzin rev-parse --short HEAD 2> /dev/null)), not origin/master"
 fi
 
 # --test as a whole argument only: a password that contains it is no flag
@@ -1322,7 +1389,7 @@ case "$1" in
         _function
         exit 0
         ;;
-    "help" | "-h")
+    "help" | "-h" | "--help")
         _help "$0"
         exit 0
         ;;
@@ -1396,7 +1463,7 @@ case "$1" in
         exit $?
         ;;
     "update")
-        _update "$2"
+        _update "$2" || box_rc=1
         ;;
     "upgrade")
         if [[ $2 = "--dev" ]]; then
@@ -1407,7 +1474,7 @@ case "$1" in
             echo_error "You must choose at least one package to update."
             exit 1
         fi
-        _update $dev
+        _update $dev || box_rc=1
         _upgrade "$@" || box_rc=1
         ;;
     "list")
@@ -1427,7 +1494,7 @@ case "$1" in
         exit 0
         ;;
     "test")
-        _run_tests "$@"
+        _run_tests "${@:2}"
         exit 0 # No need to double-run tests
         ;;
     *)

@@ -61,6 +61,10 @@
 - Ombi runs in its own `ombi` group instead of `nogroup`, which other services, Tautulli among them, share: they could read Ombi's databases in `/etc/Ombi`, which hold the Plex and *arr API keys. New installs, and `box upgrade ombi` once a new Ombi release is out, make the group (the account's primary group too, for an account from Ombi's old apt package) and give `/etc/Ombi` to it; when that fails, the upgrade stops before changing the service. Existing server, now: `getent group ombi || addgroup --system ombi`, `usermod -g ombi ombi`, `chgrp ombi /etc/Ombi`, `sed -i 's/^Group=nogroup$/Group=ombi/' /usr/local/lib/systemd/system/ombi.service`, then `systemctl daemon-reload && systemctl restart ombi`.
 - An unattended ZNC install (no terminal) stops with an error when it finds no master password, where it gave ZNC's admin an empty one.
 - Bazarr's config folder, which holds the Sonarr and Radarr API keys and its login hash, is private from its creation, where every account could read it until the end of the install.
+- `box adduser` and `box chpasswd` no longer pass a generated password to whiptail as an argument, where every account on the server could read it in the process list: it is shown from a file only root can read.
+- Web logins (`/etc/htpasswd`, `/etc/htpasswd.d/*`) are stored with SHA-512 crypt instead of apr1-MD5, which is quick to crack; the master's line is also their SSH and sudo password. `box update` rewrites the existing lines from each user's stored password, only where it still matches: a line set by hand stays as it is, `box chpasswd <user>` rewrites it.
+- Messages print file and user names as they are: a `\033` in a name a user chose was turned into a code for the terminal of root. Only `\n` and `\t` are still read in messages.
+- The sudo rules swizzin writes run their commands as root only, where they allowed any account, and the web server's quota rule allows `quota -wu <user>` only, the call of ruTorrent's disk space plugin. `box update` writes the existing rules again, through visudo, where they still have the old form.
 
 ### Fixed
 - `box upgrade calibre` restarts the Calibre content server, which kept running the old code.
@@ -160,6 +164,17 @@
 - qBittorrent, Deluge and libtorrent are built for any CPU of the server's architecture (no `-march`) instead of the server's own CPU (`-march=native`), which crashed once the server or its VM moved to another CPU. A native libtorrent is no longer offered for reuse. Existing installs: `box upgrade qbittorrent` and `box upgrade deluge`, choosing the same version, rebuild them.
 - When apt stopped `box install quassel`, `quasselcore` stayed masked: the mask link is now removed when the install ends, and `box remove quassel` unmasks it.
 - `box install transmission` no longer lets the package start its own `transmission-daemon` on its defaults for the seconds before swizzin disables it: the unit is masked while apt installs the package.
+- `box adduser` and `box chpasswd` set the system password first and stop when a step fails, instead of announcing a success with the password files and the account out of step. A web login `box chpasswd` could not write ends it with a warning and a non-zero exit.
+- The password strength check no longer accepts any password that contains "OK": it read the word anywhere in cracklib's answer, which starts with the password.
+- `box update` runs every update script even when one fails, lists the failed ones and exits non-zero; `box upgrade` still upgrades the app. The ZNC certificate step only warns, as vsftpd's does: on a server where it found no certificate, it stopped every `box update` and `box upgrade`.
+- Only one box command that changes the server runs at a time: two `box chpasswd` could lose one change of `/etc/htpasswd`, and a command during `box update` ran scripts being replaced. Another one says "Waiting for another box command to finish...", waits up to 30 minutes, then fails with a message. `status`, `logs`, `list`, `help` and `test` never wait.
+- `box deluser` no longer kills the processes of other accounts that have the deleted user's home open, a root shell sitting there included.
+- `setup.sh` checks the release and the architecture before changing anything on the server, instead of after running apt and cloning swizzin.
+- `setup.sh` sets the open-files limit in `/etc/systemd/system.conf.d/swizzin-nofile.conf`, with its `[Manager]` section: the line it appended to `/etc/systemd/system.conf` was ignored when that file was missing. Existing servers: remove the `DefaultLimitNOFILE=500000` line setup appended to `/etc/systemd/system.conf`, run `printf '[Manager]\nDefaultLimitNOFILE=500000\n' > /etc/systemd/system.conf.d/swizzin-nofile.conf`, then `systemctl daemon-reexec`.
+- No `tput` errors when box runs without a terminal type (cron, the dashboard): the colours are left out.
+- The "Currently on branch: (unnamed branch)" notice, shown at every box command after the first `box update`, shows only when `/etc/swizzin` is not on `origin/master`.
+- `/root/logs` is rotated by logrotate, installed by `box update` (weekly, 8 weeks kept); the file each `box test` leaves there is deleted after one to two weeks.
+- `php-fpm-cli` and the `box test` scripts work when run by hand: they load box's functions themselves.
 
 ### Changed
 - CI: GitHub Actions, pre-commit and its hooks are pinned to fixed commits; Python formatting is checked with ruff format, and Python types with mypy in strict mode (`mypy.ini`). shellcheck's optional `which` and "quote safe variables" checks now run in editors: their names were misspelled, so shellcheck skipped them.
@@ -177,6 +192,11 @@
 - New The Lounge installs write a short `config.js` with only swizzin's settings (history, theme, real name, and the address lines the nginx script rewrites): The Lounge fills in its own defaults. Existing installs keep theirs, and its nginx script works with both.
 - The Deluge and qBittorrent builds no longer look for, nor offer to fix, a shared libtorrent: every build swizzin makes is static. `LIBTORRENT_REBUILD` is no longer read; remove it from an unattended `.env`.
 - Kavita's code in `/opt/kavita` belongs to root; only `config/` and `wwwroot/index.html` (where Kavita writes its base URL at each start) stay the master's, so Kavita can no longer rewrite its own program. Existing installs: the next `box upgrade kavita` applies it.
+- The install and remove menus of a bare `box` go through `box install` and `box remove`, with their checks (the list of failures, the removal check, `apt autoremove`).
+- Dropped the unused `tcl`, `tcl-dev` and `dirmngr` dependencies (gnupg still brings dirmngr), the permission flip of the bash completion file at every `box update`, and the QuickBox-era banner of `box install quota`, which now asks one question.
+- `setup.sh` takes the master's password from `BOX_PASSWORD=<password> bash setup.sh …`, as `box adduser` does. `--pass` still works, with a warning: every account can read it in the process list during the install. The password is no longer printed back.
+- `box --help` works, `box help` shows the `it` and `rm` short forms and the `rtx` subcommands, and `rtx help` prints its usage.
+- `box chpasswd` no longer sets Superstation's password, which is now its own.
 
 ### Removed
 - The `box update` steps for an Ombi installed from its apt repository (the move to its GitHub release on Debian 13, the fix of a half-configured Ombi 4.53 package), and the apt branches of `box upgrade ombi` and `box remove ombi`. An Ombi installed from apt on Debian 12 or Ubuntu by an earlier version is no longer handled by box: as root, `cp -a /etc/Ombi /root/Ombi-data`, `apt purge ombi`, `rm -f /etc/apt/sources.list.d/ombi.list /usr/share/keyrings/ombi-archive-keyring.gpg`, put `/root/Ombi-data` back as `/etc/Ombi` if the purge deleted it, then `box upgrade ombi` and `systemctl enable --now ombi` (#333).

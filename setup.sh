@@ -21,6 +21,19 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
+# checked before anything changes on the server (apt, the clone of swizzin)
+os=$(. /etc/os-release && echo "$ID $VERSION_CODENAME")
+if [[ ! $os =~ ^(debian (bookworm|trixie)|ubuntu (noble|resolute))$ ]]; then
+    echo "This release ($os) is not supported: swizzin runs on Debian 12 or 13 and Ubuntu 24.04 or 26.04"
+    exit 1
+fi
+# the installed system, not the kernel: 32-bit Raspberry Pi OS boots a 64-bit kernel on a Pi 4 or 5
+arch=$(dpkg --print-architecture)
+if [[ ! $arch =~ ^(amd64|arm64)$ ]]; then
+    echo "$arch is not supported: swizzin runs on amd64 (x86_64) and arm64 (aarch64) only"
+    exit 1
+fi
+
 export log=/root/logs/swizzin.log
 mkdir -p /root/logs
 touch $log
@@ -68,16 +81,11 @@ function _source_setup() {
 }
 _source_setup "$@"
 
-function _arch_check() {
-    # the installed system, not the kernel: 32-bit Raspberry Pi OS boots a 64-bit kernel on a Pi 4 or 5
-    if [[ ! $(_os_arch) =~ ^(amd64|arm64)$ ]]; then
-        echo_error "$(_os_arch) is not supported: swizzin runs on amd64 (x86_64) and arm64 (aarch64) only"
-        exit 1
-    fi
-    echo_log_only "Arch detected as $(_os_arch)"
-}
-_arch_check
+echo_log_only "$os on $arch"
 function _option_parse() {
+    # BOX_PASSWORD=<password> bash setup.sh: out of the process list, which every account can read
+    if [[ -n $BOX_PASSWORD ]]; then pass=$BOX_PASSWORD; fi
+    unset BOX_PASSWORD
     while test $# -gt 0; do
         case "$1" in
             --user)
@@ -88,7 +96,7 @@ function _option_parse() {
             --pass | --password)
                 shift
                 pass="$1"
-                echo -e "\tPass = $pass" #Not an echo_info as we don't want this to hit the logs
+                [[ -n $pass ]] && echo_warn "Every account on this server can read a --pass in the process list while setup runs: give it as BOX_PASSWORD=<password> bash setup.sh, or in an --env file"
                 ;;
             --skip-cracklib)
                 export SKIPCRACKLIB=true
@@ -192,21 +200,11 @@ _os() {
     if [ ! -d /root/logs ]; then mkdir /root/logs; fi
     if ! which lsb_release > /dev/null; then
         echo -e "...\tInstalling lsb-release" # Okay MAYBE there's one more depend until we gut this app in favour of /etc/os-release
-        # without it the distribution check below would report "not supported"
+        # scripts/update/nginx.sh reads the release with it
         apt-get install -o DPkg::Lock::Timeout=600 lsb-release -y -qq >> $log || { # DO NOT PUT MORE DEPENDENCIES HERE
             echo_error "Could not install lsb-release (is apt busy?): see $log and run setup again"
             exit 1
         }
-    fi
-    distribution=$(lsb_release -is)
-    codename=$(lsb_release -cs)
-    if [[ ! $distribution =~ ^(Debian|Ubuntu)$ ]]; then
-        echo_error "Your distribution ($distribution) is not supported. Swizzin requires Ubuntu or Debian."
-        exit 1
-    fi
-    if [[ ! $codename =~ ^(bookworm|trixie|noble|resolute)$ ]]; then
-        echo_error "Your release ($codename) of $distribution is not supported."
-        exit 1
     fi
 }
 
@@ -222,8 +220,9 @@ function _preparation() {
 
     bash /etc/swizzin/scripts/update/08-bbr.sh
 
-    nofile=$(grep "DefaultLimitNOFILE=500000" /etc/systemd/system.conf)
-    if [[ ! "$nofile" ]]; then echo "DefaultLimitNOFILE=500000" >> /etc/systemd/system.conf; fi
+    # with its own section: /etc/systemd/system.conf may be missing, and a line added there outside [Manager] is ignored
+    mkdir -p /etc/systemd/system.conf.d
+    printf '[Manager]\nDefaultLimitNOFILE=500000\n' > /etc/systemd/system.conf.d/swizzin-nofile.conf
     echo_progress_done "Setup succesful"
     echo
 }
@@ -371,7 +370,7 @@ function _post() {
         echo "export PATH=\$PATH:/usr/local/bin/swizzin" >> /root/.bashrc
     fi
     echo "Defaults    secure_path = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin/swizzin" > /etc/sudoers.d/secure_path
-    if [[ $distribution = "Ubuntu" ]]; then
+    if [[ $os == ubuntu* ]]; then
         echo 'Defaults  env_keep -="HOME"' > /etc/sudoers.d/env_keep
     fi
     chmod 440 /etc/sudoers.d/secure_path /etc/sudoers.d/env_keep 2> /dev/null

@@ -20,9 +20,9 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 - Main branch: `master` (there is no `main`).
 - Remotes: `origin` = `3z3qu13l/swizzin` (the fork, target of PRs), `upstream` = `swizzin/swizzin` (read only). Always pass `--repo 3z3qu13l/swizzin` to `gh`.
 - `scripts/install|remove|update|upgrade|nginx|tests/<app>.sh`, the `scripts/box` CLI, shared functions in `sources/functions/*`, `sources/globals.sh`.
-- `box update` runs every file of `scripts/update/` in name order and stops at the first one that exits non-zero. Each update script runs on every server, whether the app is installed or not: it checks its own `/install/.<app>.lock`, and fails only when the server is really broken, or the migrations after it never run.
+- `box update` runs every file of `scripts/update/` in name order, goes on after one that exits non-zero, then lists the failed ones and exits non-zero (`box upgrade` still upgrades the app). Each update script runs on every server, whether the app is installed or not: it checks its own `/install/.<app>.lock`, and fails only when the server is really broken: a failure makes every `box update` and `box upgrade` end in error.
 - Supported OS versions: Debian 12 bookworm, 13 trixie; Ubuntu 24.04 noble, 26.04 resolute. The list lives in `setup.sh`, the `_update` `case` of `scripts/box` and `sources/functions/os` (CONTRIBUTING, "Supported releases"): a change to it touches all three.
-- Architectures: amd64 and arm64 only (`_arch_check` in `setup.sh` refuses the others).
+- Architectures: amd64 and arm64 only (`setup.sh` refuses the others in its first checks, before it changes anything).
 - Conventions from `CONTRIBUTING.md`:
   - apt through swizzin's functions (`apt_install`, `apt_remove`…), never raw `apt-get`;
   - every question has an environment variable that answers it, prefixed with the app's name, so the install runs unattended;
