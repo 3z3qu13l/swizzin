@@ -242,10 +242,12 @@ check_user_url() {
 # check_login_asked <name> <url> [<code> [<curl option>...]]: fails unless the app answers <code> (401 by default; a
 # redirect to its login page for an app with a login form) at this local URL to a request without its login, made as
 # nobody, an account with no rights: as it would to another local account (or the network, off nginx). Give it only a
-# URL where such a request is not counted as a refused login (qBittorrent bans after 5)
+# URL where such a request is not counted as a refused login (qBittorrent bans after 5). Asked again while the app
+# does not answer yet (_nobody_get)
 check_login_asked() {
-    local code
-    code=$(cd / && runuser -u nobody -- curl -s --connect-timeout 10 --max-time 30 "${@:4}" -o /dev/null -w '%{http_code}' "$2")
+    local out code
+    out=$(_nobody_get "$2" -o /dev/null "${@:4}")
+    code=${out##*$'\n'}
     [[ $code == "${3:-401}" ]] && return 0
     if [[ $code == 000 ]]; then
         echo_warn "$1 did not answer on $2"
@@ -256,13 +258,27 @@ check_login_asked() {
 }
 
 # check_login_form <name> <url> <marker> [<curl option>...]: fails unless the page at this local URL, asked as nobody
-# without a login, holds <marker>, a piece of the app's login form: for an app that answers 200 with that form at every URL
+# without a login, holds <marker>, a piece of the app's login form: for an app that answers 200 with that form at every
+# URL. Asked again while the app does not answer yet (_nobody_get)
 check_login_form() {
-    local body
-    body=$(cd / && runuser -u nobody -- curl -s --connect-timeout 10 --max-time 30 "${@:4}" "$2")
-    [[ $body == *"$3"* ]] && return 0
-    echo_warn "$1 did not ask for its login on $2"
+    local out
+    out=$(_nobody_get "$2" "${@:4}")
+    [[ ${out%$'\n'*} == *"$3"* ]] && return 0
+    echo_warn "$1 did not ask for its login on $2 (it answered ${out##*$'\n'})"
     return 1
+}
+
+# _nobody_get <url> [<curl option>...]: prints the body (none with -o /dev/null) then, on its own line, the status of a
+# GET as nobody, an account with no rights. Asked again every 2 seconds while there is no answer (000) or a 5xx, the
+# app's own startup (Jellyfin answers 503 for a while), and its service started less than a minute ago (check_service)
+_nobody_get() {
+    local out
+    while :; do
+        out=$(cd / && runuser -u nobody -- curl -s --connect-timeout 10 --max-time 30 -w '\n%{http_code}' "${@:2}" "$1")
+        [[ ${out##*$'\n'} =~ ^(000|5..)$ ]] && (($(date +%s) < ${fresh_until:-0})) || break
+        sleep 2
+    done
+    printf '%s\n' "$out"
 }
 
 # login_body <who> <jq filter>: prints the body of a login request, the filter given $u, who's name, and ., who's swizzin
