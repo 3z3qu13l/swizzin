@@ -15,6 +15,17 @@
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
 
+# with no terminal and no kept config, the config written below gives the master's password to ZNC's admin: checked
+# before anything is installed
+if [[ ! -f /home/znc/.znc/configs/znc.conf && ! -t 0 ]]; then
+    znc_user=$(_get_master_username)
+    znc_pass=$(_get_user_password "$znc_user")
+    if [[ -z $znc_pass ]]; then
+        echo_error "No password found for ${znc_user}, ZNC's admin would have an empty one: run box install znc again in a terminal to answer ZNC's own questions"
+        exit 1
+    fi
+fi
+
 echo_progress_start "Creating system user for znc"
 # a service account: no login shell. sudo -u, runuser -u and systemd start its commands without one
 # kept by box remove with its config
@@ -56,9 +67,8 @@ else
     #shellcheck source=sources/functions/utils
     . /etc/swizzin/sources/functions/utils
     znc_port=${ZNC_PORT:-$(port 10001 32001)}
-    znc_user=$(_get_master_username)
     znc_salt=$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c20)
-    znc_hash=$({ _get_user_password "$znc_user" | tr -d '\n' && printf '%s' "$znc_salt"; } | sha256sum | cut -d' ' -f1)
+    znc_hash=$(printf '%s%s' "$znc_pass" "$znc_salt" | sha256sum | cut -d' ' -f1)
     # the private key in znc.pem and the password hash: for the znc user only
     # shellcheck disable=SC2024 # root writes its own log: the app account must not
     (umask 077 && sudo -H -u znc mkdir -p /home/znc/.znc/configs && sudo -H -u znc znc --makepem >> "$log" 2>&1)
