@@ -54,7 +54,7 @@ echo_progress_done "Service installed"
 if [[ -f /install/.nginx.lock ]]; then
     #shellcheck source=sources/functions/nginx
     . /etc/swizzin/sources/functions/nginx
-    bash /usr/local/bin/swizzin/nginx/jfago.sh
+    bash /etc/swizzin/scripts/nginx/jfago.sh
     if nginx_config_ok; then
         systemctl reload nginx
     else

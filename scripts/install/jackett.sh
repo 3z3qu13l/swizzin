@@ -138,7 +138,7 @@ echo_progress_done "Jackett configured"
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Installing nginx config"
-    bash /usr/local/bin/swizzin/nginx/jackett.sh
+    bash /etc/swizzin/scripts/nginx/jackett.sh
     systemctl reload nginx >> $log 2>&1
     echo_progress_done "Nginx configured"
 else

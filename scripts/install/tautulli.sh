@@ -88,7 +88,7 @@ echo_progress_done "Tautulli started"
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    bash /usr/local/bin/swizzin/nginx/tautulli.sh
+    bash /etc/swizzin/scripts/nginx/tautulli.sh
     systemctl reload nginx
     echo_progress_done
 else

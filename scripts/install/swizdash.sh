@@ -34,7 +34,7 @@ swizdash_systemd
 echo_progress_done
 
 echo_progress_start "Configuring nginx"
-bash /usr/local/bin/swizzin/nginx/swizdash.sh || exit 1
+bash /etc/swizzin/scripts/nginx/swizdash.sh || exit 1
 systemctl reload nginx
 echo_progress_done
 

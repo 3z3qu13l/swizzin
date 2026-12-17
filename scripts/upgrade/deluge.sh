@@ -43,7 +43,7 @@ esac
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Reconfiguring deluge nginx configs"
-    bash /usr/local/bin/swizzin/nginx/deluge.sh
+    bash /etc/swizzin/scripts/nginx/deluge.sh
     systemctl reload nginx
     echo_progress_done
 fi

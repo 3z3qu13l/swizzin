@@ -40,7 +40,7 @@ function organizr_install() {
 # organizr_nginx [--setup]: see nginx/organizr.sh
 function organizr_nginx() {
     echo_progress_start "Configuring nginx"
-    bash /usr/local/bin/swizzin/nginx/organizr.sh "$@"
+    bash /etc/swizzin/scripts/nginx/organizr.sh "$@"
     systemctl reload nginx
     echo_progress_done
 }

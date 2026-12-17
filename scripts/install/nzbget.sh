@@ -52,7 +52,7 @@ function _install() {
 
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
-        bash /usr/local/bin/swizzin/nginx/nzbget.sh || return 1
+        bash /etc/swizzin/scripts/nginx/nzbget.sh || return 1
         systemctl reload nginx
         echo_progress_done
     else

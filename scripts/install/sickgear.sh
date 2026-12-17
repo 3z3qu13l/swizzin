@@ -66,7 +66,7 @@ echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    bash /usr/local/bin/swizzin/nginx/sickgear.sh
+    bash /etc/swizzin/scripts/nginx/sickgear.sh
     systemctl reload nginx
     echo_progress_done
 else

@@ -178,7 +178,7 @@ _nginx() {
 
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
-        bash /usr/local/bin/swizzin/nginx/bazarr.sh
+        bash /etc/swizzin/scripts/nginx/bazarr.sh
         systemctl reload nginx
         echo_progress_done "nginx configured"
         echo_warn "If the bazarr wizard comes up, ensure that baseurl is set to: /bazarr/"

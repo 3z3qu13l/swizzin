@@ -37,7 +37,7 @@ EOF
 
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
-        bash /usr/local/bin/swizzin/nginx/lounge.sh
+        bash /etc/swizzin/scripts/nginx/lounge.sh
         systemctl reload nginx
         echo_progress_done
     else
