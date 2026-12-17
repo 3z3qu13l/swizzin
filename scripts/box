@@ -731,7 +731,7 @@ function _chpasswd() {
     mkdir -p /etc/htpasswd.d/
     _htpasswd_set /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" || webfail=1
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
-    for app in autobrr bazarr btsync calibrecs calibreweb shinkro deluge dispatcharr emby filebrowserquantum flood gotify jackett jellyfin kavita komga lidarr listenarr lounge medusa mylar navidrome netronome nextcloud notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr superstation syncthing tautulli transmission uptimekuma znc; do
+    for app in autobrr bazarr btsync calibrecs calibreweb shinkro deluge dispatcharr emby filebrowserquantum flood gotify jackett jellyfin kavita komga lidarr listenarr lounge medusa mylar navidrome netronome nextcloud notifiarr nzbhydra ombi organizr prowlarr qbittorrent quassel qui radarr requestrr sabnzbd sickchill sickgear sonarr sportarr syncthing tautulli transmission uptimekuma znc; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 lidarr | prowlarr | radarr | sonarr)
@@ -898,13 +898,6 @@ function _chpasswd() {
                     if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/sportarr
                         sportarr_set_password "$user" "$pass" || echo_warn "Could not change the Sportarr password (see $log)"
-                    fi
-                    ;;
-                superstation)
-                    # one site password for the household: the master's
-                    if [[ $user == "$master" ]]; then
-                        . /etc/swizzin/sources/functions/superstation
-                        superstation_set_password "$user" "$pass" || echo_warn "Could not change the Superstation password (see $log)"
                     fi
                     ;;
                 listenarr)
