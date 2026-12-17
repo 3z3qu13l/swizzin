@@ -9,7 +9,11 @@
 
 user="$(_get_master_username)"
 dir=$(navidrome_dir)
-http_port="$(sed -rn 's|Port = "(.*)"|\1|p' "${dir}/navidrome.toml")" # default port used by navidrome
+# the master's file: only a port number goes into nginx's config
+if ! http_port=$(_user_conf_port "$user" "${dir}/navidrome.toml" Port); then
+    echo_error "No valid Port in ${dir}/navidrome.toml: Navidrome's nginx config is not written"
+    exit 1
+fi
 
 # restarted only when the address or base URL change
 if ! grep -qx 'Address = "127.0.0.1"' "${dir}/navidrome.toml" || ! grep -qx 'BaseUrl = "/navidrome"' "${dir}/navidrome.toml"; then

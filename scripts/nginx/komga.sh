@@ -9,7 +9,12 @@
 . /etc/swizzin/sources/functions/nginx
 
 config=$(_komga_config)
-port=$(sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config/application.yml")
+# the master's file: only a port number goes into nginx's config
+port=$(_as_user "$(_get_master_username)" sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config/application.yml" 2> /dev/null | head -1)
+if ! _valid_port "$port"; then
+    echo_error "No valid port in $config/application.yml: Komga's nginx config is not written"
+    exit 1
+fi
 
 edit=(sed -e 's|^  address: .*|  address: 127.0.0.1|' -e 's|^    context-path: .*|    context-path: /komga|')
 nginx_rewrite_stopped komga "$(_get_master_username)" "$config/application.yml" "Could not set Komga's address and base URL" "${edit[@]}"
