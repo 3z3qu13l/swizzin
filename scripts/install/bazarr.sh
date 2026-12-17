@@ -145,6 +145,13 @@ BAZA
     fi
     unset password
 
+    # no Google Analytics events (each subtitle download, versions)
+    _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << BAZN
+[analytics]
+enabled = False
+
+BAZN
+
     _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << BAZC
 [general]
 ip = 0.0.0.0

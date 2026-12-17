@@ -71,6 +71,9 @@ GuessMainPID=no
 Type=forking
 User=tautulli
 Group=nogroup
+# no Google Analytics event at each start: it sends the Plex server's ID and the country of the server's address. Beats
+# config.ini and the first-run wizard's box
+Environment=TAUTULLI_SYSTEM_ANALYTICS=0
 # always: with no main PID (GuessMainPID=no), systemd sees a crash as a clean exit, which on-failure ignores
 Restart=always
 RestartSec=10

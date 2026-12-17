@@ -56,11 +56,13 @@ function _installBTSync5() {
     # behind nginx from its first start, on a local port nginx/btsync.sh keeps: it only moves a Resilio Sync
     # installed before nginx
     [[ -f /install/.nginx.lock ]] && listen="127.0.0.1:$(port 10001 32001)"
+    # send_statistics: no anonymous usage statistics to Resilio
     cat > /etc/resilio-sync/config.json << RSCONF
 {
     "listening_port" : 0,
     "storage_path" : "/home/${MASTER}/.config/resilio-sync/",
     "pid_file" : "/var/run/resilio-sync/sync.pid",
+    "send_statistics" : false,
 
     "webui" :
     {

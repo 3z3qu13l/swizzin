@@ -57,6 +57,11 @@ if [[ -n $claim ]]; then
 fi
 # a library kept by box remove is still claimed
 [[ $claimed == no && -n $(getPref PlexOnlineToken 2> /dev/null) ]] && claimed=yes
+# no crash reports to Plex (on by default). Plex writes its settings back when it stops: it is stopped first, and
+# started again below
+if ! plex_wait_prefs || ! systemctl stop plexmediaserver || ! setPref sendCrashReports 0; then
+    echo_warn "Could not turn off Plex's crash reports: untick Send crash reports to Plex in its Settings > General (Show Advanced)"
+fi
 
 # enabled too: after a box remove that kept the library, the package would leave it disabled
 # shellcheck disable=SC2154 # log is exported by globals.sh
