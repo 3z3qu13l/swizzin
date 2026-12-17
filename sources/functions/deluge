@@ -47,8 +47,10 @@ function skip_libtorrent_deluge() {
     if command -v deluged > /dev/null 2>&1; then
         libtorrent_current_version=$(deluged --version | grep libtorrent | grep -oP '\d+\.\d+\.\d+(\.\d+)?' || echo "0.0.0.0")
         # only swizzin's own python3-libtorrent: the distribution's is removed by cleanup_repo_libtorrent once the build replaces deluge-common
+        # a -march=native build crashes on another CPU: built again
         if dpkg --compare-versions ${libtorrent_current_version} ge ${libtorrent_minimum_version} &&
-            dpkg -s python3-libtorrent 2> /dev/null | grep -q swizzin && whiptail_skip_libtorrent_rasterbar; then
+            dpkg -s python3-libtorrent 2> /dev/null | grep -q swizzin && ! dpkg -s python3-libtorrent | grep -q march=native &&
+            whiptail_skip_libtorrent_rasterbar; then
             return
         fi
     fi
@@ -72,7 +74,7 @@ function build_libtorrent_deluge() {
     fi
     # libtorrent may reference zstd (e.g. v2 protocol); ensure the python module links libzstd explicitly.
     # Without this, --as-needed can drop -lzstd and deluged fails at import: undefined symbol ZSTD_initCStream
-    echo "using gcc : : : <cflags>\"-O3 -march=native -std=c++17\" <cxxflags>\"-O3 -march=native -std=c++17\" <linkflags>\"-Wl,--no-as-needed -lzstd${jitterentropy} -Wl,--as-needed\" ;" > /root/user-config.jam
+    echo "using gcc : : : <cflags>\"-O3 -std=c++17\" <cxxflags>\"-O3 -std=c++17\" <linkflags>\"-Wl,--no-as-needed -lzstd${jitterentropy} -Wl,--as-needed\" ;" > /root/user-config.jam
     echo "using python : ${pythonmajor} : /usr/bin/${pythonver} : /usr/include/python${pythonmajor} : /usr/lib/python${pythonmajor} ;" >> /root/user-config.jam
     # read by b2 from root's home: deleted when the script ends
     tmp_cleanup_add /root/user-config.jam
@@ -101,7 +103,7 @@ function build_libtorrent_deluge() {
         echo_error "The boost build of the libtorrent python binding did not complete successfully, see $log"
         exit 1
     }
-    tag=" static with c++17 O3 march=native"
+    tag=" static with c++17 O3"
     mkdir -p /root/dist
     fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/${python}-libtorrent_VERSION.deb -s dir -t deb -n ${python}-libtorrent -d libzstd1 "${jitterentropy_dep[@]}" --version ${VERSION} --description "Libtorrent rasterbar python binding compiled by swizzin$tag" >> ${log} 2>&1 || {
         echo_error "Error packaging ${python}-libtorrent. Setup will exit"
