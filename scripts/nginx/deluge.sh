@@ -43,13 +43,13 @@ for u in "${users[@]}"; do
     addr=$(deluge_web_interface "$u")
     if [[ $addr == 0.0.0.0 || $addr == :: ]] ||
         { [[ $addr == 127.0.0.1 ]] && _as_user "$u" grep -qP '"https":\s*true' "/home/$u/.config/deluge/web.conf"; }; then
-        isactive=$(systemctl is-active deluge-web@$u)
+        isactive=$(systemctl is-active "deluge-web@$u")
         if [[ $isactive == "active" ]]; then
-            systemctl stop deluge-web@$u
+            systemctl stop "deluge-web@$u"
         fi
         deluge_web_listen "$u" 127.0.0.1 false || echo_warn "Could not make the Deluge web interface of $u listen on 127.0.0.1 over http"
         if [[ $isactive == "active" ]]; then
-            systemctl start deluge-web@$u
+            systemctl start "deluge-web@$u"
         fi
     fi
 
@@ -60,7 +60,7 @@ for u in "${users[@]}"; do
         echo_warn "No valid Deluge web port found for $u"
         continue
     }
-    cat > /etc/nginx/conf.d/${u}.deluge.conf << DUPS
+    cat > "/etc/nginx/conf.d/${u}.deluge.conf" << DUPS
 upstream $u.deluge {
   server 127.0.0.1:$DWPORT;
 }

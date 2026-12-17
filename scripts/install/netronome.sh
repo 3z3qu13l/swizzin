@@ -35,7 +35,7 @@ _nginx() {
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx for netronome"
         bash /etc/swizzin/scripts/nginx/netronome.sh
-        systemctl reload nginx >> $log 2>&1
+        systemctl reload nginx >> "$log" 2>&1
         echo_progress_done "Nginx configured for netronome"
     fi
 }
@@ -99,7 +99,7 @@ CFG
         }
     fi
 
-    systemctl enable -q --now netronome@"${user}" 2>&1 | tee -a $log
+    systemctl enable -q --now netronome@"${user}" 2>&1 | tee -a "$log"
     echo_progress_done "Started netronome for $user"
     [[ -f /install/.nginx.lock ]] || echo_warn_open netronome "http://<your server>:${port}/netronome"
 }

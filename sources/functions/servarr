@@ -141,7 +141,7 @@ function servarr_set_login() {
     [[ $active == active ]] && systemctl stop "$app"
     _servarr_login "$app" "$2" "${4:-set}" "$3" || ret=1
     [[ $active == active ]] && systemctl start "$app"
-    return $ret
+    return "$ret"
 }
 
 # servarr_login_on <app> <user> <password>: makes <user> with this password the only login of an *arr app swizzin
@@ -162,7 +162,7 @@ function servarr_login_on() {
         ret=1
     fi
     [[ $active == active ]] && systemctl start "$app"
-    return $ret
+    return "$ret"
 }
 
 # servarr_nginx_config <app> <port> <ssl port> <branch> <log level>: behind nginx, makes an *arr app swizzin

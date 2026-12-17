@@ -56,7 +56,7 @@ function _install_wg() {
     chmod 700 /etc/wireguard
 
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! modprobe wireguard >> $log 2>&1; then
+    if ! modprobe wireguard >> "$log" 2>&1; then
         echo_error "Could not modprobe Wireguard, script will now terminate."
         echo_info "Please ensure a kernel headers package is installed that matches the currently running kernel.
 Currently running kernel:
@@ -118,25 +118,25 @@ function _mkconf_wg() {
     peerpub=$(wg pubkey <<< "$peerpriv" 2> /dev/null) || { peerpriv=$(wg genkey) && peerpub=$(wg pubkey <<< "$peerpriv"); }
 
     # 700 folders keep the keys private whatever mode tee gives the files
-    if ! _as_user "$u" mkdir -p -m 700 /home/$u/.wireguard /home/$u/.wireguard/{server,client} >> "$log" 2>&1 ||
-        ! _as_user "$u" chmod 700 /home/$u/.wireguard /home/$u/.wireguard/{server,client} >> "$log" 2>&1; then
+    if ! _as_user "$u" mkdir -p -m 700 /home/"$u"/.wireguard /home/"$u"/.wireguard/{server,client} >> "$log" 2>&1 ||
+        ! _as_user "$u" chmod 700 /home/"$u"/.wireguard /home/"$u"/.wireguard/{server,client} >> "$log" 2>&1; then
         echo_error "$u cannot create /home/$u/.wireguard (a home owned by root, such as an SFTP chroot?): Wireguard is not set up for $u"
         return 1
     fi
     echo "$serverpriv" | _as_user "$u" tee "/home/$u/.wireguard/server/wg$(id -u "$u").key" > /dev/null
     echo "$serverpub" | _as_user "$u" tee "/home/$u/.wireguard/server/wg$(id -u "$u").pub" > /dev/null
-    echo "$peerpriv" | _as_user "$u" tee /home/$u/.wireguard/client/$u.key > /dev/null
-    echo "$peerpub" | _as_user "$u" tee /home/$u/.wireguard/client/$u.pub > /dev/null
+    echo "$peerpriv" | _as_user "$u" tee "/home/$u/.wireguard/client/$u.key" > /dev/null
+    echo "$peerpub" | _as_user "$u" tee "/home/$u/.wireguard/client/$u.pub" > /dev/null
 
-    wg_written+=("$(id -u $u)")
+    wg_written+=("$(id -u "$u")")
     # it holds the server's private key
     install -m 600 /dev/null "/etc/wireguard/wg$(id -u "$u").conf"
     cat > "/etc/wireguard/wg$(id -u "$u").conf" << EOWGS
 [Interface]
 Address = ${subnet}1
 SaveConfig = true
-PostUp = iptables -A FORWARD -i wg$(id -u $u) -j ACCEPT; iptables -A FORWARD -i wg$(id -u $u) -o $wgiface -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -A FORWARD -i $wgiface -o wg$(id -u $u) -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -t nat -A POSTROUTING -o $wgiface -s ${subnet}0/24 -j SNAT --to-source $ip
-PostDown = iptables -D FORWARD -i wg$(id -u $u) -j ACCEPT; iptables -D FORWARD -i wg$(id -u $u) -o $wgiface -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -D FORWARD -i $wgiface -o wg$(id -u $u) -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -t nat -D POSTROUTING -o $wgiface -s ${subnet}0/24 -j SNAT --to-source $ip
+PostUp = iptables -A FORWARD -i wg$(id -u "$u") -j ACCEPT; iptables -A FORWARD -i wg$(id -u "$u") -o $wgiface -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -A FORWARD -i $wgiface -o wg$(id -u "$u") -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -t nat -A POSTROUTING -o $wgiface -s ${subnet}0/24 -j SNAT --to-source $ip
+PostDown = iptables -D FORWARD -i wg$(id -u "$u") -j ACCEPT; iptables -D FORWARD -i wg$(id -u "$u") -o $wgiface -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -D FORWARD -i $wgiface -o wg$(id -u "$u") -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -t nat -D POSTROUTING -o $wgiface -s ${subnet}0/24 -j SNAT --to-source $ip
 ListenPort = $port
 PrivateKey = $serverpriv
 
@@ -145,7 +145,7 @@ PublicKey = $peerpub
 AllowedIPs = ${subnet}2/32
 EOWGS
 
-    _as_user "$u" tee /home/$u/.wireguard/$u.conf > /dev/null << EOWGC
+    _as_user "$u" tee "/home/$u/.wireguard/$u.conf" > /dev/null << EOWGC
 [Interface]
 Address = ${subnet}2/24
 PrivateKey = $peerpriv
@@ -167,9 +167,9 @@ AllowedIPs = 0.0.0.0/0
 EOWGC
 
     if systemctl enable -q --now "wg-quick@wg$(id -u "$u")" >> "$log" 2>&1; then
-        echo_progress_done "Enabled for $u (wg$(id -u $u)). Config stored in /home/$u/.wireguard/$u.conf"
+        echo_progress_done "Enabled for $u (wg$(id -u "$u")). Config stored in /home/$u/.wireguard/$u.conf"
     else
-        echo_error "Configuration for $u failed: wg-quick@wg$(id -u $u) did not start (journalctl -u wg-quick@wg$(id -u $u))"
+        echo_error "Configuration for $u failed: wg-quick@wg$(id -u "$u") did not start (journalctl -u wg-quick@wg$(id -u "$u"))"
         return 1
     fi
 }
@@ -198,7 +198,7 @@ if [[ -z $wgiface ]]; then
         echo_error "No network interface was chosen for WireGuard: without a terminal, set WIREGUARD_INTERFACE to one of: ${IFACES[*]}"
         exit 1
     fi
-    if [[ -f /install/.wireguard.lock ]]; then echo $wgiface > /install/.wireguard.lock; fi
+    if [[ -f /install/.wireguard.lock ]]; then echo "$wgiface" > /install/.wireguard.lock; fi
 fi
 
 #When a new user is being installed

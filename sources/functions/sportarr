@@ -121,7 +121,7 @@ function sportarr_set_password() {
     fi
     # a failed write left the previous config.xml in place
     [[ $active == active ]] && systemctl start sportarr
-    return $ret
+    return "$ret"
 }
 
 # sportarr_write_config <user> <file>: replaces <file> with stdin, as <user>, in one rename. An empty or cut file

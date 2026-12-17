@@ -16,7 +16,7 @@ latest=$(github_latest_version nzbgetcom/nzbget) || {
     exit 1
 }
 latest=${latest#v}
-current=$(cd / && runuser -u "$master" -- /home/$master/nzbget/nzbget --version | cut -d: -f2 | tr -d ' ')
+current=$(cd / && runuser -u "$master" -- "/home/$master/nzbget/nzbget" --version | cut -d: -f2 | tr -d ' ')
 if [[ -n $current ]] && dpkg --compare-versions "$current" ge "$latest"; then
     echo_info "NZBGet ${current} is the latest version"
     exit 0
@@ -28,11 +28,11 @@ tmp_exec
 _download
 
 # the installer keeps an existing nzbget.conf
-if ! (cd / && runuser -u "$master" -- sh "$nzbget_installer" --destdir /home/$master/nzbget) >> $log 2>&1; then
+if ! (cd / && runuser -u "$master" -- sh "$nzbget_installer" --destdir "/home/$master/nzbget") >> "$log" 2>&1; then
     echo_warn "The nzbget installer failed, see $log"
     failed=1
 fi
-systemctl try-restart nzbget@${master} >> $log 2>&1
+systemctl try-restart "nzbget@${master}" >> "$log" 2>&1
 
 echo_progress_start "Cleaning up"
 rm -rf "$nzbget_dir"

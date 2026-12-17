@@ -15,10 +15,10 @@ disable_rival_apps sickgear medusa sickchill
 
 #minver 3.7.2
 apt_install git openssl libssl-dev python3 python3-pip python3-dev python3-venv
-python3_venv ${user} sickgear
+python3_venv "${user}" sickgear
 
 echo_progress_start "Installing python requirements"
-python3_venv_run sickgear pip3 install lxml regex scandir soupsieve cheetah3 >> $log 2>&1 || {
+python3_venv_run sickgear pip3 install lxml regex scandir soupsieve cheetah3 >> "$log" 2>&1 || {
     echo_error "SickGear's python dependencies failed to install, see $log"
     exit 1
 }
@@ -50,7 +50,7 @@ WantedBy=multi-user.target
 SRS
 # its port answers no other machine until the install has set its login and address
 firststart_offline sickgear
-systemctl enable -q --now sickgear 2>&1 | tee -a $log
+systemctl enable -q --now sickgear 2>&1 | tee -a "$log"
 sleep 5
 # Restart because first start doesn't always generate the config.ini
 systemctl restart sickgear

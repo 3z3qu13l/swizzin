@@ -25,7 +25,7 @@ current=$(github_latest_version MediaBrowser/Emby.Releases) || {
 archive=$(mktemp) || exit 1
 tmp_cleanup_add "$archive"
 url="https://github.com/MediaBrowser/Emby.Releases/releases/download/${current}/emby-server-deb_${current}_$(_os_arch).deb"
-wget --timeout=30 --tries=3 -O "$archive" "$url" >> $log 2>&1 || {
+wget --timeout=30 --tries=3 -O "$archive" "$url" >> "$log" 2>&1 || {
     echo_error "Failed to download"
     exit 1
 }
@@ -38,7 +38,7 @@ echo_progress_done "Installer downloaded"
 echo_progress_start "Installing emby package"
 # the package starts it: its wizard answers no other machine until the master is its admin
 firststart_offline emby-server
-dpkg -i "$archive" >> $log 2>&1 || {
+dpkg -i "$archive" >> "$log" 2>&1 || {
     echo_error "Failed to install package"
     exit 1
 }

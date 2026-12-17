@@ -49,7 +49,7 @@ function _installBTSync4() {
         echo_error "Could not create /home/${MASTER}/sync_folder"
         exit 1
     }
-    _as_user "${MASTER}" chmod 2775 /home/${MASTER}/sync_folder
+    _as_user "${MASTER}" chmod 2775 "/home/${MASTER}/sync_folder"
 }
 function _installBTSync5() {
     local listen="${BTSYNCIP}:${btsync_port}"
@@ -83,9 +83,9 @@ RSCONF
 }
 function _installBTSync6() {
     touch /install/.btsync.lock
-    systemctl enable -q resilio-sync 2>&1 | tee -a $log
-    systemctl start resilio-sync >> $log 2>&1
-    systemctl restart resilio-sync >> $log 2>&1
+    systemctl enable -q resilio-sync 2>&1 | tee -a "$log"
+    systemctl start resilio-sync >> "$log" 2>&1
+    systemctl restart resilio-sync >> "$log" 2>&1
 }
 
 echo_progress_start "Installing btsync keys and sources"

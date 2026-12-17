@@ -81,8 +81,8 @@ function update_nginx() {
     php_before=$(_nginx_conf_sum /etc/php)
     nginx_before=$(_nginx_conf_sum /etc/nginx)
     # Install missing nginx packages
-    LIST="php-fpm php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring php-zip"
-    apt_install $LIST
+    LIST=(php-fpm php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring php-zip)
+    apt_install "${LIST[@]}"
     # Include php functions and set vars
     #shellcheck source=sources/functions/php
     . /etc/swizzin/sources/functions/php
@@ -100,7 +100,7 @@ function update_nginx() {
             if php_fpm_settings "$version"; then
                 echo_info "Updated the config of PHP $version"
             fi
-            [[ -f /etc/php/$version/mods-available/opcache.ini ]] && phpenmod -v $version opcache
+            [[ -f /etc/php/$version/mods-available/opcache.ini ]] && phpenmod -v "$version" opcache
         fi
     done
 

@@ -5,8 +5,8 @@
 username=$(_get_master_username)
 
 # stopped first: Jackett writes its config again when it stops
-systemctl stop -q jackett@${username}
-systemctl disable -q jackett@${username}
+systemctl stop -q "jackett@${username}"
+systemctl disable -q "jackett@${username}"
 rm_as_user "$username" "/home/${username}/Jackett"
 rm /install/.jackett.lock
 # its indexers and settings stay unless the master asks; JACKETT_PURGE=yes answers without a question

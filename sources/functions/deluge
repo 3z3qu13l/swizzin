@@ -48,7 +48,7 @@ function skip_libtorrent_deluge() {
         libtorrent_current_version=$(deluged --version | grep libtorrent | grep -oP '\d+\.\d+\.\d+(\.\d+)?' || echo "0.0.0.0")
         # only swizzin's own python3-libtorrent: the distribution's is removed by cleanup_repo_libtorrent once the build replaces deluge-common
         # a -march=native build crashes on another CPU: built again
-        if dpkg --compare-versions ${libtorrent_current_version} ge ${libtorrent_minimum_version} &&
+        if dpkg --compare-versions "${libtorrent_current_version}" ge "${libtorrent_minimum_version}" &&
             dpkg -s python3-libtorrent 2> /dev/null | grep -q swizzin && ! dpkg -s python3-libtorrent | grep -q march=native &&
             whiptail_skip_libtorrent_rasterbar; then
             return
@@ -61,7 +61,7 @@ function skip_libtorrent_deluge() {
 function build_libtorrent_deluge() {
     tmp_exec
     booststrap
-    apt_install ${pythonver}-dev libssl-dev libzstd-dev
+    apt_install "${pythonver}-dev" libssl-dev libzstd-dev
     # Some OpenSSL builds (Ubuntu 26.04) make the static libcrypto depend on jitterentropy, which a static link must name,
     # or deluged fails at import: undefined symbol jent_read_entropy
     jitterentropy=
@@ -99,21 +99,21 @@ function build_libtorrent_deluge() {
     esac
     cd "$libtorrent_tmp/libtorrent/bindings/python" || exit 1
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    /opt/boost_${BOOST_VERSION}/b2 -j"$(nproc)" python=${pythonmajor} crypto=${cryptography} variant=release libtorrent-link=static boost-link=static install_module python-install-path="$libtorrent_tmp/dist/usr/local/lib/python${pythonmajor}/dist-packages" >> ${log} 2>&1 || {
+    "/opt/boost_${BOOST_VERSION}/b2" -j"$(nproc)" "python=${pythonmajor}" "crypto=${cryptography}" variant=release libtorrent-link=static boost-link=static install_module python-install-path="$libtorrent_tmp/dist/usr/local/lib/python${pythonmajor}/dist-packages" >> "${log}" 2>&1 || {
         echo_error "The boost build of the libtorrent python binding did not complete successfully, see $log"
         exit 1
     }
     tag=" static with c++17 O3"
     mkdir -p /root/dist
-    fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/${python}-libtorrent_VERSION.deb -s dir -t deb -n ${python}-libtorrent -d libzstd1 "${jitterentropy_dep[@]}" --version ${VERSION} --description "Libtorrent rasterbar python binding compiled by swizzin$tag" >> ${log} 2>&1 || {
+    fpm -f -C "$libtorrent_tmp/dist" -p "/root/dist/${python}-libtorrent_VERSION.deb" -s dir -t deb -n "${python}-libtorrent" -d libzstd1 "${jitterentropy_dep[@]}" --version "${VERSION}" --description "Libtorrent rasterbar python binding compiled by swizzin$tag" >> "${log}" 2>&1 || {
         echo_error "Error packaging ${python}-libtorrent. Setup will exit"
         exit 1
     }
     cd /tmp || exit 1
     rm -rf "$libtorrent_tmp"
     echo_log_only "Checking python bindings for libtorrent"
-    dpkg -r python3-libtorrent >> ${log} 2>&1
-    dpkg -i /root/dist/${python}-libtorrent_${VERSION}.deb >> ${log} 2>&1 || {
+    dpkg -r python3-libtorrent >> "${log}" 2>&1
+    dpkg -i "/root/dist/${python}-libtorrent_${VERSION}.deb" >> "${log}" 2>&1 || {
         echo_error "Libtorrent python binding could not be installed. Setup will not proceed"
         exit 1
     }
@@ -122,10 +122,10 @@ function build_libtorrent_deluge() {
 function build_deluge() {
     echo_progress_start "Building Deluge"
     tmp_exec
-    LIST='python3 python3-setuptools python3-pip intltool python3-zope.interface python3-twisted python3-openssl python3-xdg python3-chardet python3-mako python3-packaging python3-setproctitle python3-rencode python3-pil python3-six librsvg2-common xdg-utils'
+    LIST=(python3 python3-setuptools python3-pip intltool python3-zope.interface python3-twisted python3-openssl python3-xdg python3-chardet python3-mako python3-packaging python3-setproctitle python3-rencode python3-pil python3-six librsvg2-common xdg-utils)
     pythonver=python3
-    args="--python-disable-dependency=pyxdg --python-disable-dependency=pyopenssl -d python3-openssl -d python3-xdg -d python3-six"
-    apt_install --no-recommends $LIST
+    args=(--python-disable-dependency=pyxdg --python-disable-dependency=pyopenssl -d python3-openssl -d python3-xdg -d python3-six)
+    apt_install --no-recommends "${LIST[@]}"
 
     deluge_tmp=$(mktemp -d) || {
         echo_error "Could not create a build folder for Deluge"
@@ -140,13 +140,13 @@ function build_deluge() {
     VERSION=$(git describe | cut -d- -f2)
     sed -i 's/-dev//g' setup.cfg
     mkdir -p /root/dist
-    fpm ${args} --python-fix-dependencies --python-bin=${pythonver} --python-package-name-prefix=${pythonver} --python-setup-py-arguments=--install-layout=deb -n deluge-common -f -p /root/dist/deluge-common_VERSION.deb --description "Deluge compiled by swizzin" -s python -t deb "$deluge_tmp/deluge/setup.py" >> "${log}" 2>&1 || {
+    fpm "${args[@]}" --python-fix-dependencies "--python-bin=${pythonver}" "--python-package-name-prefix=${pythonver}" --python-setup-py-arguments=--install-layout=deb -n deluge-common -f -p /root/dist/deluge-common_VERSION.deb --description "Deluge compiled by swizzin" -s python -t deb "$deluge_tmp/deluge/setup.py" >> "${log}" 2>&1 || {
         echo_error "Error packaging Deluge, check $log"
         exit 1
     }
     # only once the package is built: the installed Deluge keeps running if the build fails
     cleanup_deluge
-    dpkg -i /root/dist/deluge-common_${VERSION}.deb >> "${log}" 2>&1 || {
+    dpkg -i "/root/dist/deluge-common_${VERSION}.deb" >> "${log}" 2>&1 || {
         echo_error "Deluge could not be installed, check $log"
         exit 1
     }
@@ -160,9 +160,9 @@ function build_deluge() {
 function apt_install_deluge() {
     cleanup=(python3-libtorrent)
     for a in "${cleanup[@]}"; do
-        if dpkg -l | grep $a | grep swizzin > /dev/null 2>&1; then
+        if dpkg -l | grep "$a" | grep swizzin > /dev/null 2>&1; then
             echo_info "Removing conflicting package: $a."
-            dpkg -r $a > /dev/null 2>&1
+            dpkg -r "$a" > /dev/null 2>&1
         fi
     done
     if [[ -f /install/.deluge.lock ]]; then
@@ -186,7 +186,7 @@ function deluge_disable_system_units() {
             systemctl disable --now -q "$unit".service >> "$log" 2>&1 && found=0
         fi
     done
-    return $found
+    return "$found"
 }
 
 # Address a user's Deluge web interface listens on (Deluge's default 0.0.0.0 when empty or unset)
@@ -528,10 +528,10 @@ DW
     sed -i "s|ExecStart=.*deluge-web.*|ExecStart=${deluge_web_bin} -d|g" /etc/systemd/system/deluge-web@.service
     systemctl daemon-reload
     for u in "${users[@]}"; do
-        systemctl enable -q deluged@${u} 2>&1 | tee -a $log
-        systemctl enable -q deluge-web@${u} 2>&1 | tee -a $log
-        systemctl start deluged@${u}
-        systemctl start deluge-web@${u}
+        systemctl enable -q "deluged@${u}" 2>&1 | tee -a "$log"
+        systemctl enable -q "deluge-web@${u}" 2>&1 | tee -a "$log"
+        systemctl start "deluged@${u}"
+        systemctl start "deluge-web@${u}"
     done
 
     echo_progress_done "Services added and started"
@@ -550,8 +550,8 @@ function cleanup_deluge() {
     echo_progress_start "Performing cleanup"
     toclean=(deluge-web deluged deluge-console)
     for p in "${toclean[@]}"; do
-        if dpkg -l | grep $p > /dev/null 2>&1; then
-            dpkg -r $p > /dev/null 2>&1
+        if dpkg -l | grep "$p" > /dev/null 2>&1; then
+            dpkg -r "$p" > /dev/null 2>&1
         fi
     done
     echo_progress_done

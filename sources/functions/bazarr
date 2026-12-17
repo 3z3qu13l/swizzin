@@ -58,5 +58,5 @@ function bazarr_set_login() {
             if (!seen) { print "auth:"; add() }
         }' || ret=1
     [[ $active == active ]] && systemctl start bazarr
-    return $ret
+    return "$ret"
 }

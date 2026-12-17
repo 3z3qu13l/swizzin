@@ -50,7 +50,7 @@ for user in "${users[@]}"; do
     if [[ -n $installed ]] && dpkg --compare-versions "$installed" lt 5.3; then
         qbittorrent_webui_before_53 "$user"
     else
-        systemctl try-restart qbittorrent@${user}
+        systemctl try-restart "qbittorrent@${user}"
     fi
 done
 echo_success "qBittorrent upgraded"

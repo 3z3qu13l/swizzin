@@ -37,7 +37,7 @@ function netdata_web_bind_set() {
         cat "$tmp" > "$1" # cat keeps the file's owner and mode
     local rc=$?
     rm -f "$tmp"
-    return $rc
+    return "$rc"
 }
 
 # Creates the socket's folder, netdata's, that www-data may only enter, and its tmpfiles.d entry for the next boots.

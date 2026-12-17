@@ -83,7 +83,7 @@ RestartSec=10
 WantedBy=multi-user.target
 PPY
 
-systemctl enable -q --now tautulli 2>&1 | tee -a $log
+systemctl enable -q --now tautulli 2>&1 | tee -a "$log"
 
 echo_progress_done "Tautulli started"
 

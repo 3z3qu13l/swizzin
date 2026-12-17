@@ -88,5 +88,5 @@ function gotify_set_password() {
         [[ -n $created ]] && printf "DELETE FROM users WHERE name = '%s';\n" "$user" | runuser -u "$user" -- sqlite3 "${dir}/gotify.db" 2>> "$log"
     fi
     [[ $active == active ]] && systemctl start gotify >> "$log" 2>&1
-    return $ret
+    return "$ret"
 }

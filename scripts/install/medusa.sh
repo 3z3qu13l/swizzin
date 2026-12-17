@@ -12,7 +12,7 @@ disable_rival_apps medusa sickgear sickchill
 
 apt_install git openssl libssl-dev python3 python3-venv
 
-python3_venv ${user} medusa
+python3_venv "${user}" medusa
 
 install_rar
 
@@ -45,7 +45,7 @@ MSD
 
 # its port answers no other machine until the install has set its login and address
 firststart_offline medusa
-systemctl enable -q --now medusa 2>&1 | tee -a $log
+systemctl enable -q --now medusa 2>&1 | tee -a "$log"
 echo_progress_done "Medusa started"
 
 echo_progress_start "Setting the Medusa login (the master's)"

@@ -5,7 +5,7 @@ if [[ -f /install/.calibreweb.lock ]]; then
     . /etc/swizzin/sources/functions/python
     if ! python3_check_reqs calibreweb /opt/calibreweb/requirements.txt; then
         echo_progress_start "Updating Calibre Web requirements"
-        if python3_venv_run calibreweb pip install -r /opt/calibreweb/requirements.txt >> ${log} 2>&1; then
+        if python3_venv_run calibreweb pip install -r /opt/calibreweb/requirements.txt >> "${log}" 2>&1; then
             systemctl try-restart calibreweb
         else
             echo_warn "Could not update Calibre Web's requirements, see ${log}"

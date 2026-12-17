@@ -104,7 +104,7 @@ function _notifiarr_write_config() {
         "$notifiarr_bin" "$seed" "$new" >> "$log" 2>&1 &&
         runuser -u "$user" -- mv -f "$new" "$conf" || ret=1
     runuser -u "$user" -- rm -f "${conf}.seed" "$new"
-    return $ret
+    return "$ret"
 }
 
 # notifiarr_set_password <user> <password>: sets the Notifiarr UI login to this user and password, then restarts

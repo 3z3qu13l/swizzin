@@ -48,7 +48,7 @@ function rm_if_exists() {
 function port() {
     LOW_BOUND=$1
     UPPER_BOUND=$2
-    comm -23 <(seq ${LOW_BOUND} ${UPPER_BOUND} | sort) <(ss -Htan | awk '{sub(/.*:/, "", $4); print $4}' | sort -u) | shuf | head -n 1
+    comm -23 <(seq "${LOW_BOUND}" "${UPPER_BOUND}" | sort) <(ss -Htan | awk '{sub(/.*:/, "", $4); print $4}' | sort -u) | shuf | head -n 1
 }
 
 # Checks if there is enough RAM and Swap in total
@@ -63,7 +63,7 @@ function check_ram() {
     ramtotal=$(grep MemTotal /proc/meminfo | awk '{print $2}')
     swaptotal=$(grep SwapTotal /proc/meminfo | awk '{print $2}')
     total=$(((swaptotal + ramtotal) * 1024))
-    needs=$(echo $1 | numfmt --from=iec)
+    needs=$(echo "$1" | numfmt --from=iec)
     if [[ $needs -gt $total ]]; then
         false
     else

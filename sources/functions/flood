@@ -95,7 +95,7 @@ function flood_set_password() {
         printf '%s' "$3" | jq -Rcj '{password: .}' | _flood_api "$u" "users/${u}" -X PATCH -b "$jar" >> "$log" 2>&1
     rc=$?
     rm -f "$jar"
-    return $rc
+    return "$rc"
 }
 
 # flood_listen_no_nginx [user]: without nginx, puts Flood at the root of each user's port, on every address once each

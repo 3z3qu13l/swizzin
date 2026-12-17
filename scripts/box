@@ -172,7 +172,7 @@ function _cli() {
             if [[ -f /usr/local/bin/swizzin/install/$app.sh ]]; then
                 echo_info "Installing $app"
                 echo_docs "$(app_docs "$app")"
-                bash /usr/local/bin/swizzin/install/$app.sh || failed+=("$app")
+                bash "/usr/local/bin/swizzin/install/$app.sh" || failed+=("$app")
             else
                 echo_warn "Package $app not found"
                 [[ $app == filebrowser ]] && echo_info "File Browser is archived upstream and gets no security fixes: box install filebrowserquantum"
@@ -212,7 +212,7 @@ function _clr() {
         elif [[ -f /install/.$app.lock ]]; then
             echo_info "Removing $app"
             local remove_rc=0
-            bash /usr/local/bin/swizzin/remove/$app.sh || remove_rc=$?
+            bash "/usr/local/bin/swizzin/remove/$app.sh" || remove_rc=$?
             # 10: the admin answered no, and the script said what it kept. The other apps go on, box exits 10
             if [[ $remove_rc == 10 ]]; then
                 echo_warn "$app kept, not removed"
@@ -234,8 +234,8 @@ function _clr() {
         # shellcheck disable=SC2119 # its arguments are optional, none needed here
         apt_autoremove
     fi
-    ((rc)) && return $rc
-    return $kept_rc
+    ((rc)) && return "$rc"
+    return "$kept_rc"
 }
 
 function _update() {
@@ -270,16 +270,16 @@ We URGE you to migrate to a supported release if/while you still have the chance
     if [[ -z $noupdate ]]; then
         # Run the git update procedure
         echo_progress_start "Updating swizzin local repository"
-        git -C /etc/swizzin checkout "${git_ref}" >> $log 2>&1 ||
+        git -C /etc/swizzin checkout "${git_ref}" >> "$log" 2>&1 ||
             {
                 echo_warn "Unclean repo detected, resetting current branch."
-                git -C /etc/swizzin reset --hard >> $log 2>&1
-                git -C /etc/swizzin checkout "${git_ref}" >> $log 2>&1
+                git -C /etc/swizzin reset --hard >> "$log" 2>&1
+                git -C /etc/swizzin checkout "${git_ref}" >> "$log" 2>&1
             }
         # reset only after a fetch that worked: else it moves to the copy of ${git_ref} already here and reports an update
         # --force: a release tag moved on GitHub would otherwise fail every fetch
-        if ! git -C /etc/swizzin fetch --all --tags --prune --force >> $log 2>&1 ||
-            ! git -C /etc/swizzin reset --hard "${git_ref}" >> $log 2>&1; then
+        if ! git -C /etc/swizzin fetch --all --tags --prune --force >> "$log" 2>&1 ||
+            ! git -C /etc/swizzin reset --hard "${git_ref}" >> "$log" 2>&1; then
             echo_error "Failed to update from git (see $log). box update --dev runs the local update scripts without git"
             exit 1
         fi
@@ -364,19 +364,19 @@ function _help() {
     sgformat="${bold}%-15s${normal}"
     spacing=$(echo $'\t' | pr -Te15)
 
-    echo -e "Usage:\t$(basename $0)"
-    echo -e "\t$(basename $0) [ install | remove ] ${bold}pkg1${normal} [ pkg2 ... ]"
-    echo -e "\t$(basename $0) upgrade [ --dev ] ${bold}pkg1${normal} [ pkg2 ... ] | --all"
-    echo -e "\t$(basename $0) [ adduser | chpasswd ] ${bold}username${normal} [ password ]"
+    echo -e "Usage:\t$(basename "$0")"
+    echo -e "\t$(basename "$0") [ install | remove ] ${bold}pkg1${normal} [ pkg2 ... ]"
+    echo -e "\t$(basename "$0") upgrade [ --dev ] ${bold}pkg1${normal} [ pkg2 ... ] | --all"
+    echo -e "\t$(basename "$0") [ adduser | chpasswd ] ${bold}username${normal} [ password ]"
     echo -e "\t$(basename "$0") deluser ${bold}username${normal}"
     echo -e "\t$(basename "$0") [ fix-downloads ] ${bold}username${normal}"
     echo -e "\t$(basename "$0") [ media-access ] ${bold}app${normal} ${bold}folder${normal}"
-    echo -e "\t$(basename $0) [ test ] [ ${bold}pkg1${normal} ... ]"
+    echo -e "\t$(basename "$0") [ test ] [ ${bold}pkg1${normal} ... ]"
     echo -e "\t$(basename "$0") status [ --refresh ]"
     echo -e "\t$(basename "$0") logs ${bold}pkg${normal} [ ${bold}username${normal} ] [ -f ] [ -n ${bold}lines${normal} ]"
-    echo -e "\t$(basename $0) update [ --dev ]"
+    echo -e "\t$(basename "$0") update [ --dev ]"
     echo -e "\t$(basename "$0") rtx [ install-plugin | remove-plugin | install-theme | remove-theme ] [ ${bold}name${normal} ... ]"
-    echo -e "\t$(basename $0) [ list | uninstall ]"
+    echo -e "\t$(basename "$0") [ list | uninstall ]"
     echo
     echo -e "Note: install, remove, upgrade and test take package names. List and update take none\n" | fmt --goal=66 --tagged-paragraph
     echo -e "Add --test to install, remove, upgrade, update or adduser to run box test on every installed package once it is done (a /etc/swizzin/.test.lock file does it after every command)\n" | fmt --goal=66 --tagged-paragraph
@@ -453,7 +453,7 @@ function _list() {
     ((width += 2))
     printf -v spacing '%*s' "$width" ''
     for app in "${repo[@]}"; do
-        description=$(grep -m 1 "\['${app^^}'\]" $locale | cut -d= -f2 | sed "s/ '//g" | sed "s/';//g" | sed "s/\\\'/'/g")
+        description=$(grep -m 1 "\['${app^^}'\]" "$locale" | cut -d= -f2 | sed "s/ '//g" | sed "s/';//g" | sed "s/\\\'/'/g")
         if [[ -z $description ]]; then description="Description missing"; fi
         printf '%s%-*s%s' "$bold" "$width" "$app" "$normal"
         echo -e "${description}\n" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
@@ -495,12 +495,12 @@ function _adduser() {
 
     password_check
 
-    if [[ $existing != "true" ]] && ! useradd "${user}" -m -s /bin/bash >> $log 2>&1; then
+    if [[ $existing != "true" ]] && ! useradd "${user}" -m -s /bin/bash >> "$log" 2>&1; then
         echo_error "Could not create the user ${user} (see $log)"
         exit 1
     fi
     # the password file only once the system has the password: it makes the user a swizzin user
-    if ! chpasswd <<< "${user}:${pass}" >> $log 2>&1; then
+    if ! chpasswd <<< "${user}:${pass}" >> "$log" 2>&1; then
         echo_error "Could not set the password of ${user} (see $log)"
         exit 1
     fi
@@ -527,16 +527,16 @@ function _adduser() {
 
     chmod 750 /home/"${user}"
 
-    _home_acl "$user" >> $log 2>&1 || echo_warn "Could not set an ACL on /home/${user}, its web download listings will be refused"
+    _home_acl "$user" >> "$log" 2>&1 || echo_warn "Could not set an ACL on /home/${user}, its web download listings will be refused"
     _home_private "$user" >> "$log" 2>&1
     echo "D /var/run/${user} 0750 ${user} ${user} -" >> /etc/tmpfiles.d/"${user}".conf
-    systemd-tmpfiles /etc/tmpfiles.d/"${user}".conf --create >> $log 2>&1
+    systemd-tmpfiles /etc/tmpfiles.d/"${user}".conf --create >> "$log" 2>&1
 
     for app in "${peruser_apps[@]}"; do
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 deluge)
-                    if /usr/local/bin/swizzin/install/${app}.sh "${user}"; then
+                    if "/usr/local/bin/swizzin/install/${app}.sh" "${user}"; then
                         systemctl enable -q {deluged,deluge-web}@"${user}"
                         systemctl start {deluged,deluge-web}@"${user}"
                     else
@@ -545,13 +545,13 @@ function _adduser() {
                     ;;
                 rutorrent | wireguard)
                     # no <app>@user unit: ruTorrent serves every user, Wireguard starts its own interface
-                    /usr/local/bin/swizzin/install/${app}.sh "${user}" || echo_warn "${app^} was not set up for ${user} (see $log)"
+                    "/usr/local/bin/swizzin/install/${app}.sh" "${user}" || echo_warn "${app^} was not set up for ${user} (see $log)"
                     ;;
                 *)
                     # a half-done setup started anyway could listen with no login
-                    if /usr/local/bin/swizzin/install/${app}.sh "${user}"; then
-                        systemctl enable -q ${app}@"${user}"
-                        systemctl start ${app}@"${user}"
+                    if "/usr/local/bin/swizzin/install/${app}.sh" "${user}"; then
+                        systemctl enable -q "${app}"@"${user}"
+                        systemctl start "${app}"@"${user}"
                     else
                         echo_warn "${app^} was not set up for ${user} and is not started (see $log)"
                     fi
@@ -624,8 +624,8 @@ function _deluser() {
                     systemctl stop deluged@"${user}" deluge-web@"${user}"
                     ;;
                 rutorrent)
-                    rm -rf /srv/rutorrent/conf/users/${user}
-                    rm -rf /srv/rutorrent/share/users/${user}
+                    rm -rf "/srv/rutorrent/conf/users/${user}"
+                    rm -rf "/srv/rutorrent/share/users/${user}"
                     # a later account given this uid would cross share/users
                     setfacl -x "u:${user}" /srv/rutorrent/share/users 2> /dev/null
                     ;;
@@ -635,8 +635,8 @@ function _deluser() {
                     rm -f /etc/wireguard/wg"$(id -u "$user")".conf
                     ;;
                 *)
-                    systemctl disable ${app}@${user}
-                    systemctl stop ${app}@${user}
+                    systemctl disable "${app}@${user}"
+                    systemctl stop "${app}@${user}"
                     ;;
             esac
         fi
@@ -659,7 +659,7 @@ function _deluser() {
     outside=$(find /home/"${user}" -xdev -type l -lname '/*' ! -lname "/home/${user}/*" -printf '%l\n' 2> /dev/null | sort -u | head -5 | tr '\n' ' ')
     [[ -n $outside ]] && echo_info "Kept, outside /home/${user}, owned by an account that will no longer exist: ${outside}"
 
-    _www_acl_drop_all "$user" >> $log 2>&1
+    _www_acl_drop_all "$user" >> "$log" 2>&1
     # deluser dropped --force (Debian 13) and then removes nothing; userdel -f works on every release.
     # It leaves the group while another account (Plex, Jellyfin...) is in it, groupdel below removes it. The home is removed below.
     # A process, crontab or mailbox left behind would belong to the next account given the same uid or name
@@ -675,21 +675,21 @@ function _deluser() {
         echo_error "The account ${user} could not be deleted, see ${log}"
         exit 1
     fi
-    pkill -KILL -U "${uid}" >> $log 2>&1
+    pkill -KILL -U "${uid}" >> "$log" 2>&1
     # their units stopped or killed above would stay listed in systemctl --failed
-    systemctl reset-failed "*@${user}.service" "wg-quick@wg${uid}.service" >> $log 2>&1
+    systemctl reset-failed "*@${user}.service" "wg-quick@wg${uid}.service" >> "$log" 2>&1
     rm -f /var/mail/"${user}"
-    groupdel ${user} >> $log 2>&1
-    rm -f /etc/htpasswd.d/htpasswd.${user}
-    htpasswd -D /etc/htpasswd ${user} >> $log 2>&1
-    rm -f /etc/tmpfiles.d/${user}.conf
+    groupdel "${user}" >> "$log" 2>&1
+    rm -f "/etc/htpasswd.d/htpasswd.${user}"
+    htpasswd -D /etc/htpasswd "${user}" >> "$log" 2>&1
+    rm -f "/etc/tmpfiles.d/${user}.conf"
     # only their upstreams: <user>.* would also match swizzin's own files (a user named swizzin: swizzin.gzip.conf)
     for app in "${peruser_apps[@]}"; do
         rm -f "/etc/nginx/conf.d/${user}.${app}.conf"
     done
-    rm -f /etc/sudoers.d/${user}
-    rm -rf /run/screen/S-${user}
-    rm -rf /var/run/${user}
+    rm -f "/etc/sudoers.d/${user}"
+    rm -rf "/run/screen/S-${user}"
+    rm -rf "/var/run/${user}"
     # still mounted (an rclone mount its unit did not end): the home is kept, never deleted through it
     if findmnt -rno TARGET | grep -q "^/home/${user}/"; then
         echo_warn "/home/${user} is kept: something is still mounted in it. Unmount it, then delete the folder"
@@ -697,7 +697,7 @@ function _deluser() {
         rm -rf /home/"${user:?}"
     fi
     swizdb clear "www-acl/${user}" > /dev/null 2>&1
-    rm /root/${user}.info
+    rm "/root/${user}.info"
     [[ -f /install/.nginx.lock ]] && systemctl reload nginx
     echo_success "User $user removed"
 }
@@ -718,7 +718,7 @@ function _chpasswd() {
 
     master=$(_get_master_username)
     # the password files only once the system has the password: nothing is changed when it refuses it
-    if ! chpasswd <<< "${user}:${pass}" >> $log 2>&1; then
+    if ! chpasswd <<< "${user}:${pass}" >> "$log" 2>&1; then
         echo_error "Could not change the system password of $user (see $log)"
         exit 1
     fi
@@ -797,10 +797,10 @@ function _chpasswd() {
                         . /etc/swizzin/sources/functions/python
                         sabactive=$(systemctl is-active sabnzbd)
                         # it writes its config when it stops
-                        systemctl stop sabnzbd >> $log 2>&1
+                        systemctl stop sabnzbd >> "$log" 2>&1
                         python3_configobj_login sabnzbd "/home/$user/.config/sabnzbd/sabnzbd.ini" misc username password "$user" "$pass" own ||
                             echo_warn "SABnzbd keeps its password: its login may be another user's (see $log)"
-                        [[ $sabactive == active ]] && systemctl start sabnzbd >> $log 2>&1
+                        [[ $sabactive == active ]] && systemctl start sabnzbd >> "$log" 2>&1
                     fi
                     ;;
                 syncthing)
@@ -827,9 +827,9 @@ function _chpasswd() {
                     if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/jackett
                         jkactive=$(systemctl is-active jackett@"$user")
-                        systemctl stop jackett@"$user" >> $log 2>&1
+                        systemctl stop jackett@"$user" >> "$log" 2>&1
                         jackett_set_password "$pass" || echo_warn "Could not change the Jackett password (see $log)"
-                        [[ $jkactive == active ]] && systemctl start jackett@"$user" >> $log 2>&1
+                        [[ $jkactive == active ]] && systemctl start jackett@"$user" >> "$log" 2>&1
                     fi
                     ;;
                 quassel)
@@ -837,9 +837,9 @@ function _chpasswd() {
                     if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/quassel
                         qactive=$(systemctl is-active quasselcore)
-                        systemctl stop quasselcore >> $log 2>&1
+                        systemctl stop quasselcore >> "$log" 2>&1
                         quassel_set_password "$user" "$pass" || echo_warn "Could not change the Quassel password: does the core have an account named $user? (see $log)"
-                        [[ $qactive == active ]] && systemctl start quasselcore >> $log 2>&1
+                        [[ $qactive == active ]] && systemctl start quasselcore >> "$log" 2>&1
                     fi
                     ;;
                 tautulli)
@@ -848,9 +848,9 @@ function _chpasswd() {
                     if [[ $user == "$master" && $(tautulli_username) == "$user" ]]; then
                         tactive=$(systemctl is-active tautulli)
                         # it writes its config when it stops
-                        systemctl stop tautulli >> $log 2>&1
+                        systemctl stop tautulli >> "$log" 2>&1
                         tautulli_set_password "$user" "$pass" || echo_warn "Could not change the Tautulli password (see $log)"
-                        [[ $tactive == active ]] && systemctl start tautulli >> $log 2>&1
+                        [[ $tactive == active ]] && systemctl start tautulli >> "$log" 2>&1
                     fi
                     ;;
                 dispatcharr)
@@ -866,7 +866,7 @@ function _chpasswd() {
                     if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/btsync
                         if btsync_set_login "$user" "$pass"; then
-                            systemctl try-restart resilio-sync >> $log 2>&1
+                            systemctl try-restart resilio-sync >> "$log" 2>&1
                         else
                             echo_warn "Could not change the Resilio Sync password (see $log)"
                         fi
@@ -884,9 +884,9 @@ function _chpasswd() {
                     if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/filebrowserquantum
                         fbqactive=$(systemctl is-active filebrowserquantum)
-                        systemctl stop filebrowserquantum >> $log 2>&1
+                        systemctl stop filebrowserquantum >> "$log" 2>&1
                         fbq_set_password "$user" "$pass" || echo_warn "FileBrowser Quantum refused the password (see $log)"
-                        [[ $fbqactive == active ]] && systemctl start filebrowserquantum >> $log 2>&1
+                        [[ $fbqactive == active ]] && systemctl start filebrowserquantum >> "$log" 2>&1
                     fi
                     ;;
                 requestrr)
@@ -936,28 +936,28 @@ function _chpasswd() {
                     fi
                     ;;
                 deluge)
-                    dactive=$(systemctl is-active deluged@${user})
-                    dwactive=$(systemctl is-active deluge-web@${user})
-                    systemctl stop deluged@${user} >> $log 2>&1
-                    systemctl stop deluge-web@${user} >> $log 2>&1
+                    dactive=$(systemctl is-active "deluged@${user}")
+                    dwactive=$(systemctl is-active "deluge-web@${user}")
+                    systemctl stop "deluged@${user}" >> "$log" 2>&1
+                    systemctl stop "deluge-web@${user}" >> "$log" 2>&1
                     DWSALT=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
                     DWP=$(printf %s "$pass" | swizpy swizlogin deluge-web "${DWSALT}" 2>> "$log")
                     # shellcheck disable=SC2016 # the $ are awk's
-                    SWIZ_PASS="$pass" _rewrite_file "$user" /home/$user/.config/deluge/auth \
+                    SWIZ_PASS="$pass" _rewrite_file "$user" "/home/$user/.config/deluge/auth" \
                         awk -F: -v u="$user" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1' ||
                         echo_warn "Could not change the Deluge daemon password of $user (see $log)"
                     # shellcheck disable=SC2016 # the $ are awk's
-                    if [[ -z $DWP ]] || ! SWIZ_SALT="$DWSALT" SWIZ_SHA1="$DWP" _rewrite_file "$user" /home/$user/.config/deluge/web.conf \
+                    if [[ -z $DWP ]] || ! SWIZ_SALT="$DWSALT" SWIZ_SHA1="$DWP" _rewrite_file "$user" "/home/$user/.config/deluge/web.conf" \
                         awk '/pwd_salt/ { $0 = "  \"pwd_salt\": \"" ENVIRON["SWIZ_SALT"] "\"," } /pwd_sha1/ { $0 = "  \"pwd_sha1\": \"" ENVIRON["SWIZ_SHA1"] "\"," } 1'; then
                         echo_warn "Could not change the Deluge web password of $user (see $log)"
                     fi
-                    [[ $dactive == active ]] && systemctl start deluged@${user} >> $log 2>&1
-                    [[ $dwactive == active ]] && systemctl start deluge-web@${user} >> $log 2>&1
+                    [[ $dactive == active ]] && systemctl start "deluged@${user}" >> "$log" 2>&1
+                    [[ $dwactive == active ]] && systemctl start "deluge-web@${user}" >> "$log" 2>&1
                     ;;
                 lounge)
                     # only the master has a Lounge account
                     if [[ $user == "$master" ]]; then
-                        su -s /bin/sh lounge -c "thelounge reset $user " <<< "${pass}" >> $log 2>&1 ||
+                        su -s /bin/sh lounge -c "thelounge reset $user " <<< "${pass}" >> "$log" 2>&1 ||
                             echo_warn "Could not change the password of $user in The Lounge (see $log)"
                     fi
                     ;;
@@ -997,14 +997,14 @@ function _chpasswd() {
                     qbittorrent_chpasswd "${user}" "${pass}"
                     ;;
                 transmission)
-                    tmactive=$(systemctl is-active transmission@${user})
+                    tmactive=$(systemctl is-active "transmission@${user}")
                     # it saves its settings over the file when it stops
-                    systemctl stop transmission@${user} >> $log 2>&1
+                    systemctl stop "transmission@${user}" >> "$log" 2>&1
                     # shellcheck disable=SC2016 # the $ are awk's
-                    SWIZ_PASS=$(printf %s "$pass" | jq -Rs .) _rewrite_file "$user" /home/$user/.config/transmission-daemon/settings.json \
+                    SWIZ_PASS=$(printf %s "$pass" | jq -Rs .) _rewrite_file "$user" "/home/$user/.config/transmission-daemon/settings.json" \
                         awk 'ENVIRON["SWIZ_PASS"] != "" && /"rpc-password"/ { $0 = "  \"rpc-password\": " ENVIRON["SWIZ_PASS"] "," } 1' ||
                         echo_warn "Could not change the Transmission password of $user (see $log)"
-                    [[ $tmactive == active ]] && systemctl start transmission@${user} >> $log 2>&1
+                    [[ $tmactive == active ]] && systemctl start "transmission@${user}" >> "$log" 2>&1
                     ;;
                 *) ;;
             esac
@@ -1481,7 +1481,7 @@ case "$1" in
             echo_error "You must choose at least one package to update."
             exit 1
         fi
-        _update $dev || box_rc=1
+        _update "$dev" || box_rc=1
         _upgrade "$@" || box_rc=1
         ;;
     "list")

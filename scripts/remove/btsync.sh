@@ -43,7 +43,7 @@ function _removeBTSync() {
         echo_info "Resilio Sync's settings stay in /home/${MASTER}/.config/resilio-sync: a new install uses them again"
     fi
     # the synced files are the user's, not the program's
-    if [[ -n $(find /home/${MASTER}/sync_folder -type f -print -quit 2> /dev/null) ]]; then
+    if [[ -n $(find "/home/${MASTER}/sync_folder" -type f -print -quit 2> /dev/null) ]]; then
         echo_info "The synced files are kept in /home/${MASTER}/sync_folder"
     else
         rm_as_user "$MASTER" "/home/${MASTER}/sync_folder"

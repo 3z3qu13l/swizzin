@@ -28,16 +28,16 @@ user=$(_get_master_username)
 echo_progress_start "Setting up the quassel core"
 # an unconfigured core lets the first client to connect create its admin
 # shellcheck disable=SC2154 # log is exported by globals.sh
-systemctl stop quasselcore >> ${log} 2>&1
+systemctl stop quasselcore >> "${log}" 2>&1
 if ! quassel_setup "$user" "$(_get_user_password "$user")"; then
-    systemctl disable -q quasselcore >> ${log} 2>&1
+    systemctl disable -q quasselcore >> "${log}" 2>&1
     echo_error "Could not set up the quassel core (see ${log}), it stays stopped"
     exit 1
 fi
 echo_progress_done
 
 echo_progress_start "Starting quassel"
-systemctl enable -q --now quasselcore >> ${log} 2>&1
+systemctl enable -q --now quasselcore >> "${log}" 2>&1
 echo_progress_done
 
 echo_success "Quassel installed"

@@ -24,7 +24,7 @@
 
 usage() {
     cat << USAGE
-Usage: $(basename $0) [-connect CONN] -r <code>
+Usage: $(basename "$0") [-connect CONN] -r <code>
 
 Options:
      -connect CONN    Passed to cgi-fcgi, default: /run/php/php<version>-fpm.sock
@@ -38,11 +38,11 @@ USAGE
 main() {
     # not a fixed name a local user could create first, for PHP-FPM to run their code; 644 for the pool user
     PHPFPMCLI_FILE=$(mktemp --suffix=.php) && chmod 644 "$PHPFPMCLI_FILE" || exit 1
-    echo "<?php $PHPCODE" > $PHPFPMCLI_FILE
+    echo "<?php $PHPCODE" > "$PHPFPMCLI_FILE"
     SCRIPT_FILENAME=$PHPFPMCLI_FILE \
         REQUEST_METHOD=GET \
         cgi-fcgi -bind -connect "$CONN" | stripheaders
-    rm $PHPFPMCLI_FILE
+    rm "$PHPFPMCLI_FILE"
 }
 
 stripheaders() {

@@ -121,5 +121,5 @@ function mylar_set_login() {
             if (!seen) { print "[Interface]"; add() }
         }' || ret=1
     [[ $active == active ]] && systemctl start mylar
-    return $ret
+    return "$ret"
 }

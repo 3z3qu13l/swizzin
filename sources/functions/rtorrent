@@ -21,9 +21,9 @@ function whiptail_rtorrent() {
             exit 1
         }
 
-        set_rtorrent_version $function
+        set_rtorrent_version "$function"
     elif [[ -n $RTORRENT_VERSION ]]; then
-        set_rtorrent_version $RTORRENT_VERSION
+        set_rtorrent_version "$RTORRENT_VERSION"
     fi
 }
 
@@ -180,17 +180,17 @@ function configure_rtorrent() {
 
 function depends_rtorrent() {
     if [[ ! $rtorrentver == repo ]]; then
-        APT='bc screen zip unzip sysstat build-essential comerr-dev
-    automake libtool libssl-dev pkg-config libcurl4-openssl-dev
-    libsigc++-2.0-dev unzip curl libncurses-dev yasm fontconfig libfontconfig1
-    libfontconfig1-dev mediainfo autoconf-archive mktorrent'
-        apt_install $APT
+        APT=(bc screen zip unzip sysstat build-essential comerr-dev
+            automake libtool libssl-dev pkg-config libcurl4-openssl-dev
+            libsigc++-2.0-dev unzip curl libncurses-dev yasm fontconfig libfontconfig1
+            libfontconfig1-dev mediainfo autoconf-archive mktorrent)
+        apt_install "${APT[@]}"
 
         . /etc/swizzin/sources/functions/fpm
         install_fpm
     else
-        APT='screen zip unzip bc mediainfo curl mktorrent'
-        apt_install $APT
+        APT=(screen zip unzip bc mediainfo curl mktorrent)
+        apt_install "${APT[@]}"
     fi
 }
 
@@ -205,12 +205,12 @@ function build_libtorrent_rakshasa() {
         }
     fi
 
-    autoreconf -vfi >> $log 2>&1
-    ./configure --prefix=/usr --enable-aligned >> $log 2>&1 || {
+    autoreconf -vfi >> "$log" 2>&1
+    ./configure --prefix=/usr --enable-aligned >> "$log" 2>&1 || {
         echo_error "Something went wrong while configuring libtorrent"
         exit 1
     }
-    make -j"$(nproc)" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> $log 2>&1 || {
+    make -j"$(nproc)" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> "$log" 2>&1 || {
         echo_error "Something went wrong while making libtorrent"
         exit 1
     }
@@ -226,8 +226,8 @@ function download_libtorrent_rakshasa() {
         exit 1
     }
     tmp_cleanup_add "$libtorrent_tmp"
-    { curl -sfL --connect-timeout 10 --speed-limit 1024 --speed-time 60 ${libtorrentloc} -o "$libtorrent_tmp/libtorrent.tar.gz" &&
-        tar -xf "$libtorrent_tmp/libtorrent.tar.gz" -C "$libtorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1; } || {
+    { curl -sfL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "${libtorrentloc}" -o "$libtorrent_tmp/libtorrent.tar.gz" &&
+        tar -xf "$libtorrent_tmp/libtorrent.tar.gz" -C "$libtorrent_tmp/src" --strip-components=1 --no-same-owner >> "$log" 2>&1; } || {
         echo_error "Could not download libtorrent ${libtorrentver}"
         exit 1
     }
@@ -236,16 +236,16 @@ function download_libtorrent_rakshasa() {
 
 function install_libtorrent_rakshasa() {
     VERSION=$libtorrentver
-    make DESTDIR="$libtorrent_tmp/dist" install >> $log 2>&1 || {
+    make DESTDIR="$libtorrent_tmp/dist" install >> "$log" 2>&1 || {
         echo_error "Something went wrong while installing libtorrent, check $log"
         exit 1
     }
     mkdir -p /root/dist
-    fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rakshasa_VERSION.deb -s dir -t deb -n libtorrent-rakshasa --version ${VERSION} --description "libtorrent-rakshasa compiled by swizzin" >> $log 2>&1 || {
+    fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rakshasa_VERSION.deb -s dir -t deb -n libtorrent-rakshasa --version "${VERSION}" --description "libtorrent-rakshasa compiled by swizzin" >> "$log" 2>&1 || {
         echo_error "Error packaging libtorrent-rakshasa, check $log"
         exit 1
     }
-    dpkg -i /root/dist/libtorrent-rakshasa_${VERSION}.deb >> $log 2>&1 || {
+    dpkg -i "/root/dist/libtorrent-rakshasa_${VERSION}.deb" >> "$log" 2>&1 || {
         echo_error "libtorrent-rakshasa could not be installed, check $log"
         exit 1
     }
@@ -257,12 +257,12 @@ function build_rtorrent() {
     download_rtorrent
     apply_root_patch "rtorrent-${rtorrentver}.patch" rTorrent
 
-    autoreconf -vfi >> $log 2>&1
-    ./configure --prefix=/usr --with-xmlrpc-tinyxml2 >> $log 2>&1 || {
+    autoreconf -vfi >> "$log" 2>&1
+    ./configure --prefix=/usr --with-xmlrpc-tinyxml2 >> "$log" 2>&1 || {
         echo_error "Something went wrong while configuring rtorrent with tinyxml2"
         exit 1
     }
-    make -j"$(nproc)" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> $log 2>&1 || {
+    make -j"$(nproc)" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> "$log" 2>&1 || {
         echo_error "Something went wrong while making rtorrent"
         exit 1
     }
@@ -277,8 +277,8 @@ function download_rtorrent() {
         exit 1
     }
     tmp_cleanup_add "$rtorrent_tmp"
-    { curl -sfL --connect-timeout 10 --speed-limit 1024 --speed-time 60 ${rtorrentloc} -o "$rtorrent_tmp/rtorrent.tar.gz" &&
-        tar -xzf "$rtorrent_tmp/rtorrent.tar.gz" -C "$rtorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1; } || {
+    { curl -sfL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "${rtorrentloc}" -o "$rtorrent_tmp/rtorrent.tar.gz" &&
+        tar -xzf "$rtorrent_tmp/rtorrent.tar.gz" -C "$rtorrent_tmp/src" --strip-components=1 --no-same-owner >> "$log" 2>&1; } || {
         echo_error "Could not download rtorrent ${rtorrentver}"
         exit 1
     }
@@ -287,23 +287,23 @@ function download_rtorrent() {
 
 function install_rtorrent() {
     VERSION=$rtorrentver
-    make DESTDIR="$rtorrent_tmp/dist" install >> $log 2>&1 || {
+    make DESTDIR="$rtorrent_tmp/dist" install >> "$log" 2>&1 || {
         echo_error "Something went wrong while installing rtorrent, check $log"
         exit 1
     }
     mkdir -p /root/dist
-    fpm -f -C "$rtorrent_tmp/dist" -p /root/dist/rtorrent_VERSION.deb -s dir -t deb -n rtorrent --version ${VERSION} --description "rtorrent compiled by swizzin" >> $log 2>&1 || {
+    fpm -f -C "$rtorrent_tmp/dist" -p /root/dist/rtorrent_VERSION.deb -s dir -t deb -n rtorrent --version "${VERSION}" --description "rtorrent compiled by swizzin" >> "$log" 2>&1 || {
         echo_error "Error packaging rtorrent, check $log"
         exit 1
     }
-    dpkg -i /root/dist/rtorrent_${VERSION}.deb >> $log 2>&1 || {
+    dpkg -i "/root/dist/rtorrent_${VERSION}.deb" >> "$log" 2>&1 || {
         echo_error "rtorrent could not be installed, check $log"
         exit 1
     }
     cd "/tmp" || exit 1
-    ldconfig >> $log 2>&1
+    ldconfig >> "$log" 2>&1
     rm -rf "$rtorrent_tmp"
-    apt-mark hold rtorrent >> ${log} 2>&1
+    apt-mark hold rtorrent >> "${log}" 2>&1
 }
 
 function rtorrent_apt() {

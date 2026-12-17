@@ -66,8 +66,8 @@ fi
 
 # enabled too: after a box remove that kept the library, the package would leave it disabled
 # shellcheck disable=SC2154 # log is exported by globals.sh
-systemctl -q enable plexmediaserver >> $log 2>&1
-systemctl restart plexmediaserver >> $log 2>&1
+systemctl -q enable plexmediaserver >> "$log" 2>&1
+systemctl restart plexmediaserver >> "$log" 2>&1
 
 touch /install/.plex.lock
 

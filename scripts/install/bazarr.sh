@@ -19,7 +19,7 @@ _install() {
     . /etc/swizzin/sources/functions/python
 
     apt_install python3-pip python3-dev python3-venv
-    python3_venv ${user} bazarr
+    python3_venv "${user}" bazarr
 
     if [[ $(_os_arch) == arm64 ]]; then
         apt_install libxml2-dev libxslt1-dev python3-libxml2 python3-lxml unrar-free ffmpeg
@@ -33,7 +33,7 @@ _install() {
         exit 1
     }
     url="https://github.com/morpheus65535/bazarr/releases/download/${tag}/bazarr.zip"
-    wget --timeout=30 --tries=3 "$url" -O "$archive" >> $log 2>&1 || {
+    wget --timeout=30 --tries=3 "$url" -O "$archive" >> "$log" 2>&1 || {
         echo_error "Failed to download"
         exit 1
     }
@@ -52,7 +52,7 @@ _install() {
     fi
     rm -rf /opt/bazarr
     mkdir /opt/bazarr
-    unzip "$archive" -d /opt/bazarr >> $log 2>&1 || {
+    unzip "$archive" -d /opt/bazarr >> "$log" 2>&1 || {
         echo_error "Failed to extract zip"
         [[ -n $kept_data ]] && echo_info "The kept data of Bazarr is in ${kept_data}/data"
         exit 1
@@ -70,7 +70,7 @@ _install() {
 
     echo_progress_start "Installing python dependencies"
     # shellcheck disable=SC2024 # root writes its own log: the app account must not
-    sudo -u "${user}" bash -c "/opt/.venv/bazarr/bin/pip3 install -r /opt/bazarr/requirements.txt" >> $log 2>&1 || {
+    sudo -u "${user}" bash -c "/opt/.venv/bazarr/bin/pip3 install -r /opt/bazarr/requirements.txt" >> "$log" 2>&1 || {
         echo_error "Dependencies failed to install"
         exit 1
     }
@@ -218,7 +218,7 @@ SyslogIdentifier=bazarr.${user}
 WantedBy=multi-user.target
 BAZ
 
-    systemctl enable -q --now bazarr 2>&1 | tee -a $log
+    systemctl enable -q --now bazarr 2>&1 | tee -a "$log"
     echo_progress_done "Service started"
 }
 

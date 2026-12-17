@@ -37,10 +37,10 @@ fi
 case $codename in
     resolute)
         # PHP 8.5 builds opcache in, there is no php-opcache package any more
-        opcache=
+        opcache=()
         ;;
     *)
-        opcache="php-opcache"
+        opcache=(php-opcache)
         ;;
 esac
 
@@ -49,8 +49,8 @@ esac
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 
-APT="nginx libnginx-mod-http-fancyindex ssl-cert php-fpm libfcgi0ldbl php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring ${opcache} php-zip"
-apt_install $APT
+APT=(nginx libnginx-mod-http-fancyindex ssl-cert php-fpm libfcgi0ldbl php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring "${opcache[@]}" php-zip)
+apt_install "${APT[@]}"
 
 mkdir -p /srv
 #shellcheck source=sources/functions/php
@@ -60,7 +60,7 @@ phpv=$(find . -mindepth 1 -maxdepth 1 -type d -printf '%f\n')
 echo_progress_start "Making adjustments to PHP"
 for version in $phpv; do
     php_fpm_settings "$version"
-    [[ -f /etc/php/$version/mods-available/opcache.ini ]] && phpenmod -v $version opcache
+    [[ -f /etc/php/$version/mods-available/opcache.ini ]] && phpenmod -v "$version" opcache
 done
 echo_progress_done "PHP config modified"
 
@@ -107,7 +107,7 @@ for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then
         echo_progress_start "Installing nginx config for $app"
-        bash /etc/swizzin/scripts/nginx/$app.sh
+        bash "/etc/swizzin/scripts/nginx/$app.sh"
         echo_progress_done "Nginx config for $app installed"
     fi
 done

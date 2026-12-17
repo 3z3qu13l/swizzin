@@ -13,9 +13,9 @@ user=$(_get_master_username)
 
 disable_rival_apps sickchill medusa sickgear
 
-LIST='git python3-dev python3-venv python3-pip'
-apt_install $LIST
-python3_venv ${user} sickchill
+LIST=(git python3-dev python3-venv python3-pip)
+apt_install "${LIST[@]}"
+python3_venv "${user}" sickchill
 
 echo_progress_start "Cloning SickChill"
 sickbeard_checkout sickchill SickChill https://github.com/SickChill/SickChill.git "$user"
@@ -23,10 +23,10 @@ echo_progress_done
 
 echo_progress_start "Installing SickChill dependencies with pip"
 {
-    sudo -u ${user} bash -c "/opt/.venv/sickchill/bin/pip3 install 'setuptools<71'" &&
-        sudo -u ${user} bash -c "/opt/.venv/sickchill/bin/pip3 install 'stevedore<5.2'" &&
-        sudo -u ${user} bash -c "/opt/.venv/sickchill/bin/pip3 install appdirs /opt/sickchill/"
-} >> $log 2>&1 || {
+    sudo -u "${user}" bash -c "/opt/.venv/sickchill/bin/pip3 install 'setuptools<71'" &&
+        sudo -u "${user}" bash -c "/opt/.venv/sickchill/bin/pip3 install 'stevedore<5.2'" &&
+        sudo -u "${user}" bash -c "/opt/.venv/sickchill/bin/pip3 install appdirs /opt/sickchill/"
+} >> "$log" 2>&1 || {
     echo_error "SickChill's python dependencies failed to install, see $log"
     exit 1
 }
@@ -58,7 +58,7 @@ SCSD
 
 # its port answers no other machine until the install has set its login and address
 firststart_offline sickchill
-systemctl enable -q --now sickchill 2>&1 | tee -a $log
+systemctl enable -q --now sickchill 2>&1 | tee -a "$log"
 echo_progress_done "Sickchill started"
 
 echo_progress_start "Setting the SickChill login (the master's)"

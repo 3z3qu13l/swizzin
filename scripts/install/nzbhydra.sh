@@ -31,7 +31,7 @@ if [[ -z $latest ]]; then
     echo_error "Could not find the latest NZBHydra release"
     exit 1
 fi
-latestversion=$(echo $latest | grep -oP 'v\d+\.\d+\.\d+')
+latestversion=$(echo "$latest" | grep -oP 'v\d+\.\d+\.\d+')
 echo_progress_start "Installing NZBHydra ${latestversion}"
 nzbhydra_fetch "$latest" "$latestversion" "$username" || exit 1
 # a folder left by an install that failed is replaced, its service stopped if it started
@@ -42,7 +42,7 @@ if ! rm -rf /opt/nzbhydra2 || ! mv /opt/nzbhydra2.new /opt/nzbhydra2; then
 fi
 echo_progress_done
 
-_as_user "${username}" mkdir -p /home/${username}/.config/nzbhydra2 || {
+_as_user "${username}" mkdir -p "/home/${username}/.config/nzbhydra2" || {
     echo_error "Could not create NZBHydra2's config folder for ${username}"
     exit 1
 }
@@ -75,7 +75,7 @@ EOH2
 
 # its port answers no other machine until the install has set its login and address
 firststart_offline nzbhydra
-systemctl enable -q --now nzbhydra 2>&1 | tee -a $log
+systemctl enable -q --now nzbhydra 2>&1 | tee -a "$log"
 echo_progress_done "Service installed and nzbhydra started"
 
 echo_progress_start "Setting the NZBHydra login (the master's)"

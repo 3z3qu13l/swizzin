@@ -37,15 +37,15 @@ fi
 
 export log=/root/logs/swizzin.log
 mkdir -p /root/logs
-touch $log
+touch "$log"
 
 # Setting up /etc/swizzin
 #shellcheck disable=SC2120
 function _source_setup() {
-    echo -e "...\tInstalling git"                                 # The one true dependency
-    apt-get update -q >> $log 2>&1                                # Force update just in case sources were never pulled
-    apt-get install -o DPkg::Lock::Timeout=600 git -y -qq >> $log # DO NOT PUT MORE DEPENDENCIES HERE
-    echo -e "\tGit Installed"                                     # All dependencies go to scripts/update/10-dependencies.sh
+    echo -e "...\tInstalling git"                                   # The one true dependency
+    apt-get update -q >> "$log" 2>&1                                # Force update just in case sources were never pulled
+    apt-get install -o DPkg::Lock::Timeout=600 git -y -qq >> "$log" # DO NOT PUT MORE DEPENDENCIES HERE
+    echo -e "\tGit Installed"                                       # All dependencies go to scripts/update/10-dependencies.sh
 
     if [[ "$*" =~ '--local' ]]; then
         RelativeScriptPath=$(dirname "${BASH_SOURCE[0]}")
@@ -60,7 +60,7 @@ function _source_setup() {
     elif [[ ! -e /etc/swizzin && ! -L /etc/swizzin ]] || [[ -d /etc/swizzin && -z $(ls -A /etc/swizzin) ]]; then
         echo -e "...\tCloning swizzin repo to localhost"
         # globals.sh, which sets git's limit for box, is not there yet
-        GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=60 clone https://github.com/3z3qu13l/swizzin.git /etc/swizzin >> ${log} 2>&1 || {
+        GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=60 clone https://github.com/3z3qu13l/swizzin.git /etc/swizzin >> "${log}" 2>&1 || {
             echo "Could not clone swizzin: see $log and run setup again"
             exit 1
         }

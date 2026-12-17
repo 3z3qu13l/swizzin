@@ -14,15 +14,15 @@ fi
 # before rTorrent: without it a ruTorrent or Flood left behind only shows errors
 for a in rutorrent flood; do
     if [[ -f /install/.$a.lock ]]; then
-        if ! bash /usr/local/bin/swizzin/remove/$a.sh || [[ -f /install/.$a.lock ]]; then
+        if ! bash "/usr/local/bin/swizzin/remove/$a.sh" || [[ -f /install/.$a.lock ]]; then
             echo_error "$a could not be removed, rTorrent kept"
             exit 1
         fi
     fi
 done
 for u in "${users[@]}"; do
-    systemctl disable -q rtorrent@${u}
-    systemctl stop -q rtorrent@${u}
+    systemctl disable -q "rtorrent@${u}"
+    systemctl stop -q "rtorrent@${u}"
     rm_as_user "$u" "/home/${u}/.rtorrent.rc"
 done
 

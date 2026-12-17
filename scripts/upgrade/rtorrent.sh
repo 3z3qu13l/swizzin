@@ -82,7 +82,7 @@ tmp_exec_restore
 for u in "${users[@]}"; do
     rtorrent_rc_convert "$u"
     rtorrent_session_acl "$u" >> "$log" 2>&1
-    systemctl try-restart rtorrent@${u}
+    systemctl try-restart "rtorrent@${u}"
 done
 
 if rtorrent_installed_atleast 0.16; then

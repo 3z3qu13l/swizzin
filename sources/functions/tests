@@ -37,7 +37,7 @@ check_service() {
     }
     systemctl -q is-active "$1" || {
         # shellcheck disable=SC2154 # log is exported by globals.sh
-        systemctl status "$1" >> $log 2>&1
+        systemctl status "$1" >> "$log" 2>&1
         echo_warn "$unit not active!"
         return 1
     }
@@ -64,8 +64,10 @@ _retry_fresh() {
 # answers would hold box test forever
 _curl_local() {
     if [[ -n $3 ]]; then
+        # shellcheck disable=SC2086 # $2 is zero or more curl options, split on purpose
         printf '%s\n' "$3" | curl -sSfLk --connect-timeout 10 --max-time 30 $2 http://127.0.0.1:"$1" -o /dev/null
     else
+        # shellcheck disable=SC2086 # $2 is zero or more curl options, split on purpose
         curl -sSfLk --connect-timeout 10 --max-time 30 $2 http://127.0.0.1:"$1" -o /dev/null
     fi
 }
@@ -77,6 +79,7 @@ _curl_user_url() {
 
 # _curl_nginx <path> <extra curl options> [<user>]: GETs https://127.0.0.1/<path> with the user's login, the master's by default
 _curl_nginx() {
+    # shellcheck disable=SC2086 # $2 is zero or more curl options, split on purpose
     _curl_user_config "${3:-$(_get_master_username)}" | curl --connect-timeout 10 --max-time 30 -K - $2 -sSfLk https://127.0.0.1/"$1" -o /dev/null
 }
 
@@ -111,7 +114,7 @@ check_nginx() {
 
     extra_params="$2"
     echo_log_only "Checking if $1 is reachable via nginx"
-    _retry_fresh _curl_nginx "$1" "$extra_params" "$3" >> $log 2>&1 || {
+    _retry_fresh _curl_nginx "$1" "$extra_params" "$3" >> "$log" 2>&1 || {
         echo_warn "Querying https://127.0.0.1/$1 failed"
         return 1
     }
@@ -158,7 +161,7 @@ check_port_curl() {
     # the login piped in for -K - is read once, and given again to each try
     [[ $extra_params == *"-K -"* ]] && cfg=$(cat)
 
-    _retry_fresh _curl_local "$port" "$extra_params" "$cfg" >> $log 2>&1 || {
+    _retry_fresh _curl_local "$port" "$extra_params" "$cfg" >> "$log" 2>&1 || {
         echo_warn "Querying http://127.0.0.1:$port failed"
         return 1
     }

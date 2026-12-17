@@ -21,7 +21,7 @@ function rutorrent_install() {
             echo_error "Could not find the latest ruTorrent release"
             exit 1
         fi
-        git clone --recurse-submodules --depth 1 -b ${release} https://github.com/Novik/ruTorrent.git /srv/rutorrent >> "$log" 2>&1 || {
+        git clone --recurse-submodules --depth 1 -b "${release}" https://github.com/Novik/ruTorrent.git /srv/rutorrent >> "$log" 2>&1 || {
             echo_error "Failed to clone ruTorrent"
             exit 1
         }
@@ -399,7 +399,7 @@ function _rutorrent_profiles_nosymfollow() {
     local d=/srv/rutorrent/share/users unit=srv-rutorrent-share-users.mount
     _rutorrent_nosymfollow_on && return 0
     [[ $(cat /install/.rutorrent.nosymfollow.failed 2> /dev/null) == "$(uname -r)" ]] && return 0
-    cat > /etc/systemd/system/$unit << EOF
+    cat > "/etc/systemd/system/$unit" << EOF
 [Unit]
 Description=ruTorrent profiles, links in them are not followed
 Before=nginx.service
@@ -473,7 +473,7 @@ function rutorrent_profiles_unmount() {
     local unit=srv-rutorrent-share-users.mount d=/srv/rutorrent/share/users
     if [[ -f /etc/systemd/system/$unit ]]; then
         systemctl disable -q --now "$unit" >> "$log" 2>&1
-        rm -f /etc/systemd/system/$unit
+        rm -f "/etc/systemd/system/$unit"
         systemctl daemon-reload
     fi
     if mountpoint -q "$d"; then umount -l "$d" >> "$log" 2>&1; fi
@@ -1100,7 +1100,7 @@ function rutorrent_geoip_dbip_install() {
         rc=1
     fi
     rm -rf "$tmp"
-    return $rc
+    return "$rc"
 }
 
 # Undoes rutorrent_geoip_setup: box remove rutorrent, and box rtx when the geoip plugin is removed
@@ -1275,8 +1275,8 @@ function rutorrent_user_config() {
     mapfile -t users < <(_get_user_list)
     for user in "${users[@]}"; do
         if [[ ! -f /srv/rutorrent/conf/users/${user}/config.php ]]; then
-            mkdir -p /srv/rutorrent/conf/users/${user}/
-            cat > /srv/rutorrent/conf/users/${user}/config.php << RUU || rc=1
+            mkdir -p "/srv/rutorrent/conf/users/${user}/"
+            cat > "/srv/rutorrent/conf/users/${user}/config.php" << RUU || rc=1
 <?php
 \$topDirectory = '/home/${user}';
 \$scgi_port = 0;
@@ -1286,7 +1286,7 @@ function rutorrent_user_config() {
 RUU
         fi
     done
-    return $rc
+    return "$rc"
 }
 
 function rutorrent_fix_quota() {

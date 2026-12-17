@@ -24,7 +24,7 @@ function _install() {
         kept_conf=1
         (cd / && runuser -u "$u" -- cp -p "$conf" "${conf}.swizzin-kept") || return 1
     fi
-    if ! (cd / && runuser -u "$u" -- sh "$nzbget_installer" --destdir /home/$u/nzbget) >> $log 2>&1; then
+    if ! (cd / && runuser -u "$u" -- sh "$nzbget_installer" --destdir "/home/$u/nzbget") >> "$log" 2>&1; then
         echo_error "The nzbget installer failed for $u, see $log"
         return 1
     fi
@@ -33,7 +33,7 @@ function _install() {
         return 1
     fi
     . /etc/swizzin/sources/functions/ssl
-    create_self_ssl $u
+    create_self_ssl "$u"
     # only empty values: a kept conf already has its own. AuthorizedIP always empty: NZBGet's default 127.0.0.1, kept
     # or not, lets every local account in without the login
     (cd / && runuser -u "$u" -- sed -i -e "s/^SecureControl=no$/SecureControl=yes/" -e "s/^AuthorizedIP=.*/AuthorizedIP=/" -e "s|^SecureCert=$|SecureCert=/home/$u/.ssl/$u-self-signed.crt|" -e "s|^SecureKey=$|SecureKey=/home/$u/.ssl/$u-self-signed.key|" "$conf")
@@ -61,8 +61,8 @@ function _install() {
     echo_info "NZBGet's login is ${master} and a random password, ControlPassword in ~/nzbget/nzbget.conf (readable by ${master} and root only): enter both in the NZBGet download client of Sonarr, Radarr, Prowlarr or nzbhydra. Do not change it in NZBGet's Settings > Security: nginx would keep sending the old one (if done, run . /etc/swizzin/sources/globals.sh; bash /etc/swizzin/scripts/nginx/nzbget.sh && nginx -t && systemctl reload nginx)"
 
     echo_progress_start "Enabling nzbget"
-    systemctl enable -q nzbget@$u 2>&1 | tee -a $log
-    systemctl start nzbget@$u
+    systemctl enable -q "nzbget@$u" 2>&1 | tee -a "$log"
+    systemctl start "nzbget@$u"
     echo_progress_done
 }
 

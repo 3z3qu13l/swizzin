@@ -39,7 +39,7 @@ for user in "${users[@]}"; do
         echo_warn "Could not determine flood port for ${user}, skipped"
         continue
     fi
-    cat > /etc/nginx/conf.d/${user}.flood.conf << FLUPS
+    cat > "/etc/nginx/conf.d/${user}.flood.conf" << FLUPS
 upstream $user.flood {
   server 127.0.0.1:${FLOOD_PORT};
 }

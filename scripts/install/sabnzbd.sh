@@ -16,7 +16,7 @@
 . /etc/swizzin/sources/functions/utils
 
 user=$(_get_master_username)
-password="$(_get_user_password ${user})"
+password="$(_get_user_password "${user}")"
 latestversion=$(github_latest_version sabnzbd/sabnzbd) || {
     echo_error "Failed to query GitHub for latest sabnzbd version"
     exit 1
@@ -25,7 +25,7 @@ latest="https://github.com/sabnzbd/sabnzbd/archive/refs/tags/${latestversion}.ta
 
 apt_install par2 p7zip-full python3-dev python3-setuptools python3-pip python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev
 install_rar
-python3_venv ${user} sabnzbd
+python3_venv "${user}" sabnzbd
 
 echo_progress_start "Downloading and extracting sabnzbd"
 # a folder left by an install that failed is the master's, who could have put links in it
@@ -45,7 +45,7 @@ tar xzf "$sab_dir/sabnzbd.tar.gz" --strip-components=1 -C /opt/sabnzbd >> "${log
 }
 rm -rf "$sab_dir"
 # before pip, which reads requirements.txt as the master
-chown -R ${user}: /opt/sabnzbd
+chown -R "${user}:" /opt/sabnzbd
 echo_progress_done
 
 echo_progress_start "Installing pip requirements"
@@ -57,7 +57,7 @@ python3_venv_run sabnzbd pip install -r /opt/sabnzbd/requirements.txt >> "${log}
 }
 echo_progress_done
 
-_as_user "${user}" mkdir -p /home/${user}/.config/sabnzbd /home/${user}/Downloads/{complete,incomplete} || {
+_as_user "${user}" mkdir -p /home/"${user}"/.config/sabnzbd /home/"${user}"/Downloads/{complete,incomplete} || {
     echo_error "Could not create SABnzbd's folders for ${user}"
     exit 1
 }
@@ -84,7 +84,7 @@ echo_progress_start "Configuring SABnzbd"
 # behind nginx from its first start: nginx/sabnzbd.sh only moves a SABnzbd installed before nginx
 host=0.0.0.0
 [[ -f /install/.nginx.lock ]] && host=127.0.0.1
-_as_user "${user}" tee /home/${user}/.config/sabnzbd/sabnzbd.ini > /dev/null << SAB_INI
+_as_user "${user}" tee "/home/${user}/.config/sabnzbd/sabnzbd.ini" > /dev/null << SAB_INI
 [misc]
 host_whitelist = $(hostname -f), $(hostname)
 host = ${host}

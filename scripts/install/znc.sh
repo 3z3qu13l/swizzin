@@ -30,7 +30,7 @@ echo_progress_start "Creating system user for znc"
 # a service account: no login shell. sudo -u, runuser -u and systemd start its commands without one
 # kept by box remove with its config
 id -u znc > /dev/null 2>&1 || useradd znc -m -s /usr/sbin/nologin
-passwd znc -l >> ${log} 2>&1
+passwd znc -l >> "${log}" 2>&1
 echo_progress_done
 
 apt_install znc

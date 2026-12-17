@@ -64,7 +64,7 @@ StartLimitBurst=3
 WantedBy=multi-user.target
 EOSD
 
-    systemctl enable -q --now lounge 2>&1 | tee -a $log
+    systemctl enable -q --now lounge 2>&1 | tee -a "$log"
     if ! _lounge_answers; then
         echo_error "The Lounge did not start (journalctl -u lounge)"
         exit 1

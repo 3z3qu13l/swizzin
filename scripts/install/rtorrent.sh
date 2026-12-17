@@ -17,13 +17,13 @@ function _rconf() {
     # a config the user wrote, for an rTorrent of their own, is kept aside
     # (never over an earlier copy: a second run would save swizzin's own config over the user's)
     if [[ -e /home/${user}/.rtorrent.rc && ! -e /home/${user}/.rtorrent.rc.bak ]]; then
-        if ! _as_user "${user}" cp -p /home/${user}/.rtorrent.rc /home/${user}/.rtorrent.rc.bak; then
+        if ! _as_user "${user}" cp -p "/home/${user}/.rtorrent.rc" "/home/${user}/.rtorrent.rc.bak"; then
             echo_warn "Could not save ${user}'s .rtorrent.rc, it is left as it is"
             return 1
         fi
         echo_info "${user}'s .rtorrent.rc is saved as .rtorrent.rc.bak"
     fi
-    _as_user "${user}" tee /home/${user}/.rtorrent.rc > /dev/null << EOF || {
+    _as_user "${user}" tee "/home/${user}/.rtorrent.rc" > /dev/null << EOF || {
 # -- START HERE --
 directory.default.set = /home/${user}/torrents/rtorrent
 encoding.add = UTF-8
@@ -65,11 +65,11 @@ EOF
 }
 
 function _makedirs() {
-    _as_user "${user}" mkdir -p /home/${user}/torrents/rtorrent /home/${user}/.sessions /home/${user}/rwatch 2>> $log || {
+    _as_user "${user}" mkdir -p "/home/${user}/torrents/rtorrent" "/home/${user}/.sessions" "/home/${user}/rwatch" 2>> "$log" || {
         echo_warn "Could not create the rTorrent folders of ${user}"
         return 1
     }
-    _www_acl_served "${user}" torrents/rtorrent >> $log 2>&1 || echo_warn "Could not let nginx read /home/${user}/torrents/rtorrent"
+    _www_acl_served "${user}" torrents/rtorrent >> "$log" 2>&1 || echo_warn "Could not let nginx read /home/${user}/torrents/rtorrent"
     rtorrent_socket_acl "${user}"
     rtorrent_session_acl "${user}" >> "$log" 2>&1 || echo_warn "Could not let ruTorrent read /home/${user}/.sessions, Get .torrent will fail"
 }
@@ -129,7 +129,7 @@ _systemd
 for user in $(_get_user_list); do
     echo_progress_start "Setting up rTorrent for ${user}"
     if rtorrent_port_range && _makedirs && _rconf; then
-        systemctl enable -q --now rtorrent@${user} 2>> $log
+        systemctl enable -q --now "rtorrent@${user}" 2>> "$log"
         echo_progress_done "rTorrent set up for ${user}"
     else
         echo_warn "rTorrent is not set up for ${user} and is not started"

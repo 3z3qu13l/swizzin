@@ -84,7 +84,7 @@ WantedBy=multi-user.target
 JAK
 
 if [[ ! -f /home/${username}/Jackett/jackett_launcher.sh ]]; then
-    _as_user "$username" tee /home/${username}/Jackett/jackett_launcher.sh > /dev/null << 'JL'
+    _as_user "$username" tee "/home/${username}/Jackett/jackett_launcher.sh" > /dev/null << 'JL'
 #!/bin/bash
 user=$(whoami)
 
@@ -96,16 +96,16 @@ done
 
 echo "Jackett update complete"
 JL
-    _as_user "$username" chmod +x /home/${username}/Jackett/jackett_launcher.sh
+    _as_user "$username" chmod +x "/home/${username}/Jackett/jackett_launcher.sh"
 fi
 echo_progress_done "Service file installed"
 
 echo_progress_start "Configuring jackett"
-_as_user "$username" mkdir -p /home/${username}/.config/Jackett || {
+_as_user "$username" mkdir -p "/home/${username}/.config/Jackett" || {
     echo_error "Could not create Jackett's config folder for ${username}"
     exit 1
 }
-_as_user "$username" tee /home/${username}/.config/Jackett/ServerConfig.json > /dev/null << JSC
+_as_user "$username" tee "/home/${username}/.config/Jackett/ServerConfig.json" > /dev/null << JSC
 {
   "Port": 9117,
   "AllowExternal": true,
@@ -140,13 +140,13 @@ echo_progress_done "Jackett configured"
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Installing nginx config"
     bash /etc/swizzin/scripts/nginx/jackett.sh
-    systemctl reload nginx >> $log 2>&1
+    systemctl reload nginx >> "$log" 2>&1
     echo_progress_done "Nginx configured"
 else
     echo_warn_open Jackett "http://<your server>:9117"
 fi
 
-systemctl enable -q --now jackett@${username} 2>&1 | tee -a $log
+systemctl enable -q --now "jackett@${username}" 2>&1 | tee -a "$log"
 if ! wait_http http://127.0.0.1:9117/ 300; then
     echo_error "Jackett did not start (journalctl -u jackett@${username})"
     exit 1

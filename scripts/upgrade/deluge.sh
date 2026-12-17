@@ -56,7 +56,7 @@ for u in "${users[@]}"; do
     echo_progress_start "Running ltconfig check ..."
     ltconfig
     echo_progress_done
-    systemctl try-restart deluged@${u}
-    systemctl try-restart deluge-web@${u}
+    systemctl try-restart "deluged@${u}"
+    systemctl try-restart "deluge-web@${u}"
 done
 echo_success "Deluge upgraded"

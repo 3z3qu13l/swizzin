@@ -100,5 +100,5 @@ function superstation_set_password() {
             process.exit(1);
         }' "$(_superstation_datadir)") >> "$log" 2>&1 || ret=1
     [[ $active == active ]] && systemctl start superstation >> "$log" 2>&1
-    return $ret
+    return "$ret"
 }

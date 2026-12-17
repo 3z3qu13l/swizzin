@@ -6,7 +6,7 @@ readarray -t users < <(_get_user_list)
 
 echo_progress_start "Upgrading flood"
 # shellcheck disable=SC2154 # log is exported by globals.sh
-npm install -g flood >> ${log} 2>&1 || {
+npm install -g flood >> "${log}" 2>&1 || {
     echo_error "Flood failed to upgrade, see ${log}"
     exit 1
 }

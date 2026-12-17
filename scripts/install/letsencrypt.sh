@@ -162,20 +162,20 @@ apt_install socat
 
 if [[ ! -f /root/.acme.sh/acme.sh ]]; then
     echo_progress_start "Installing ACME script"
-    curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 https://get.acme.sh | sh >> $log 2>&1
+    curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 https://get.acme.sh | sh >> "$log" 2>&1
     echo_progress_done
 fi
 
 mkdir -p "/etc/nginx/ssl/${hostname}"
 chmod 700 /etc/nginx/ssl
 
-/root/.acme.sh/acme.sh --set-default-ca --server letsencrypt >> $log 2>&1 || {
+/root/.acme.sh/acme.sh --set-default-ca --server letsencrypt >> "$log" 2>&1 || {
     echo_warn "Could not set default certificate authority to Let's Encrypt. Upgrading acme.sh to retry."
-    /root/.acme.sh/acme.sh --upgrade >> $log 2>&1 || {
+    /root/.acme.sh/acme.sh --upgrade >> "$log" 2>&1 || {
         echo_error "Could not upgrade acme.sh."
         exit 1
     }
-    /root/.acme.sh/acme.sh --set-default-ca --server letsencrypt >> $log 2>&1 || {
+    /root/.acme.sh/acme.sh --set-default-ca --server letsencrypt >> "$log" 2>&1 || {
         echo_error "Could not set default certificate authority to Let's Encrypt"
         exit 1
     }
@@ -192,19 +192,19 @@ fi
 
 echo_progress_start "Registering certificates"
 if [[ ${cf} == yes ]]; then
-    /root/.acme.sh/acme.sh --force --issue --dns dns_cf -d "${hostname}" >> $log 2>&1 || {
+    /root/.acme.sh/acme.sh --force --issue --dns dns_cf -d "${hostname}" >> "$log" 2>&1 || {
         echo_error "Certificate could not be issued."
         exit 1
     }
 else
     if [[ $main = yes ]]; then
-        /root/.acme.sh/acme.sh --force --issue --nginx -d "${hostname}" >> $log 2>&1 || {
+        /root/.acme.sh/acme.sh --force --issue --nginx -d "${hostname}" >> "$log" 2>&1 || {
             echo_error "Certificate could not be issued."
             exit 1
         }
     else
         systemctl stop nginx
-        /root/.acme.sh/acme.sh --force --issue --standalone -d "${hostname}" --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx" >> $log 2>&1 || {
+        /root/.acme.sh/acme.sh --force --issue --standalone -d "${hostname}" --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx" >> "$log" 2>&1 || {
             systemctl start nginx
             echo_error "Certificate could not be issued. Please check your info and try again"
             exit 1
@@ -216,7 +216,7 @@ fi
 echo_progress_done "Certificate acquired"
 
 echo_progress_start "Installing certificate"
-/root/.acme.sh/acme.sh --force --install-cert -d "${hostname}" --key-file "/etc/nginx/ssl/${hostname}/key.pem" --fullchain-file "/etc/nginx/ssl/${hostname}/fullchain.pem" --ca-file "/etc/nginx/ssl/${hostname}/chain.pem" --reloadcmd "systemctl reload nginx" >> $log 2>&1
+/root/.acme.sh/acme.sh --force --install-cert -d "${hostname}" --key-file "/etc/nginx/ssl/${hostname}/key.pem" --fullchain-file "/etc/nginx/ssl/${hostname}/fullchain.pem" --ca-file "/etc/nginx/ssl/${hostname}/chain.pem" --reloadcmd "systemctl reload nginx" >> "$log" 2>&1
 # acme.sh also fails when only the reload does: check the files instead
 le_cert_ready "$hostname" || {
     echo_error "Certificate could not be installed. Please check your info and try again"
@@ -234,7 +234,7 @@ if [[ $main == yes ]]; then
         app=${app##*/}
         app=${app%.sh}
         if [[ -f /install/.$app.lock ]]; then
-            bash /etc/swizzin/scripts/nginx/$app.sh || echo_warn "The nginx config of $app was not written again (above)"
+            bash "/etc/swizzin/scripts/nginx/$app.sh" || echo_warn "The nginx config of $app was not written again (above)"
         fi
     done
 fi

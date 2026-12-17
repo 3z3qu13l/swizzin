@@ -37,19 +37,19 @@ for user in "${users[@]}"; do
         echo_warn "qBittorrent of ${user} has no valid WebUI port, it is not added to nginx"
         continue
     fi
-    cat > /etc/nginx/conf.d/${user}.qbittorrent.conf << QBTUC
+    cat > "/etc/nginx/conf.d/${user}.qbittorrent.conf" << QBTUC
 upstream ${user}.qbittorrent {
   server 127.0.0.1:${port};
 }
 QBTUC
     if [[ $(qbittorrent_webui_setting "$user" Address) == "*" ]]; then
-        active=$(systemctl is-active qbittorrent@${user})
+        active=$(systemctl is-active "qbittorrent@${user}")
         if [[ $active == "active" ]]; then
-            systemctl stop qbittorrent@${user} >> ${log} 2>&1
+            systemctl stop "qbittorrent@${user}" >> "${log}" 2>&1
         fi
-        runuser -u "${user}" -- sed -i -e 's|WebUI\\Address=.*|WebUI\\Address=127.0.0.1|g' -e '/^\[WebUI\]/,/^\[/ s|^Address=.*|Address=127.0.0.1|' /home/${user}/.config/qBittorrent/qBittorrent.conf
+        runuser -u "${user}" -- sed -i -e 's|WebUI\\Address=.*|WebUI\\Address=127.0.0.1|g' -e '/^\[WebUI\]/,/^\[/ s|^Address=.*|Address=127.0.0.1|' "/home/${user}/.config/qBittorrent/qBittorrent.conf"
         if [[ $active == "active" ]]; then
-            systemctl start qbittorrent@${user} >> ${log} 2>&1
+            systemctl start "qbittorrent@${user}" >> "${log}" 2>&1
         fi
     fi
 done

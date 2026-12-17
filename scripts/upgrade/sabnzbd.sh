@@ -61,7 +61,7 @@ function _sab_exit() {
     tmp_exit
 }
 
-if dpkg --compare-versions ${localversion:-0.0} lt ${latestversion}; then
+if dpkg --compare-versions "${localversion:-0.0}" lt "${latestversion}"; then
     echo_progress_start "Downloading latest source"
     # not a fixed name in /tmp, where any user could put their own archive first
     sab_dir=$(mktemp -d) || exit 1
@@ -81,7 +81,7 @@ if dpkg --compare-versions ${localversion:-0.0} lt ${latestversion}; then
         exit 1
     fi
     chmod 755 "$new"
-    chown -R ${user}: "$new"
+    chown -R "${user}:" "$new"
     echo_progress_done
 
     echo_progress_start "Checking pip requirements"

@@ -10,7 +10,7 @@ mapfile -t users < <(_get_user_list)
 purge=
 ask_purge qbittorrent "Delete the users' qBittorrent torrents and settings in ~/.config/qBittorrent?" && purge=1
 for user in "${users[@]}"; do
-    systemctl disable --now -q qbittorrent@${user}
+    systemctl disable --now -q "qbittorrent@${user}"
     [[ -n $purge ]] && rm_as_user "${user}" "/home/${user}/.config/qBittorrent"
 done
 [[ -z $purge ]] && echo_info "The users' qBittorrent torrents stay in ~/.config/qBittorrent: a new install uses them again, with new settings"
