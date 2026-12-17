@@ -90,6 +90,12 @@ function _dispatcharr_node_ok() {
     [[ -x /usr/bin/npm ]] && /usr/bin/node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' 2> /dev/null
 }
 
+# _dispatcharr_venv_ok <release dir>: succeeds when the release's venv imports Django. Run as the master, who built it:
+# root never runs code from it
+function _dispatcharr_venv_ok() {
+    (cd / && runuser -u "$(_get_master_username)" -- "$1/env/bin/python" -I -c 'import django') 2> /dev/null
+}
+
 # Waits up to 3 minutes for Dispatcharr to answer on its port
 function _dispatcharr_answers() {
     wait_http "http://127.0.0.1:$(dispatcharr_port)/api/accounts/initialize-superuser/" 180 -f
@@ -165,11 +171,12 @@ for dep in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
     echo_progress_done
 }
 
-# Builds the latest release in /opt/dispatcharr/<version>, migrates the database and points current to it. On an
-# upgrade, the database is dumped first, and the previous release and the dump come back if the new one does not
-# answer. Exits on failure
+# Builds the latest release in /opt/dispatcharr/<version>, migrates the database and points current to it, unless it is
+# installed and its venv still runs (built again in /opt/dispatcharr/<version>.<suffix> when not). On an upgrade, the
+# database is dumped first, and the previous release and the dump come back if the new one does not answer. Exits on
+# failure
 function dispatcharr_download_latest() {
-    local user datadir version dir old backup='' active=''
+    local user datadir version dir old backup='' active='' rebuild=''
     user=$(_get_master_username)
     datadir=$(_dispatcharr_datadir)
     _dispatcharr_node_ok || npm_install
@@ -185,9 +192,16 @@ function dispatcharr_download_latest() {
     fi
     dir=${dispatcharr_dir}/${version}
     old=$(readlink "$dispatcharr_current")
-    if [[ $old == "$dir" ]]; then
-        echo_info "Dispatcharr ${version} is already installed"
-        return 0
+    # <version>.<suffix>: that release built again
+    if [[ $old == "$dir" || $old == "$dir".?????? ]]; then
+        if _dispatcharr_venv_ok "$old"; then
+            echo_info "Dispatcharr ${version} is already installed"
+            return 0
+        fi
+        # a distribution upgrade can take away the Python its venv runs on
+        echo_info "The Python environment of Dispatcharr ${version} no longer runs: building it again"
+        dir=$(mktemp -d "${dir}.XXXXXX") || exit 1
+        rebuild=1
     fi
 
     # npm, vite and uv need about 1.5 GB of RAM, and a release built next to the running one about 2 GB in /opt
@@ -198,6 +212,8 @@ function dispatcharr_download_latest() {
     fi
 
     systemctl -q is-active dispatcharr && active=1 && systemctl stop dispatcharr
+    # a broken venv leaves it stopped: the rebuilt release is started and checked as for a running one
+    [[ -n $rebuild ]] && systemctl -q is-enabled dispatcharr && active=1
     if [[ -n $old ]]; then
         # the migrations change the database for good: a dump of it stays next to the data, the last one only,
         # replaced once the new one is written
