@@ -255,6 +255,16 @@ check_login_asked() {
     return 1
 }
 
+# check_login_form <name> <url> <marker> [<curl option>...]: fails unless the page at this local URL, asked as nobody
+# without a login, holds <marker>, a piece of the app's login form: for an app that answers 200 with that form at every URL
+check_login_form() {
+    local body
+    body=$(cd / && runuser -u nobody -- curl -s --connect-timeout 10 --max-time 30 "${@:4}" "$2")
+    [[ $body == *"$3"* ]] && return 0
+    echo_warn "$1 did not ask for its login on $2"
+    return 1
+}
+
 # login_body <who> <jq filter>: prints the body of a login request, the filter given $u, who's name, and ., who's swizzin
 # password, which reaches jq on stdin rather than on its command line
 login_body() {
