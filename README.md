@@ -30,24 +30,14 @@ Box has been revamped to reduce and consolidate the amount of commands you need 
 ## Installation
 You can either use the quick installation method (recommended) or you can wile out with installations options using the advanced setup.
 ### Quick Start
-Just paste this in your terminal as root and go! This will ask you all the necessary questions to get you set up. Use your arrow keys, tab (to go to next field), space (to select) and enter (to confirm) to navigate the interactive boxes.
-
-Using `wget`:
+Just paste this in your terminal as root and go! It clones this fork to `/etc/swizzin`, then asks you all the necessary questions to get you set up. Use your arrow keys, tab (to go to next field), space (to select) and enter (to confirm) to navigate the interactive boxes.
 ```shell
-bash <(wget -qO - s5n.sh) && . ~/.bashrc
-```
-
-Using `curl`:
-```shell
-bash <(curl -sL s5n.sh) && . ~/.bashrc
-```
-
-These commands install upstream swizzin. To install this fork instead, clone it to `/etc/swizzin` first, as root (see below). `setup.sh` then keeps it, and `box update` follows this fork. Do not add `--local`: it would turn off `box update`.
-```shell
-apt-get update && apt-get install -y git
+apt-get -o DPkg::Lock::Timeout=600 update && apt-get -o DPkg::Lock::Timeout=600 install -y git
 git clone https://github.com/3z3qu13l/swizzin.git /etc/swizzin
 bash /etc/swizzin/setup.sh && . ~/.bashrc
 ```
+
+`setup.sh` keeps the clone, and `box update` follows this fork. Do not add `--local`: it would turn off `box update`. The one-line `s5n.sh` installer of upstream's docs installs upstream swizzin, not this fork.
 
 ### Make sure you are root
 
@@ -168,6 +158,8 @@ Box functions:
     -   Usage: `box logs qbittorrent`, `box logs qbittorrent friend -f`, `box logs sonarr -n 500`
 -   rtx - starts the r(u)Torrent extras management interface (`rtx` alone will also do)
     -   Usage: `box rtx` or `rtx`
+-   setdisk - sets a user's disk quota (MB, GB or TB, no decimals; `max` removes it), once `box install quota` is done. Without a size it asks for one. A command of its own, not a `box` one.
+    -   Usage: `setdisk freeloadingfriend 500GB`
 -   uninstall - removes every installed package (most removals ask before deleting the app's data), nginx last, then swizzin itself. The users, their homes and files, and the packages swizzin installs for itself (sudo, git, curl, fail2ban...) stay: it lists them at the end. Run it in a terminal over SSH.
     -   Usage: `box uninstall`
 
