@@ -202,6 +202,7 @@ After=syslog.target network.target
 WorkingDirectory=/opt/bazarr
 User=${user}
 Group=${user}
+NoNewPrivileges=yes
 UMask=0002
 Restart=on-failure
 RestartSec=5

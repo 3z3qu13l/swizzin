@@ -288,6 +288,7 @@ After=network-online.target nss-lookup.target
 Type=exec
 User=%i
 Group=%i
+NoNewPrivileges=yes
 ExecStart=/usr/bin/qbittorrent-nox
 Restart=on-failure
 RestartSec=10

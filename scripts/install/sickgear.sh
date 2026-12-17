@@ -39,6 +39,7 @@ After=syslog.target network.target
 [Service]
 User=${user}
 Group=${user}
+NoNewPrivileges=yes
 ExecStart=/opt/.venv/sickgear/bin/python /opt/sickgear/sickgear.py -q --nolaunch --datadir=/opt/sickgear
 Restart=on-failure
 RestartSec=10

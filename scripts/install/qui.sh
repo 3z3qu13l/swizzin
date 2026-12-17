@@ -18,6 +18,7 @@ After=syslog.target network.target
 Type=exec
 User=%i
 Group=%i
+NoNewPrivileges=yes
 ExecStart=/usr/bin/qui serve --config-dir=/home/%i/.config/qui/
 Restart=on-failure
 RestartSec=10

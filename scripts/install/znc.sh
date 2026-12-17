@@ -43,6 +43,7 @@ After=network-online.target
 [Service]
 ExecStart=/usr/bin/znc -f
 User=znc
+NoNewPrivileges=yes
 Restart=always
      
 [Install]

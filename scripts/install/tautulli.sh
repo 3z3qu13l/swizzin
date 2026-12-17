@@ -71,6 +71,7 @@ GuessMainPID=no
 Type=forking
 User=tautulli
 Group=nogroup
+NoNewPrivileges=yes
 # no Google Analytics event at each start: it sends the Plex server's ID and the country of the server's address. Beats
 # config.ini and the first-run wizard's box
 Environment=TAUTULLI_SYSTEM_ANALYTICS=0

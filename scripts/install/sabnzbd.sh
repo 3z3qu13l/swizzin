@@ -71,6 +71,7 @@ After=network-online.target
 
 [Service]
 User=${user}
+NoNewPrivileges=yes
 ExecStart=/opt/.venv/sabnzbd/bin/python /opt/sabnzbd/SABnzbd.py --config-file /home/${user}/.config/sabnzbd/sabnzbd.ini --logging 1
 WorkingDirectory=/opt/sabnzbd
 Restart=on-failure

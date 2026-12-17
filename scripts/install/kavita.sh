@@ -30,6 +30,7 @@ cat > /etc/systemd/system/kavita.service <<- SERV
 	[Service]
 	User=${user}
 	Group=${user}
+	NoNewPrivileges=yes
 	WorkingDirectory=${kavita_dir}
 	ExecStart=${kavita_dir}/Kavita
 	TimeoutStopSec=20

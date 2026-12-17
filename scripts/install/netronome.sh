@@ -18,6 +18,7 @@ After=syslog.target network.target
 Type=exec
 User=%i
 Group=%i
+NoNewPrivileges=yes
 ExecStart=/usr/bin/netronome --config=/home/%i/.config/netronome/config.toml serve
 AmbientCapabilities=CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_RAW

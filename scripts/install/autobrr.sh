@@ -18,6 +18,7 @@ After=syslog.target network.target
 Type=exec
 User=%i
 Group=%i
+NoNewPrivileges=yes
 ExecStart=/usr/bin/autobrr --config=/home/%i/.config/autobrr/
 Restart=on-failure
 RestartSec=10

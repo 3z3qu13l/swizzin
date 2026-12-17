@@ -16,6 +16,7 @@ After=network.target
 [Service]
 User=%i
 Group=%i
+NoNewPrivileges=yes
 Type=simple
 ExecStart=/usr/bin/transmission-daemon -f --log-error --logfile /home/%i/.config/transmission-daemon/transmission.log
 ExecReload=/bin/kill -s HUP \$MAINPID

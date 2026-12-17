@@ -42,6 +42,7 @@ After=network-online.target
 [Service]
 ExecStart=$(jfago_exec)
 User=jfago
+NoNewPrivileges=yes
 Restart=on-failure
 RestartSec=10
 

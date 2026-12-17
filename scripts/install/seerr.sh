@@ -104,6 +104,7 @@ cat > /etc/systemd/system/seerr-setup.service <<- SETUP
 
 	[Service]
 	Type=oneshot
+	NoNewPrivileges=yes
 	# with box's functions, as box runs its scripts; their colours need a terminal type
 	Environment=TERM=xterm
 	ExecStart=/bin/bash -c '. /etc/swizzin/sources/globals.sh && . /etc/swizzin/sources/functions/utils && . /etc/swizzin/sources/functions/seerr && seerr_open_when_setup'

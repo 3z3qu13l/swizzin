@@ -51,6 +51,7 @@ cat > /etc/systemd/system/filebrowserquantum.service <<- SERV
 	[Service]
 	User=${user}
 	Group=${user}
+	NoNewPrivileges=yes
 	UMask=002
 	WorkingDirectory=${confdir}
 	ExecStart=${fbq_bin} -c ${confdir}/config.yaml

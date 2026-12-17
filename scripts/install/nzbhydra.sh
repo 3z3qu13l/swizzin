@@ -56,6 +56,7 @@ After=network.target
 
 [Service]
 User=${username}
+NoNewPrivileges=yes
 Type=simple
 # Set to the folder where you extracted the ZIP
 WorkingDirectory=/opt/nzbhydra2

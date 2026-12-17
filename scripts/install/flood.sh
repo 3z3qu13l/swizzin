@@ -24,6 +24,7 @@ After=network.target
 [Service]
 ExecStart=/usr/bin/env flood -p \${FLOOD_PORT} -d /home/%i/.config/flood --allowedpath=/home/%i
 User=%i
+NoNewPrivileges=yes
 Restart=on-failure
 RestartSec=10
 

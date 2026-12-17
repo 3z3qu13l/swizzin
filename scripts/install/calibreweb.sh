@@ -147,6 +147,7 @@ Description=calibreweb
 
 [Service]
 User=$clbWebUser
+NoNewPrivileges=yes
 Type=simple
 ExecStart=/opt/.venv/calibreweb/bin/python3 $calibrewebdir/cps.py${listen}
 WorkingDirectory=$calibrewebdir

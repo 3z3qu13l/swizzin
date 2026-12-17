@@ -497,6 +497,7 @@ After=network.target
 [Service]
 Type=simple
 User=%i
+NoNewPrivileges=yes
 ExecStart=${deluged_bin} -d
 Restart=on-failure
 TimeoutStopSec=300
@@ -514,6 +515,7 @@ After=network.target
 [Service]
 Type=simple
 User=%i
+NoNewPrivileges=yes
 ExecStart=${deluge_web_bin} -d
 TimeoutStopSec=300
 Restart=on-failure

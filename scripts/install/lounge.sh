@@ -54,6 +54,7 @@ Type=simple
 ExecStart=/usr/local/bin/thelounge start
 User=lounge
 Group=lounge
+NoNewPrivileges=yes
 Restart=on-failure
 RestartSec=5
 StartLimitInterval=60s

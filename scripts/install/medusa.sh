@@ -32,6 +32,7 @@ Type=forking
 GuessMainPID=no
 User=${user}
 Group=${user}
+NoNewPrivileges=yes
 ExecStart=/opt/.venv/medusa/bin/python3 /opt/medusa/SickBeard.py -q --daemon --nolaunch --datadir=/opt/medusa
 # always: with no main PID (GuessMainPID=no), systemd sees a crash as a clean exit, which on-failure ignores
 Restart=always

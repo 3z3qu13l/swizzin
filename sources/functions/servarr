@@ -288,6 +288,7 @@ After=syslog.target network.target
 # Change the user and group variables here.
 User=${user}
 Group=${user}
+NoNewPrivileges=yes
 # no Sentry error reports nor web UI analytics; wins over config.xml
 Environment=${app^^}__LOG__ANALYTICSENABLED=false
 
