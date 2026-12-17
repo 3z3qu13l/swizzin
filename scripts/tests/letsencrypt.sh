@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Let's Encrypt tests, run only when named (box test letsencrypt): it has no lock. Each certificate box install
-# letsencrypt put in /etc/nginx/ssl is there, not expired and renewed by acme.sh, and the main site serves the one its
+# letsencrypt put in /etc/nginx/ssl is there, valid 21 more days at least and renewed by acme.sh, and the main site serves the one its
 # nginx config names
 
 #shellcheck source=sources/functions/tests
@@ -27,8 +27,8 @@ for host in "${hosts[@]}"; do
     if ! le_cert_ready "$host"; then
         echo_warn "The certificate or key of $host in /etc/nginx/ssl/$host is empty or missing"
         BAD=true
-    elif ! openssl x509 -checkend 0 -noout -in "$cert" > /dev/null 2>&1; then
-        echo_warn "The certificate of $host has expired ($(openssl x509 -enddate -noout -in "$cert" 2> /dev/null)): acme.sh did not renew it, see /root/.acme.sh/acme.sh --cron --home /root/.acme.sh"
+    elif ! openssl x509 -checkend $((21 * 86400)) -noout -in "$cert" > /dev/null 2>&1; then
+        echo_warn "The certificate of $host expires in less than 21 days ($(openssl x509 -enddate -noout -in "$cert" 2> /dev/null)): acme.sh has not renewed it, see /root/.acme.sh/acme.sh --cron --home /root/.acme.sh"
         BAD=true
     fi
     if [[ ! -f /root/.acme.sh/$host/$host.conf && ! -f /root/.acme.sh/${host}_ecc/$host.conf ]]; then
