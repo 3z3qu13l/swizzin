@@ -2,11 +2,14 @@
 # Sick Gear Installer for swizzin
 # Author: liara
 
-user=$(cut -d: -f1 < /root/.master.info)
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/python
 . /etc/swizzin/sources/functions/python
+#shellcheck source=sources/functions/sickbeard
+. /etc/swizzin/sources/functions/sickbeard
+
+user=$(_get_master_username)
 
 disable_rival_apps sickgear medusa sickchill
 
@@ -24,15 +27,7 @@ echo_progress_done
 install_rar
 
 echo_progress_start "Cloning Sickgear"
-# a checkout box remove kept, with the settings and database in it, is used again
-if [[ -d /opt/sickgear/.git ]]; then
-    git_update_kept /opt/sickgear
-elif ! git clone https://github.com/SickGear/SickGear.git /opt/sickgear >> ${log} 2>&1; then
-    # a folder left by an earlier install that failed later makes git clone refuse
-    echo_error "Could not clone SickGear into /opt/sickgear, see ${log}. If /opt/sickgear is left from an earlier attempt, delete it, then run box install sickgear again"
-    exit 1
-fi
-chown -R $user:$user /opt/sickgear
+sickbeard_checkout sickgear SickGear https://github.com/SickGear/SickGear.git "$user"
 echo_progress_done
 
 echo_progress_start "Installing systemd service"
@@ -62,8 +57,6 @@ systemctl restart sickgear
 sleep 10
 echo_progress_done "Started Sickgear"
 
-#shellcheck source=sources/functions/sickbeard
-. /etc/swizzin/sources/functions/sickbeard
 echo_progress_start "Setting the SickGear login (the master's)"
 # behind nginx too: other local accounts reach 127.0.0.1 without going through it
 if ! sickbeard_set_login sickgear "$user" "$(_get_user_password "$user")"; then

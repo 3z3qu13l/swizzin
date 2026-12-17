@@ -2,11 +2,14 @@
 # SickChill installer for swizzin
 # Author: liara
 
-user=$(cut -d: -f1 < /root/.master.info)
 #shellcheck source=sources/functions/python
 . /etc/swizzin/sources/functions/python
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/sickbeard
+. /etc/swizzin/sources/functions/sickbeard
+
+user=$(_get_master_username)
 
 disable_rival_apps sickchill medusa sickgear
 
@@ -15,15 +18,7 @@ apt_install $LIST
 python3_venv ${user} sickchill
 
 echo_progress_start "Cloning SickChill"
-# a checkout box remove kept, with the settings and database in it, is used again
-if [[ -d /opt/sickchill/.git ]]; then
-    git_update_kept /opt/sickchill
-elif ! git clone https://github.com/SickChill/SickChill.git /opt/sickchill >> ${log} 2>&1; then
-    # a folder left by an earlier install that failed later makes git clone refuse
-    echo_error "Could not clone SickChill into /opt/sickchill, see ${log}. If /opt/sickchill is left from an earlier attempt, delete it, then run box install sickchill again"
-    exit 1
-fi
-chown -R $user: /opt/sickchill
+sickbeard_checkout sickchill SickChill https://github.com/SickChill/SickChill.git "$user"
 echo_progress_done
 
 echo_progress_start "Installing SickChill dependencies with pip"
@@ -65,8 +60,6 @@ firststart_offline sickchill
 systemctl enable -q --now sickchill 2>&1 | tee -a $log
 echo_progress_done "Sickchill started"
 
-#shellcheck source=sources/functions/sickbeard
-. /etc/swizzin/sources/functions/sickbeard
 echo_progress_start "Setting the SickChill login (the master's)"
 # behind nginx too: other local accounts reach 127.0.0.1 without going through it
 if ! sickbeard_set_login sickchill "$user" "$(_get_user_password "$user")"; then
