@@ -49,7 +49,6 @@ _nextcloud_db_found() {
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-inst=$(which mysql)
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "Web server not detected. Install nginx, then install Nextcloud again."
@@ -67,8 +66,8 @@ else
         IFS= read -rs 'nextpass' || _nextcloud_no_answer NEXTCLOUD_DB_PASSWORD
         echo
     done
-    #Check for existing mysql and install if not found
-    if [[ -n $inst ]]; then
+    # the server, not the client: mysql alone may come without a server to log in to
+    if [[ -x /usr/sbin/mysqld || -x /usr/sbin/mariadbd ]]; then
         echo_warn "Existing mysql server detected!"
         # set, even empty (root logs in through the socket), it answers the question
         if [[ -v NEXTCLOUD_MYSQL_ROOT_PASSWORD ]]; then
