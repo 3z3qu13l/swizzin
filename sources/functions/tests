@@ -240,21 +240,35 @@ check_user_url() {
 }
 
 # check_login_asked <name> <url> [<code> [<curl option>...]]: fails unless the app answers <code> (401 by default; a
-# redirect to its login page for an app with a login form) at this local URL to a request without its login, made as
+# redirect to its login page for an app with a login form; "login": 401, 403 or a redirect to a URL that names a login
+# page, for an app whose exact answer varies) at this local URL to a request without its login, made as
 # nobody, an account with no rights: as it would to another local account (or the network, off nginx). Give it only a
 # URL where such a request is not counted as a refused login (qBittorrent bans after 5). Asked again while the app
 # does not answer yet (_nobody_get)
 check_login_asked() {
-    local out code
-    out=$(_nobody_get "$2" -o /dev/null "${@:4}")
+    local out code want=${3:-401}
+    out=$(_nobody_get "$2" -o /dev/null -D - "${@:4}")
     code=${out##*$'\n'}
-    [[ $code == "${3:-401}" ]] && return 0
+    if [[ $want == login ]]; then
+        [[ $code == 40[13] ]] && return 0
+        [[ $code == 3?? ]] && grep -qi '^location:.*login' <<< "$out" && return 0
+        want="401, 403 or a redirect to its login page"
+    fi
+    [[ $code == "$want" ]] && return 0
     if [[ $code == 000 ]]; then
         echo_warn "$1 did not answer on $2"
     else
-        echo_warn "$1 answered $code without a login on $2, ${3:-401} expected"
+        echo_warn "$1 answered $code without a login on $2, $want expected"
     fi
     return 1
+}
+
+# check_sickbeard_login <app>: fails unless Medusa, SickChill or SickGear (<app>), on port 8081 at the web_root of
+# /opt/<app>/config.ini (read as its owner), refuses its home page to a request without its login
+check_sickbeard_login() {
+    local root
+    root=$(cd / && runuser -u "$(stat -c %U "/opt/$1")" -- sed -n 's/^[[:space:]]*web_root = //p' "/opt/$1/config.ini" 2> /dev/null | head -1)
+    check_login_asked "${1^}" "$(local_url 8081 "$root")home/" login
 }
 
 # check_login_form <name> <url> <marker> [<curl option>...]: fails unless the page at this local URL, asked as nobody

@@ -6,6 +6,8 @@
 # The web root is /sickgear: the port answers 404 on /, so only check it is open.
 check_service "sickgear" || BAD=true
 check_port "sickgear" || BAD=true
+# its own login (the master's, set by the install), which other local accounts reach its port with
+check_sickbeard_login sickgear || BAD=true
 # Its login page answers 401, which check_nginx (curl -f, following redirects) takes for a failure: through nginx, with
 # the site password, /sickgear/ must answer without following its redirect to that page. nginx alone would answer 401
 if [[ -f /install/.nginx.lock ]]; then
