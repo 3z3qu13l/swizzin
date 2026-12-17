@@ -30,4 +30,6 @@ else
     apt_remove quassel-core
     echo_info "The Quassel core's accounts and chat logs stay in ${quassel_dir}: a new install uses them again"
 fi
+# masked by an install that stopped during apt
+systemctl unmask -q quasselcore.service >> "$log" 2>&1
 rm /install/.quassel.lock

@@ -158,6 +158,7 @@
 - `box remove deluge` and `box remove qbittorrent` delete the packages they built in `/root/dist`, and swizzin's boost in `/opt` once neither client is installed. The Deluge build no longer leaves `/root/user-config.jam`.
 - Resilio Sync's apt repository is fetched over HTTPS. Existing installs: `sed -i 's|http://linux-packages.resilio.com|https://linux-packages.resilio.com|' /etc/apt/sources.list.d/btsync.list`
 - qBittorrent, Deluge and libtorrent are built for any CPU of the server's architecture (no `-march`) instead of the server's own CPU (`-march=native`), which crashed once the server or its VM moved to another CPU. A native libtorrent is no longer offered for reuse. Existing installs: `box upgrade qbittorrent` and `box upgrade deluge`, choosing the same version, rebuild them.
+- When apt stopped `box install quassel`, `quasselcore` stayed masked: the mask link is now removed when the install ends, and `box remove quassel` unmasks it.
 
 ### Changed
 - CI: GitHub Actions, pre-commit and its hooks are pinned to fixed commits; Python formatting is checked with ruff format, and Python types with mypy in strict mode (`mypy.ini`). shellcheck's optional `which` and "quote safe variables" checks now run in editors: their names were misspelled, so shellcheck skipped them.

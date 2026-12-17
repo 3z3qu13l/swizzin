@@ -17,9 +17,12 @@
 
 IP=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 
-# the package starts the core unconfigured on 0.0.0.0, where the first client to connect creates its admin
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+# the package starts the core unconfigured on 0.0.0.0, where the first client to connect creates its admin. The mask
+# link goes when the script ends, should apt stop it
 # shellcheck disable=SC2154 # log is exported by globals.sh
-systemctl mask -q quasselcore.service >> ${log} 2>&1
+systemctl mask -q quasselcore.service >> ${log} 2>&1 && tmp_cleanup_add /etc/systemd/system/quasselcore.service
 apt_install quassel-core
 systemctl unmask -q quasselcore.service >> ${log} 2>&1
 
