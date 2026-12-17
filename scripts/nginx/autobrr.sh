@@ -8,7 +8,7 @@
 . /etc/swizzin/sources/functions/nginx
 mapfile -t users < <(_get_user_list)
 
-cat > /etc/nginx/apps/autobrr.conf << 'AUTOBRR'
+nginx_app_conf /etc/nginx/apps/autobrr.conf "autobrr" << 'AUTOBRR' || exit 1
 location /autobrr/ {
     proxy_pass              http://$remote_user.autobrr;
     proxy_http_version      1.1;

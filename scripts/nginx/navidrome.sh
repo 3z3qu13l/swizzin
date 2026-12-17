@@ -4,6 +4,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/navidrome
 . /etc/swizzin/sources/functions/navidrome
 
@@ -30,7 +32,7 @@ else
     auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};"
 fi
 
-cat > /etc/nginx/apps/navidrome.conf <<- NGX
+nginx_app_conf /etc/nginx/apps/navidrome.conf "Navidrome" <<- NGX || exit 1
     location /navidrome {
         proxy_pass        http://127.0.0.1:${http_port}/navidrome;
         proxy_set_header Host \$proxy_host;

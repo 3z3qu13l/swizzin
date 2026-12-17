@@ -19,7 +19,7 @@ if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
 fi
 
 # no basic auth: Uptime Kuma has its own login, and its status pages, badges and push URLs are public
-cat > "$uptimekuma_nginx_conf" << NGINX
+nginx_app_conf "$uptimekuma_nginx_conf" "Uptime Kuma" << NGINX || exit 1
 server {
 ${head}
 
@@ -43,6 +43,3 @@ if grep -q '^Environment=UPTIME_KUMA_HOST=0.0.0.0$' "$uptimekuma_unit"; then
     systemctl daemon-reload
     systemctl -q is-active uptimekuma && systemctl restart uptimekuma
 fi
-
-# after the move to 127.0.0.1: a refused config elsewhere would otherwise leave it on every address
-nginx_site_check "$uptimekuma_nginx_conf" "Uptime Kuma" || exit 1

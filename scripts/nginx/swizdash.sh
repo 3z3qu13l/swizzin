@@ -33,7 +33,7 @@ if [[ ! -s /etc/nginx/swizdash-token.conf || -z $master || ! -f $logins ]] || ! 
     exit 1
 fi
 
-cat > /etc/nginx/sites-enabled/swizdash << NGINX
+nginx_app_conf /etc/nginx/sites-enabled/swizdash "swizdash" << NGINX || exit 1
 # requests per address (sites-enabled is read in the http block)
 limit_req_zone \$binary_remote_addr zone=swizdash:1m rate=5r/s;
 
@@ -63,4 +63,3 @@ ${head}
   }
 }
 NGINX
-nginx_site_check "/etc/nginx/sites-enabled/swizdash" "swizdash" || exit 1

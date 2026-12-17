@@ -3,6 +3,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/filebrowserquantum
 . /etc/swizzin/sources/functions/filebrowserquantum
 
@@ -30,7 +32,7 @@ if ! grep -q '^  trustProxyHeaders:' "$config"; then
     fi
 fi
 
-cat > /etc/nginx/apps/filebrowserquantum.conf <<- NGX
+nginx_app_conf /etc/nginx/apps/filebrowserquantum.conf "FileBrowser Quantum" <<- NGX || exit 1
 	location /filebrowserquantum/ {
 	    proxy_pass http://127.0.0.1:${port};
 	    proxy_http_version 1.1;

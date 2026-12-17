@@ -1,10 +1,11 @@
 #! /bin/bash
 # Webmin nginx installer
 # flying_sausages for swizzin 2020
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 MASTER=$(_get_master_username)
-if [[ ! -f /etc/nginx/apps/webmin.conf ]]; then
-    cat > /etc/nginx/apps/webmin.conf << WEBC
+nginx_app_conf /etc/nginx/apps/webmin.conf "Webmin" << WEBC || exit 1
 location /webmin/ {
     include /etc/nginx/snippets/proxy.conf;
 
@@ -18,7 +19,6 @@ location /webmin/ {
     auth_basic_user_file /etc/htpasswd.d/htpasswd.${MASTER};
 }
 WEBC
-fi
 
 grep -qx 'webprefix=/webmin' /etc/webmin/config || cat >> /etc/webmin/config << EOF
 webprefix=/webmin

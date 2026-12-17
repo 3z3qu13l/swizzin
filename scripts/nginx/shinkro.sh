@@ -13,7 +13,7 @@ port=$(_user_conf_port "$user" "$conf" Port) || {
     echo_error "No valid shinkro port in ${conf}"
     exit 1
 }
-cat > /etc/nginx/apps/shinkro.conf << SHINKRO
+nginx_app_conf /etc/nginx/apps/shinkro.conf "shinkro" << SHINKRO || exit 1
 location /shinkro/ {
     proxy_pass              http://127.0.0.1:${port};
     proxy_set_header        Host                    \$host;

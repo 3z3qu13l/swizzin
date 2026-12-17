@@ -26,7 +26,7 @@ else
     auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);"
 fi
 
-cat > /etc/nginx/apps/komga.conf <<- NGX
+nginx_app_conf /etc/nginx/apps/komga.conf "Komga" <<- NGX || exit 1
 	location /komga/ {
 	    proxy_pass http://127.0.0.1:${port};
 	    proxy_http_version 1.1;

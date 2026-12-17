@@ -8,9 +8,10 @@
 #   changes/dates in source files. Any modifications to our software
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 MASTER=$(_get_master_username)
-if [[ ! -f /etc/nginx/apps/syncthing.conf ]]; then
-    cat > /etc/nginx/apps/syncthing.conf << SYNC
+nginx_app_conf /etc/nginx/apps/syncthing.conf "Syncthing" << SYNC || exit 1
 location /syncthing/ {
   proxy_pass              http://127.0.0.1:8384/;
   proxy_set_header        Host \$proxy_host;
@@ -21,7 +22,6 @@ location /syncthing/ {
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${MASTER};
 }
 SYNC
-fi
 
 # back on 127.0.0.1 after box remove nginx opened it
 #shellcheck source=sources/functions/syncthing

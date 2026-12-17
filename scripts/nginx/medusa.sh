@@ -12,8 +12,7 @@
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
 
-if [[ ! -f /etc/nginx/apps/medusa.conf ]]; then
-    cat > /etc/nginx/apps/medusa.conf << SRC
+nginx_app_conf /etc/nginx/apps/medusa.conf "Medusa" << SRC || exit 1
 location /medusa {
   proxy_pass http://127.0.0.1:8081/medusa;
   proxy_set_header Host \$host;
@@ -34,7 +33,6 @@ location /medusa {
   proxy_read_timeout 86400;
 }
 SRC
-fi
 conf=/opt/medusa/config.ini
 # Medusa writes it back as /medusa, unquoted: the forms with or without quotes and slashes are right as they are
 edit=(sed -e '/web_root = "\?\/\?medusa\/\?"\?$/!s/web_root.*/web_root = "medusa"/g' -e "s/web_host.*/web_host = 127.0.0.1/g")

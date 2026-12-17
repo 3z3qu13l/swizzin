@@ -1,5 +1,7 @@
 #!/bin/bash
-cat > /etc/nginx/apps/calibreweb.conf << EOF
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+nginx_app_conf /etc/nginx/apps/calibreweb.conf "calibre-web" << EOF || exit 1
 location /calibreweb {
         proxy_pass              http://127.0.0.1:8083;
         proxy_set_header        Host            \$http_host;

@@ -32,7 +32,7 @@ install -m 600 /dev/null "$auth"
 printf 'map $remote_user $nzbget_auth {\n  default "Basic %s";\n}\n' "$(printf '%s:%s' "$u" "$pass" | base64 -w0)" > "$auth"
 pass=''
 
-cat > /etc/nginx/apps/nzbget.conf << NRP
+nginx_app_conf /etc/nginx/apps/nzbget.conf "NZBGet" << NRP || exit 1
 location /nzbget {
   return 301 /nzbget/;
 }

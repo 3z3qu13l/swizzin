@@ -8,9 +8,10 @@
 #   changes/dates in source files. Any modifications to our software
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 MASTER=$(_get_master_username)
-if [[ ! -f /etc/nginx/apps/jackett.conf ]]; then
-    cat > /etc/nginx/apps/jackett.conf << RAD
+nginx_app_conf /etc/nginx/apps/jackett.conf "Jackett" << RAD || exit 1
 location /jackett {
   return 301 /jackett/;
 }
@@ -22,7 +23,6 @@ location /jackett/ {
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${MASTER};
 }
 RAD
-fi
 
 #shellcheck source=sources/functions/jackett
 . /etc/swizzin/sources/functions/jackett

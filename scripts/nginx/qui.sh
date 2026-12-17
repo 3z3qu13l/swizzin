@@ -8,7 +8,7 @@
 . /etc/swizzin/sources/functions/nginx
 mapfile -t users < <(_get_user_list)
 
-cat > /etc/nginx/apps/qui.conf << 'qui'
+nginx_app_conf /etc/nginx/apps/qui.conf "qui" << 'qui' || exit 1
 # Redirect /qui to /qui/ for proper SPA routing
 location = /qui {
     return 301 /qui/;

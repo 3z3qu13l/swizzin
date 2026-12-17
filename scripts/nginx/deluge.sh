@@ -10,6 +10,8 @@
 #   under the GPL along with build & install instructions.
 #shellcheck source=sources/functions/deluge
 . /etc/swizzin/sources/functions/deluge
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 mapfile -t users < <(_get_user_list)
 
 if [[ -n $1 ]]; then
@@ -17,6 +19,21 @@ if [[ -n $1 ]]; then
 fi
 
 _download_listing_conf dindex deluge.downloads torrents/deluge
+
+nginx_app_conf /etc/nginx/apps/deluge.conf Deluge << 'DRP' || exit 1
+location /deluge {
+  return 301 /deluge/;
+}
+
+location /deluge/ {
+  include /etc/nginx/snippets/proxy.conf;
+  auth_basic "What's the password?";
+  auth_basic_user_file /etc/htpasswd;
+  proxy_set_header X-Deluge-Base "/deluge/";
+  rewrite ^/deluge/(.*) /$1 break;
+  proxy_pass http://$remote_user.deluge;
+}
+DRP
 
 for u in "${users[@]}"; do
     [[ -f /home/$u/.config/deluge/web.conf ]] || continue
@@ -49,20 +66,4 @@ upstream $u.deluge {
 }
 DUPS
 
-    if [[ ! -f /etc/nginx/apps/deluge.conf ]]; then
-        cat > /etc/nginx/apps/deluge.conf << 'DRP'
-location /deluge {
-  return 301 /deluge/;
-}
-
-location /deluge/ {
-  include /etc/nginx/snippets/proxy.conf;
-  auth_basic "What's the password?";
-  auth_basic_user_file /etc/htpasswd;
-  proxy_set_header X-Deluge-Base "/deluge/";
-  rewrite ^/deluge/(.*) /$1 break;
-  proxy_pass http://$remote_user.deluge;
-}
-DRP
-    fi
 done

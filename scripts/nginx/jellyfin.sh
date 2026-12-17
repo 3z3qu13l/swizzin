@@ -13,7 +13,7 @@ nginx_rewrite_stopped jellyfin "$owner" /etc/jellyfin/network.xml "Could not set
 #
 # Create our nginx application conf for jellyfin
 nginx_login_zone
-cat > /etc/nginx/apps/jellyfin.conf <<- NGINXCONF
+nginx_app_conf /etc/nginx/apps/jellyfin.conf "Jellyfin" <<- NGINXCONF || exit 1
 	location /jellyfin {
 		proxy_pass https://127.0.0.1:8920;
 		#

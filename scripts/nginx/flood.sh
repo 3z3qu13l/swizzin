@@ -4,8 +4,10 @@
 
 #shellcheck source=sources/functions/flood
 . /etc/swizzin/sources/functions/flood
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
-cat > /etc/nginx/apps/flood.conf << EOF
+nginx_app_conf /etc/nginx/apps/flood.conf "Flood" << EOF || exit 1
 location /flood/api {
   proxy_pass http://\$remote_user.flood;
   proxy_set_header X-Forwarded-For \$remote_addr;

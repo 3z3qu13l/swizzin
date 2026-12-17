@@ -3,6 +3,9 @@
 # URL for this architecture, config folder, config.xml, local URL and API key (also Sportarr's), the login in the app,
 # the settings swizzin enforces behind nginx
 
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+
 # _servarr_app <app>: sets what differs between the *arr apps (lidarr, prowlarr, radarr, sonarr): servarr_port,
 # servarr_ssl_port (in config.xml, SSL stays off), servarr_branch, servarr_feed (the version of its calendar feed's API,
 # none for Prowlarr), servarr_changes (the update API's list of releases, without the architecture), servarr_packages.
@@ -356,7 +359,8 @@ function servarr_nginx() {
         api="~ ^/${app}(/[0-9]+)?/api(/|\$)"
         note="The API and the indexer feeds (/<id>/api)"
     fi
-    cat > "/etc/nginx/apps/${app}.conf" << ARRNGINX
+    {
+        cat << ARRNGINX
 location ${match}/${app} {
     proxy_pass http://127.0.0.1:${servarr_port};
     proxy_set_header Host \$host;
@@ -383,8 +387,7 @@ location ${api} {
     proxy_read_timeout 900;
 }
 ARRNGINX
-    if [[ -n $servarr_feed ]]; then
-        cat >> "/etc/nginx/apps/${app}.conf" << ARRNGINX
+        [[ -z $servarr_feed ]] || cat << ARRNGINX
 
 # The calendar feed, with the app's API key instead of the site password
 location ^~ /${app}/feed/${servarr_feed}/calendar/ {
@@ -394,7 +397,7 @@ location ^~ /${app}/feed/${servarr_feed}/calendar/ {
     proxy_set_header X-Real-IP \$remote_addr;
 }
 ARRNGINX
-    fi
+    } | nginx_app_conf "/etc/nginx/apps/${app}.conf" "${app^}" || return 1
     servarr_nginx_config "$app" "$servarr_port" "$servarr_ssl_port" "$servarr_branch" info
 }
 

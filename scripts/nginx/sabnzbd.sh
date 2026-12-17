@@ -12,8 +12,7 @@
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
 
-if [[ ! -f /etc/nginx/apps/sabnzbd.conf ]]; then
-    cat > /etc/nginx/apps/sabnzbd.conf << SAB
+nginx_app_conf /etc/nginx/apps/sabnzbd.conf "SABnzbd" << SAB || exit 1
 location /sabnzbd {
   include /etc/nginx/snippets/proxy.conf;
   proxy_pass        http://127.0.0.1:65080/sabnzbd;
@@ -21,7 +20,6 @@ location /sabnzbd {
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
 }
 SAB
-fi
 
 conf=/home/${user}/.config/sabnzbd/sabnzbd.ini
 edit=(sed -e "s|^host = .*|host = 127.0.0.1|g" -e 's/^\s*url_base\s*=\s*""\s*$/url_base = "\/sabnzbd"/')

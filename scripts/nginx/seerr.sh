@@ -31,7 +31,7 @@ else
 fi
 
 # Seerr takes the client address from X-Client-IP, then X-Forwarded-For: both are nginx's, never the client's
-cat > "$seerr_nginx_conf" << NGINX
+nginx_app_conf "$seerr_nginx_conf" "Seerr" << NGINX || exit 1
 server {
 ${head}
 
@@ -47,4 +47,3 @@ ${head}
   }
 }
 NGINX
-nginx_site_check "$seerr_nginx_conf" "Seerr" || exit 1

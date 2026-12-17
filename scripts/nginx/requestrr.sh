@@ -17,7 +17,7 @@ fi
 
 # no basic auth: Requestrr has its own login, its web UI sends its token in the same Authorization header
 nginx_login_zone
-cat > /etc/nginx/apps/requestrr.conf <<- NGX
+nginx_app_conf /etc/nginx/apps/requestrr.conf "Requestrr" <<- NGX || exit 1
 	location /requestrr/ {
 	    proxy_pass http://127.0.0.1:${port};
 	    proxy_http_version 1.1;

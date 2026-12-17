@@ -2,14 +2,15 @@
 # nginx setup for qbittorrent
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/qbittorrent
 . /etc/swizzin/sources/functions/qbittorrent
 mapfile -t users < <(_get_user_list)
 
 _download_listing_conf qbtindex qbittorrent.downloads torrents/qbittorrent
 
-if [[ ! -f /etc/nginx/apps/qbittorrent.conf ]]; then
-    cat > /etc/nginx/apps/qbittorrent.conf << 'QBTN'
+nginx_app_conf /etc/nginx/apps/qbittorrent.conf "qBittorrent" << 'QBTN' || exit 1
 location /qbt {
     return 301 /qbittorrent/;
 }
@@ -28,7 +29,6 @@ location /qbittorrent/ {
     proxy_cookie_path / "/qbittorrent/; Secure";
 }
 QBTN
-fi
 
 for user in ${users[@]}; do
     port=$(qbittorrent_webui_setting "$user" Port)

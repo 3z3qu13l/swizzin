@@ -54,15 +54,15 @@ if [[ ! $hostname == "_" ]]; then
     fi
 fi
 
-# each config is deleted just before its script writes it again, and no script reloads nginx meanwhile: an app config
-# missing at a reload would leave its files to the default site, which serves /srv as they are
+# each script rewrites its app's config in place, and puts the previous one back when nginx refuses the new one
+# (nginx_app_conf); no script reloads nginx meanwhile
 export SWIZZIN_NGINX_BATCH=1
 for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then
         echo_progress_start "Reinstalling nginx config for $app"
-        # not its per-user upstreams in conf.d: the app's script rewrites them, and keeps one whose port it cannot read
-        rm -f /etc/nginx/apps/$app.conf
+        # ruTorrent writes its config only when missing, then edits it in place: written again from its template
+        [[ $app == rutorrent ]] && rm -f /etc/nginx/apps/rutorrent.conf
         /etc/swizzin/scripts/nginx/$app.sh
         echo_progress_done
     fi

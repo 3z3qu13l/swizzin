@@ -6,11 +6,12 @@
 mapfile -t users < <(_get_user_list)
 #shellcheck source=sources/functions/transmission
 . /etc/swizzin/sources/functions/transmission
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 _download_listing_conf tmsindex transmission.downloads transmission/downloads
 
-if [[ ! -f /etc/nginx/apps/transmission.conf ]]; then
-    cat > /etc/nginx/apps/transmission.conf << TCONF
+nginx_app_conf /etc/nginx/apps/transmission.conf "Transmission" << TCONF || exit 1
 location /transmission {
     return 301 /transmission/web/;
 }
@@ -28,7 +29,6 @@ location /transmission/ {
     proxy_pass http://\$remote_user.transmission;
 }
 TCONF
-fi
 
 for u in ${users[@]}; do
     confpath="/home/${u}/.config/transmission-daemon/settings.json"

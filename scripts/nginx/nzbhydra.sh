@@ -14,8 +14,7 @@
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
 
-if [[ ! -f /etc/nginx/apps/nzbhydra.conf ]]; then
-    cat > /etc/nginx/apps/nzbhydra.conf << RAD
+nginx_app_conf /etc/nginx/apps/nzbhydra.conf "NZBHydra" << RAD || exit 1
 location /nzbhydra {
   include /etc/nginx/snippets/proxy.conf;
   proxy_pass        http://127.0.0.1:5076/nzbhydra;
@@ -23,7 +22,6 @@ location /nzbhydra {
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
 }
 RAD
-fi
 conf=/home/${user}/.config/nzbhydra2/nzbhydra.yml
 edit=(sed -e "s/urlBase.*/urlBase: \"\/nzbhydra\"/g" -e "s/host: \"0.0.0.0\"/host: \"127.0.0.1\"/g")
 # stopped only when there is something to change

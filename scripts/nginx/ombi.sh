@@ -9,7 +9,17 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
-cat > /etc/nginx/apps/ombi.conf << 'RAD'
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/ombi
+. /etc/swizzin/sources/functions/ombi
+
+# the master's site password stays in front until Ombi has an admin (ombi_create_admin): its wizard is open to anyone
+add_auth=
+if ! swizdb get ombi/admin > /dev/null 2>&1; then
+    add_auth="/^location ^~ \/ombi\/ {$/a \    auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);"
+fi
+sed "$add_auth" << 'RAD' | nginx_app_conf /etc/nginx/apps/ombi.conf Ombi || exit 1
 location /ombi {		
      return 301 $scheme://$host/ombi/;		
 }
@@ -34,11 +44,4 @@ if ($http_referer ~* /ombi/) {
     rewrite ^/images/(.*) $scheme://$host/ombi/images/$1 permanent;
 }
 RAD
-
-#shellcheck source=sources/functions/ombi
-. /etc/swizzin/sources/functions/ombi
-# the master's site password stays in front until Ombi has an admin (ombi_create_admin): its wizard is open to anyone
-if ! swizdb get ombi/admin > /dev/null 2>&1; then
-    sed -i "/^location ^~ \/ombi\/ {$/a \    auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);" /etc/nginx/apps/ombi.conf
-fi
 ombi_listen 127.0.0.1 /ombi
