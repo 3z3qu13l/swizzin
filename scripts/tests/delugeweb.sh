@@ -32,9 +32,7 @@ for user in "${users[@]}"; do
     conf=/home/$user/.config/deluge/web.conf
     set_up_for "Deluge's web UI" "$user" "$conf" || continue
 
-    atleastonerunning=true
-
-    check_enabled_service "deluge-web@$user" || {
+    check_service "deluge-web@$user" || {
         BAD=true
         continue
     }
@@ -53,10 +51,6 @@ for user in "${users[@]}"; do
     deluge_web_login_asked "The Deluge web UI of $user" "${scheme}://127.0.0.1:${web_port}/json" || BAD=true
 done
 
-if [[ "$atleastonerunning" = "true" ]]; then
-    #Check nginx only once beause if the config works for one, it will work for all
-    check_nginx "deluge" || BAD=true
-    evaluate_bad "delugeweb"
-else
-    echo_warn "No deluge-web instance was running"
-fi
+check_nginx "deluge" || BAD=true
+
+evaluate_bad "delugeweb"

@@ -7,7 +7,7 @@ readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
     set_up_for Deluge "$user" "/home/$user/.config/deluge/core.conf" || continue
 
-    check_enabled_service "deluged@$user" || {
+    check_service "deluged@$user" || {
         BAD=true
         continue
     }

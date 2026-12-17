@@ -6,6 +6,8 @@
 # The web root is /sickchill: the port answers 404 on /, so only check it is open.
 check_service "sickchill" || BAD=true
 check_port "sickchill" || BAD=true
+# its own login (the master's, set by the install), which other local accounts reach its port with
+check_sickbeard_login sickchill || BAD=true
 check_nginx "sickchill" || BAD=true
 
 evaluate_bad "sickchill"

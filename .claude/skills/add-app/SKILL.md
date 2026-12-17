@@ -26,7 +26,7 @@ Give the app every `box` command it can support:
 
 - **install** and **remove** always;
 - **upgrade** (`scripts/upgrade/<app>.sh`), unless apt updates it, or the app has an updater the admin runs from its own UI: say which one in the PR;
-- **test** (`scripts/tests/<app>.sh`): do not rely on the generic `_basetest.sh`, which guesses the unit, port and nginx path from the app name. Check it passes with the app running and fails with it stopped; for a command-line tool without a service, check the binary runs;
+- **test** (`scripts/tests/<app>.sh`): required: without it `box test <app>` fails, saying the app has no test. Check it passes with the app running and fails with it stopped; for a command-line tool without a service, check the binary runs;
 - **chpasswd** (its branch in the `chpasswd` loop of `scripts/box`) when the app has its own login;
 - **adduser** and **deluser** (their loops in `scripts/box`) when each user gets their own instance.
 

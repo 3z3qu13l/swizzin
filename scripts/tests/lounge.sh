@@ -5,6 +5,12 @@
 
 check_service "lounge" || BAD=true
 check_port_curl "lounge" || BAD=true
+# its login is asked in the page, over its WebSocket, not in HTTP: its setting is read instead. Public mode lets anyone
+# in with no account
+if _as_user lounge grep -qE '^[[:space:]]*public:[[:space:]]*true' /opt/lounge/.thelounge/config.js 2> /dev/null; then
+    echo_warn "The Lounge is in public mode: anyone can use it without an account. Set public: false in /opt/lounge/.thelounge/config.js, then systemctl restart lounge"
+    BAD=true
+fi
 check_nginx "irc" || BAD=true
 
 evaluate_bad "lounge"

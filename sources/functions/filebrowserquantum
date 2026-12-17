@@ -13,16 +13,25 @@ function fbq_installed_version() {
     cat "${fbq_dir}/.swizzin-version" 2> /dev/null
 }
 
-# _fbq_answers: waits up to 2 minutes, a database migration included, for FileBrowser Quantum to answer on its port,
-# under its base URL. config.yaml is read as the master, who owns it
-function _fbq_answers() {
+# fbq_url: prints FileBrowser Quantum's local address, its base URL included, ending with a slash; fails when config.yaml,
+# read as the master, who owns it, has no valid port
+function fbq_url() {
     local user conf port base
     user=$(_get_master_username)
     conf=$(_fbq_config)
     port=$(_as_user "$user" sed -n 's/^  port: \([0-9]*\)$/\1/p' "$conf")
     _valid_port "$port" || return 1
     base=$(_as_user "$user" sed -n 's|^  baseURL: \(/[^ ]*\)$|\1|p' "$conf")
-    wait_http "http://127.0.0.1:${port}${base:-/}" 120 -f
+    base=${base%/}
+    echo "http://127.0.0.1:${port}${base}/"
+}
+
+# _fbq_answers: waits up to 2 minutes, a database migration included, for FileBrowser Quantum to answer on its port,
+# under its base URL
+function _fbq_answers() {
+    local url
+    url=$(fbq_url) || return 1
+    wait_http "$url" 120 -f
 }
 
 # Downloads the latest FileBrowser Quantum release and swaps it in place of $fbq_dir (release_swap): the service, if

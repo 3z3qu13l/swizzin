@@ -10,9 +10,9 @@ for user in "${users[@]}"; do
         echo_log_only "WireGuard is not set up for $user, skipping"
         continue
     }
-    atleastonerunning=true
+    checked=true
 
-    check_enabled_service "wg-quick@$iface" || BAD=true
+    check_service "wg-quick@$iface" || BAD=true
 
     wg show "$iface" >> "$log" 2>&1 || {
         BAD=true
@@ -21,9 +21,10 @@ for user in "${users[@]}"; do
 
 done
 
-if [[ "$atleastonerunning" = "true" ]]; then
-    #Check nginx only once beause if the config works for one, it will work for all
-    evaluate_bad "wireguard"
-else
-    echo_warn "No wireguard instance was running"
+# not the master's tunnel: the install succeeds once any user's tunnel starts
+if [[ -z $checked ]]; then
+    echo_warn "WireGuard is installed but no user has a tunnel (/etc/wireguard/wg<uid>.conf): give one to a user with bash /usr/local/bin/swizzin/install/wireguard.sh <user>"
+    BAD=true
 fi
+
+evaluate_bad "wireguard"

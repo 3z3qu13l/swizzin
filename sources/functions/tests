@@ -20,16 +20,21 @@ get_port() {
     fi
 }
 
-# Attempts to verify that the service for an application specified by $1 is running.
-# Sets fresh_until to a minute after the service started, for _retry_fresh
+# check_service <unit>: fails, with a warning for each, unless the unit is enabled (it starts again after a reboot; for a
+# template, its instance: <app>@<user>) and active. A static unit counts as enabled. Sets fresh_until to a minute after
+# the service started, for _retry_fresh
 check_service() {
-    echo_log_only "Checking $1 service is active"
-    local unit=$1 started up
+    echo_log_only "Checking $1 service is enabled and active"
+    local unit=$1 started up ret=0
     fresh_until=0
     [[ $unit =~ \.(service|socket|timer|path|mount|target)$ ]] || unit+=.service
     # left by an install that was killed before it ended (firststart_offline)
     [[ -f /etc/systemd/system/$unit.d/swizzin-firststart.conf ]] &&
         echo_warn "Only this server reaches $unit while /etc/systemd/system/$unit.d/swizzin-firststart.conf exists: an install did not finish. Delete it if the app has its login, then systemctl daemon-reload and systemctl restart $unit"
+    systemctl -q is-enabled "$unit" 2> /dev/null || {
+        echo_warn "$unit is not enabled: it will not start after a reboot (systemctl enable $unit)"
+        ret=1
+    }
     systemctl -q is-active "$1" || {
         # shellcheck disable=SC2154 # log is exported by globals.sh
         systemctl status "$1" >> $log 2>&1
@@ -42,7 +47,7 @@ check_service() {
     if [[ $started =~ ^[1-9][0-9]*$ && $up =~ ^[0-9]+$ ]] && ((up - started / 1000000 < 60)); then
         fresh_until=$(($(date +%s) + 60 - (up - started / 1000000)))
     fi
-    return 0
+    return $ret
 }
 
 # _retry_fresh <command...>: runs the check, then again every 2 seconds while the service check_service saw started less
@@ -76,22 +81,18 @@ _curl_nginx() {
 }
 
 # set_up_for <app> <user> <file>: true when the file the app's install writes for this user exists (checked as the user),
-# else logs that the user is skipped: the app was never set up for them, such as a user added before it was installed
+# else warns that the user is skipped: the app was never set up for them, or their setup failed. The master is never
+# skipped: the install always sets the app up for them, so without the file the test fails (sets BAD), and a test whose
+# every instance is missing cannot pass
 set_up_for() {
     _test_as "$2" -e "$3" && return 0
-    echo_log_only "$1 is not set up for $2, skipping"
+    if [[ $2 == "$(_get_master_username)" ]]; then
+        echo_warn "$1 is not set up for $2, the master: $3 is missing"
+        BAD=true
+        return 1
+    fi
+    echo_warn "$1 is not set up for $2, skipped: $3 is missing"
     return 1
-}
-
-# check_enabled_service <unit>: fails, with a warning for each, unless the unit is enabled (starts at boot) and active
-check_enabled_service() {
-    local ret=0
-    systemctl -q is-enabled "$1" 2> /dev/null || {
-        echo_warn "$1 is not enabled"
-        ret=1
-    }
-    check_service "$1" || ret=1
-    return $ret
 }
 
 # check_nginx [--open] <path> [<extra curl options>] [<user>]: fails unless https://127.0.0.1/<path> answers with the
@@ -115,6 +116,13 @@ check_nginx() {
         return 1
     }
     [[ -n $open ]] || check_nginx_auth "$1"
+}
+
+# require_nginx <name>: fails, with a warning, without nginx: for an app only nginx serves, which check_nginx would skip
+require_nginx() {
+    [[ -f /install/.nginx.lock ]] && return 0
+    echo_warn "$1 is only reached through nginx, which is not installed: box install nginx"
+    return 1
 }
 
 # check_nginx_auth <path>|<https URL>: fails unless https://127.0.0.1/<path> (or the URL, for an app on its own HTTPS
@@ -231,19 +239,60 @@ check_user_url() {
     }
 }
 
-# check_login_asked <name> <url> [<code>]: fails unless the app answers <code> (401 by default) at this local URL to a
-# request without its login, made as nobody, an account with no rights: as it would to another local account (or the
-# network, off nginx). Give it only a URL where such a request is not counted as a refused login (qBittorrent bans after 5)
+# check_login_asked <name> <url> [<code> [<curl option>...]]: fails unless the app answers <code> (401 by default; a
+# redirect to its login page for an app with a login form; "login": 401, 403 or a redirect to a URL that names a login
+# page, for an app whose exact answer varies) at this local URL to a request without its login, made as
+# nobody, an account with no rights: as it would to another local account (or the network, off nginx). Give it only a
+# URL where such a request is not counted as a refused login (qBittorrent bans after 5). Asked again while the app
+# does not answer yet (_nobody_get)
 check_login_asked() {
-    local code
-    code=$(cd / && runuser -u nobody -- curl -s --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "$2")
-    [[ $code == "${3:-401}" ]] && return 0
+    local out code want=${3:-401}
+    out=$(_nobody_get "$2" -o /dev/null -D - "${@:4}")
+    code=${out##*$'\n'}
+    if [[ $want == login ]]; then
+        [[ $code == 40[13] ]] && return 0
+        [[ $code == 3?? ]] && grep -qi '^location:.*login' <<< "$out" && return 0
+        want="401, 403 or a redirect to its login page"
+    fi
+    [[ $code == "$want" ]] && return 0
     if [[ $code == 000 ]]; then
         echo_warn "$1 did not answer on $2"
     else
-        echo_warn "$1 answered $code without a login on $2, ${3:-401} expected"
+        echo_warn "$1 answered $code without a login on $2, $want expected"
     fi
     return 1
+}
+
+# check_sickbeard_login <app>: fails unless Medusa, SickChill or SickGear (<app>), on port 8081 at the web_root of
+# /opt/<app>/config.ini (read as its owner), refuses its home page to a request without its login
+check_sickbeard_login() {
+    local root
+    root=$(cd / && runuser -u "$(stat -c %U "/opt/$1")" -- sed -n 's/^[[:space:]]*web_root = //p' "/opt/$1/config.ini" 2> /dev/null | head -1)
+    check_login_asked "${1^}" "$(local_url 8081 "$root")home/" login
+}
+
+# check_login_form <name> <url> <marker> [<curl option>...]: fails unless the page at this local URL, asked as nobody
+# without a login, holds <marker>, a piece of the app's login form: for an app that answers 200 with that form at every
+# URL. Asked again while the app does not answer yet (_nobody_get)
+check_login_form() {
+    local out
+    out=$(_nobody_get "$2" "${@:4}")
+    [[ ${out%$'\n'*} == *"$3"* ]] && return 0
+    echo_warn "$1 did not ask for its login on $2 (it answered ${out##*$'\n'})"
+    return 1
+}
+
+# _nobody_get <url> [<curl option>...]: prints the body (none with -o /dev/null) then, on its own line, the status of a
+# GET as nobody, an account with no rights. Asked again every 2 seconds while there is no answer (000) or a 5xx, the
+# app's own startup (Jellyfin answers 503 for a while), and its service started less than a minute ago (check_service)
+_nobody_get() {
+    local out
+    while :; do
+        out=$(cd / && runuser -u nobody -- curl -s --connect-timeout 10 --max-time 30 -w '\n%{http_code}' "${@:2}" "$1")
+        [[ ${out##*$'\n'} =~ ^(000|5..)$ ]] && (($(date +%s) < ${fresh_until:-0})) || break
+        sleep 2
+    done
+    printf '%s\n' "$out"
 }
 
 # login_body <who> <jq filter>: prints the body of a login request, the filter given $u, who's name, and ., who's swizzin

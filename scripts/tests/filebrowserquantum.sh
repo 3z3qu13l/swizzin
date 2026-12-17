@@ -2,9 +2,18 @@
 
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
+#shellcheck source=sources/functions/filebrowserquantum
+. /etc/swizzin/sources/functions/filebrowserquantum
 
 check_service "filebrowserquantum" || BAD=true
 check_own_port "filebrowserquantum" || BAD=true
+# its own login is the only one, nginx asks none. Its API, at its baseURL
+if url=$(fbq_url); then
+    check_login_asked "FileBrowser Quantum" "${url}api/resources" || BAD=true
+else
+    echo_warn "No valid FileBrowser Quantum port in $(_fbq_config)"
+    BAD=true
+fi
 check_nginx --open "filebrowserquantum" || BAD=true
 
 evaluate_bad "filebrowserquantum"

@@ -7,9 +7,7 @@ readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
     set_up_for Transmission "$user" "/home/$user/.config/transmission-daemon/settings.json" || continue
 
-    atleastonerunning=true
-
-    check_enabled_service "transmission@$user" || {
+    check_service "transmission@$user" || {
         BAD=true
         continue
     }
@@ -27,11 +25,6 @@ for user in "${users[@]}"; do
         check_accounts "The Transmission of $user" "$user" || BAD=true
 done
 
-if [[ "$atleastonerunning" = "true" ]]; then
-    #Check nginx only once beause if the config works for one, it will work for all
-    check_nginx "transmission" || BAD=true
-else
-    echo_log_only "No transmission instance was running, skipping nginx check"
-fi
+check_nginx "transmission" || BAD=true
 
 evaluate_bad "transmission"

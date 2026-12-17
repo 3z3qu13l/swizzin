@@ -3,6 +3,7 @@
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
 
+require_nginx "ruTorrent" || BAD="true"
 check_nginx "rutorrent" || BAD="true"
 
 if [[ -f /install/.nginx.lock ]]; then

@@ -8,7 +8,7 @@
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
     set_up_for Flood "$user" "$(flood_port_conf "$user")" || continue
-    check_enabled_service "flood@$user" || BAD=true
+    check_service "flood@$user" || BAD=true
     port=$(flood_port "$user") || {
         echo_warn "No valid FLOOD_PORT for $user"
         BAD=true

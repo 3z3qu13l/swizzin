@@ -61,15 +61,22 @@ function _navidrome_download_latest() {
         "$(_get_master_username)" "$(navidrome_dir)" navidrome.db navidrome.db-wal navidrome.db-shm
 }
 
-# _navidrome_answers: waits up to 2 minutes, a database migration included, for Navidrome to answer on its port.
-# navidrome.toml is read as the master, who owns it
-function _navidrome_answers() {
+# navidrome_url: prints Navidrome's local address, its BaseUrl included, without a trailing slash; fails when
+# navidrome.toml, read as the master, who owns it, has no valid port
+function navidrome_url() {
     local user toml port base
     user=$(_get_master_username)
     toml="$(navidrome_dir)/navidrome.toml"
     port=$(_user_conf_port "$user" "$toml" Port) || return 1
     base=$(_as_user "$user" sed -rn 's|^BaseUrl = "(.*)"|\1|p' "$toml")
-    wait_http "http://127.0.0.1:${port}${base}/" 120 -f
+    echo "http://127.0.0.1:${port}${base%/}"
+}
+
+# _navidrome_answers: waits up to 2 minutes, a database migration included, for Navidrome to answer on its port
+function _navidrome_answers() {
+    local url
+    url=$(navidrome_url) || return 1
+    wait_http "$url/" 120 -f
 }
 
 # Prints the master's Navidrome config folder
@@ -82,7 +89,7 @@ function navidrome_dir() {
 # $1 = install: an account already there was not made by swizzin (someone else claimed it first), Navidrome stays
 # closed, unless .swizzin-open, kept by box remove with the data, says swizzin made it; box update accepts it
 function navidrome_create_admin() {
-    local user pw dir port base code i
+    local user pw dir url code i
     user=$(_get_master_username)
     dir=$(navidrome_dir)
     pw=$(_get_user_password "$user")
@@ -90,14 +97,13 @@ function navidrome_create_admin() {
         echo_warn "No password found for ${user}, so Navidrome has no admin yet and stays closed"
         return 1
     fi
-    port=$(_user_conf_port "$user" "$dir/navidrome.toml" Port) || {
+    url=$(navidrome_url) || {
         echo_warn "Could not read Navidrome's port in ${dir}/navidrome.toml, so Navidrome stays closed"
         return 1
     }
-    base=$(sed -rn 's|^BaseUrl = "(.*)"|\1|p' "$dir/navidrome.toml")
     for ((i = 0; i < 30; i++)); do
         code=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: .}' |
-            curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' --data @- "http://127.0.0.1:${port}${base}/auth/createAdmin")
+            curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' --data @- "$url/auth/createAdmin")
         [[ $code != 000 ]] && break
         sleep 2
     done

@@ -8,9 +8,7 @@ for user in "${users[@]}"; do
     confpath="/home/${user}/.config/autobrr/config.toml"
     set_up_for autobrr "$user" "$confpath" || continue
 
-    atleastonerunning=true
-
-    check_enabled_service "autobrr@$user" || {
+    check_service "autobrr@$user" || {
         BAD=true
         continue
     }
@@ -28,10 +26,6 @@ for user in "${users[@]}"; do
     db_accounts autobrr "$user" "/home/$user/.config/autobrr/autobrr.db" | check_accounts "The autobrr of $user" "$user" || BAD=true
 done
 
-if [[ "$atleastonerunning" = "true" ]]; then
-    #Check nginx only once beause if the config works for one, it will work for all
-    check_nginx "autobrr" || BAD=true
-    evaluate_bad "autobrr"
-else
-    echo_warn "No autobrr instance was running"
-fi
+check_nginx "autobrr" || BAD=true
+
+evaluate_bad "autobrr"
