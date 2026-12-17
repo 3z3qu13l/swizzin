@@ -17,7 +17,7 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-username=$(cut -d: -f1 < /root/.master.info)
+username=$(_get_master_username)
 case "$(_os_arch)" in
     amd64)
         arch='AMDx64'

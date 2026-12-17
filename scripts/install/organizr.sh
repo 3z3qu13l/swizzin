@@ -7,7 +7,7 @@ if [[ ! -f /install/.nginx.lock ]]; then
 fi
 
 # its admin is the master with their swizzin password: an empty one (missing or damaged .info) would be accepted
-if [[ -z $(cut -d: -f2- /root/.master.info 2> /dev/null) ]]; then
+if [[ -z $(_get_user_password "$(_get_master_username 2> /dev/null)") ]]; then
     echo_error "No password found for the master in /root/.master.info: Organizr's admin would have none"
     exit 1
 fi
@@ -53,8 +53,8 @@ function organizr_setup() {
     chmod 700 ${organizr_dir}_db
     chmod 0700 -R $organizr_dir
 
-    user=$(cut -d: -f1 < /root/.master.info)
-    pass=$(cut -d: -f2- < /root/.master.info)
+    user=$(_get_master_username)
+    pass=$(_get_user_password "$user")
 
     if [[ $user == "$pass" ]]; then
         echo_warn "Your username and password seem to be identical, please finish the Organizr setup manually."

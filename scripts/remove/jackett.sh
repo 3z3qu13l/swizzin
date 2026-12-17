@@ -2,7 +2,7 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-username=$(cut -d: -f1 < /root/.master.info)
+username=$(_get_master_username)
 
 # stopped first: Jackett writes its config again when it stops
 systemctl stop -q jackett@${username}

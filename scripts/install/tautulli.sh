@@ -19,7 +19,7 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-user=$(cut -d: -f1 < /root/.master.info)
+user=$(_get_master_username)
 
 # Tautulli ships its libraries in its repo: the venv only needs the system Python (3.11 or newer)
 apt_install python3-venv
