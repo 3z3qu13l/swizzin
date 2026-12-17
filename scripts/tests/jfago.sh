@@ -13,7 +13,7 @@ if jfago_setup_done; then
     check_login_asked "jfa-go" "$(local_url 8056 "$(crudini --get "$jfago_config" ui url_base 2> /dev/null)")users" || BAD=true
     check_nginx --open "jfa-go" || BAD=true
 else
-    echo_info "jfa-go's setup is not done: not checking it through nginx"
+    echo_warn "jfa-go's setup is not done, so its login and nginx page are not checked: finish its setup page on port 8056 (through ssh -L 8056:127.0.0.1:8056 behind nginx)"
 fi
 
 evaluate_bad "jfago"
