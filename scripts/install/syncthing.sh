@@ -17,6 +17,8 @@
 
 MASTER=$(_get_master_username)
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/syncthing
 . /etc/swizzin/sources/functions/syncthing
 
@@ -45,5 +47,10 @@ else
     echo_info "Syncthing's web page only answers on this server (127.0.0.1:8384): install nginx to open it from elsewhere"
 fi
 
+# its web page, on 127.0.0.1:8384 (what nginx proxies to)
+if ! wait_http http://127.0.0.1:8384/ 300; then
+    echo_error "Syncthing did not start (journalctl -u syncthing@${MASTER})"
+    exit 1
+fi
 touch /install/.syncthing.lock
 echo_success "Syncthing installed"

@@ -63,6 +63,10 @@ function _install() {
     echo_progress_start "Enabling nzbget"
     systemctl enable -q "nzbget@$u" 2>&1 | tee -a "$log"
     systemctl start "nzbget@$u"
+    if ! wait_http "http://127.0.0.1:$(_user_conf_port "$u" "$conf" ControlPort)/" 300; then
+        echo_error "NZBGet did not start (journalctl -u nzbget@${u})"
+        return 1
+    fi
     echo_progress_done
 }
 

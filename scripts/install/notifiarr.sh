@@ -95,6 +95,10 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 systemctl enable -q --now notifiarr >> "$log" 2>&1
+if ! _notifiarr_answers; then
+    echo_error "Notifiarr did not start (journalctl -u notifiarr)"
+    exit 1
+fi
 touch /install/.notifiarr.lock
 
 if [[ -f /install/.nginx.lock ]]; then

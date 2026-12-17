@@ -94,6 +94,10 @@ WantedBy=multi-user.target
 PPY
 
 systemctl enable -q --now tautulli 2>&1 | tee -a "$log"
+if ! wait_http http://127.0.0.1:8181/ 300; then
+    echo_error "Tautulli did not start (journalctl -u tautulli)"
+    exit 1
+fi
 
 echo_progress_done "Tautulli started"
 

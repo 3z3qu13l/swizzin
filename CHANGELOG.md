@@ -187,7 +187,7 @@
 - The "Currently on branch: (unnamed branch)" notice, shown at every box command after the first `box update`, shows only when `/etc/swizzin` is not on `origin/master`.
 - `/root/logs` is rotated by logrotate, installed by `box update` (weekly, 8 weeks kept); the file each `box test` leaves there is deleted after one to two weeks.
 - `php-fpm-cli` and the `box test` scripts work when run by hand: they load box's functions themselves.
-- Bazarr, Jackett, Gotify, Komga, Kavita, Mylar, Medusa, The Lounge, Dispatcharr and jfa-go wrote their lock and said installed without checking that the app started, so `box` took a broken install for done. The install now waits for the app to answer, and when it does not, stops before the lock with an error naming `journalctl -u <unit>`: run `box install <app>` again once fixed.
+- Bazarr, Jackett, Gotify, Komga, Kavita, Mylar, Medusa, The Lounge, Dispatcharr, jfa-go, the Calibre content server, FileBrowser Quantum, NZBGet, Syncthing, Tautulli, SABnzbd, Notifiarr, qBittorrent, Transmission, Deluge and Resilio Sync (for the per-user apps, the master's instance) wrote their lock and said installed without checking that the app started, so `box` took a broken install for done. The install now waits for the app to answer, and when it does not, stops before the lock with an error naming `journalctl -u <unit>`: run `box install <app>` again once fixed.
 - The nginx scripts of Navidrome, Komga and FileBrowser Quantum stop with an error, nginx untouched, when the app's config has no valid port, where they wrote an nginx config nginx refuses.
 
 ### Changed

@@ -266,6 +266,13 @@ for user in "${users[@]}"; do
     _start_transmission
 done
 
+# the master's instance, unless its setup failed above
+master=$(_get_master_username)
+if [[ " ${failed[*]} " != *" $master "* ]] &&
+    ! wait_http "http://127.0.0.1:$(runuser -u "$master" -- jq -r '.["rpc-port"]' "/home/${master}/.config/transmission-daemon/settings.json")/transmission/rpc" 300; then
+    echo_error "Transmission did not start (journalctl -u transmission@${master})"
+    exit 1
+fi
 echo_success "Transmission installed"
 
 touch /install/.transmission.lock

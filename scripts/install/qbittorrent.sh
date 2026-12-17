@@ -68,5 +68,12 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_progress_done
 fi
 
+# the master's instance
+master=$(_get_master_username)
+if [[ -f /home/${master}/.config/qBittorrent/qBittorrent.conf ]] &&
+    ! wait_http "http://127.0.0.1:$(qbittorrent_webui_setting "$master" Port)/" 300; then
+    echo_error "qBittorrent did not start (journalctl -u qbittorrent@${master})"
+    exit 1
+fi
 touch /install/.qbittorrent.lock
 echo_success "qBittorrent installed"

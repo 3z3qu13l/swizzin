@@ -82,10 +82,17 @@ RSCONF
     }
 }
 function _installBTSync6() {
-    touch /install/.btsync.lock
+    local listen
     systemctl enable -q resilio-sync 2>&1 | tee -a "$log"
     systemctl start resilio-sync >> "$log" 2>&1
     systemctl restart resilio-sync >> "$log" 2>&1
+    # its web UI only answers https, where config.json has it listen
+    listen=$(btsync_listen)
+    if ! wait_http "$(local_url https "${listen%:*}" "${listen##*:}")gui/" 300 -k; then
+        echo_error "Resilio Sync did not start (journalctl -u resilio-sync)"
+        exit 1
+    fi
+    touch /install/.btsync.lock
 }
 
 echo_progress_start "Installing btsync keys and sources"
