@@ -67,6 +67,7 @@
 - The sudo rules swizzin writes run their commands as root only, where they allowed any account, and the web server's quota rule allows `quota -wu <user>` only, the call of ruTorrent's disk space plugin. `box update` writes the existing rules again, through visudo, where they still have the old form.
 
 ### Fixed
+- `box test` of autobrr, qui, qBittorrent, Deluge, deluge-web, rTorrent, ruTorrent, Transmission and Flood fails when the app is not set up for the master, whom the install always sets it up for: it skipped every user whose config file was missing, the master included, so an install that failed for every user passed `box test` and showed as passed in `box status`. Another user without the file is still skipped, with a line in the test log: their setup failed, and `box adduser` warned. `box test wireguard` fails when no user has a tunnel, where it passed with nothing checked.
 - `box test` checks that the service of each app is enabled, so it starts again after a reboot (for a per-user app, the user's instance): most tests only checked that it was running, so an app someone had disabled passed its test, and `box status`, until the next reboot left it stopped. Fix such an app with `systemctl enable <unit>`.
 - `box upgrade calibre` restarts the Calibre content server, which kept running the old code.
 - `box install calibrecs` starts the content server only once the Calibre library exists (its `metadata.db`), and otherwise says how to start it; it restarted every 10 seconds without a library.

@@ -8,8 +8,6 @@ for user in "${users[@]}"; do
     confpath="/home/${user}/.config/qui/config.toml"
     set_up_for qui "$user" "$confpath" || continue
 
-    atleastonerunning=true
-
     check_service "qui@$user" || {
         BAD=true
         continue
@@ -28,10 +26,6 @@ for user in "${users[@]}"; do
     db_accounts qui "$user" "/home/$user/.config/qui/qui.db" | check_accounts "The qui of $user" "$user" || BAD=true
 done
 
-if [[ "$atleastonerunning" = "true" ]]; then
-    #Check nginx only once beause if the config works for one, it will work for all
-    check_nginx "qui" || BAD=true
-    evaluate_bad "qui"
-else
-    echo_warn "No qui instance was running"
-fi
+check_nginx "qui" || BAD=true
+
+evaluate_bad "qui"

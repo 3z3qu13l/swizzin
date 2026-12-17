@@ -28,8 +28,6 @@ readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
     set_up_for qBittorrent "$user" "/home/$user/.config/qBittorrent/qBittorrent.conf" || continue
 
-    atleastonerunning=true
-
     check_service "qbittorrent@$user" || {
         BAD=true
         continue
@@ -51,10 +49,6 @@ for user in "${users[@]}"; do
     qbittorrent_webui_setting "$user" Username | check_accounts "The qBittorrent of $user" "$user" || BAD=true
 done
 
-if [[ "$atleastonerunning" = "true" ]]; then
-    #Check nginx only once beause if the config works for one, it will work for all
-    check_nginx "qbittorrent" || BAD=true
-    evaluate_bad "qbittorrent"
-else
-    echo_warn "No qbittorrent instance was running"
-fi
+check_nginx "qbittorrent" || BAD=true
+
+evaluate_bad "qbittorrent"

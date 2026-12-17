@@ -81,9 +81,16 @@ _curl_nginx() {
 }
 
 # set_up_for <app> <user> <file>: true when the file the app's install writes for this user exists (checked as the user),
-# else logs that the user is skipped: the app was never set up for them, such as a user added before it was installed
+# else logs that the user is skipped: the app was never set up for them, or their setup failed. The master is never
+# skipped: the install always sets the app up for them, so without the file the test fails (sets BAD), and a test whose
+# every instance is missing cannot pass
 set_up_for() {
     _test_as "$2" -e "$3" && return 0
+    if [[ $2 == "$(_get_master_username)" ]]; then
+        echo_warn "$1 is not set up for $2, the master: $3 is missing"
+        BAD=true
+        return 1
+    fi
     echo_log_only "$1 is not set up for $2, skipping"
     return 1
 }
