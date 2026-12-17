@@ -311,6 +311,7 @@ login_json() {
     case $code in
         2??) return 0 ;;
         401 | 403) return 1 ;;
+        *) ;;
     esac
     echo_log_only "$1 answered $code to a login"
     return 2

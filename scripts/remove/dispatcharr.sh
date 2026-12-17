@@ -53,6 +53,7 @@ for pkg in $(swizdb get dispatcharr/packages); do
             # shellcheck disable=SC2046 # one package per word
             apt_remove --purge $(dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'postgresql*' | awk '$1 == "installed" { print $2 }')
             ;;
+        *) ;;
     esac
 done
 if ((${#kept[@]})); then

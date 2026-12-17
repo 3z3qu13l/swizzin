@@ -20,6 +20,7 @@ qbt_login() {
             ;;
         401) return 1 ;;
         403) echo_warn "qBittorrent at $1 bans 127.0.0.1, nginx's address too, after failed logins: restart it, or wait for WebUI\\BanDuration" ;;
+        *) ;;
     esac
     echo_log_only "$1 answered $code to a login"
     return 2

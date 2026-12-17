@@ -106,6 +106,7 @@ Remove those you no longer need with apt purge, then apt autoremove."
 case $(_os_distro) in
     debian) echo_info "Kept: the contrib and non-free apt components swizzin enabled" ;;
     ubuntu) echo_info "Kept: the universe, multiverse and restricted apt components swizzin enabled" ;;
+    *) ;;
 esac
 if [[ -f /etc/apt/sources.list.d/nodesource.list ]]; then
     echo_info "Kept: Node.js and its NodeSource apt source, which some apps added: apt purge nodejs and delete /etc/apt/sources.list.d/nodesource.list if nothing else needs them"

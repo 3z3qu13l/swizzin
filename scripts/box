@@ -1245,6 +1245,7 @@ function _status() {
                     esac
                 done < <(timeout 10 systemctl show -p ActiveState,NRestarts,ActiveEnterTimestamp,MainPID "$inst" 2> /dev/null)
                 [[ $n =~ ^[0-9]+$ ]] && restarts=$((restarts + n))
+                        *) ;;
                 if [[ $st == active ]]; then
                     active=$((active + 1))
                     # "Mon 2026-12-15 10:01:02 UTC": 12-15 10:01

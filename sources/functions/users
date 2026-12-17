@@ -576,6 +576,7 @@ function _www_acl_drop() {
             case $kind in
                 tree) (cd / && _acl_tree "$u" "$p" "u:www-data,d:u:www-data" "u:www-data" -nx) ;;
                 parent) if [[ $(stat -c %U "$p") == "$u" ]]; then (cd / && runuser -u "$u" -- setfacl -P -nx u:www-data "$p"); fi ;;
+                *) ;;
             esac
         fi
     done <<< "$recs"

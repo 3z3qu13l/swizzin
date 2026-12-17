@@ -642,6 +642,7 @@ if [[ -f /install/.syncthing.lock ]]; then
         case $? in
             0) _now_open Syncthing "http://<your server>:8384/" ;;
             1) echo_warn "Syncthing still only listens on 127.0.0.1 (see $log)" ;;
+            *) ;;
         esac
     else
         echo_warn "Syncthing's web page has no login, so it stays on 127.0.0.1: set one in its Settings > GUI through an SSH tunnel (ssh -L 8384:127.0.0.1:8384 <user>@<your server>), then its GUI listen address to 0.0.0.0:8384"

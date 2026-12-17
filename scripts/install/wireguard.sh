@@ -21,6 +21,7 @@ function _defiface_confirm() {
                 _selectiface
                 break
                 ;;
+            *) ;;
         esac
     done
 }

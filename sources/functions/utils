@@ -17,6 +17,7 @@ function install_rar() {
             "arm64")
                 apt_install unrar
                 ;;
+            *) ;;
         esac
 
         if ! command -v rar > /dev/null; then
@@ -655,6 +656,7 @@ function local_url() {
     case $host in
         "" | - | 0.0.0.0 | ::) host=127.0.0.1 ;;
         *:*) host="[${host}]" ;;
+        *) ;;
     esac
     [[ $host =~ ^[][0-9A-Za-z.:-]+$ ]] || host=127.0.0.1
     echo "${1}://${host}:${3}/"

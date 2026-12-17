@@ -109,6 +109,7 @@ function _dispatcharr_build() {
     case "$(_os_arch)" in
         amd64) arch=x86_64 ;;
         arm64) arch=aarch64 ;;
+        *) ;;
     esac
     echo_progress_start "Downloading Dispatcharr ${version}"
     rm -rf "$dir"
