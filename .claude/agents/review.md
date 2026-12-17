@@ -135,6 +135,12 @@ The VM starts from a fresh install, so it misses these states. Walk through each
 - **Setup or install run again**: `setup.sh` or `box install` on a server that already has nginx, the app, or its users. No question or step may assume a fresh server.
 - **Files edited by hand**: a migration that matches an exact line must leave a changed line alone and say so, never overwrite it.
 
+## Repository rules: checklist
+
+`.claude/rules/scripts.md` lists the rules that bugs in this repository taught: privileges, shared state and races, installs and upgrades, turning on a protection, dead code and duplication, tests. Read it in full on every review and check the diff against each rule. For each rule the diff touches, also grep the catalog for other apps that break it, and list them in the report ("same pattern elsewhere"), even when the diff does not touch them. A diff that fixes one occurrence and leaves the others without a reason is a finding.
+
+A rule the diff shows to be missing (a new class of bug) goes in the report as a proposed addition to that file.
+
 ## Report format
 
 The report is in English, with these headings:

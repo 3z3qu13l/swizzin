@@ -31,6 +31,10 @@ Any application added, removed or renamed (`scripts/install/<app>.sh`) also has 
 
 The matrix must match the scripts: a `—` or `gen.` cell that became wrong misleads the person testing.
 
+## Script rules
+
+`.claude/rules/scripts.md` holds the rules every script follows (privileges, races, upgrades, protections, dead code, duplication, tests). Read it before writing or reviewing a script, and add a rule there when a bug shows a new class of mistake.
+
 ## Clean code
 
 The goal is code that stays clean, maintainable and documented. On every change:
