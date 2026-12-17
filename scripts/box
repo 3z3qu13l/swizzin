@@ -617,9 +617,8 @@ function _deluser() {
         if [[ -f /install/.${app}.lock ]]; then
             case $app in
                 deluge)
-                    app="{deluged,deluge-web}"
-                    eval systemctl disable ${app}@${user}
-                    eval systemctl stop ${app}@${user}
+                    systemctl disable deluged@"${user}" deluge-web@"${user}"
+                    systemctl stop deluged@"${user}" deluge-web@"${user}"
                     ;;
                 rutorrent)
                     rm -rf /srv/rutorrent/conf/users/${user}
