@@ -1,6 +1,9 @@
 #!/bin/bash
 # Komga helpers
 
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+
 komga_dir=/opt/komga
 
 function _komga_config() {
@@ -101,10 +104,7 @@ function _komga_open() {
     local config
     config=$(_komga_config)/application.yml
     if [[ -f /install/.nginx.lock && -f /etc/nginx/apps/komga.conf ]]; then
-        if ! grep -q 'auth_basic off;' /etc/nginx/apps/komga.conf; then
-            sed -i 's|auth_basic "[^"]*"; auth_basic_user_file [^;]*;|auth_basic off;|' /etc/nginx/apps/komga.conf
-            systemctl reload nginx
-        fi
+        nginx_drop_site_password komga
     elif grep -q '^  address: 127.0.0.1$' "$config"; then
         systemctl stop komga
         _rewrite_file "$(_get_master_username)" "$config" sed 's|^  address: 127.0.0.1$|  address: 0.0.0.0|' ||
