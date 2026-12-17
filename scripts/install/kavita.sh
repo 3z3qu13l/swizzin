@@ -49,6 +49,10 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 systemctl enable -q --now kavita >> "$log" 2>&1
+if ! _kavita_answers; then
+    echo_error "Kavita did not start (journalctl -u kavita)"
+    exit 1
+fi
 touch /install/.kavita.lock
 kavita_create_admin install
 

@@ -63,6 +63,10 @@ else
     echo_info "Medusa will run on port 8081"
 fi
 firststart_online medusa
+if ! wait_http http://127.0.0.1:8081/ 300; then
+    echo_error "Medusa did not start (journalctl -u medusa)"
+    exit 1
+fi
 
 echo_success "Medusa installed"
 touch /install/.medusa.lock

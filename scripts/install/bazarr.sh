@@ -225,6 +225,11 @@ _install
 _config
 _nginx
 _systemd
+# any answer: its first start turns config.ini into config.yaml
+if ! wait_http http://127.0.0.1:6767/ 300; then
+    echo_error "Bazarr did not start (journalctl -u bazarr)"
+    exit 1
+fi
 
 touch /install/.bazarr.lock
 

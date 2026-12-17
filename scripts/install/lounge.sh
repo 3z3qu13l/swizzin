@@ -64,8 +64,10 @@ WantedBy=multi-user.target
 EOSD
 
     systemctl enable -q --now lounge 2>&1 | tee -a $log
-
-    sleep 3
+    if ! _lounge_answers; then
+        echo_error "The Lounge did not start (journalctl -u lounge)"
+        exit 1
+    fi
     echo_progress_done "Lounge started"
 }
 

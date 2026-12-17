@@ -4,6 +4,8 @@
 #
 # Licensed under GNU General Public License v3.0 GPL-3 (in short)
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/jfago
 . /etc/swizzin/sources/functions/jfago
 
@@ -65,6 +67,10 @@ fi
 # Start the service
 echo_progress_start "Enabling and starting jfago"
 systemctl -q enable jfago --now
+if ! wait_http http://127.0.0.1:8056/ 300; then
+    echo_error "jfa-go did not start (journalctl -u jfago)"
+    exit 1
+fi
 echo_progress_done
 
 # This file is created after installation to prevent reinstalling. You will need to remove the app first which deletes this file.
