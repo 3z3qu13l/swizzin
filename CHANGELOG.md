@@ -60,6 +60,7 @@
 - `box install vsftpd` no longer lets vsftpd run on Debian's own config, plain FTP without TLS, between the package install and swizzin's config: the service is masked while apt installs it, and unmasked once `/etc/vsftpd.conf` is written, or when the install stops.
 - Ombi runs in its own `ombi` group instead of `nogroup`, which other services, Tautulli among them, share: they could read Ombi's databases in `/etc/Ombi`, which hold the Plex and *arr API keys. New installs, and `box upgrade ombi` once a new Ombi release is out, make the group (the account's primary group too, for an account from Ombi's old apt package) and give `/etc/Ombi` to it; when that fails, the upgrade stops before changing the service. Existing server, now: `getent group ombi || addgroup --system ombi`, `usermod -g ombi ombi`, `chgrp ombi /etc/Ombi`, `sed -i 's/^Group=nogroup$/Group=ombi/' /usr/local/lib/systemd/system/ombi.service`, then `systemctl daemon-reload && systemctl restart ombi`.
 - An unattended ZNC install (no terminal) stops with an error when it finds no master password, where it gave ZNC's admin an empty one.
+- Bazarr's config folder, which holds the Sonarr and Radarr API keys and its login hash, is private from its creation, where every account could read it until the end of the install.
 
 ### Fixed
 - `box upgrade calibre` restarts the Calibre content server, which kept running the old code.
