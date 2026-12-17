@@ -54,7 +54,7 @@ class XmlValueTest(unittest.TestCase):
 
 
 class MainTest(unittest.TestCase):
-    def run_main(self, argv: list, stdin: str) -> str:
+    def run_main(self, argv: list[str], stdin: str) -> str:
         out = io.StringIO()
         with mock.patch.object(sys, "stdin", io.StringIO(stdin)), mock.patch.object(sys, "stdout", out):
             swizxml.main(argv)

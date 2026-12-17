@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 SOURCE = Path(__file__).resolve().parents[2] / "sources" / "python" / "swizlogin.py"
@@ -63,7 +64,7 @@ class TmpDirTest(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def rows(self, db: Path, query: str) -> list:
+    def rows(self, db: Path, query: str) -> list[Any]:
         con = sqlite3.connect(db)
         try:
             return con.execute(query).fetchall()
@@ -253,7 +254,7 @@ class CalibrewebChangeTest(TmpDirTest):
         con.commit()
         con.close()
 
-    def passwords(self) -> list:
+    def passwords(self) -> list[Any]:
         con = sqlite3.connect(self.db)
         try:
             return con.execute("SELECT name, password FROM user ORDER BY name").fetchall()
@@ -320,7 +321,7 @@ class CalibrewebSetAdminTest(TmpDirTest):
         self.assertEqual(self.rows(db, "SELECT config_calibre_dir FROM settings"), [("/old",)])
 
 
-class FakeConfigObj(dict):
+class FakeConfigObj(dict[str, Any]):
     """The part of configobj's ConfigObj that configobj_login uses, kept as JSON in the file."""
 
     def __init__(self, path: str, encoding: str) -> None:
@@ -341,11 +342,12 @@ class ConfigobjTest(TmpDirTest):
         self.addCleanup(patcher.stop)
         self.ini = self.dir / "config.ini"
 
-    def write(self, conf: dict) -> None:
+    def write(self, conf: dict[str, Any]) -> None:
         self.ini.write_text(json.dumps(conf), encoding="utf-8")
 
-    def read(self) -> dict:
-        return json.loads(self.ini.read_text(encoding="utf-8"))
+    def read(self) -> dict[str, Any]:
+        conf: dict[str, Any] = json.loads(self.ini.read_text(encoding="utf-8"))
+        return conf
 
     def login(self, user: str, mode: str, password: str = "p4ss") -> None:
         swizlogin.configobj_login(str(self.ini), "misc", "username", "password", user, mode, password)
@@ -424,7 +426,7 @@ class ConfigobjBundledTest(TmpDirTest):
 
 
 class MainTest(unittest.TestCase):
-    def run_main(self, argv: list, stdin: bytes = b"") -> str:
+    def run_main(self, argv: list[str], stdin: bytes = b"") -> str:
         out = io.StringIO()
         with (
             mock.patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(stdin))),
