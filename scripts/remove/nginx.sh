@@ -653,6 +653,7 @@ fi
 if [[ -f /install/.flood.lock ]]; then
     #shellcheck source=sources/functions/flood
     . /etc/swizzin/sources/functions/flood
+    # shellcheck disable=SC2119 # its arguments are optional, none needed here
     flood_listen_no_nginx
 fi
 unset masterpass

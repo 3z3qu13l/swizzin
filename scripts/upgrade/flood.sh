@@ -19,6 +19,7 @@ if [[ ! -f /install/.nginx.lock ]]; then
     #shellcheck source=sources/functions/flood
     . /etc/swizzin/sources/functions/flood
     # opens Flood once every user has made their account
+    # shellcheck disable=SC2119 # its arguments are optional, none needed here
     flood_listen_no_nginx
 fi
 echo_success "Flood upgraded"

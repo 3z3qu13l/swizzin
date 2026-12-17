@@ -203,7 +203,9 @@ _os() {
 
 function _preparation() {
     echo_info "Preparing system"
+    # shellcheck disable=SC2119 # its arguments are optional, none needed here
     apt_update # Do this because sometimes the system install is so fresh it's got a good stam but it is "empty"
+    # shellcheck disable=SC2119 # its arguments are optional, none needed here
     apt_upgrade
 
     if ! bash /etc/swizzin/scripts/update/10-dependencies.sh; then

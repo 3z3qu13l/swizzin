@@ -34,6 +34,7 @@ chown jfago: /opt/jfago -R
 chmod 700 /opt/jfago
 
 # No config written here: jfa-go only opens its setup page when it writes its default config itself, at its first start
+# shellcheck disable=SC2119 # its arguments are optional, none needed here
 cat > /etc/systemd/system/jfago.service << EOF
 [Unit]
 Description=An account management system for Jellyfin.
