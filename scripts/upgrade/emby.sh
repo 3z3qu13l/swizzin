@@ -1,10 +1,19 @@
 #!/bin/bash
 # Simple tool to grab the latest release of emby
 
+if [[ ! -f /install/.emby.lock ]]; then
+    echo_error "Emby doesn't appear to be installed!"
+    exit 1
+fi
+
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 latest=$(github_latest_version MediaBrowser/Emby.Releases)
-current=$(dpkg-query -f='${Version}' --show emby-server)
+current=$(dpkg-query -f='${Version}' --show emby-server 2>> "$log")
+if [[ -z $current ]]; then
+    echo_error "The emby-server package is not installed: box remove emby, then box install emby"
+    exit 1
+fi
 if [[ -z $latest ]]; then
     echo_error "Failed to query GitHub for the latest Emby release"
     exit 1
