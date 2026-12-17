@@ -319,7 +319,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
   - `sources/functions/tests`:
     - `check_service <unit>` for the unit (for a template, its instance) to be enabled, so it starts again after a reboot, and active;
     - `require_nginx <name>` for an app only nginx serves: `check_nginx` skips without nginx, this fails;
-    - `local_url <port> <base>` for the local URL of an app with the base path read from its config;
+    - `local_base_url <port> <base>` for the local URL of an app with the base path read from its config;
     - `user_local_url <user> <port> <conf> <key>` for that URL with the base path read from a user's config;
     - `check_user_url <user> <port> <conf> <key>` to query a user's app at that URL;
     - `check_login_form <name> <url> <marker> [<curl option>...]` for an app that answers 200 with its login form at every URL (Webmin): the page asked without a login holds that piece of the form;

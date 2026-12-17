@@ -8,7 +8,7 @@ check_port "jellyfin" || BAD=true
 # its own login is the only one, nginx asks none. Answered without one only while its first-run wizard is open. Its
 # certificate is self-signed
 base=$(xml_value BaseUrl 2> /dev/null < /etc/jellyfin/network.xml)
-url=$(local_url 8920 "$base")
+url=$(local_base_url 8920 "$base")
 check_login_asked "Jellyfin" "https${url#http}System/Info" 401 -k || BAD=true
 check_nginx --open "jellyfin" || BAD=true
 

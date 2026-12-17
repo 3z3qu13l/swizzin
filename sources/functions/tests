@@ -209,9 +209,9 @@ _unit_answers() {
     [[ $(curl -sk --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' http://127.0.0.1:"$port"/) != 000 ]]
 }
 
-# local_url <port> <base>: prints http://127.0.0.1:<port>/<base>/, the base path as read from the app's config (quotes
-# and slashes trimmed; left out unless it is a plain path)
-local_url() {
+# local_base_url <port> <base>: prints http://127.0.0.1:<port>/<base>/, the base path as read from the app's config
+# (quotes and slashes trimmed; left out unless it is a plain path). Not utils' local_url, which takes a scheme and host
+local_base_url() {
     local base=${2//[\'\"]/}
     base=${base#/}
     base=${base%/}
@@ -219,12 +219,12 @@ local_url() {
     echo "http://127.0.0.1:${1}/${base:+$base/}"
 }
 
-# user_local_url <user> <port> <conf> <key>: prints the local_url of a user's app, the base path read as the user from
+# user_local_url <user> <port> <conf> <key>: prints the local_base_url of a user's app, the base path read as the user from
 # the line <key> = "..." of its config
 user_local_url() {
     local base
     base=$(_as_user "$1" timeout 5 sed -nE "s/^$4[[:space:]]*=[[:space:]]*\"([^\"]*)\".*/\1/p" "$3" 2> /dev/null | head -1)
-    local_url "$2" "$base"
+    local_base_url "$2" "$base"
 }
 
 # check_user_url <user> <port> <conf> <key>: fails unless the user's app answers, with their login, at its
@@ -268,7 +268,7 @@ check_login_asked() {
 check_sickbeard_login() {
     local root
     root=$(cd / && runuser -u "$(stat -c %U "/opt/$1")" -- sed -n 's/^[[:space:]]*web_root = //p' "/opt/$1/config.ini" 2> /dev/null | head -1)
-    check_login_asked "${1^}" "$(local_url 8081 "$root")home/" login
+    check_login_asked "${1^}" "$(local_base_url 8081 "$root")home/" login
 }
 
 # check_login_form <name> <url> <marker> [<curl option>...]: fails unless the page at this local URL, asked as nobody

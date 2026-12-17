@@ -10,7 +10,7 @@ check_port_curl "$(sportarr_port)" || BAD=true
 # its API, which nginx opens without the site password, takes its API key or login only. At its UrlBase: /sportarr
 # behind nginx, none without
 base=$(_as_user "$(_get_master_username)" cat "$(_sportarr_datadir)/config.xml" 2> /dev/null | xml_value UrlBase 2> /dev/null)
-check_login_asked "Sportarr" "$(local_url "$(sportarr_port)" "$base")api/v1/system/status" || BAD=true
+check_login_asked "Sportarr" "$(local_base_url "$(sportarr_port)" "$base")api/v1/system/status" || BAD=true
 check_nginx "sportarr" || BAD=true
 
 evaluate_bad "sportarr"
