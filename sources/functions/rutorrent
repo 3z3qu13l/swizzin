@@ -5,6 +5,8 @@
 
 # root's only: the users' profiles (settings, share links) box remove kept for the next install
 rutorrent_kept=/root/rutorrent-profiles.kept
+# the Referer nginx gives ruTorrent's PHP (rutorrent_nginx_referer)
+rutorrent_referer_map=/etc/nginx/conf.d/swizzin.rutorrent-referer.conf
 
 function rutorrent_install() {
     # php-sqlite3: the geoip plugin keeps the comments users write on peers in an SQLite file
@@ -160,7 +162,7 @@ function rutorrent_config_php() {
 
 	$locale = "UTF8";
 
-	$enableCSRFCheck = false;		// If true then Origin and Referer will be checked
+	$enableCSRFCheck = true;		// If true then Origin and Referer will be checked
 	$enabledOrigins = array();		// List of enabled domains for CSRF check (only hostnames, without protocols, port etc.).
 					            	// If empty, then will retrieve domain from HTTP_HOST / HTTP_X_FORWARDED_HOST
 RUC
@@ -1194,6 +1196,40 @@ function rutorrent_nginx_deny() {
     deny all;
   }
 EOF
+}
+
+# rutorrent_nginx_referer: ruTorrent's CSRF check refuses a POST with neither Origin nor Referer naming its host, which
+# is what API clients send (the *arr apps, autobrr, qui, phone apps). nginx gives PHP the site itself as Referer for a
+# request that has neither; a browser always sends an Origin with a cross-site POST ("null" without referrer), so
+# that one stays refused. Writes the map in conf.d and its line in /rutorrent's PHP location, kept when there; puts
+# both back and fails, with a warning, when nginx refuses them
+function rutorrent_nginx_referer() {
+    local f=/etc/nginx/apps/rutorrent.conf m=$rutorrent_referer_map map bak
+    # shellcheck disable=SC2016 # nginx's variables, written as they are
+    local line='fastcgi_param HTTP_REFERER $swizzin_rt_referer if_not_empty;'
+    map=$(
+        cat << 'EOF'
+# Written by swizzin: the Referer ruTorrent's PHP gets, the site itself for a request without Origin or Referer
+map "$http_origin$http_referer" $swizzin_rt_referer {
+  "" "https://$host/";
+  default $http_referer;
+}
+EOF
+    )
+    [[ -f $f ]] || return 1
+    [[ $(cat "$m" 2> /dev/null) == "$map" ]] && grep -qF "$line" "$f" && return 0
+    bak=$(mktemp) || return 1
+    cp -p "$f" "$bak"
+    printf '%s\n' "$map" > "$m"
+    grep -qF "$line" "$f" || sed -i -E "s/^(\s*)include fastcgi_params;/&\n\1${line}/" "$f"
+    if grep -qF "$line" "$f" && nginx -t >> "$log" 2>&1; then
+        rm -f "$bak"
+        return 0
+    fi
+    cat "$bak" > "$f"
+    rm -f "$bak" "$m"
+    echo_warn "nginx refused the Referer it gives ruTorrent's PHP for API clients, see $log"
+    return 1
 }
 
 # Written for the PHP pool of every app: rutorrent_setup moves it to ruTorrent's once that one answers

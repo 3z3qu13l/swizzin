@@ -15,7 +15,7 @@ rutorrent_profiles_unmount || {
     exit 1
 }
 rm -f /install/.rutorrent.nosymfollow.failed /install/.rutorrent.nginx-php.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign /install/.rutorrent.nginx-media.failed
-rm -rf /etc/nginx/apps/rutorrent.conf
+rm -rf /etc/nginx/apps/rutorrent.conf "$rutorrent_referer_map"
 nginx_reload
 # the users' settings and share links stay unless the master asks; RUTORRENT_PURGE=yes answers without a question
 rutorrent_keep_profiles

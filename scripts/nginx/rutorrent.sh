@@ -29,6 +29,7 @@ if [[ ! -f /install/.rutorrent.lock ]]; then
     restart_php_fpm
 fi
 rutorrent_nginx_config
+rutorrent_nginx_referer
 rutorrent_user_config
 
 rutorrent_setup
