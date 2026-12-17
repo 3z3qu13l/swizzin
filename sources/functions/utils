@@ -198,8 +198,10 @@ function release_digest_ok() {
     }
 }
 
-# nginx_reload: reloads nginx when it is installed, output to $log
+# nginx_reload: reloads nginx when it is installed, output to $log; nothing while SWIZZIN_NGINX_BATCH is set
 function nginx_reload() {
+    # box install or upgrade nginx is rewriting every app's conf: a reload now could serve some unprotected
+    [[ -n $SWIZZIN_NGINX_BATCH ]] && return 0
     if [[ -f /install/.nginx.lock ]]; then
         systemctl reload nginx >> "$log" 2>&1
     fi
