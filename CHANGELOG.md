@@ -167,6 +167,7 @@
 - `box update` runs every update script even when one fails, lists the failed ones and exits non-zero; `box upgrade` still upgrades the app. The ZNC certificate step only warns, as vsftpd's does: on a server where it found no certificate, it stopped every `box update` and `box upgrade`.
 - Only one box command that changes the server runs at a time: two `box chpasswd` could lose one change of `/etc/htpasswd`, and a command during `box update` ran scripts being replaced. Another one says "Waiting for another box command to finish...", waits up to 30 minutes, then fails with a message. `status`, `logs`, `list`, `help` and `test` never wait.
 - `box deluser` no longer kills the processes of other accounts that have the deleted user's home open, a root shell sitting there included.
+- `setup.sh` checks the release and the architecture before changing anything on the server, instead of after running apt and cloning swizzin.
 
 ### Changed
 - CI: GitHub Actions, pre-commit and its hooks are pinned to fixed commits; Python formatting is checked with ruff format, and Python types with mypy in strict mode (`mypy.ini`). shellcheck's optional `which` and "quote safe variables" checks now run in editors: their names were misspelled, so shellcheck skipped them.
