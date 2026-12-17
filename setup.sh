@@ -22,6 +22,7 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 # checked before anything changes on the server (apt, the clone of swizzin)
+# shellcheck disable=SC1091 # /etc/os-release is the server's file, not in the repo
 os=$(. /etc/os-release && echo "$ID $VERSION_CODENAME")
 if [[ ! $os =~ ^(debian (bookworm|trixie)|ubuntu (noble|resolute))$ ]]; then
     echo "This release ($os) is not supported: swizzin runs on Debian 12 or 13 and Ubuntu 24.04 or 26.04"
@@ -308,14 +309,17 @@ function _check_results() {
         fi
     fi
     if grep -qs rtorrent "$results"; then
+        #shellcheck source=sources/functions/rtorrent
         . /etc/swizzin/sources/functions/rtorrent
         whiptail_rtorrent
     fi
     if grep -qs deluge "$results"; then
+        #shellcheck source=sources/functions/deluge
         . /etc/swizzin/sources/functions/deluge
         whiptail_deluge
     fi
     if grep -qs qbittorrent "$results"; then
+        #shellcheck source=sources/functions/qbittorrent
         . /etc/swizzin/sources/functions/qbittorrent
         whiptail_qbittorrent
     fi

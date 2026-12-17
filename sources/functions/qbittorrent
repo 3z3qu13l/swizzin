@@ -3,6 +3,7 @@
 
 function whiptail_qbittorrent() {
     if [[ -z $QBITTORRENT_VERSION ]]; then
+        #shellcheck source=sources/functions/apt
         . /etc/swizzin/sources/functions/apt
         releases=$(timeout 60 git ls-remote -t --refs https://github.com/qbittorrent/qBittorrent.git | awk '{sub("refs/tags/release-", ""); print $2 }' | grep -v -e "beta" -e "rc" | sort -Vr)
 

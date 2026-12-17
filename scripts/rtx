@@ -8,12 +8,14 @@ function _check_for_rutorrent() {
     fi
 }
 
+#shellcheck source=sources/globals.sh
 . /etc/swizzin/sources/globals.sh
 if [[ $1 =~ ^(help|-h|--help)$ ]]; then
     echo "Usage: rtx [ install-plugin | remove-plugin | install-theme | remove-theme ] [ name ... ]"
     echo "Installs or removes ruTorrent plugins and themes; without a subcommand it opens a menu. Short forms: itp, rmp, itt, rmt"
     exit 0
 fi
+#shellcheck source=sources/functions/rutorrent
 . /etc/swizzin/sources/functions/rutorrent
 _check_for_rutorrent
 # git runs as root on ruTorrent's clone below: only once it is root's

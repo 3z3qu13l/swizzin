@@ -3,6 +3,7 @@
 if [ -f /install/.transmission.lock ]; then
     # Ubuntu 26.04+: the AppArmor profile blocks every user's folders
     if [[ -f /etc/apparmor.d/transmission ]]; then
+        #shellcheck source=sources/functions/transmission
         . /etc/swizzin/sources/functions/transmission
         readarray -t users < <(_get_user_list)
         dirs=()

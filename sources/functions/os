@@ -7,6 +7,7 @@
 # - `ubuntu`
 # - `debian`
 _os_distro() {
+    # shellcheck disable=SC1091 # /etc/os-release is the server's file, not in the repo
     source /etc/os-release
     printf '%s' "$ID"
 }
@@ -20,6 +21,7 @@ export -f _os_distro
 # - `noble`
 # - `resolute`
 _os_codename() {
+    # shellcheck disable=SC1091 # /etc/os-release is the server's file, not in the repo
     source /etc/os-release
     printf '%s' "$VERSION_CODENAME"
 }
