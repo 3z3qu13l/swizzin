@@ -164,10 +164,11 @@ function servarr_login_on() {
 
 # servarr_nginx_config <app> <port> <ssl port> <branch> <log level>: behind nginx, makes an *arr app swizzin
 # installed (lidarr, prowlarr, radarr, sonarr) answer on 127.0.0.1:<port> under /<app>, with an API key and a
-# login: the master's (Forms), the one nginx asks, unless one is already on. config.xml is rewritten
-# from these values only when one of them is wrong (UrlBase with or without slashes), the app restarted once if it ran
+# login: the master's (Forms), the one nginx asks, unless one is already on. When one of these is wrong (UrlBase with or
+# without slashes), only the keys swizzin enforces are replaced in config.xml (<branch> and <log level> only when
+# missing), the app restarted once if it ran
 function servarr_nginx_config() {
-    local app=$1 port=$2 master xml apikey base auth active pass stopped="" config branch loglevel
+    local app=$1 port=$2 master xml apikey base auth active pass stopped="" config branch loglevel keys file lines
     master=$(_get_master_username)
     xml=$(servarr_config "$app")
     apikey=$(xml_value ApiKey <<< "$xml")
@@ -197,22 +198,39 @@ function servarr_nginx_config() {
         [[ $(xml_value AuthenticationRequired <<< "$xml") == Enabled ]]; then
         return 0
     fi
-    # the admin's choices in Settings > General stay
+    # only the keys swizzin enforces are replaced: the admin's other settings (instance name, PostgreSQL...) stay
+    config=("<UpdateMechanism>BuiltIn</UpdateMechanism>" "<BindAddress>127.0.0.1</BindAddress>" "<Port>$port</Port>"
+        "<SslPort>$3</SslPort>" "<EnableSsl>False</EnableSsl>" "<LaunchBrowser>False</LaunchBrowser>"
+        "<ApiKey>${apikey}</ApiKey>" "<AuthenticationMethod>${auth}</AuthenticationMethod>"
+        "<AuthenticationRequired>Enabled</AuthenticationRequired>" "<UrlBase>$app</UrlBase>")
+    keys="UpdateMechanism|BindAddress|Port|SslPort|EnableSsl|LaunchBrowser|ApiKey|AuthenticationMethod|AuthenticationRequired|UrlBase"
     branch=$(xml_value Branch <<< "$xml")
     loglevel=$(xml_value LogLevel <<< "$xml")
-    [[ $branch =~ ^[A-Za-z0-9._-]+$ ]] || branch=$4
-    [[ $loglevel =~ ^[a-z]+$ ]] || loglevel=$5
-    config=("<Config>" "  <LogLevel>${loglevel}</LogLevel>" "  <UpdateMechanism>BuiltIn</UpdateMechanism>"
-        "  <BindAddress>127.0.0.1</BindAddress>" "  <Port>$port</Port>" "  <SslPort>$3</SslPort>"
-        "  <EnableSsl>False</EnableSsl>" "  <LaunchBrowser>False</LaunchBrowser>" "  <ApiKey>${apikey}</ApiKey>"
-        "  <AuthenticationMethod>${auth}</AuthenticationMethod>")
-    config+=("  <AuthenticationRequired>Enabled</AuthenticationRequired>" "  <UrlBase>$app</UrlBase>" "  <Branch>${branch}</Branch>" "</Config>")
+    if [[ ! $branch =~ ^[A-Za-z0-9._-]+$ ]]; then
+        config+=("<Branch>$4</Branch>")
+        keys+="|Branch"
+    fi
+    if [[ ! $loglevel =~ ^[a-z]+$ ]]; then
+        config+=("<LogLevel>$5</LogLevel>")
+        keys+="|LogLevel"
+    fi
     if [[ -z $stopped && $active == active ]]; then
         echo_log_only "Stopping $app"
         systemctl stop -q "$app"
     fi
-    # as the master: root would follow a link planted in place of config.xml
-    printf '%s\n' "${config[@]}" | _as_user "$master" tee "/home/${master}/.config/${app^}/config.xml" > /dev/null
+    file="/home/${master}/.config/${app^}/config.xml"
+    lines=$(printf '  %s\n' "${config[@]}")
+    if [[ -z $xml ]]; then
+        printf '<Config>\n%s\n</Config>\n' "$lines" | _write_user_file "$master" "$file"
+    else
+        # the app writes one element per line; an empty value as <Key />
+        SWIZ_KEYS=$keys SWIZ_LINES=$lines _rewrite_file "$master" "$file" awk '
+            $0 ~ "^[[:space:]]*<(" ENVIRON["SWIZ_KEYS"] ")[[:space:]>/]" { next }
+            /^[[:space:]]*<\/Config>/ && !done { print ENVIRON["SWIZ_LINES"]; done = 1 }
+            { print }
+            END { if (!done) exit 1 }' ||
+            echo_warn "${app^}'s config.xml could not be updated for nginx (no </Config> line?): set its URL base to /${app} and its address to 127.0.0.1 in its Settings > General"
+    fi
     if [[ $active == active ]]; then
         systemctl start -q "$app"
     fi
