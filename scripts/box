@@ -240,9 +240,15 @@ We URGE you to migrate to a supported release if/while you still have the chance
     #shellcheck source=sources/globals.sh
     . /etc/swizzin/sources/globals.sh
 
+    # every script runs: one that fails (an app's certificate) must not hold back the others
+    local f failed=()
     for f in /etc/swizzin/scripts/update/*; do
-        bash "$f" || exit 1
+        bash "$f" || failed+=("${f##*/}")
     done
+    if ((${#failed[@]})); then
+        echo_error "These update scripts failed: ${failed[*]}"
+        return 1
+    fi
 }
 
 function _upgrade() {
@@ -1417,7 +1423,7 @@ case "$1" in
         exit $?
         ;;
     "update")
-        _update "$2"
+        _update "$2" || box_rc=1
         ;;
     "upgrade")
         if [[ $2 = "--dev" ]]; then
@@ -1428,7 +1434,7 @@ case "$1" in
             echo_error "You must choose at least one package to update."
             exit 1
         fi
-        _update $dev
+        _update $dev || box_rc=1
         _upgrade "$@" || box_rc=1
         ;;
     "list")
