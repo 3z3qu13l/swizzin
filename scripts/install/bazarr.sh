@@ -203,7 +203,6 @@ RestartSec=5
 SuccessExitStatus=156
 Type=simple
 ExecStart=/opt/.venv/bazarr/bin/python3 /opt/bazarr/bazarr.py
-WorkingDirectory=/opt/bazarr
 KillSignal=SIGINT
 TimeoutStopSec=20
 SyslogIdentifier=bazarr.${user}

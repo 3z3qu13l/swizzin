@@ -83,4 +83,3 @@ if [[ -f /install/.nginx.lock ]]; then
 else
     echo_warn "Finish jfa-go's setup now on http://<your server>:8056: until then anyone who reaches that port can configure jfa-go"
 fi
-exit

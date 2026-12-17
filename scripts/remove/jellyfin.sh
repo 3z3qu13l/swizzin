@@ -44,5 +44,3 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 #
 rm_if_exists /install/.jellyfin.lock
-#
-exit
