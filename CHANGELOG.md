@@ -194,6 +194,7 @@
 - The install and remove menus of a bare `box` go through `box install` and `box remove`, with their checks (the list of failures, the removal check, `apt autoremove`).
 - Dropped the unused `tcl`, `tcl-dev` and `dirmngr` dependencies (gnupg still brings dirmngr), the permission flip of the bash completion file at every `box update`, and the QuickBox-era banner of `box install quota`, which now asks one question.
 - `setup.sh` takes the master's password from `BOX_PASSWORD=<password> bash setup.sh …`, as `box adduser` does. `--pass` still works, with a warning: every account can read it in the process list during the install. The password is no longer printed back.
+- `box --help` works, `box help` shows the `it` and `rm` short forms and the `rtx` subcommands, and `rtx help` prints its usage.
 
 ### Removed
 - The `box update` steps for an Ombi installed from its apt repository (the move to its GitHub release on Debian 13, the fix of a half-configured Ombi 4.53 package), and the apt branches of `box upgrade ombi` and `box remove ombi`. An Ombi installed from apt on Debian 12 or Ubuntu by an earlier version is no longer handled by box: as root, `cp -a /etc/Ombi /root/Ombi-data`, `apt purge ombi`, `rm -f /etc/apt/sources.list.d/ombi.list /usr/share/keyrings/ombi-archive-keyring.gpg`, put `/root/Ombi-data` back as `/etc/Ombi` if the purge deleted it, then `box upgrade ombi` and `systemctl enable --now ombi` (#333).

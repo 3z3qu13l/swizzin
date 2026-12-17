@@ -373,18 +373,19 @@ function _help() {
     echo -e "\t$(basename "$0") status [ --refresh ]"
     echo -e "\t$(basename "$0") logs ${bold}pkg${normal} [ ${bold}username${normal} ] [ -f ] [ -n ${bold}lines${normal} ]"
     echo -e "\t$(basename $0) update [ --dev ]"
-    echo -e "\t$(basename $0) [ list | rtx | uninstall ]"
+    echo -e "\t$(basename "$0") rtx [ install-plugin | remove-plugin | install-theme | remove-theme ] [ ${bold}name${normal} ... ]"
+    echo -e "\t$(basename $0) [ list | uninstall ]"
     echo
     echo -e "Note: install, remove, upgrade and test take package names. List and update take none\n" | fmt --goal=66 --tagged-paragraph
     echo -e "Add --test to install, remove, upgrade, update or adduser to run box test on every installed package once it is done (a /etc/swizzin/.test.lock file does it after every command)\n" | fmt --goal=66 --tagged-paragraph
     echo
     printf "${sgformat}" "install"
     echo -e "The install function requires at least one package name as an argument but will accept multiples" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
-    echo -e "               Example: box install quassel syncthing znc" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "               Example: box install quassel syncthing znc (or box it)" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "remove"
     echo -e "The remove function requires at least one package name as an argument but will accept multiples" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
-    echo -e "               Example: box remove quassel syncthing znc" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "               Example: box remove quassel syncthing znc (or box rm)" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "upgrade"
     echo -e "Runs box update first (with --dev: without git), then the associated upgrade script." | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
@@ -433,7 +434,8 @@ function _help() {
     echo -e "One screen on the server: swizzin's version, each installed package's service, restarts, address, version and last box test, disk, memory and failed services, then the problems found. Exits 0 without a problem, 1 with one, 2 when it cannot read the state. --refresh checks GitHub again for the latest versions, kept 6 hours" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "rtx"
-    echo -e "Installs or removes ruTorrent plugins and themes" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "Installs or removes ruTorrent plugins and themes; without a subcommand it opens a menu. Short forms: itp, rmp, itt, rmt" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "               Example: box rtx install-theme Oblivion" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "uninstall"
     echo -e "Removes every installed package, nginx last, then swizzin itself. The users, their homes and the packages swizzin installs for itself stay" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
@@ -1395,7 +1397,7 @@ case "$1" in
         _function
         exit 0
         ;;
-    "help" | "-h")
+    "help" | "-h" | "--help")
         _help "$0"
         exit 0
         ;;
