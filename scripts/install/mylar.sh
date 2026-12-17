@@ -53,7 +53,7 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_progress_done
     echo_info "Mylar is now running on /mylar"
 else
-    echo_info "Mylar is now running on port ${http_port}"
+    echo_warn_open Mylar "http://<your server>:${http_port}"
 fi
 
 echo_progress_start "Installing systemd service"

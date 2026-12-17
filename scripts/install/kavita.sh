@@ -60,5 +60,6 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_success "Kavita installed, on /kavita/"
 else
     echo_success "Kavita installed, on port ${port}"
+    echo_warn_open Kavita "http://<your server>:${port}"
 fi
 echo_info "Add your libraries in Kavita's settings: folders under /home/${user} work"

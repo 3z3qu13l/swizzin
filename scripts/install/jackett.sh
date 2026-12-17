@@ -142,7 +142,7 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx >> $log 2>&1
     echo_progress_done "Nginx configured"
 else
-    echo_info "Jackett will run on port 9117"
+    echo_warn_open Jackett "http://<your server>:9117"
 fi
 
 systemctl enable -q --now jackett@${username} 2>&1 | tee -a $log

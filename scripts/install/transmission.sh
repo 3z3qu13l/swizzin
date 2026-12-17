@@ -199,7 +199,7 @@ EOF
     }
     echo_progress_done "Config created"
     if [[ ! -f /install/.nginx.lock ]]; then
-        echo_info "Transmission RPC port for ${bold}${user} = ${rpc_port}"
+        echo_warn_open "Transmission of ${user}" "http://<your server>:${rpc_port}"
     fi
 }
 

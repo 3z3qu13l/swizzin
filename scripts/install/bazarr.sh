@@ -187,7 +187,7 @@ _nginx() {
         echo_progress_done "nginx configured"
         echo_warn "If the bazarr wizard comes up, ensure that baseurl is set to: /bazarr/"
     else
-        echo_info "Bazarr will run on port 6767"
+        echo_warn_open Bazarr "http://<your server>:6767"
     fi
 }
 

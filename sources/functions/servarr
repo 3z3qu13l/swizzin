@@ -331,7 +331,7 @@ EOF
         systemctl reload nginx
         echo_progress_done "Nginx configured"
     else
-        echo_info "${app^} will run on port ${servarr_port}"
+        echo_warn_open "${app^}" "http://<your server>:${servarr_port}"
         # on every address without nginx: its own login, the master's, is the only one
         servarr_login_on "$app" "$user" "$(_get_user_password "$user")" ||
             echo_warn "${app^} has no login of its own (see $log): anyone reaching port ${servarr_port} can use it. Set one in its Settings > General"

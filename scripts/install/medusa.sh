@@ -60,7 +60,7 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx
     echo_progress_done
 else
-    echo_info "Medusa will run on port 8081"
+    echo_warn_open Medusa "http://<your server>:8081"
 fi
 firststart_online medusa
 if ! wait_http http://127.0.0.1:8081/ 300; then
