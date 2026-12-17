@@ -5,7 +5,8 @@
 
 check_service "znc" || BAD=true
 
-port=$(cat /home/znc/.znc/configs/znc.conf | grep -i "Port =" | awk '{print $3}')
+# the first listener only: a config can have several
+port=$(grep -i -m1 "Port =" /home/znc/.znc/configs/znc.conf | awk '{print $3}')
 check_port "$port" || BAD=true
 
 evaluate_bad "znc"
