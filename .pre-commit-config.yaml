@@ -24,6 +24,11 @@ repos:
     hooks:
       - id: ruff-check
       - id: ruff-format
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: 43728187883193f21b390f1d150b9e4c032f167a # frozen: v2.5.0
+    hooks:
+      - id: mypy
+        files: ^(sources|tests)/python/
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
     hooks:

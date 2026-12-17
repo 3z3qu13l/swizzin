@@ -71,7 +71,7 @@ We are a 4-space gang. Please make sure to run your code through `shfmt` with th
 ### Before pushing
 Run `pre-commit run --all-files` before every `git push`, not only before opening the PR, and after every fix commit.
 
-- It is the command the `lint` workflow runs, with the versions pinned in `.pre-commit-config.yaml`: shfmt, shellcheck following the files a script sources (`external-sources=true` in `.shellcheckrc`), ruff (lint and format) and the shebang check. The workflow also runs `python3 -m unittest discover -s tests/python`: run it too when `sources/python` or `tests/python` changes.
+- It is the command the `lint` workflow runs, with the versions pinned in `.pre-commit-config.yaml`: shfmt, shellcheck following the files a script sources (`external-sources=true` in `.shellcheckrc`), ruff (lint and format), mypy (Python types, strict, `mypy.ini`) and the shebang check. The workflow also runs `python3 -m unittest discover -s tests/python`: run it too when `sources/python` or `tests/python` changes.
 - Commit first: it checks the files git tracks as they are on disk. An uncommitted change is not what the CI will see, and a new file not yet added is not checked at all.
 - It checks every file, not only the ones your branch changed: a change in one file can break the check of another that sources it (a function defined twice, a helper sourced after its first use), and a change to `.shellcheckrc` reaches them all.
 - `bash -n` and `shfmt` alone do not replace it: they miss what shellcheck reports.
@@ -245,7 +245,7 @@ Bash calls the programs; whatever has to parse a structured file or compute a ha
 - `swizaccounts.py`: the account names of an app's SQLite database (autobrr, qui), for `box test`.
 - `swizxml.py`: one value of an XML document (`config.xml`, Plex's `Preferences.xml`), through `xml_value <tag>|@<attribute> < file`. JSON stays with `jq`.
 
-`sources/functions/swizpy` (sourced by `globals.sh`) runs them: `swizpy <module> [args]` as root, and as an app's account `code=$(swizpy_code swizlogin) || return 1` then `runuser -u <user> -- python3 -I -c "$code" ...`, since that account cannot read `/etc/swizzin`. Modules use the standard library only and run on Python 3.11 or newer (Debian 12's; an app's venv, made from the system Python, may run them), with type hints. Each module has tests in `tests/python` (`python3 -m unittest discover -s tests/python`, run by the CI), and `ruff check` and `ruff format` run in pre-commit (`ruff.toml`).
+`sources/functions/swizpy` (sourced by `globals.sh`) runs them: `swizpy <module> [args]` as root, and as an app's account `code=$(swizpy_code swizlogin) || return 1` then `runuser -u <user> -- python3 -I -c "$code" ...`, since that account cannot read `/etc/swizzin`. Modules use the standard library only and run on Python 3.11 or newer (Debian 12's; an app's venv, made from the system Python, may run them), with type hints. Each module has tests in `tests/python` (`python3 -m unittest discover -s tests/python`, run by the CI), `ruff check` and `ruff format` run in pre-commit (`ruff.toml`), and so does mypy in strict mode (`mypy.ini`): every function, tests included, is fully annotated.
 
 ## Service files
 Please include service files for application management. Use the `%i` feature for multi-user applications, avoid for single-instance applications.
