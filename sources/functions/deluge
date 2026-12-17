@@ -74,6 +74,8 @@ function build_libtorrent_deluge() {
     # Without this, --as-needed can drop -lzstd and deluged fails at import: undefined symbol ZSTD_initCStream
     echo "using gcc : : : <cflags>\"-O3 -march=native -std=c++17\" <cxxflags>\"-O3 -march=native -std=c++17\" <linkflags>\"-Wl,--no-as-needed -lzstd${jitterentropy} -Wl,--as-needed\" ;" > /root/user-config.jam
     echo "using python : ${pythonmajor} : /usr/bin/${pythonver} : /usr/include/python${pythonmajor} : /usr/lib/python${pythonmajor} ;" >> /root/user-config.jam
+    # read by b2 from root's home: deleted when the script ends
+    tmp_cleanup_add /root/user-config.jam
 
     libtorrent_clone
 

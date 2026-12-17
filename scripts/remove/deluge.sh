@@ -15,6 +15,8 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/deluge
 . /etc/swizzin/sources/functions/deluge
+#shellcheck source=sources/functions/libtorrent
+. /etc/swizzin/sources/functions/libtorrent
 
 readarray -t users < <(_get_user_list)
 # the users' torrents, labels and settings stay unless the master asks; DELUGE_PURGE=yes answers without a question.
@@ -40,6 +42,7 @@ check_installed python3-libtorrent && apt_remove python3-libtorrent
 if [[ ! -f /install/.qbittorrent.lock ]]; then
     apt_remove --purge '^libtorrent-rasterbar*'
 fi
+libtorrent_remove_leftovers qbittorrent deluge-common python3-libtorrent
 
 rm -f /etc/nginx/apps/deluge.conf > /dev/null 2>&1
 served=$(_served_rel /etc/nginx/apps/dindex.conf torrents/deluge)
