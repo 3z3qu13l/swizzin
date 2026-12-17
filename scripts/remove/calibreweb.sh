@@ -34,8 +34,9 @@ fi
 
 if library=$(swizdb get calibre/library_path) && library=$(readlink -f -- "$library") && [[ -d $library ]]; then
     # the books calibre-web added would stay owned by its uid, for the next account to get it. First, so
-    # _media_acl_drop, run as the owner, reaches them too
-    chown -R --from=calibreweb "$(stat -c %U "$library")": "$library"
+    # _media_acl_drop, run as the owner, reaches them too. The library's owner can change it while root walks it:
+    # find never follows a link, and -execdir names each file from its own folder, never through a path it could swap
+    find "$library" -user calibreweb -execdir chown -h "$(stat -c %U "$library")": {} + 2>> "$log"
     _media_acl_drop calibreweb "$library" >> "$log" 2>&1
 fi
 _media_access_drop calibreweb >> "$log" 2>&1
