@@ -207,6 +207,7 @@
 - `setup.sh` takes the master's password from `BOX_PASSWORD=<password> bash setup.sh …`, as `box adduser` does. `--pass` still works, with a warning: every account can read it in the process list during the install. The password is no longer printed back.
 - `box --help` works, `box help` shows the `it` and `rm` short forms and the `rtx` subcommands, and `rtx help` prints its usage.
 - `box chpasswd` no longer sets Superstation's password, which is now its own.
+- `box upgrade komga` puts the new release in place through `release_swap`, like the other apps: the last version's database copies now stay next to them (`database.sqlite.<version>.bak` and `tasks.sqlite.<version>.bak` in `~/.config/komga`), where a successful upgrade deleted them; its task queue is now backed up and put back too.
 
 ### Removed
 - The `box update` steps for an Ombi installed from its apt repository (the move to its GitHub release on Debian 13, the fix of a half-configured Ombi 4.53 package), and the apt branches of `box upgrade ombi` and `box remove ombi`. An Ombi installed from apt on Debian 12 or Ubuntu by an earlier version is no longer handled by box: as root, `cp -a /etc/Ombi /root/Ombi-data`, `apt purge ombi`, `rm -f /etc/apt/sources.list.d/ombi.list /usr/share/keyrings/ombi-archive-keyring.gpg`, put `/root/Ombi-data` back as `/etc/Ombi` if the purge deleted it, then `box upgrade ombi` and `systemctl enable --now ombi` (#333).
