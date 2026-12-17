@@ -159,7 +159,8 @@ function password_check() {
     if [ "$SKIPCRACKLIB" != "true" ]; then
         echo_progress_start "Checking password strength"
         result=$(cracklib-check <<< "$pass")
-        if ! grep -q OK <<< "$result"; then
+        # the end of the line only: the password, at its start, could itself contain OK
+        if [[ $result != *": OK" ]]; then
             crackreason=$(echo "$result" | cut -d':' -f2)
             if _no_terminal; then
                 echo_error "Password did not pass cracklib check. Reason: \"${crackreason/ /}\""
