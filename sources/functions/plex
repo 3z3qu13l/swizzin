@@ -6,22 +6,25 @@ function getPref() {
     xml_value "@$1" < "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml"
 }
 
+# setPref <key> <value>: sets a setting of Preferences.xml, empty or missing before. Plex must be stopped: it writes
+# the file back when it stops. Fails, the file unchanged, when it could not be set
 function setPref() {
     local key="$1" value="$2" add='' new
     local prefs="/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml"
 
-    grep -q "${key}" "$prefs" || add=1
+    grep -q " ${key}=\"" "$prefs" || add=1
     # the value (the plex.tv token) reaches awk through the environment, out of the process list
     new=$(SWIZ_VALUE=$value awk -v k="$key" -v add="$add" '{
         v = ENVIRON["SWIZ_VALUE"]
-        if (add) {
+        if (add && !done) {
             i = index($0, "<Preferences ")
-            if (i) $0 = substr($0, 1, i + 12) k "=\"" v "\" " substr($0, i + 13)
-        } else if (match($0, k "=\"[^\"]+\"")) {
-            $0 = substr($0, 1, RSTART - 1) k "=\"" v "\"" substr($0, RSTART + RLENGTH)
+            if (i) { $0 = substr($0, 1, i + 12) k "=\"" v "\" " substr($0, i + 13); done = 1 }
+        } else if (!add && !done && match($0, " " k "=\"[^\"]*\"")) {
+            $0 = substr($0, 1, RSTART) k "=\"" v "\"" substr($0, RSTART + RLENGTH); done = 1
         }
         print
-    }' "$prefs") && printf '%s\n' "$new" > "$prefs"
+    }
+    END { exit !done }' "$prefs") && printf '%s\n' "$new" > "$prefs"
 }
 
 # plex_wait_prefs: waits up to a minute for Preferences.xml, which Plex writes at its first start (the package runs
@@ -70,9 +73,13 @@ function claimPlex() {
             fi
             # Plex writes its settings back when it stops: a change made while it runs would be lost
             systemctl stop plexmediaserver
-            setPref "PlexOnlineToken" "${token}"
-            setPref "PublishServerOnPlexOnlineKey" "1"
+            if ! setPref "PlexOnlineToken" "${token}"; then
+                echo_warn "Could not write the plex.tv token in Plex's Preferences.xml: the server is not claimed, claim it at its first login"
+                return 1
+            fi
             echo_progress_done "Plex Media Server successfully claimed"
+            setPref "PublishServerOnPlexOnlineKey" "1" ||
+                echo_warn "Could not turn on remote access in Plex's Preferences.xml: turn it on in its Settings > Remote Access"
         else
             echo_progress_done "Plex Media Server is already claimed"
         fi
