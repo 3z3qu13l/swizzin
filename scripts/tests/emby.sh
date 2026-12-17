@@ -6,6 +6,8 @@
 check_service "emby-server" || BAD=true
 check_port "emby" || BAD=true
 check_port_curl "emby" || BAD=true
+# its own login is the only one, nginx asks none
+check_login_asked "Emby" "http://127.0.0.1:8096/emby/System/Configuration" || BAD=true
 check_nginx --open "emby" || BAD=true
 # behind nginx Emby refuses every client but 127.0.0.1 (scripts/nginx/emby.sh). This server's own addresses always count
 # as local to it, so its settings are read instead of a request

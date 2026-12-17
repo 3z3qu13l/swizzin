@@ -12,6 +12,8 @@ curl -sSf --connect-timeout 10 --max-time 30 "http://127.0.0.1:$(seerr_port)/api
     echo_warn "Querying http://127.0.0.1:$(seerr_port)/api/v1/status failed"
     BAD=true
 }
+# its own login is the only one once its setup is done, nginx then asks none
+check_login_asked "Seerr" "http://127.0.0.1:$(seerr_port)/api/v1/auth/me" 403 || BAD=true
 if [[ -f /install/.nginx.lock ]]; then
     echo_log_only "Checking if seerr is reachable via nginx"
     # its setup page would make the first visitor the admin

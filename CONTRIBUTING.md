@@ -322,7 +322,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `local_url <port> <base>` for the local URL of an app with the base path read from its config;
     - `user_local_url <user> <port> <conf> <key>` for that URL with the base path read from a user's config;
     - `check_user_url <user> <port> <conf> <key>` to query a user's app at that URL;
-    - `check_login_asked <name> <url> [<code>]` for a test that the app asks for its login (401, or the code it gives);
+    - `check_login_asked <name> <url> [<code> [<curl option>...]]` for a test that the app asks for its login (401, the code it gives, or the redirect to its login page; options such as `-k` or `-X PUT`);
     - for per-user apps, `set_up_for <app> <user> <file>` (skips only a user the app was never set up for, by a file its install writes), then `check_service <unit>` on the user's instance;
     - `check_own_login <name> <login> <target> <user>` for an app that logs in through its own API (`login_json <url> <who>` as `<login>` for a JSON `{username, password}` login, or a function of the test built on `login_body <who> <jq filter>`);
     - `check_accounts <name> <account>...` (account names on stdin, never a secret: the instance holds its user's account only; `db_accounts <autobrr|qui> <user> <database>` reads them from an app's SQLite database).
