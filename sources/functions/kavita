@@ -61,8 +61,16 @@ function kavita_download_latest() {
     # the archive is built without the exec bit
     chmod 755 "$tmp/Kavita/Kavita"
     echo "${version#v}" > "$tmp/Kavita/.swizzin-version"
-    # the master's now, while only root can reach it ($tmp is root's 700): never a chown in their folder
-    chown -R "${user}:" "$tmp/Kavita"
+    # root's, so the account running Kavita cannot change its code, except what Kavita writes: its config folder (not in
+    # the archive, and Kavita cannot create it in root's folder: an empty one, which the previous or kept config replaces
+    # below), and wwwroot/index.html, where each start sets the base URL. Done while only root can reach it ($tmp is
+    # root's 700)
+    if ! mkdir -p "$tmp/Kavita/config" || ! root_own_tree "$tmp/Kavita" ||
+        ! chown -R "${user}:" "$tmp/Kavita/config" "$tmp/Kavita/wwwroot/index.html"; then
+        rm -rf "$tmp"
+        echo_error "Could not set the owners of the new Kavita"
+        exit 1
+    fi
     echo_progress_done
 
     # stopped only now, so a failed download leaves it running
@@ -96,12 +104,12 @@ function kavita_download_latest() {
         mv "$old/config" "$tmp/Kavita/config" || _kavita_rollback "$tmp" "$active" "Could not install the new Kavita"
     fi
     mv "$tmp/Kavita" "$kavita_dir" || _kavita_rollback "$tmp" "$active" "Could not install the new Kavita"
-    # as the master: a process of theirs still inside the old folder could have swapped config for a link since
+    # copied in as the master: a process of theirs still inside the old folder could have swapped config for a link since
     if [[ -f $kavita_dir/.appsettings-init.json ]]; then
-        _as_user "$user" mv -n "$kavita_dir/.appsettings-init.json" "$kavita_dir/config/" 2>> "$log"
-        _as_user "$user" rm -f "$kavita_dir/.appsettings-init.json"
+        _as_user "$user" cp -n "$kavita_dir/.appsettings-init.json" "$kavita_dir/config/appsettings-init.json" 2>> "$log"
+        rm -f "$kavita_dir/.appsettings-init.json"
     fi
-    # its database holds the accounts; the archive ships this folder open to all
+    # its database holds the accounts: the master's only
     _as_user "$user" chmod 700 "$kavita_dir/config"
     if [[ -n $active ]]; then
         systemctl start kavita
