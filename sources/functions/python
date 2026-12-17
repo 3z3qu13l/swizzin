@@ -16,7 +16,8 @@ function python3_venv() {
     chown root: /opt/.venv
     chmod 755 /opt/.venv
     mkdir -p /opt/.venv/${app}
-    chown -R ${user}: /opt/.venv/${app}
+    # the folder only: the user writes what goes in it, and root never walks a tree they can change
+    chown ${user}: /opt/.venv/${app}
     # shellcheck disable=SC2154 # log is exported by globals.sh
     (cd / && runuser -u ${user} -- python3 -m venv /opt/.venv/${app}) >> "${log}" 2>&1 || {
         echo_error "Could not create the ${app} venv, see ${log}"
