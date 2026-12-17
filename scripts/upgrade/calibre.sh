@@ -20,4 +20,6 @@ case "$(_os_arch)" in
         apt_install --only-upgrade calibre
         ;;
 esac
+# the content server runs calibre's code: it would keep the old one until its next restart
+systemctl try-restart calibrecs >> "$log" 2>&1
 echo_success "Calibre upgraded"
