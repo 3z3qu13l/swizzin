@@ -6,13 +6,20 @@ function le_cert_ready() {
     [[ -s /etc/nginx/ssl/$1/fullchain.pem && -s /etc/nginx/ssl/$1/key.pem ]]
 }
 
-# le_cf_api <email> <API key> <method> <path> [<JSON body>]: calls the Cloudflare v4 API and prints its answer
+# le_cf_api <method> <path> [<JSON body>]: calls the Cloudflare v4 API with the API token in CF_Token, else the
+# global API key in CF_Key and CF_Email (the variables acme.sh reads), and prints its answer
 function le_cf_api() {
-    local data=()
-    [[ -n $5 ]] && data=(--data "$5")
+    local data=() auth
+    [[ -n $3 ]] && data=(--data "$3")
+    if [[ -n $CF_Token ]]; then
+        auth="Authorization: Bearer $CF_Token"
+    else
+        # shellcheck disable=SC2154 # exported by box install letsencrypt for acme.sh
+        auth=$(printf 'X-Auth-Email: %s\nX-Auth-Key: %s' "$CF_Email" "$CF_Key")
+    fi
     # headers on stdin: on the command line the key would show in the process list
-    printf 'X-Auth-Email: %s\nX-Auth-Key: %s\nContent-Type: application/json\n' "$1" "$2" |
-        curl -sS --max-time 30 -X "$3" "https://api.cloudflare.com/client/v4/$4" -H @- "${data[@]}"
+    printf '%s\nContent-Type: application/json\n' "$auth" |
+        curl -sS --max-time 30 -X "$1" "https://api.cloudflare.com/client/v4/$2" -H @- "${data[@]}"
 }
 
 # le_posthook <acme.sh domain conf>: prints the certificate's post-hook, the command acme.sh runs after each renewal,

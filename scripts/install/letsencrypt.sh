@@ -43,7 +43,7 @@ else
     main=$LE_DEFAULTCONF
 fi
 
-if [[ -n $LE_CF_API ]] || [[ -n $LE_CF_EMAIL ]] || [[ -n $LE_CF_ZONE ]]; then
+if [[ -n $LE_CF_TOKEN ]] || [[ -n $LE_CF_API ]] || [[ -n $LE_CF_EMAIL ]] || [[ -n $LE_CF_ZONE ]]; then
     LE_BOOL_CF=yes
 fi
 
@@ -75,24 +75,43 @@ if [[ ${cf} == yes ]]; then
         [[ $LE_CF_ZONEEXISTS = "no" ]] && record=no
     fi
 
-    if [[ -z $LE_CF_API ]]; then
-        echo_query "Enter CF API key"
-        read -e api
-    else
-        api=$LE_CF_API
+    # a token limited to the zone can do less than the global API key, which can change anything on the account
+    token=$LE_CF_TOKEN
+    if [[ -z $token && -z $LE_CF_API ]]; then
+        echo_query "Cloudflare API token with Zone:Read and DNS:Edit on this zone only (recommended), or leave empty to give the global API key"
+        read -r token
     fi
 
-    if [[ -z $LE_CF_EMAIL ]]; then
-        echo_query "CF Email"
-        read -e email
+    if [[ -n $token ]]; then
+        export CF_Token="${token}"
+        # optional: acme.sh finds the zone with the token's Zone:Read when neither is given
+        [[ -n $LE_CF_ZONE_ID ]] && export CF_Zone_ID="${LE_CF_ZONE_ID}"
+        [[ -n $LE_CF_ACCOUNT_ID ]] && export CF_Account_ID="${LE_CF_ACCOUNT_ID}"
+        valid=$(le_cf_api GET user/tokens/verify)
+        # a token the account owns, not a user, is checked there
+        if [[ -n $LE_CF_ACCOUNT_ID ]] && ! jq -e '.success == true' <<< "$valid" > /dev/null 2>&1; then
+            valid=$(le_cf_api GET "accounts/${LE_CF_ACCOUNT_ID}/tokens/verify")
+        fi
     else
-        email=$LE_CF_EMAIL
+        if [[ -z $LE_CF_API ]]; then
+            echo_query "Enter CF API key"
+            read -e api
+        else
+            api=$LE_CF_API
+        fi
+
+        if [[ -z $LE_CF_EMAIL ]]; then
+            echo_query "CF Email"
+            read -e email
+        else
+            email=$LE_CF_EMAIL
+        fi
+
+        export CF_Key="${api}"
+        export CF_Email="${email}"
+
+        valid=$(le_cf_api GET user)
     fi
-
-    export CF_Key="${api}"
-    export CF_Email="${email}"
-
-    valid=$(le_cf_api "$email" "$api" GET user)
     if ! jq -e '.success == true' <<< "$valid" > /dev/null 2>&1; then
         message="API CALL FAILED. DUMPING RESULTS:\n$valid"
         echo_error "$message"
@@ -112,12 +131,12 @@ if [[ ${cf} == yes ]]; then
             exit 1
         fi
 
-        zoneid=$(le_cf_api "$email" "$api" GET "zones?name=$zone" | jq -r '.result[0].id // empty')
+        zoneid=$(le_cf_api GET "zones?name=$zone" | jq -r '.result[0].id // empty')
         if [[ -z $zoneid ]]; then
             echo_error "Cloudflare has no zone named $zone on this account"
             exit 1
         fi
-        records=$(le_cf_api "$email" "$api" GET "zones/$zoneid/dns_records?type=A&name=$hostname")
+        records=$(le_cf_api GET "zones/$zoneid/dns_records?type=A&name=$hostname")
         if ! jq -e '.success == true' <<< "$records" > /dev/null 2>&1; then
             echo_error "API CALL FAILED. DUMPING RESULTS:\n$records"
             exit 1
@@ -125,7 +144,7 @@ if [[ ${cf} == yes ]]; then
             echo_info "DNS record for $hostname already exists, left unchanged"
         else
             # not proxied: Cloudflare's proxy only passes a few HTTP ports, and would cut SSH, FTP and the apps on their own port
-            addrecord=$(le_cf_api "$email" "$api" POST "zones/$zoneid/dns_records" \
+            addrecord=$(le_cf_api POST "zones/$zoneid/dns_records" \
                 "$(jq -nc --arg name "$hostname" --arg ip "$ip" '{type: "A", name: $name, content: $ip, proxied: false}')")
             if ! jq -e '.success == true' <<< "$addrecord" > /dev/null 2>&1; then
                 message="API UPDATE FAILED. DUMPING RESULTS:\n$addrecord"
