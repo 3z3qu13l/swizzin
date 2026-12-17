@@ -10,6 +10,11 @@
 #   under the GPL along with build & install instructions.
 #
 
+# the package starts vsftpd on Debian's own config, plain FTP without TLS, until the one below is written. Never left
+# masked, also when apt fails and stops this script
+# shellcheck disable=SC2154 # log is exported by globals.sh
+systemctl mask -q vsftpd.service >> "$log" 2>&1
+trap 'systemctl unmask -q vsftpd.service >> "$log" 2>&1' EXIT
 apt_install vsftpd ssl-cert
 
 # TLS 1.2 at least: ssl_tlsv1=NO turns TLS 1.0 off. vsftpd 3.0.5 (Debian 13, Ubuntu) has TLS 1.1 off by default;
@@ -67,6 +72,9 @@ VSC
 . /etc/swizzin/sources/functions/letsencrypt
 le_vsftpd_hook
 
+systemctl unmask -q vsftpd.service >> "$log" 2>&1
+trap - EXIT
+systemctl enable -q vsftpd >> "$log" 2>&1
 systemctl restart vsftpd
 echo_progress_done "Configured vsftpd"
 
