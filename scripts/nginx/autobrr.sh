@@ -22,7 +22,7 @@ location /autobrr/ {
 }
 AUTOBRR
 
-for user in ${users[@]}; do
+for user in "${users[@]}"; do
     port=$(_user_conf_port "$user" "/home/${user}/.config/autobrr/config.toml" port) || {
         echo_warn "No valid autobrr port in /home/${user}/.config/autobrr/config.toml, autobrr skipped for ${user}"
         continue

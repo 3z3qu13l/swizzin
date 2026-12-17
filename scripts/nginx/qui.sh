@@ -28,7 +28,7 @@ location /qui/ {
 }
 qui
 
-for user in ${users[@]}; do
+for user in "${users[@]}"; do
     port=$(_user_conf_port "$user" "/home/${user}/.config/qui/config.toml" port) || {
         echo_warn "No valid qui port in /home/${user}/.config/qui/config.toml, qui skipped for ${user}"
         continue

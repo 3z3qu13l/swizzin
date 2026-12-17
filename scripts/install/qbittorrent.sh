@@ -54,7 +54,7 @@ case ${QBITTORRENT_VERSION} in
 esac
 
 qbittorrent_service
-for user in ${users[@]}; do
+for user in "${users[@]}"; do
     echo_progress_start "Enabling qbittorrent for $user"
     qbittorrent_user_config ${user} || continue
     systemctl enable -q --now qbittorrent@${user} 2>&1 | tee -a $log

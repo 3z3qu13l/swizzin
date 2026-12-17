@@ -203,9 +203,9 @@ function build_libtorrent_qbittorrent() {
 function build_qbittorrent() {
     tmp_exec
     VERSION=${QBITTORRENT_VERSION}
-    OS_DEPS='libdouble-conversion3 libdouble-conversion-dev libmd4c0 libmd4c-dev libmd4c-html0 libmd4c-html0-dev'
-    LIST='build-essential pkg-config git zlib1g-dev libssl-dev libgeoip-dev python3 libstdc++-*-dev libicu-dev libiconv-hook-dev'
-    apt_install --no-recommends "$LIST ${OS_DEPS}"
+    OS_DEPS=(libdouble-conversion3 libdouble-conversion-dev libmd4c0 libmd4c-dev libmd4c-html0 libmd4c-html0-dev)
+    LIST=(build-essential pkg-config git zlib1g-dev libssl-dev libgeoip-dev python3 'libstdc++-*-dev' libicu-dev libiconv-hook-dev)
+    apt_install --no-recommends "${LIST[@]}" "${OS_DEPS[@]}"
     install_qt
     # private to root: a local user could create a fixed /tmp path first and swap what root builds and installs
     qbittorrent_tmp=$(mktemp -d) && mkdir "$qbittorrent_tmp/src" || {

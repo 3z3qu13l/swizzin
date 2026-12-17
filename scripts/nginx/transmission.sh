@@ -30,7 +30,7 @@ location /transmission/ {
 }
 TCONF
 
-for u in ${users[@]}; do
+for u in "${users[@]}"; do
     confpath="/home/${u}/.config/transmission-daemon/settings.json"
     # nginx is now the way in: the web interface no longer answers on every address. It saves its settings when it
     # stops: stopped only for a change

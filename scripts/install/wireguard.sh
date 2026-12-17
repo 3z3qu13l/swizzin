@@ -45,7 +45,7 @@ function _install_wg() {
         check_installed "$pkg" || wg_added+=("$pkg")
     done
     apt_update
-    apt_install --recommends ${PKGS[@]}
+    apt_install --recommends "${PKGS[@]}"
 
     if [[ ! -d /etc/wireguard ]]; then
         mkdir /etc/wireguard
@@ -218,7 +218,7 @@ echo "$wgiface" > /install/.wireguard.lock
 
 mapfile -t users < <(_get_user_list)
 started=
-for u in ${users[@]}; do
+for u in "${users[@]}"; do
     _mkconf_wg && started=1
 done
 if [[ -z $started ]]; then

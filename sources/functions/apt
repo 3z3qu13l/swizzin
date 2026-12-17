@@ -264,7 +264,7 @@ apt_install() {
     # Check existing packages; an upgrade is only for installed ones, apt itself skips the others
     if [[ $_apt_only_upgrade != "true" ]]; then
         apt_uninstalled=()
-        for package in ${_apt_packages[@]}; do
+        for package in "${_apt_packages[@]}"; do
             if ! check_installed $package; then
                 apt_uninstalled+=("$package")
             fi

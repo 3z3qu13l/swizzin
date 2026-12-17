@@ -241,7 +241,7 @@ fi
 _install_transmission
 _mkservice_transmission
 failed=()
-for user in ${users[@]}; do
+for user in "${users[@]}"; do
     echo_progress_start "Setting up transmission for $user"
     _setenv_transmission
     if ! _mkdir_transmission || ! _mkconf_transmission; then
@@ -261,7 +261,7 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_progress_done "Nginx configured"
 fi
 
-for user in ${users[@]}; do
+for user in "${users[@]}"; do
     [[ " ${failed[*]} " == *" $user "* ]] && continue
     _start_transmission
 done

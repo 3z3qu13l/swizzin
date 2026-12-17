@@ -9,7 +9,7 @@ mapfile -t users < <(_get_user_list)
 # The downloads always stay
 purge=
 ask_purge qbittorrent "Delete the users' qBittorrent torrents and settings in ~/.config/qBittorrent?" && purge=1
-for user in ${users[@]}; do
+for user in "${users[@]}"; do
     systemctl disable --now -q qbittorrent@${user}
     [[ -n $purge ]] && rm_as_user "${user}" "/home/${user}/.config/qBittorrent"
 done

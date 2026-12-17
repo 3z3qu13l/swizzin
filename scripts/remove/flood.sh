@@ -10,7 +10,7 @@ readarray -t users < <(_get_user_list)
 purge=
 ask_purge flood "Delete the users' Flood accounts and settings in ~/.config/flood?" && purge=1
 
-for user in ${users[@]}; do
+for user in "${users[@]}"; do
     systemctl disable flood@${user} --now -q
     [[ -n $purge ]] && rm_as_user "$user" "/home/${user}/.config/flood"
 done

@@ -30,7 +30,7 @@ location /qbittorrent/ {
 }
 QBTN
 
-for user in ${users[@]}; do
+for user in "${users[@]}"; do
     port=$(qbittorrent_webui_setting "$user" Port)
     # the user can edit their config: only a port number goes into nginx
     if ! _valid_port "$port"; then

@@ -159,7 +159,7 @@ function build_deluge() {
 
 function apt_install_deluge() {
     cleanup=(python3-libtorrent)
-    for a in ${cleanup[@]}; do
+    for a in "${cleanup[@]}"; do
         if dpkg -l | grep $a | grep swizzin > /dev/null 2>&1; then
             echo_info "Removing conflicting package: $a."
             dpkg -r $a > /dev/null 2>&1
@@ -211,7 +211,7 @@ function dweb_check() {
     sed -i "s|ExecStart=.*|ExecStart=${deluge_web_bin} -d|g" /etc/systemd/system/deluge-web@.service
     systemctl daemon-reload
     local dconf new hosts local_id others
-    for u in ${users[@]}; do
+    for u in "${users[@]}"; do
         # deluge-web saves web.conf over the file when it stops, which would undo the default_daemon edit below
         web_active=$(systemctl is-active "deluge-web@${u}")
         systemctl stop "deluge-web@${u}"
@@ -549,7 +549,7 @@ DW
 function cleanup_deluge() {
     echo_progress_start "Performing cleanup"
     toclean=(deluge-web deluged deluge-console)
-    for p in ${toclean[@]}; do
+    for p in "${toclean[@]}"; do
         if dpkg -l | grep $p > /dev/null 2>&1; then
             dpkg -r $p > /dev/null 2>&1
         fi
