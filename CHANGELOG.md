@@ -171,6 +171,7 @@
 - `setup.sh` checks the release and the architecture before changing anything on the server, instead of after running apt and cloning swizzin.
 - `setup.sh` sets the open-files limit in `/etc/systemd/system.conf.d/swizzin-nofile.conf`, with its `[Manager]` section: the line it appended to `/etc/systemd/system.conf` was ignored when that file was missing. Existing servers: remove the `DefaultLimitNOFILE=500000` line setup appended to `/etc/systemd/system.conf`, run `printf '[Manager]\nDefaultLimitNOFILE=500000\n' > /etc/systemd/system.conf.d/swizzin-nofile.conf`, then `systemctl daemon-reexec`.
 - No `tput` errors when box runs without a terminal type (cron, the dashboard): the colours are left out.
+- The "Currently on branch: (unnamed branch)" notice, shown at every box command after the first `box update`, shows only when `/etc/swizzin` is not on `origin/master`.
 
 ### Changed
 - CI: GitHub Actions, pre-commit and its hooks are pinned to fixed commits; Python formatting is checked with ruff format, and Python types with mypy in strict mode (`mypy.ini`). shellcheck's optional `which` and "quote safe variables" checks now run in editors: their names were misspelled, so shellcheck skipped them.

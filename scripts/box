@@ -1368,11 +1368,10 @@ _run_tests() {
 
 }
 
-branch_name="$(git -C /etc/swizzin symbolic-ref HEAD 2> /dev/null)" || branch_name="(unnamed branch)" # detached HEAD
-branch_name=${branch_name##refs/heads/}
-
-if [[ $branch_name != 'master' ]]; then
-    echo_info "Currently on branch: $branch_name"
+# box update leaves HEAD detached on origin/master: only another commit (a test branch, local commits) is worth a word
+if [[ $(git -C /etc/swizzin rev-parse HEAD 2> /dev/null) != "$(git -C /etc/swizzin rev-parse origin/master 2> /dev/null)" ]]; then
+    branch_name=$(git -C /etc/swizzin symbolic-ref --short -q HEAD) || branch_name="a detached HEAD"
+    echo_info "Currently on $branch_name ($(git -C /etc/swizzin rev-parse --short HEAD 2> /dev/null)), not origin/master"
 fi
 
 # --test as a whole argument only: a password that contains it is no flag
