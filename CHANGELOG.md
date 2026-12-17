@@ -174,6 +174,7 @@
 - No `tput` errors when box runs without a terminal type (cron, the dashboard): the colours are left out.
 - The "Currently on branch: (unnamed branch)" notice, shown at every box command after the first `box update`, shows only when `/etc/swizzin` is not on `origin/master`.
 - `/root/logs` is rotated by logrotate, installed by `box update` (weekly, 8 weeks kept); the file each `box test` leaves there is deleted after one to two weeks.
+- `php-fpm-cli` and the `box test` scripts work when run by hand: they load box's functions themselves.
 
 ### Changed
 - CI: GitHub Actions, pre-commit and its hooks are pinned to fixed commits; Python formatting is checked with ruff format, and Python types with mypy in strict mode (`mypy.ini`). shellcheck's optional `which` and "quote safe variables" checks now run in editors: their names were misspelled, so shellcheck skipped them.

@@ -49,6 +49,10 @@ stripheaders() {
     sed -E '1,/^.$/ d'
 }
 
+# run by hand, not from box: its functions (echo_error, apt_install) are not there yet
+#shellcheck source=sources/globals.sh
+declare -F echo_error > /dev/null || . /etc/swizzin/sources/globals.sh
+#shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
 phpversion=$(php_service_version)
 sock="php${phpversion}-fpm"
