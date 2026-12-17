@@ -1,0 +1,54 @@
+#!/bin/bash
+# Node.js apps built from a GitHub source archive in /opt (Seerr, Superstation, Uptime Kuma), served by nginx on an
+# HTTPS port of their own
+
+#shellcheck source=sources/functions/npm
+. /etc/swizzin/sources/functions/npm
+
+# node_app_nginx_port <server block file>: prints the HTTPS port nginx serves the app on, nothing without that file
+function node_app_nginx_port() {
+    grep -oP 'listen \K[0-9]+' "$1" 2> /dev/null | head -1
+}
+
+# node_app_fetch <name> <owner/repo> <tag> <dir>: downloads the source archive of that release and extracts it into
+# <dir>, emptied first, owned by root. Exits on failure, <dir> deleted
+function node_app_fetch() {
+    local name=$1 repo=$2 version=$3 dir=$4 tmp
+    echo_progress_start "Downloading ${name} ${version}"
+    tmp=$(mktemp)
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp" "https://github.com/${repo}/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
+        rm -f "$tmp"
+        echo_error "Could not download ${name}"
+        exit 1
+    fi
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    if ! tar -xzf "$tmp" -C "$dir" --strip-components=1 --no-same-owner >> "$log" 2>&1; then
+        rm -rf "$tmp" "$dir"
+        echo_error "The ${name} archive is damaged"
+        exit 1
+    fi
+    rm -f "$tmp"
+    echo_progress_done
+}
+
+# node_app_build <user> <dir> <sh command> [<VAR=value>...]: gives <dir>, which only root wrote so far, to the user,
+# and runs the command in it as them with these variables, HOME and the npm cache inside <dir>: the packages' install
+# scripts never run as root. Output to $log; false when the command fails
+function node_app_build() {
+    local user=$1 dir=$2 cmd=$3
+    shift 3
+    chown -R "$user:" "$dir"
+    (cd "$dir" && runuser -u "$user" -- env HOME="$dir" npm_config_cache="$dir/.npm-cache" "$@" sh -c "$cmd") >> "$log" 2>&1
+}
+
+# node_app_seal <user> <dir> <path>...: deletes these build leftovers (relative to <dir>) as the user, who owns them
+# until then (a link planted there would point root elsewhere), then gives <dir> to root (root_own_tree): the service
+# must not be able to change what it runs. False when root_own_tree fails
+function node_app_seal() {
+    local user=$1 dir=$2
+    shift 2
+    runuser -u "$user" -- rm -rf "${@/#/$dir/}"
+    root_own_tree "$dir"
+}

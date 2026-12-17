@@ -2,8 +2,8 @@
 # Seerr helpers: build a release in /opt/seerr, tell whether its setup is done
 # https://github.com/seerr-team/seerr
 
-#shellcheck source=sources/functions/npm
-. /etc/swizzin/sources/functions/npm
+#shellcheck source=sources/functions/node_app
+. /etc/swizzin/sources/functions/node_app
 
 seerr_dir=/opt/seerr
 seerr_unit=/etc/systemd/system/seerr.service
@@ -22,7 +22,7 @@ function seerr_port() {
 
 # Prints the HTTPS port nginx serves Seerr on, nothing without its server block
 function seerr_nginx_port() {
-    grep -oP 'listen \K[0-9]+' "$seerr_nginx_conf" 2> /dev/null | head -1
+    node_app_nginx_port "$seerr_nginx_conf"
 }
 
 # Prints the installed Seerr version, nothing when there is none
@@ -64,7 +64,7 @@ function _seerr_answers() {
 # stops for the swap only. Exits on failure, the current version left in place, or put back with its
 # database and settings when the new one does not answer after starting
 function seerr_download_latest() {
-    local user datadir version pm tmp new="${seerr_dir}.new"
+    local user datadir version pm new="${seerr_dir}.new"
     user=$(_get_master_username)
     datadir=$(_seerr_datadir)
     _seerr_node_ok || npm_install
@@ -80,48 +80,33 @@ function seerr_download_latest() {
     # about 2.5 GB of RAM, and 3 GB in /opt next to the running release
     build_check_resources Seerr 2560 3072
 
-    echo_progress_start "Downloading Seerr ${version}"
-    tmp=$(mktemp)
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp" "https://github.com/seerr-team/seerr/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
-        rm -f "$tmp"
-        echo_error "Could not download Seerr"
-        exit 1
-    fi
-    rm -rf "$new"
-    mkdir -p "$new"
-    if ! tar -xzf "$tmp" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1; then
-        rm -rf "$tmp" "$new"
-        echo_error "The Seerr archive is damaged"
-        exit 1
-    fi
-    rm -f "$tmp"
-    echo_progress_done
+    node_app_fetch Seerr seerr-team/seerr "$version" "$new"
 
     echo_progress_start "Building Seerr, this takes several minutes"
     # the pnpm version the release pins
     pm=$(node_package_field "${new}/package.json" packageManager)
     # Seerr's .npmrc refuses any Node.js but 22 (engine-strict): it runs on the newer one npm_install brings
     sed -i '/^engine-strict/d' "$new/.npmrc" >> "$log" 2>&1
-    # the packages' install scripts run as the master, not root; pnpm, its store and the caches go away with the build.
-    # Its package.json lets only sqlite3, bcrypt and sharp run install scripts, which fetch their native modules,
-    # checked below. The second install, from scratch, leaves out the build tools (about 250 MB)
-    chown -R "$user:" "$new"
+    # pnpm, its store and the caches go away with the build. Its package.json lets only sqlite3, bcrypt and sharp run
+    # install scripts, which fetch their native modules, checked below. The second install, from scratch, leaves out
+    # the build tools (about 250 MB)
+    # shellcheck disable=SC2016 # $PM is expanded by the build's shell
     if [[ $pm != pnpm@* ]] ||
-        ! (cd "$new" && runuser -u "$user" -- env HOME="$new" npm_config_cache="$new/.npm-cache" CI=true CYPRESS_INSTALL_BINARY=0 \
-            NEXT_TELEMETRY_DISABLED=1 PM="$pm" sh -c 'npx --yes "$PM" install --frozen-lockfile &&
+        ! node_app_build "$user" "$new" 'npx --yes "$PM" install --frozen-lockfile &&
                 npx --yes "$PM" build && rm -rf node_modules &&
-                npx --yes "$PM" install --prod --frozen-lockfile') >> "$log" 2>&1 ||
+                npx --yes "$PM" install --prod --frozen-lockfile' \
+            CI=true CYPRESS_INSTALL_BINARY=0 NEXT_TELEMETRY_DISABLED=1 PM="$pm" ||
         [[ ! -f $new/dist/index.js ]] ||
         ! (cd "$new" && runuser -u "$user" -- "$seerr_node" -e 'require("sqlite3"); require("bcrypt"); require("sharp")') >> "$log" 2>&1; then
         rm -rf "$new"
         echo_error "Could not build Seerr (see $log)"
         exit 1
     fi
-    # as the master, who owns them until the chown: a link planted there would point root elsewhere
-    runuser -u "$user" -- rm -rf "$new/.npm-cache" "$new/.local" "$new/.cache" "$new/.next/cache"
-    # root owns the code: the service must not be able to change what it runs
-    chown -R root:root "$new"
-    chmod -R u=rwX,go=rX "$new"
+    if ! node_app_seal "$user" "$new" .npm-cache .local .cache .next/cache; then
+        rm -rf "$new"
+        echo_error "Could not give the Seerr build to root"
+        exit 1
+    fi
     echo_progress_done
 
     release_swap Seerr seerr "$seerr_dir" "$version" "$(seerr_installed_version)" _seerr_answers "$user" "$datadir" \
