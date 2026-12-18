@@ -14,11 +14,7 @@
 #shellcheck source=sources/functions/ombi
 . /etc/swizzin/sources/functions/ombi
 
-# the master's site password stays in front until Ombi has an admin (ombi_create_admin): its wizard is open to anyone
-add_auth=
-if ! swizdb get ombi/admin > /dev/null 2>&1; then
-    add_auth="/^location ^~ \/ombi\/ {$/a \    auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username); proxy_set_header Authorization \"\";"
-fi
+# no site password: Ombi's own login, the master's (its install fails when it cannot make the master its admin)
 {
     nginx_bare_redirect ombi
     cat << 'RAD'
@@ -43,5 +39,5 @@ if ($http_referer ~* /ombi/) {
     rewrite ^/images/(.*) $scheme://$host/ombi/images/$1 permanent;
 }
 RAD
-} | sed "$add_auth" | nginx_app_conf /etc/nginx/apps/ombi.conf Ombi || exit 1
+} | nginx_app_conf /etc/nginx/apps/ombi.conf Ombi || exit 1
 ombi_listen 127.0.0.1 /ombi

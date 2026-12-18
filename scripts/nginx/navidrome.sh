@@ -25,13 +25,6 @@ if ! grep -qx 'Address = "127.0.0.1"' "${dir}/navidrome.toml" || ! grep -qx 'Bas
     [[ $active == active ]] && systemctl -q start navidrome
 fi
 
-# the master's site password stays in front until Navidrome has an admin (navidrome_create_admin)
-if [[ -f ${dir}/.swizzin-open ]]; then
-    auth="auth_basic off;"
-else
-    auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.${user}; proxy_set_header Authorization \"\";"
-fi
-
 nginx_app_conf /etc/nginx/apps/navidrome.conf "Navidrome" <<- NGX || exit 1
     $(nginx_bare_redirect navidrome)
 
@@ -41,6 +34,7 @@ nginx_app_conf /etc/nginx/apps/navidrome.conf "Navidrome" <<- NGX || exit 1
         proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_redirect off;
-        ${auth}
+        # its own login, the master's: its install fails when it cannot make the master its admin
+        auth_basic off;
     }
 NGX

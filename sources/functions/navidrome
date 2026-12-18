@@ -85,8 +85,8 @@ function navidrome_dir() {
 }
 
 # navidrome_create_admin: makes the master Navidrome's admin while it has no user (its first visitor would become the
-# admin), waiting up to 5 minutes for a first start, then leaves .swizzin-open in its config folder, which the nginx
-# script and remove/nginx.sh read. Navidrome runs. Fails when an account is already there that swizzin did not make
+# admin), waiting up to 5 minutes for a first start, then leaves .swizzin-open in its config folder, the mark of an
+# admin swizzin made, which a reinstall over the kept data reads. Navidrome runs. Fails when an account is already there that swizzin did not make
 # (no .swizzin-open, which box remove keeps with the data), or when the admin could not be made
 function navidrome_create_admin() {
     local user pw dir url code end=$((SECONDS + 300))
