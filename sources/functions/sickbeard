@@ -29,6 +29,17 @@ function sickbeard_checkout() {
     chown -R "$user:" "/opt/$app"
 }
 
+# sickbeard_no_rival <app>: exits, naming it, when another of Medusa, SickChill and SickGear is installed: all three
+# listen on port 8081
+function sickbeard_no_rival() {
+    local a
+    for a in medusa sickchill sickgear; do
+        [[ $a != "$1" && -f /install/.$a.lock ]] || continue
+        echo_error "${a} is installed, and uses port 8081 as ${1} would: ${1} is not installed. To replace it: box remove ${a}, then box install ${1}"
+        exit 1
+    done
+}
+
 # sickbeard_set_login <app> <user> <password> [own]: makes them the app's web login (web_username, web_password, which
 # the app keeps in clear) and makes /opt/<app> its owner's only. With "own", only while the login is already <user>'s.
 # Waits up to 30 seconds for the config.ini of a first start. Stops the app while it writes, starts it again if it ran.

@@ -11,7 +11,7 @@
 
 user=$(_get_master_username)
 
-disable_rival_apps sickgear medusa sickchill
+sickbeard_no_rival sickgear
 
 #minver 3.7.2
 apt_install git openssl libssl-dev python3 python3-pip python3-dev python3-venv

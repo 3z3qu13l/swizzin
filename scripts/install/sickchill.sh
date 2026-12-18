@@ -11,7 +11,7 @@
 
 user=$(_get_master_username)
 
-disable_rival_apps sickchill medusa sickgear
+sickbeard_no_rival sickchill
 
 LIST=(git python3-dev python3-venv python3-pip)
 apt_install "${LIST[@]}"

@@ -8,7 +8,7 @@ user=$(_get_master_username)
 #shellcheck source=sources/functions/sickbeard
 . /etc/swizzin/sources/functions/sickbeard
 
-disable_rival_apps medusa sickgear sickchill
+sickbeard_no_rival medusa
 
 apt_install git openssl libssl-dev python3 python3-venv
 
