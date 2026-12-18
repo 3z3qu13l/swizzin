@@ -33,7 +33,7 @@ for user in "${users[@]}"; do
         echo_warn "No valid qui port in /home/${user}/.config/qui/config.toml, qui skipped for ${user}"
         continue
     }
-    cat > "/etc/nginx/conf.d/${user}.qui.conf" << quiUC
+    cat > "$(_user_nginx_conf "$user" qui)" << quiUC
 upstream ${user}.qui {
   server 127.0.0.1:${port};
 }

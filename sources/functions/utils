@@ -528,7 +528,7 @@ function remove_peruser_app() {
     rm -f "/etc/systemd/system/${app}@.service" "/usr/bin/${app}" "/install/.${app}.tag" "$@"
     systemctl daemon-reload -q
     if [[ -f /install/.nginx.lock ]]; then
-        rm -f "/etc/nginx/apps/${app}.conf" /etc/nginx/conf.d/*."${app}".conf
+        rm -f "/etc/nginx/apps/${app}.conf" /etc/nginx/conf.d/swizzin-*."${app}".conf
         systemctl reload nginx >> "$log" 2>&1
     fi
     rm "/install/.${app}.lock"

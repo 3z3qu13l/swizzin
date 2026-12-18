@@ -47,7 +47,7 @@ libtorrent_remove_leftovers qbittorrent deluge-common python3-libtorrent
 rm -f /etc/nginx/apps/deluge.conf > /dev/null 2>&1
 served=$(_served_rel /etc/nginx/apps/dindex.conf torrents/deluge)
 rm -f /etc/nginx/apps/dindex.conf > /dev/null 2>&1
-rm -f /etc/nginx/conf.d/*.deluge.conf > /dev/null 2>&1
+rm -f /etc/nginx/conf.d/swizzin-*.deluge.conf > /dev/null 2>&1
 nginx_reload
 for u in "${users[@]}"; do
     _www_acl_drop "$u" "$served" >> "$log" 2>&1

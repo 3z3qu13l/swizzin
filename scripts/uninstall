@@ -70,12 +70,12 @@ for u in "${users[@]}"; do
     if [[ -d /home/$u && ! -L /home/$u ]]; then
         (cd / && runuser -u "$u" -- setfacl -P -x u:www-data "/home/$u") >> "$log" 2>&1
     fi
-    rm -f /etc/tmpfiles.d/"$u".conf
+    rm -f "$(_user_tmpfiles "$u")"
 done
 # each user's rule, also of an account deleted by hand; a file of that name the admin wrote stays
-for f in /etc/sudoers.d/*; do
+for f in /etc/sudoers.d/swizzin-*; do
     [[ ${f##*/} == *.* ]] && continue
-    if grep -qsF "/usr/local/bin/swizzin/box chpasswd ${f##*/}" "$f"; then rm -f "$f"; fi
+    if grep -qsF "/usr/local/bin/swizzin/box chpasswd ${f##*/swizzin-}" "$f"; then rm -f "$f"; fi
 done
 echo_progress_done
 

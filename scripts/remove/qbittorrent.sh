@@ -31,7 +31,7 @@ fi
 rm -f /etc/nginx/apps/qbittorrent.conf
 served=$(_served_rel /etc/nginx/apps/qbtindex.conf torrents/qbittorrent)
 rm -f /etc/nginx/apps/qbtindex.conf
-rm -f /etc/nginx/conf.d/*.qbittorrent.conf
+rm -f /etc/nginx/conf.d/swizzin-*.qbittorrent.conf
 nginx_reload
 for user in "${users[@]}"; do
     _www_acl_drop "$user" "$served" >> "$log" 2>&1

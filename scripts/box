@@ -530,8 +530,8 @@ function _adduser() {
 
     _home_acl "$user" >> "$log" 2>&1 || echo_warn "Could not set an ACL on /home/${user}, its web download listings will be refused"
     _home_private "$user" >> "$log" 2>&1
-    echo "D /var/run/${user} 0750 ${user} ${user} -" >> /etc/tmpfiles.d/"${user}".conf
-    systemd-tmpfiles /etc/tmpfiles.d/"${user}".conf --create >> "$log" 2>&1
+    echo "D /var/run/${user} 0750 ${user} ${user} -" >> "$(_user_tmpfiles "$user")"
+    systemd-tmpfiles "$(_user_tmpfiles "$user")" --create >> "$log" 2>&1
 
     for app in "${peruser_apps[@]}"; do
         if [[ -f /install/.${app}.lock ]]; then
@@ -682,12 +682,11 @@ function _deluser() {
     groupdel "${user}" >> "$log" 2>&1
     rm -f "/etc/htpasswd.d/htpasswd.${user}"
     htpasswd -D /etc/htpasswd "${user}" >> "$log" 2>&1
-    rm -f "/etc/tmpfiles.d/${user}.conf"
-    # only their upstreams: <user>.* would also match swizzin's own files (a user named swizzin: swizzin.gzip.conf)
+    rm -f "$(_user_tmpfiles "$user")"
     for app in "${peruser_apps[@]}"; do
-        rm -f "/etc/nginx/conf.d/${user}.${app}.conf"
+        rm -f "$(_user_nginx_conf "$user" "$app")"
     done
-    rm -f "/etc/sudoers.d/${user}"
+    rm -f "/etc/sudoers.d/$(_user_sudoers "$user")"
     rm -rf "/run/screen/S-${user}"
     rm -rf "/var/run/${user}"
     # still mounted (an rclone mount its unit did not end): the home is kept, never deleted through it

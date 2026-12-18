@@ -64,7 +64,7 @@ for u in "${users[@]}"; do
     if ! _valid_port "$RPCPORT"; then
         echo_warn "The Transmission port of $u is not a number, its web interface is not set up"
     else
-        cat > "/etc/nginx/conf.d/${u}.transmission.conf" << TDCONF
+        cat > "$(_user_nginx_conf "$u" transmission)" << TDCONF
 upstream ${u}.transmission {
     server 127.0.0.1:${RPCPORT};
 }

@@ -77,7 +77,8 @@ For the apps marked in the Users column, each user gets their own instance.
 - [ ] After `adduser`: the new user's instance runs (`systemctl status <app>@<user>`) and opens with the new user's login.
 - [ ] The other users' instances were not restarted.
 - [ ] When the new user's setup fails (for example `~/.config` is a link to a folder the user cannot write): `adduser` warns "<App> was not set up for <user> and is not started", and `systemctl is-enabled <app>@<user>` says `disabled` (Transmission: the user's `settings.json` is not replaced by defaults).
-- [ ] After `deluser`: the instance, its config and its nginx conf are gone, and the other users still work.
+- [ ] After `adduser`: `/etc/tmpfiles.d/swizzin-<user>.conf` and `/etc/sudoers.d/swizzin-<user>` exist (the sudoers file for a user other than the master), and each per-user app behind nginx has `/etc/nginx/conf.d/swizzin-<user>.<app>.conf`; nothing named `<user>.*` or `<user>` in those folders.
+- [ ] After `deluser`: the instance, its config and its nginx conf, `/etc/tmpfiles.d/swizzin-<user>.conf` and `/etc/sudoers.d/swizzin-<user>` are gone, and the other users still work.
 - [ ] `box deluser <user> </dev/null` refuses with nothing deleted; `DELUSER_CONFIRM=<other> box deluser <user>` refuses; `DELUSER_CONFIRM=<user> box deluser <user>` deletes. `box deluser <master>` refuses, also after `box chpasswd <master>`.
 
 ### `box remove nginx`
@@ -181,7 +182,7 @@ None has a remove script left.
 
 | Command | What to check |
 |---|---|
-| `box update` | Ends with `0`; a second run changes nothing and shows no warning. Run it on a server installed with an older version, not only a fresh one. From a version that kept `/root/<user>.info`: each user's file is moved to `/root/.swizzin/users`, the master's second copy deleted, and a `/root/<user>.info` identical to the one already in the new folder deleted; an unrelated `/root/test.info`, or one that differs from the user's file in the new folder, stays with a warning; every user still logs in and `box chpasswd <user>` works |
+| `box update` | Ends with `0`; a second run changes nothing and shows no warning. Run it on a server installed with an older version, not only a fresh one. From a version that kept `/root/<user>.info`: each user's file is moved to `/root/.swizzin/users`, the master's second copy deleted, and a `/root/<user>.info` identical to the one already in the new folder deleted; an unrelated `/root/test.info`, or one that differs from the user's file in the new folder, stays with a warning; every user still logs in and `box chpasswd <user>` works; `/etc/tmpfiles.d/<user>.conf`, `/etc/sudoers.d/<user>` and `/etc/nginx/conf.d/<user>.<app>.conf` are renamed with the `swizzin-` prefix, `visudo -c` and `nginx -t` pass, and `sudo box chpasswd <user>` still works as that user |
 | `box upgrade --all` | See `box upgrade` above |
 | `box list` | Lists every app of the matrix, each with its description (none shows "Description missing") |
 | `box test` (no app) | Tests every installed app; a lock left by an app box no longer has (neither test nor install script, such as `/install/.dev.lock`) is skipped; the log path is shown at the end |

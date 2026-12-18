@@ -12,6 +12,25 @@ function _user_info_file() {
 }
 export -f _user_info_file
 
+# _user_tmpfiles <user>: prints the path of the tmpfiles.d entry of the user's /run folder. The swizzin- prefix of these
+# three keeps a user's name off a file of the same name that a package or the admin put there
+function _user_tmpfiles() {
+    printf '/etc/tmpfiles.d/swizzin-%s.conf\n' "$1"
+}
+export -f _user_tmpfiles
+
+# _user_sudoers <user>: prints the name of the user's sudo rule file in /etc/sudoers.d, without a dot: sudo skips those
+function _user_sudoers() {
+    printf 'swizzin-%s\n' "$1"
+}
+export -f _user_sudoers
+
+# _user_nginx_conf <user> <app>: prints the path of the nginx upstream of the user's instance of a per-user app
+function _user_nginx_conf() {
+    printf '/etc/nginx/conf.d/swizzin-%s.%s.conf\n' "$1" "$2"
+}
+export -f _user_nginx_conf
+
 # _get_user_password <user>: prints the user's swizzin password; returns 1 when there is none
 function _get_user_password() {
     local file line password=''
@@ -276,7 +295,7 @@ function _write_user_sudoers() {
     local user="$1" alias
     alias="SWIZZIN_$(printf %s "$user" | od -An -tx1 | tr -d ' 
 ' | tr a-f A-F)"
-    _install_sudoers "$user" "Cmnd_Alias   ${alias} = /bin/systemctl stop flood@${user}, /bin/systemctl restart flood@${user}, /bin/systemctl start flood@${user}, /bin/systemctl start rtorrent@${user}, /bin/systemctl stop rtorrent@${user}, /bin/systemctl restart rtorrent@${user}, /bin/systemctl start deluged@${user}, /bin/systemctl stop deluged@${user}, /bin/systemctl restart deluged@${user}, /bin/systemctl start deluge-web@${user}, /bin/systemctl stop deluge-web@${user}, /bin/systemctl restart deluge-web@${user}, /bin/systemctl start qbittorrent@${user}, /bin/systemctl stop qbittorrent@${user}, /bin/systemctl restart qbittorrent@${user}, /bin/systemctl start transmission@${user}, /bin/systemctl stop transmission@${user}, /bin/systemctl restart transmission@${user}, /bin/systemctl start autobrr@${user}, /bin/systemctl stop autobrr@${user}, /bin/systemctl restart autobrr@${user}, /bin/systemctl start qui@${user}, /bin/systemctl stop qui@${user}, /bin/systemctl restart qui@${user}, /usr/local/bin/swizzin/box chpasswd ${user}, /usr/local/bin/swizzin/box fix-downloads ${user}
+    _install_sudoers "$(_user_sudoers "$user")" "Cmnd_Alias   ${alias} = /bin/systemctl stop flood@${user}, /bin/systemctl restart flood@${user}, /bin/systemctl start flood@${user}, /bin/systemctl start rtorrent@${user}, /bin/systemctl stop rtorrent@${user}, /bin/systemctl restart rtorrent@${user}, /bin/systemctl start deluged@${user}, /bin/systemctl stop deluged@${user}, /bin/systemctl restart deluged@${user}, /bin/systemctl start deluge-web@${user}, /bin/systemctl stop deluge-web@${user}, /bin/systemctl restart deluge-web@${user}, /bin/systemctl start qbittorrent@${user}, /bin/systemctl stop qbittorrent@${user}, /bin/systemctl restart qbittorrent@${user}, /bin/systemctl start transmission@${user}, /bin/systemctl stop transmission@${user}, /bin/systemctl restart transmission@${user}, /bin/systemctl start autobrr@${user}, /bin/systemctl stop autobrr@${user}, /bin/systemctl restart autobrr@${user}, /bin/systemctl start qui@${user}, /bin/systemctl stop qui@${user}, /bin/systemctl restart qui@${user}, /usr/local/bin/swizzin/box chpasswd ${user}, /usr/local/bin/swizzin/box fix-downloads ${user}
 
 ${user}     ALL = (root) NOPASSWD: ${alias}" || {
         echo_error "The sudo rule for $user is invalid and was not installed"

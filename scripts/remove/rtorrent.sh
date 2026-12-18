@@ -32,7 +32,7 @@ echo_progress_done
 
 # the socket folder's entries (rtorrent_socket_acl), once ruTorrent no longer changes them
 for u in "${users[@]}"; do
-    sed -i "\|^a+ /run/${u} |d" "/etc/tmpfiles.d/${u}.conf" 2> /dev/null
+    sed -i "\|^a+ /run/${u} |d" "$(_user_tmpfiles "$u")" 2> /dev/null
 done
 rm -f /etc/systemd/system/rtorrent@.service /etc/systemd/system/rtorrent@.service.d/swizzin-nnp.conf
 rmdir /etc/systemd/system/rtorrent@.service.d 2> /dev/null

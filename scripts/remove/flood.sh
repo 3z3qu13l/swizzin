@@ -18,7 +18,7 @@ done
 
 if [[ -f /install/.flood.lock ]]; then
     rm -f /etc/nginx/apps/flood.conf
-    rm -f /etc/nginx/conf.d/*.flood.conf
+    rm -f /etc/nginx/conf.d/swizzin-*.flood.conf
     nginx_reload
 fi
 

@@ -34,7 +34,7 @@ rm /etc/systemd/system/transmission@.service
 rm /etc/nginx/apps/transmission.conf >> "$log" 2>&1
 served=$(_served_rel /etc/nginx/apps/tmsindex.conf transmission/downloads)
 rm -f /etc/nginx/apps/tmsindex.conf
-rm /etc/nginx/conf.d/*.transmission.conf >> "$log" 2>&1
+rm /etc/nginx/conf.d/swizzin-*.transmission.conf >> "$log" 2>&1
 if [[ -f /etc/apparmor.d/local/transmission-daemon ]]; then
     rm -f /etc/apparmor.d/local/transmission-daemon
     if grep -q '^transmission-daemon ' /sys/kernel/security/apparmor/profiles 2> /dev/null; then

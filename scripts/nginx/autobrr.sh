@@ -27,7 +27,7 @@ for user in "${users[@]}"; do
         echo_warn "No valid autobrr port in /home/${user}/.config/autobrr/config.toml, autobrr skipped for ${user}"
         continue
     }
-    cat > "/etc/nginx/conf.d/${user}.autobrr.conf" << AUTOBRRUC
+    cat > "$(_user_nginx_conf "$user" autobrr)" << AUTOBRRUC
 upstream ${user}.autobrr {
   server 127.0.0.1:${port};
 }

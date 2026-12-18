@@ -3,7 +3,7 @@
 # again, through visudo, where they still have that form
 
 for u in $(_get_user_list); do
-    if grep -qs '^[^#]*= (ALL) NOPASSWD: SWIZZIN_' /etc/sudoers.d/"$u"; then
+    if grep -qs '^[^#]*= (ALL) NOPASSWD: SWIZZIN_' "/etc/sudoers.d/$(_user_sudoers "$u")"; then
         _write_user_sudoers "$u" && echo_info "Sudo rule of $u now runs its commands as root only"
     fi
 done

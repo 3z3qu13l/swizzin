@@ -341,7 +341,8 @@ function _rtorrent_socket_line() {
 # default entries the socket recreated at each start inherits. tmpfiles only adds: www-data's entries, once
 # it no longer needs them, are removed here. As the user: they could have swapped the socket for a link
 function rtorrent_socket_acl() {
-    local u=$1 a line readers sacl="g::r-x,u:root:rw" f=/etc/tmpfiles.d/${1}.conf s=/run/${1}/.rtorrent.sock
+    local u=$1 a line readers sacl="g::r-x,u:root:rw" f s=/run/${1}/.rtorrent.sock
+    f=$(_user_tmpfiles "$u")
     readers=$(_rtorrent_socket_readers)
     line=$(_rtorrent_socket_line "$u")
     [[ -f $f ]] || echo "D /run/${u} 0750 ${u} ${u} -" > "$f"
@@ -367,7 +368,7 @@ function rtorrent_socket_acl_needed() {
     local line
     [[ -f /install/.rtorrent.lock ]] && id -u "$1" > /dev/null 2>&1 || return 1
     line=$(_rtorrent_socket_line "$1")
-    grep -qxF "$line" "/etc/tmpfiles.d/$1.conf" 2> /dev/null || return 0
+    grep -qxF "$line" "$(_user_tmpfiles "$1")" 2> /dev/null || return 0
     [[ $line != *u:www-data:* ]] && getfacl -cp "/run/$1" 2> /dev/null | grep -q 'user:www-data:'
 }
 
