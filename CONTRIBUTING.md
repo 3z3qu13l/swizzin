@@ -289,6 +289,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `rm_as_user <user> <path>...` to delete in a user's home as the user, with a warning for what is left;
     - `rm_owned_dir <dir>` to delete a folder under `/opt` that a user or an app account owns (its content as the owner, then the empty folder as root);
     - `git_update_kept <dir>` to update a git checkout a remove kept (`git pull --ff-only` as its owner, a warning when it fails);
+    - `git_reset_to_release <dir> <owner/repo>` to put a new clone at the repo's latest GitHub release, still on its branch (for apps whose own updater follows the branch);
     - `tmp_cleanup_add <path>...` right after each `mktemp` (the file or folder is removed when the script ends, failed or not, by the EXIT trap it shares with `tmp_exec`; a script that sets its own EXIT trap calls `tmp_exit` in it).
   - `sources/functions/npm`: `node_package_field <package.json> <key>` to read a field of a Node.js package without running it.
   - `sources/functions/fpm`: `install_fpm` and `apply_root_patch <file> <label>` (applies the admin's own `/root/<file>` patch to a source tree before a build, when it exists).

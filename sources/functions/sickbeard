@@ -5,8 +5,8 @@
 . /etc/swizzin/sources/functions/python
 
 # sickbeard_checkout <app> <name> <git url> <user>: updates the checkout box remove kept in /opt/<app>, with the
-# settings and database in it (git_update_kept, as its owner), else clones the app there and gives it to the user.
-# Exits when the clone fails
+# settings and database in it (git_update_kept, as its owner), else clones the app there at its latest release on its
+# branch (git_reset_to_release) and gives it to the user. Exits when the clone fails
 function sickbeard_checkout() {
     local app=$1 name=$2 url=$3 user=$4
     if [[ -d /opt/$app/.git ]]; then
@@ -17,6 +17,12 @@ function sickbeard_checkout() {
     if ! git clone "$url" "/opt/$app" >> "$log" 2>&1; then
         # a folder left by an earlier install that failed later makes git clone refuse
         echo_error "Could not clone ${name} into /opt/${app}, see ${log}. If /opt/${app} is left from an earlier attempt, delete it, then run box install ${app} again"
+        exit 1
+    fi
+    # a clone left at the branch's head would be used again as a kept checkout by the next try
+    url=${url#https://github.com/}
+    if ! git_reset_to_release "/opt/$app" "${url%.git}"; then
+        rm -rf "/opt/$app"
         exit 1
     fi
     # only root wrote the clone: the kept checkout above is already the user's, and root never walks it
