@@ -52,6 +52,11 @@ RestartSec=10
 WantedBy=multi-user.target
 EOF
 
+# its setup page asks no login: whoever reaches it first picks the Jellyfin server and the admin login. Without nginx
+# too, jfa-go stays on 127.0.0.1 until its setup is done
+if [[ ! -f /install/.nginx.lock ]] && ! jfago_setup_done; then
+    jfago_local_only
+fi
 systemctl daemon-reload -q
 echo_progress_done "Service installed"
 
@@ -81,14 +86,16 @@ touch /install/.jfago.lock
 # a config kept by box remove is already set up
 if jfago_setup_done; then
     echo_success "jfago installed, with its kept settings"
+    if [[ ! -f /install/.nginx.lock && -f $jfago_nginx_dropin ]]; then
+        echo_info "jfa-go only answers on 127.0.0.1, as an earlier install left it: open it to the network on http://<your server>:8056 with rm ${jfago_nginx_dropin} && systemctl daemon-reload && systemctl restart jfago"
+    fi
     exit 0
 fi
 echo_success "jfago installed but not configured"
-# jfa-go's setup page asks no login: whoever reaches it first picks the Jellyfin server and the admin login
+echo_info "jfa-go only answers on 127.0.0.1: open its setup page through an SSH tunnel. On your computer, run ssh -L 8056:127.0.0.1:8056 <user>@<your server>, then open http://localhost:8056"
 if [[ -f /install/.nginx.lock ]]; then
-    echo_info "jfa-go only answers on 127.0.0.1: open its setup page through an SSH tunnel. On your computer, run ssh -L 8056:127.0.0.1:8056 <user>@<your server>, then open http://localhost:8056"
     echo_info "In the setup, set \"Reverse Proxy subfolder\" to /jfa-go and \"External jfa-go URL\" to https://<your server>/jfa-go: jfa-go is then on https://<your server>/jfa-go/"
-    echo_warn "Finish the setup now: until then every account and service on this server can reach 127.0.0.1:8056 and configure jfa-go"
 else
-    echo_warn "Finish jfa-go's setup now on http://<your server>:8056: until then anyone who reaches that port can configure jfa-go"
+    echo_info "Once the setup is done, open jfa-go to the network on http://<your server>:8056: rm ${jfago_nginx_dropin} && systemctl daemon-reload && systemctl restart jfago"
 fi
+echo_warn "Finish the setup now: until then every account and service on this server can reach 127.0.0.1:8056 and configure jfa-go"

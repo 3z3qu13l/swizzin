@@ -4,13 +4,20 @@
 
 jfago_dir=/opt/jfago/config
 jfago_config=${jfago_dir}/config.ini
-# nginx/jfago.sh's drop-in, which keeps jfa-go on 127.0.0.1
+# the drop-in that keeps jfa-go on 127.0.0.1: behind nginx, and without it until its setup is done
 # shellcheck disable=SC2034 # read by the scripts that source this file
 jfago_nginx_dropin=/etc/systemd/system/jfago.service.d/swizzin-nginx.conf
 
 # jfago_exec [<flag>...]: prints the command the jfago unit starts, with these extra flags
 function jfago_exec() {
     echo "$(command -v jfa-go) -config ${jfago_config} -data ${jfago_dir}/${*:+ $*}"
+}
+
+# jfago_local_only: writes the drop-in that starts jfa-go on 127.0.0.1 only (the -host flag, the only address it reads
+# before its setup). The caller reloads systemd
+function jfago_local_only() {
+    mkdir -p "${jfago_nginx_dropin%/*}"
+    printf '%s\n' '[Service]' 'ExecStart=' "ExecStart=$(jfago_exec -host 127.0.0.1)" > "$jfago_nginx_dropin"
 }
 
 # jfago_setup_done: succeeds once the admin has saved jfa-go's setup page. jfa-go writes its default config with
