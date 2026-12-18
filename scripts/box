@@ -176,12 +176,8 @@ function _cli() {
                 echo_docs "$(app_docs "$app")"
                 if ! bash "/usr/local/bin/swizzin/install/$app.sh"; then
                     failed+=("$app")
-                    # not installed: the ports it was handed are free again, without the rule its install wrote for them
-                    if [[ ! -f /install/.${app}.lock ]]; then
-                        port_release "$app"
-                        # shellcheck disable=SC2119 # its arguments are optional, none needed here
-                        local_guard_update
-                    fi
+                    # not installed: the ports it was handed are free again
+                    [[ -f /install/.${app}.lock ]] || port_release "$app"
                 fi
             else
                 echo_warn "Package $app not found"
@@ -193,6 +189,10 @@ function _cli() {
             fi
         fi
     done
+    # the rules of the apps just installed, or of one whose install failed (its rule goes), and of an app whose nginx
+    # conf now hands the master's site password on
+    # shellcheck disable=SC2119 # its arguments are optional, none needed here
+    local_guard_update
     if ((${#failed[@]})); then
         echo_error "Not installed: ${failed[*]}"
         return 1
