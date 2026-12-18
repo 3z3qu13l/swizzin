@@ -22,7 +22,7 @@ fi
 
 master=$(_get_master_username)
 
-# _get_user_password prints nothing without /root/<user>.info: calibre-web's admin would keep admin123
+# _get_user_password prints nothing without a password file for that user: calibre-web's admin would keep admin123
 calibreweb_pass="$(_get_user_password "$master")"
 if [[ -z $calibreweb_pass ]]; then
     echo_error "No password found for $master, needed for calibreweb's admin account"

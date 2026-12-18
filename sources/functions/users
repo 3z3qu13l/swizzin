@@ -1,26 +1,30 @@
 #!/usr/bin/env bash
 # swizzin users: names and passwords, curl logins on stdin, sudoers, home and web-server ACLs, download listings, running a command as another user
 
-# Returns a password for a user in case one exists.
-# If password is not found, returns with error code 1
-function _get_user_password() {
-    user_to_get="$1"
-    password=''
+# The users' password files, <name>.info holding name:password, in a folder of root's only (700, files 600). The
+# master's is /root/.master.info. Only a name box adduser accepts counts: another file dropped there is no user
+export swizzin_users_dir=/root/.swizzin/users
+export swizzin_user_regex='^[a-z_][a-z0-9_-]{0,31}$'
 
-    for file in $(find /root/ -maxdepth 1 -name '*.info' | sort); do
-        if [[ -f $file ]]; then
-            user_in_file=$(cat "$file" | cut -d: -f1)
-            if [ "$user_in_file" = "$user_to_get" ]; then
-                password="$(cut -d: -f2- < "$file")"
-                break
-            fi
+# _user_info_file <user>: prints the path of that user's password file
+function _user_info_file() {
+    printf '%s/%s.info\n' "$swizzin_users_dir" "$1"
+}
+export -f _user_info_file
+
+# _get_user_password <user>: prints the user's swizzin password; returns 1 when there is none
+function _get_user_password() {
+    local file line password=''
+    for file in /root/.master.info "$(_user_info_file "$1")"; do
+        [[ -f $file ]] || continue
+        line=$(head -n 1 "$file")
+        if [[ ${line%%:*} == "$1" ]]; then
+            password=${line#*:}
+            break
         fi
     done
-
-    if [[ -z $password ]]; then
-        return 1
-    fi
-    echo "$password"
+    [[ -n $password ]] || return 1
+    printf '%s\n' "$password"
 }
 export -f _get_user_password
 
@@ -40,17 +44,18 @@ function _curl_user_config() {
 }
 export -f _curl_user_config
 
-#Returns all users managed by swizzin as a newline separated list
+# _get_user_list: prints the users managed by swizzin, the master included, one per line
 function _get_user_list() {
-    output=""
-    for file in $(find /root/ -maxdepth 1 -name '*.info' ! -name .master.info | sort); do
-        if [[ -f $file ]]; then
-            output+="$(cut -d: -f1 < "$file")\n"
-        fi
-    done
-    output+=$(_get_master_username)
-    # no empty line (a missing or empty info file): mapfile would keep it as a user
-    echo -e "$output" | sort -u | sed '/^$/d'
+    local file name
+    {
+        for file in "$swizzin_users_dir"/*.info; do
+            name=${file##*/}
+            name=${name%.info}
+            # the file's own name, written by box adduser: a link or a name it refuses is no user
+            [[ -f $file && ! -L $file && $name =~ $swizzin_user_regex && $(head -n 1 "$file" | cut -d: -f1) == "$name" ]] && echo "$name"
+        done
+        _get_master_username
+    } | sort -u | sed '/^$/d'
 }
 export -f _get_user_list
 
@@ -194,6 +199,7 @@ function _system_account() {
     max=$(awk '$1 == "UID_MAX" {print $2}' /etc/login.defs 2> /dev/null)
     ((uid < ${min:-1000} || uid > ${max:-60000}))
 }
+export -f _system_account
 
 # Will recurse while $user isn't set or isn't valid
 function username_check() {
@@ -234,7 +240,7 @@ function username_check() {
     fi
     ## Do the complicated regex
     # no trailing $ (which useradd allows): box deluser refuses it, and the name goes into unit, file and nginx names
-    if ! [[ $user =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+    if ! [[ $user =~ $swizzin_user_regex ]]; then
         error_message+="Usernames must contain no capitals or special characters, start with a letter and be no longer than 32 characters"
         badUsername=true
     fi

@@ -81,7 +81,7 @@ function _listenarr_answers() {
 function listenarr_set_password() {
     local user=$1 pass=$2 db code
     db="$(_listenarr_datadir)/config/database/listenarr.db"
-    # _get_user_password prints nothing without /root/<user>.info: that account would open with no password
+    # _get_user_password prints nothing without a password file for that user: that account would open with no password
     if [[ -z $pass ]]; then
         echo "Listenarr: no password for ${user}, account left as it is" >> "$log"
         return 1

@@ -81,7 +81,7 @@ function _uptimekuma_answers() {
 # setup page never opens. Stops the server while it writes, starts it again if it ran
 function uptimekuma_set_password() {
     local user=$1 pass=$2 active ret=0
-    # _get_user_password prints nothing without /root/<user>.info: that admin would open with no password
+    # _get_user_password prints nothing without a password file for that user: that admin would open with no password
     if [[ -z $pass ]]; then
         echo "Uptime Kuma: no password for ${user}, account left as it is" >> "$log"
         return 1

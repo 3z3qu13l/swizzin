@@ -79,7 +79,7 @@ function requestrr_download_latest() {
 # key salts the hash and signs the logins: every session is logged out. Stops the server while it writes
 function requestrr_set_password() {
     local user=$1 pass=$2 active code ret=0
-    # _get_user_password prints nothing without /root/<user>.info: that admin would open with no password
+    # _get_user_password prints nothing without a password file for that user: that admin would open with no password
     if [[ -z $pass ]]; then
         echo "Requestrr: no password for ${user}, account left as it is" >> "$log"
         return 1

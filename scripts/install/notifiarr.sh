@@ -29,7 +29,7 @@ if [[ ! $NOTIFIARR_API_KEY =~ ^[A-Za-z0-9-]{36}$ ]]; then
 fi
 
 pass=$(_get_user_password "$user")
-# _get_user_password prints nothing without /root/<user>.info: never an empty login
+# _get_user_password prints nothing without a password file for that user: never an empty login
 if [[ -z $pass ]] || ! hash=$(_notifiarr_hash "$user" "$pass"); then
     echo_error "Could not read the password of ${user}, Notifiarr not installed"
     exit 1

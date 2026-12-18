@@ -108,7 +108,7 @@ Run it on every diff that touches a login, a password, an owner, nginx auth, `bo
    One of them on another user than the others is the #306 bug.
 3. **Shared account tied to a role that can move.** An admin account tied to a role that another user can be given may be changed only by a step that proves the old password, as calibre-web's `admin` is. Every non-master user may run `sudo box chpasswd <self>` with a password of their choice (`_write_user_sudoers` in `sources/functions/users`). This is the #308 bug.
 4. **Single instance behind `/etc/htpasswd`.** Every swizzin user passes that file. The app must then have a login of its own limited to the right account, or hold nothing personal.
-5. **A user an app serves must be a swizzin user** (`/root/<user>.info` exists). Otherwise nginx has no password file for them, and the app gets no login.
+5. **A user an app serves must be a swizzin user** (`/root/.swizzin/users/<user>.info` exists, or `/root/.master.info` names them). Otherwise nginx has no password file for them, and the app gets no login.
 6. **Per-user instances.** A user must never reach another user's instance: check the nginx routing by `$remote_user`, the sockets, and the ports on 127.0.0.1 with the app's own login.
 
 The report then carries a table built from the source: app → model → nginx file → app login → `box chpasswd` → test login → affected. It covers the changed apps and every other app with the same model. Grep only locates them; read each one.

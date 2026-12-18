@@ -26,14 +26,14 @@ while ((pid > 1)); do
     [[ -n $pid ]] || break
 done
 
-# read before the password files in /root go
+# read before the password files go
 readarray -t users < <(_get_user_list)
 master=$(_get_master_username)
 packages=$(sed -n 's/^dependencies="\(.*\)"$/\1/p' /etc/swizzin/scripts/update/10-dependencies.sh)
 
 echo_warn "This removes every app swizzin installed and their settings (most removals ask before deleting the app's data),
 then swizzin itself: /etc/swizzin, the box command, /install, /root/logs, the web passwords (/etc/htpasswd) and the
-password files in /root (/root/.master.info included).
+password files (/root/.master.info and ${swizzin_users_dir}).
 These stay: the users (${users[*]}), their homes and files, and the packages swizzin installs for itself.
 THIS CANNOT BE UNDONE."
 if [[ -f /etc/swizzin/.dev.lock && ! -L /etc/swizzin ]]; then
@@ -118,7 +118,8 @@ echo_info "BBR and the raised open file limit stay in effect until the next rebo
 
 # The log goes with the rest: from here on, nothing writes to it
 export log=/dev/null
-for u in "${users[@]}"; do rm -f /root/"$u".info; done
+rm -rf "$swizzin_users_dir"
+rmdir "${swizzin_users_dir%/*}" 2> /dev/null
 rm -f /root/.master.info
 rm -rf /var/lib/swizzin /install /root/logs
 rm -f /usr/local/bin/swizzin

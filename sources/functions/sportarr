@@ -102,7 +102,7 @@ function sportarr_listen() {
 function sportarr_set_password() {
     local user=$1 pass=$2 config hash body active ret=0
     config="$(_sportarr_datadir)/config.xml"
-    # _get_user_password prints nothing without /root/<user>.info: that login would accept no password
+    # _get_user_password prints nothing without a password file for that user: that login would accept no password
     if [[ -z $pass ]]; then
         echo "Sportarr: no password for ${user}, login left as it is" >> "$log"
         return 1

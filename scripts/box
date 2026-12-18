@@ -461,9 +461,9 @@ function _list() {
     done
 }
 
-# Writes a user's password file, readable by root only: it also passes on with backups of /root
+# Writes a user's password file, readable by root only, and its folder: it also passes on with backups of /root
 function _write_info() {
-    (umask 077 && : >> "$3" && chmod 600 "$3" && printf '%s\n' "$1:$2" > "$3")
+    (umask 077 && mkdir -p "${3%/*}" && : >> "$3" && chmod 600 "$3" && printf '%s\n' "$1:$2" > "$3")
 }
 
 function _adduser() {
@@ -471,8 +471,9 @@ function _adduser() {
     pass=${3:-$box_password}
 
     username_check
+    info=$(_user_info_file "$user")
 
-    if [[ -f /root/${user}.info ]]; then
+    if [[ -f $info ]]; then
         echo_error "User already exists within swizzin"
         exit 1
     fi
@@ -504,8 +505,8 @@ function _adduser() {
         echo_error "Could not set the password of ${user} (see $log)"
         exit 1
     fi
-    if ! _write_info "$user" "$pass" /root/"${user}".info; then
-        echo_error "Could not write /root/${user}.info"
+    if ! _write_info "$user" "$pass" "$info"; then
+        echo_error "Could not write $info"
         exit 1
     fi
     mkdir -p /etc/htpasswd.d/
@@ -513,7 +514,7 @@ function _adduser() {
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
     if [[ -n $webfail ]]; then
         # only the system account stays, which box adduser takes again
-        rm -f /root/"${user}".info /etc/htpasswd.d/htpasswd."${user}"
+        rm -f "$info" /etc/htpasswd.d/htpasswd."${user}"
         htpasswd -D /etc/htpasswd "$user" >> "$log" 2>&1
         echo_error "Could not write the web login of ${user} (see $log): run box adduser ${user} again"
         exit 1
@@ -570,7 +571,7 @@ function _adduser() {
             echo_error "Could not write /root/.master.info"
             exit 1
         fi
-        rm /root/"$user".info
+        rm "$info"
     elif [[ -z $SETUP_USER ]]; then # Only for non-master users, therefore only if this is not coming from setup.sh
         _write_user_sudoers "$user"
     fi
@@ -584,18 +585,17 @@ function _adduser() {
 
 function _deluser() {
     user=$2
-    # before the file check: box chpasswd writes /root/<master>.info too
     if [[ $user == "$(_get_master_username)" ]]; then
         echo_warn "Master user deletion is not supported"
         exit 1
     fi
-    if [[ ! $user =~ ^[a-z_][a-z0-9_-]*$ || ! -f /root/${user}.info ]]; then
+    if [[ ! $user =~ $swizzin_user_regex || ! -f $(_user_info_file "$user") ]]; then
         echo_error "Error: user ${user} not found. Exiting."
         exit 1
     fi
     # deleting www-data or root would take the web server or the whole server down
     if _system_account "$user"; then
-        echo_error "${user} is a system account, not deleted: remove /root/${user}.info and its web logins by hand"
+        echo_error "${user} is a system account, not deleted: remove $(_user_info_file "$user") and its web logins by hand"
         exit 1
     fi
     # rm -r would go into a disk mounted in the home and delete what is on it. Their rclone mounts end with rclone@ below.
@@ -697,7 +697,7 @@ function _deluser() {
         rm -rf /home/"${user:?}"
     fi
     swizdb clear "www-acl/${user}" > /dev/null 2>&1
-    rm "/root/${user}.info"
+    rm "$(_user_info_file "$user")"
     [[ -f /install/.nginx.lock ]] && systemctl reload nginx
     echo_success "User $user removed"
 }
@@ -722,12 +722,11 @@ function _chpasswd() {
         echo_error "Could not change the system password of $user (see $log)"
         exit 1
     fi
-    if [[ $user = "$master" ]] && ! _write_info "$user" "$pass" /root/.master.info; then
-        echo_error "Could not write /root/.master.info"
-        exit 1
-    fi
-    if ! _write_info "$user" "$pass" /root/"${user}".info; then
-        echo_error "Could not write /root/${user}.info"
+    # the master's in /root/.master.info only
+    info=$(_user_info_file "$user")
+    [[ $user = "$master" ]] && info=/root/.master.info
+    if ! _write_info "$user" "$pass" "$info"; then
+        echo_error "Could not write $info"
         exit 1
     fi
     _htpasswd_set /etc/htpasswd "$user" <<< "$pass" || webfail=1
