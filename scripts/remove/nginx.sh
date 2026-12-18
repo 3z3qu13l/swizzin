@@ -503,7 +503,7 @@ fi
 if [[ -f /install/.nzbhydra.lock ]]; then
     #shellcheck source=sources/functions/nzbhydra
     . /etc/swizzin/sources/functions/nzbhydra
-    # given only where NZBHydra has no account yet, as box update does
+    # given only where NZBHydra has no account yet
     if ! nzbhydra_has_login "$master" && (cd / && runuser -u "$master" -- grep -qsE '^ +users: \[ *\]$' "$(nzbhydra_config "$master")"); then
         nzbhydra_set_login "$master" "$masterpass"
     fi
