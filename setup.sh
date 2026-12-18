@@ -167,7 +167,8 @@ function _option_parse() {
         shift
     done
 
-    if [[ -z $pass && -n ${pass+x} ]]; then # Generate a password if it is specifically empty
+    # Generate a password if it is specifically empty, for a new master only
+    if [[ -z $pass && -n ${pass+x} && ! -f /root/.master.info ]]; then
         pass="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
         echo_info "Generating random password"
         echo -e "\tPass = $pass"
@@ -194,7 +195,40 @@ function _option_parse() {
         done
     fi
 }
+# setup's own scratch files: a failed run leaves them, and the next run would install their apps too
+rm -f /root/results /root/results2 /root/guis
 _option_parse "$@"
+
+# A run after a failure keeps the master the first one created: box adduser would make a second master, leaving the
+# first a sudo account swizzin no longer lists, or change the same one's system and web password but not its apps'
+function _existing_master() {
+    [[ -f /root/.master.info ]] || return 0
+    local master
+    master=$(_get_master_username)
+    if [[ -z $master ]]; then
+        echo_error "/root/.master.info names no user: put the master's user:password line back in it, then run setup again"
+        exit 1
+    fi
+    # the file outlives the account when /root comes from a backup
+    if ! id -u "$master" > /dev/null 2>&1; then
+        echo_error "/root/.master.info names ${master}, who has no account on this server: move that file away, then run setup again"
+        exit 1
+    fi
+    if [[ -n $user && $user != "$master" ]]; then
+        echo_error "This server's master is ${master}, and setup does not change it: run setup again with --user ${master} (or user=${master} in the --env file) or none, then add ${user} with box adduser ${user}"
+        # the app queues _option_parse just wrote for this run
+        rm -f /root/results /root/results2 /root/guis
+        exit 1
+    fi
+    if [[ -n $pass && $pass != "$(_get_user_password "$master")" ]]; then
+        echo_warn "The password given is not used: ${master} keeps their password. box chpasswd ${master} changes it everywhere"
+    fi
+    echo_info "Using the existing master ${master}"
+    user=$master
+    pass=
+    unset pass
+}
+_existing_master
 
 _os() {
     if [ ! -d /install ]; then mkdir /install; fi
@@ -432,7 +466,7 @@ if [[ $unattend != "true" ]]; then
     fi
 fi
 
-_adduser
+[[ -f /root/.master.info ]] || _adduser
 #If setup is attended and there are no choices, go get some apps
 if [[ $unattend != "true" ]] && [[ ${#installArray[@]} -eq 0 ]]; then _choices; fi
 _check_results
