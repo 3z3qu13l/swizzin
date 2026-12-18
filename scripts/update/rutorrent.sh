@@ -64,6 +64,15 @@ if [ -f /install/.rutorrent.lock ]; then
         reload_php_fpm
         echo_progress_done
     fi
+    if rutorrent_nginx_login_needed; then
+        echo_progress_start "Giving ruTorrent's PHP the user's name instead of their password"
+        # refused by nginx: rutorrent_nginx_login warns, kept as it was, box update tries again. Written but not reloaded:
+        # the next reload or start of nginx takes it
+        if rutorrent_nginx_login && ! systemctl reload nginx >> "$log" 2>&1; then
+            echo_warn "nginx did not reload (see $log): ruTorrent's PHP still gets the users' passwords until systemctl reload nginx"
+        fi
+        echo_progress_done
+    fi
     # written off before: a page on another site could make a logged-in browser drive its user's rTorrent. Only once
     # nginx gives the API clients, which send no Origin or Referer, one: they would get 403
     # shellcheck disable=SC2016 # matches the PHP variable as written

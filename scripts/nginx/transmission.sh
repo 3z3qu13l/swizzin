@@ -11,6 +11,7 @@ mapfile -t users < <(_get_user_list)
 
 _download_listing_conf tmsindex transmission.downloads transmission/downloads
 
+# The login nginx asks goes on to each user's Transmission, whose RPC login (the user's) checks it: one prompt
 nginx_app_conf /etc/nginx/apps/transmission.conf "Transmission" << TCONF || exit 1
 location /transmission {
     return 301 /transmission/web/;

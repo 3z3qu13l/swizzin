@@ -16,11 +16,10 @@ location /flood/api {
   proxy_cache off;
   auth_basic "What's the password?";
   auth_basic_user_file /etc/htpasswd;
+  proxy_set_header Authorization "";
 }
 
-location /flood {
-    return 302 \$scheme://\$host/flood/;
-}
+$(nginx_bare_redirect flood)
 
 location /flood/ {
   alias ${assets}/;

@@ -26,7 +26,7 @@ fi
 if [[ -f $kavita_dir/config/.swizzin-open ]]; then
     auth="auth_basic off;"
 else
-    auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);"
+    auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username); proxy_set_header Authorization \"\";"
 fi
 
 nginx_app_conf /etc/nginx/apps/kavita.conf "Kavita" <<- NGX || exit 1

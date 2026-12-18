@@ -15,6 +15,7 @@ proxy_set_header X-Forwarded-For \$remote_addr;
 proxy_read_timeout 1d;
 auth_basic "What's the password?";
 auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);
+proxy_set_header Authorization "";
 }
 EOF
 nginx_rewrite_restart lounge lounge /opt/lounge/.thelounge/config.js "Could not move The Lounge to 127.0.0.1, it may still answer on port 9000" \

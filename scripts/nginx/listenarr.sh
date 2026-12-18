@@ -20,8 +20,8 @@ fi
 
 master=$(_get_master_username)
 # The site password in front, Listenarr's own login behind it: Listenarr turns its login off when its config.json
-# is missing or damaged, and from its settings. Its login is a cookie: the browser's Authorization header for the
-# site password does not get in its way. The API takes Listenarr's API key instead of the site password, except
+# is missing or damaged, and from its settings. Its login is a cookie: nginx keeps the site password, which the
+# browser sends on every path, from it, API included. The API takes Listenarr's API key instead of the site password, except
 # its routes open without a key (login, session, status), matched case-insensitively as ASP.NET routes them.
 # X-Forwarded-For is required: Listenarr trusts callers from 127.0.0.1 more (its [LocalOrAdmin] diagnostics,
 # secrets left unredacted), though its login or API key still applies to them while AuthenticationRequired is on
@@ -31,6 +31,7 @@ ${head}
 
   auth_basic "What's the password?";
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${master};
+  proxy_set_header Authorization "";
 
   proxy_http_version 1.1;
   proxy_set_header Host \$http_host;

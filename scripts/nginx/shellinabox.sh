@@ -18,6 +18,7 @@ location /shell/ {
   proxy_pass        http://127.0.0.1:4200;
   auth_basic "What's the password?";
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${MASTER};
+  proxy_set_header Authorization "";
 }
 RAD
 # Behind nginx, shellinabox must only answer on 127.0.0.1, or its login prompt is open to the network without

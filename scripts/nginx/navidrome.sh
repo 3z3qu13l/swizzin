@@ -29,10 +29,12 @@ fi
 if [[ -f ${dir}/.swizzin-open ]]; then
     auth="auth_basic off;"
 else
-    auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};"
+    auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.${user}; proxy_set_header Authorization \"\";"
 fi
 
 nginx_app_conf /etc/nginx/apps/navidrome.conf "Navidrome" <<- NGX || exit 1
+    $(nginx_bare_redirect navidrome)
+
     location /navidrome {
         proxy_pass        http://127.0.0.1:${http_port}/navidrome;
         proxy_set_header Host \$proxy_host;

@@ -11,6 +11,7 @@
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 MASTER=$(_get_master_username)
+# The login nginx asks goes on to Syncthing, whose own login (the master's) takes it: one prompt
 nginx_app_conf /etc/nginx/apps/syncthing.conf "Syncthing" << SYNC || exit 1
 location /syncthing/ {
   proxy_pass              http://127.0.0.1:8384/;

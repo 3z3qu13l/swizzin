@@ -34,9 +34,7 @@ printf 'map $remote_user $nzbget_auth {\n  default "Basic %s";\n}\n' "$(printf '
 pass=''
 
 nginx_app_conf /etc/nginx/apps/nzbget.conf "NZBGet" << NRP || exit 1
-location /nzbget {
-  return 301 /nzbget/;
-}
+$(nginx_bare_redirect nzbget)
 
 location /nzbget/ {
   include /etc/nginx/snippets/proxy.conf;

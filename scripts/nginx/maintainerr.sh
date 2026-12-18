@@ -29,5 +29,6 @@ nginx_app_conf /etc/nginx/apps/maintainerr.conf "Maintainerr" <<- NGX || exit 1
 	    proxy_read_timeout 1h;
 	    auth_basic "What's the password?";
 	    auth_basic_user_file /etc/htpasswd.d/htpasswd.${master};
+	    proxy_set_header Authorization "";
 	}
 NGX

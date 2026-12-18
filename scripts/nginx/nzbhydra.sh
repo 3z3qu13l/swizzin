@@ -14,7 +14,10 @@
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
 
+# The login nginx asks goes on to NZBHydra, whose own basic login (the master's) checks it: one prompt
 nginx_app_conf /etc/nginx/apps/nzbhydra.conf "NZBHydra" << RAD || exit 1
+$(nginx_bare_redirect nzbhydra)
+
 location /nzbhydra {
   include /etc/nginx/snippets/proxy.conf;
   proxy_pass        http://127.0.0.1:5076/nzbhydra;

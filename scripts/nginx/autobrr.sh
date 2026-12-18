@@ -17,6 +17,7 @@ location /autobrr/ {
 
     auth_basic "What's the password?";
     auth_basic_user_file /etc/htpasswd;
+    proxy_set_header Authorization "";
 
     rewrite ^/autobrr/(.*) /$1 break;
 }
