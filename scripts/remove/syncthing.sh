@@ -17,7 +17,7 @@ done
 apt_remove --purge syncthing
 rm -f "$syncthing_unit"
 systemctl daemon-reload
-rm -f "$syncthing_list" "$syncthing_pref" "$syncthing_keyring"
+rm -f "$syncthing_list" /etc/apt/preferences.d/swizzin-syncthing "$syncthing_keyring"
 # the keys, settings and index of the users it ran for stay unless the master asks; SYNCTHING_PURGE=yes answers without
 # a question. Their synced folders always stay
 if ((${#users[@]})) && ask_purge syncthing "Delete the Syncthing keys, settings and index of ${users[*]} in ~/.local/state/syncthing and ~/.config/syncthing?"; then

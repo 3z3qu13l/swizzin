@@ -18,6 +18,7 @@ apt_remove jfa-go crudini
 
 rm_if_exists /usr/share/keyrings/jfa-go-archive-keyring.gpg
 rm_if_exists /etc/apt/sources.list.d/jfa-go.list
+rm_if_exists /etc/apt/preferences.d/swizzin-jfago
 
 apt_update
 

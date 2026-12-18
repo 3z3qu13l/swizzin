@@ -31,7 +31,7 @@ function _removeBTSync() {
     fi
     rm -rf /etc/systemd/system/resilio-sync.service
     systemctl daemon-reload
-    rm -f /etc/apt/sources.list.d/btsync.list /usr/share/keyrings/btsync-archive-keyring.gpg
+    rm -f /etc/apt/sources.list.d/btsync.list /etc/apt/preferences.d/swizzin-btsync /usr/share/keyrings/btsync-archive-keyring.gpg
     if [[ -f $btsync_nginx_conf ]]; then
         rm -f "$btsync_nginx_conf"
         nginx_reload

@@ -34,6 +34,7 @@ function _installBTSync1() {
         exit 1
     }
     echo "deb [signed-by=/usr/share/keyrings/btsync-archive-keyring.gpg] https://linux-packages.resilio.com/resilio-sync/deb resilio-sync non-free" > /etc/apt/sources.list.d/btsync.list
+    apt_pin_origin btsync linux-packages.resilio.com resilio-sync
     apt_update
 }
 

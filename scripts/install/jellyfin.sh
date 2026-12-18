@@ -78,6 +78,7 @@ apt_key_install "https://repo.jellyfin.org/$(_os_distro)/jellyfin_team.gpg.key" 
     exit 1
 }
 echo "deb [signed-by=/usr/share/keyrings/jellyfin-archive-keyring.gpg arch=$(_os_arch)] https://repo.jellyfin.org/$(_os_distro) $(_os_codename) main" > /etc/apt/sources.list.d/jellyfin.list
+apt_pin_origin jellyfin repo.jellyfin.org 'jellyfin*'
 #
 # install jellyfin (it pulls its own jellyfin-ffmpeg) using apt functions.
 apt_update #forces apt refresh

@@ -109,7 +109,7 @@ case $(_os_distro) in
     *) ;;
 esac
 if [[ -f /etc/apt/sources.list.d/nodesource.list ]]; then
-    echo_info "Kept: Node.js and its NodeSource apt source, which some apps added: apt purge nodejs and delete /etc/apt/sources.list.d/nodesource.list if nothing else needs them"
+    echo_info "Kept: Node.js and its NodeSource apt source, which some apps added: apt purge nodejs and delete /etc/apt/sources.list.d/nodesource.list and /etc/apt/preferences.d/swizzin-nodesource if nothing else needs them"
 fi
 if [[ -d /root/dist ]]; then
     echo_info "Kept: /root/dist, the packages swizzin built (rTorrent, qBittorrent, Deluge): delete it if you no longer need them"

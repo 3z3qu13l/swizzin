@@ -390,6 +390,18 @@ apt_autoremove() {
 }
 export -f apt_autoremove
 
+# apt_pin_origin <name> <origin host> <package pattern>...: writes /etc/apt/preferences.d/swizzin-<name>, which lets the
+# repository at that host install and upgrade only the packages matching the patterns (priority 500, as the
+# distribution's). Any other package of it gets priority 1: installed only when no version of it is, never upgraded
+# from there, and never in place of a distribution package (sudo, nginx...)
+function apt_pin_origin() {
+    local name=$1 host=$2
+    shift 2
+    printf 'Package: *\nPin: origin %s\nPin-Priority: 1\n\nPackage: %s\nPin: origin %s\nPin-Priority: 500\n' \
+        "$host" "$*" "$host" > "/etc/apt/preferences.d/swizzin-${name}"
+}
+export -f apt_pin_origin
+
 # Installs a repository signing key from a URL, and only a key gpg can read. An empty or HTML keyring next to
 # a source list made every later apt run fail, and with it every box command. Usage: apt_key_install url keyring
 function apt_key_install() {

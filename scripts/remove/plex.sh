@@ -29,7 +29,7 @@ function _removePlex() {
     # get it
     _media_access_drop plex >> "$log" 2>&1
     # plexmediaserver.list and .sources: the older names install/plex.sh also clears
-    rm -f /etc/apt/sources.list.d/plex.list /etc/apt/sources.list.d/plexmediaserver.list /etc/apt/sources.list.d/plexmediaserver.sources /usr/share/keyrings/plexmediaserver.v2.gpg
+    rm -f /etc/apt/sources.list.d/plex.list /etc/apt/preferences.d/swizzin-plex /etc/apt/sources.list.d/plexmediaserver.list /etc/apt/sources.list.d/plexmediaserver.sources /usr/share/keyrings/plexmediaserver.v2.gpg
     rm -f /etc/systemd/system/plexmediaserver.service
     systemctl daemon-reload -q
     rm -rf /usr/lib/plexmediaserver
