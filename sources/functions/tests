@@ -286,18 +286,41 @@ check_login_form() {
 }
 
 # _nobody_get <url> [<curl option>...]: prints the body (none with -o /dev/null) then, on its own line, the status of a
-# GET as nobody, an account with no rights. Asked again every 2 seconds while there is no answer (000) or a 5xx, the
+# GET as nobody, an account with no rights; as www-data, which gets the same answer without a login, on a port only its
+# owner, nginx and root reach (_local_guarded). Asked again every 2 seconds while there is no answer (000) or a 5xx, the
 # app's own startup (Jellyfin answers 503 for a while), and its service started less than a minute ago (check_service)
 _nobody_get() {
-    local out
+    local out who=nobody
+    [[ $1 =~ ^https?://[^/]+:([0-9]+) ]] && _local_guarded "${BASH_REMATCH[1]}" && who=www-data
     while :; do
-        out=$(cd / && runuser -u nobody -- curl -s --connect-timeout 10 --max-time 30 -w '\n%{http_code}' "${@:2}" "$1")
+        out=$(cd / && runuser -u "$who" -- curl -s --connect-timeout 10 --max-time 30 -w '\n%{http_code}' "${@:2}" "$1")
         if ! [[ ${out##*$'\n'} =~ ^(000|5..)$ ]] || (($(date +%s) >= ${fresh_until:-0})); then
             break
         fi
         sleep 2
     done
     printf '%s\n' "$out"
+}
+
+# _local_guarded <port>: true when the loaded rules of local_guard_update (sources/functions/localguard) let only its
+# owner, nginx and root connect to this port
+_local_guarded() {
+    nft list table inet swizzin_local 2> /dev/null | grep -qE "tcp dport $1 "
+}
+
+# check_local_guard <name> <port>: fails unless the loaded rules of local_guard_update cover this port and another local
+# account (nobody) cannot connect to it. Run once the app listens, else a refused connection proves nothing
+check_local_guard() {
+    echo_log_only "Checking that other local accounts cannot connect to port $2"
+    if ! _local_guarded "$2"; then
+        echo_warn "$1 is open to every local account on port $2, no rule keeps them out: run box update"
+        return 1
+    fi
+    # shellcheck disable=SC2016 # $1 is the inner bash's argument
+    if (cd / && runuser -u nobody -- timeout 10 bash -c ': > "/dev/tcp/127.0.0.1/$1"' bash "$2") 2> /dev/null; then
+        echo_warn "$1 took a connection from another local account (nobody) on port $2"
+        return 1
+    fi
 }
 
 # login_body <who> <jq filter>: prints the body of a login request, the filter given $u, who's name, and ., who's swizzin

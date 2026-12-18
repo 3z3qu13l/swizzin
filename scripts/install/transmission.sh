@@ -220,6 +220,9 @@ export DEBIAN_FRONTEND=noninteractive
 
 readarray -t users < <(_get_user_list)
 
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
+
 # Extra-user-only functions
 if [[ -n $1 ]]; then
     user=$1
@@ -231,6 +234,8 @@ if [[ -n $1 ]]; then
     _apparmor_transmission "/home/${user}/${download_dir}" "/home/${user}/${incomplete_dir}" "/home/${user}/${watch_dir}"
     _nginx_transmission
     _unsetenv_transmission
+    # only its owner, nginx and root reach its port from its first start
+    local_guard_update
     _start_transmission
     exit 0
 fi
@@ -261,6 +266,8 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_progress_done "Nginx configured"
 fi
 
+# before their first start: only its owner, nginx and root reach each user's port
+local_guard_update transmission
 for user in "${users[@]}"; do
     [[ " ${failed[*]} " == *" $user "* ]] && continue
     _start_transmission

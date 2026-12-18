@@ -6,6 +6,8 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/qui
 . /etc/swizzin/sources/functions/qui
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
 
 _systemd() {
     echo_progress_start "Installing Systemd service"
@@ -44,7 +46,7 @@ _add_users() {
         password=$(_get_user_password "$user")
         # checked before anything is written: qui would start with no account
         if ! qui_password_ok "$password"; then
-            echo_warn "qui cannot take an empty password, or one with a space, from a script: qui is not set up for $user. Give $user one without (box chpasswd $user), then run /usr/local/bin/swizzin/install/qui.sh $user"
+            echo_warn "qui cannot take an empty password, or one with a space, from a script: qui is not set up for $user. Give $user one without (box chpasswd $user), then run, in a root shell: . /etc/swizzin/sources/globals.sh && bash /usr/local/bin/swizzin/install/qui.sh $user"
             skipped=1
             continue
         fi
@@ -84,6 +86,8 @@ CFG
             }
         fi
 
+        # before its first start: only its owner, nginx and root reach its port
+        local_guard_update qui
         systemctl enable -q --now qui@"${user}" 2>&1 | tee -a "$log"
         echo_progress_done "Started qui for $user"
         [[ -f /install/.nginx.lock ]] || echo_warn_open "qui of $user" "http://<your server>:${port}/qui/"

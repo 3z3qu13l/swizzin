@@ -47,6 +47,7 @@ for user in "${users[@]}"; do
     # off nginx, deluge-web serves HTTPS. web.conf holds two JSON objects, its version then its settings
     scheme=http
     [[ $(_as_user "$user" jq -r '.https // empty' "$conf" | tail -1) == true ]] && scheme=https
+    check_local_guard "The Deluge web UI of $user" "$web_port" || BAD=true
     # its login is one password, the user's: no account name to check
     check_own_login "The Deluge web UI of $user" deluge_web_login "${scheme}://127.0.0.1:${web_port}/json" "$user" || BAD=true
     deluge_web_login_asked "The Deluge web UI of $user" "${scheme}://127.0.0.1:${web_port}/json" || BAD=true

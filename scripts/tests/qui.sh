@@ -19,6 +19,7 @@ for user in "${users[@]}"; do
         continue
     }
     check_user_url "$user" "$port" "$confpath" baseUrl || BAD=true
+    check_local_guard "The qui of $user" "$port" || BAD=true
     # one login per run: qui throttles refused ones
     check_own_login "The qui of $user" login_json "$(user_local_url "$user" "$port" "$confpath" baseUrl)api/auth/login" "$user" || BAD=true
     # without a session it answers 403, which its throttle of refused logins does not count

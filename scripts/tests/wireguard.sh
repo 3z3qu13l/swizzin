@@ -23,7 +23,7 @@ done
 
 # not the master's tunnel: the install succeeds once any user's tunnel starts
 if [[ -z $checked ]]; then
-    echo_warn "WireGuard is installed but no user has a tunnel (/etc/wireguard/wg<uid>.conf): give one to a user with bash /usr/local/bin/swizzin/install/wireguard.sh <user>"
+    echo_warn "WireGuard is installed but no user has a tunnel (/etc/wireguard/wg<uid>.conf): give one to a user, in a root shell, with . /etc/swizzin/sources/globals.sh && bash /usr/local/bin/swizzin/install/wireguard.sh <user>"
     BAD=true
 fi
 

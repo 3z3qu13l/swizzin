@@ -8,6 +8,8 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/jfago
 . /etc/swizzin/sources/functions/jfago
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
 
 # Add the jfa-go official repository and key to our installation so we can use apt-get to install it.
 echo_progress_start "Setting up jfa-go repository"
@@ -72,7 +74,9 @@ if [[ -f /install/.nginx.lock ]]; then
     fi
 fi
 
-# Start the service
+# Start the service. Its setup page asks no login: of this server's accounts, only the master (an SSH tunnel), nginx
+# and root reach its port
+local_guard_update jfago
 echo_progress_start "Enabling and starting jfago"
 systemctl -q enable jfago --now
 if ! wait_http http://127.0.0.1:8056/ 300; then
@@ -92,10 +96,10 @@ if jfago_setup_done; then
     exit 0
 fi
 echo_success "jfago installed but not configured"
-echo_info "jfa-go only answers on 127.0.0.1: open its setup page through an SSH tunnel. On your computer, run ssh -L 8056:127.0.0.1:8056 <user>@<your server>, then open http://localhost:8056"
+echo_info "jfa-go only answers on 127.0.0.1, to the master's account: open its setup page through an SSH tunnel. On your computer, run ssh -L 8056:127.0.0.1:8056 <master>@<your server>, then open http://localhost:8056"
 if [[ -f /install/.nginx.lock ]]; then
     echo_info "In the setup, set \"Reverse Proxy subfolder\" to /jfa-go and \"External jfa-go URL\" to https://<your server>/jfa-go: jfa-go is then on https://<your server>/jfa-go/"
 else
     echo_info "Once the setup is done, open jfa-go to the network on http://<your server>:8056: rm ${jfago_nginx_dropin} && systemctl daemon-reload && systemctl restart jfago"
 fi
-echo_warn "Finish the setup now: until then every account and service on this server can reach 127.0.0.1:8056 and configure jfa-go"
+echo_warn "Finish the setup now: until then the master's account and the services it runs can reach 127.0.0.1:8056 and configure jfa-go"

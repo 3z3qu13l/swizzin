@@ -31,8 +31,10 @@ _nginx() {
     fi
 }
 
+# _flood_port: gives $user's Flood its port, the one it has when it is set up already (a rerun: nginx's upstream and the
+# owner-only rule name it, and a running Flood listens on it)
 _flood_port() {
-    flood_port=$(port 3300 3400)
+    flood_port=$(flood_port "$user") || flood_port=$(port 3300 3400)
     { _as_user "${user}" mkdir -p "/home/${user}/.config/flood" &&
         flood_set_port "$user" "$flood_port"; } || {
         echo_warn "Could not write Flood's port for ${user}: Flood is not started for ${user}"
@@ -44,13 +46,19 @@ _flood_port() {
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/flood
 . /etc/swizzin/sources/functions/flood
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
 
 if [[ -n $1 ]]; then
     user=$1
     echo_progress_start "Assigning flood port to $user"
     _flood_port || exit 1
+    # before its first start: no other local account makes its account first
+    local_guard_update
     flood_register "$user" || {
-        echo_warn "Could not make the Flood account of ${user} (see $log)"
+        # not started again at boot, with an account that is not theirs
+        systemctl disable -q flood@"${user}"
+        echo_warn "Could not set up the Flood account of ${user} (see $log): Flood of ${user} is stopped and disabled"
         exit 1
     }
     _nginx "$user"
@@ -62,12 +70,18 @@ flood_download_latest
 _systemd
 
 readarray -t users < <(_get_user_list)
+ported=()
 for user in "${users[@]}"; do
-    echo_progress_start "Assigning flood port to $user and starting service"
-    if _flood_port && systemctl enable --now "flood@${user}" >> "${log}" 2>&1; then
+    _flood_port && ported+=("$user")
+done
+# before their first start: no other local account makes a user's account first
+local_guard_update flood
+for user in "${ported[@]}"; do
+    echo_progress_start "Starting Flood for $user"
+    if systemctl enable --now "flood@${user}" >> "${log}" 2>&1; then
         if ! flood_register "$user"; then
             systemctl disable -q flood@"${user}"
-            echo_warn "Could not make the Flood account of ${user} (see $log): Flood of ${user} is stopped and disabled, to retry: bash /usr/local/bin/swizzin/install/flood.sh ${user} && systemctl enable --now flood@${user}"
+            echo_warn "Could not set up the Flood account of ${user} (see $log): Flood of ${user} is stopped and disabled, to retry, in a root shell: . /etc/swizzin/sources/globals.sh && bash /usr/local/bin/swizzin/install/flood.sh ${user} && systemctl enable --now flood@${user}"
         fi
     fi
     echo_progress_done "Done"
