@@ -317,7 +317,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `nginx_drop_site_password <app>` to turn the site password off in `/etc/nginx/apps/<app>.conf` once the app has its own login (Kavita, Komga): it replaces the one-line `auth_basic "..."; auth_basic_user_file ...; proxy_set_header Authorization "";`, the app then getting its own `Authorization` header.
   - `sources/functions/flood`:
     - `flood_port <user>` and `flood_set_port <user> <port>` (the root-owned drop-in `flood@<user>.service.d/swizzin-port.conf` that gives the port);
-    - `flood_register <user>` (the user's Flood account, made at install so no other local account makes it first);
+    - `flood_register <user>` (the user's Flood account, made at install so no other local account makes it first, or, when it has accounts, logged in to with the user's swizzin login: refused otherwise) `flood_login <user> <password> [<curl option>...]` and `flood_accounts <user>` (the account names in its `users.db`, its index lines left out);
     - `flood_listen_no_nginx [<user>]` (Flood without nginx: opened only once every user has their Flood account);
     - `flood_auth_url <user>`.
   - `sources/functions/syncthing`: `syncthing_gui_address <user> <from> <to>`.

@@ -99,9 +99,17 @@ function flood_port() {
     echo "$port"
 }
 
-# flood_has_account <user>: true when the user's Flood has its account, read as the user
+# flood_accounts <user>: prints the account names of the user's Flood, read as the user. NeDB appends each change: the
+# last copy of each record counts, a deleted record drops out, and its index lines (also naming "username") are no account
+function flood_accounts() {
+    # shellcheck disable=SC2016 # the $ are jq's
+    _as_user "$1" jq -rs 'reduce (.[] | select(._id)) as $d ({}; if $d["$$deleted"] then del(.[$d._id]) else .[$d._id] = $d end) | .[].username // empty' \
+        "/home/${1}/.config/flood/db/users.db" 2> /dev/null
+}
+
+# flood_has_account <user>: true when the user's Flood has an account
 function flood_has_account() {
-    _as_user "$1" grep -qs '"username"' "/home/${1}/.config/flood/db/users.db"
+    [[ -n $(flood_accounts "$1") ]]
 }
 
 # flood_auth_url <user>: prints the local URL of the user's Flood auth API, with its base path; fails without a valid port
@@ -122,12 +130,18 @@ function _flood_api() {
         curl -fsS --connect-timeout 10 --max-time 30 -K - -H 'Content-Type: application/json' "$@" "${url}/${path}"
 }
 
-# flood_register <user>: unless it has one, gives the user's Flood its account, their swizzin login (admin, rTorrent on
-# their socket): before it, any local account could make it and drive their rTorrent. Starts their Flood, on 127.0.0.1
-# until the account is made; fails, with their Flood stopped, if the account could not be made
+# flood_login <user> <password> [<curl option>...]: logs in to the user's Flood account named after them, the options
+# given to curl (a cookie jar). Fails with curl's code: 22 when Flood refused the login
+function flood_login() {
+    printf '%s' "$2" | jq -Rcj --arg u "$1" '{username: $u, password: .}' | _flood_api "$1" authenticate "${@:3}" >> "$log" 2>&1
+}
+
+# flood_register <user>: gives the user's Flood its account, their swizzin login (admin, rTorrent on their socket), or,
+# when it has accounts already, logs in to it with that login: an account made by another local account would let it
+# drive their rTorrent. Starts their Flood, on 127.0.0.1 until then; fails, with their Flood stopped, if the account
+# could not be made, or the swizzin login does not open the one there
 function flood_register() {
-    local u=$1 pass port local_dir=/etc/systemd/system/flood@${1}.service.d rc=0
-    flood_has_account "$u" && return 0
+    local u=$1 pass port local_dir=/etc/systemd/system/flood@${1}.service.d rc=0 code made=
     pass=$(_get_user_password "$u")
     if [[ -z $pass ]] || ! port=$(flood_port "$u"); then
         systemctl stop flood@"$u"
@@ -140,10 +154,23 @@ function flood_register() {
     fi
     if systemctl start flood@"$u"; then
         wait_http "http://127.0.0.1:${port}/" 30 --max-time 5
-        # shellcheck disable=SC2154 # log is exported by globals.sh
-        printf '%s' "$pass" | jq -Rcj --arg u "$u" --arg s "/var/run/${u}/.rtorrent.sock" \
-            '{username: $u, password: ., client: {client: "rTorrent", type: "socket", version: 1, socket: $s}, level: 10}' |
-            _flood_api "$u" 'register?cookie=false' >> "$log" 2>&1 || rc=1
+        if flood_has_account "$u"; then
+            flood_login "$u" "$pass"
+            code=$?
+            if ((code == 22)); then
+                echo_warn "Flood of ${u} has an account that ${u}'s swizzin login does not open (made by another account, or its password was changed in Flood): it is stopped. Check its accounts in /home/${u}/.config/flood/db/users.db, or delete that file as ${u} to start again from none"
+            fi
+            ((code == 0)) || rc=1
+        else
+            # shellcheck disable=SC2154 # log is exported by globals.sh
+            if printf '%s' "$pass" | jq -Rcj --arg u "$u" --arg s "/var/run/${u}/.rtorrent.sock" \
+                '{username: $u, password: ., client: {client: "rTorrent", type: "socket", version: 1, socket: $s}, level: 10}' |
+                _flood_api "$u" 'register?cookie=false' >> "$log" 2>&1; then
+                made=1
+            else
+                rc=1
+            fi
+        fi
     else
         rc=1
     fi
@@ -157,7 +184,9 @@ function flood_register() {
         systemctl stop flood@"$u"
         return 1
     fi
-    [[ -f /install/.rtorrent.lock ]] || echo_info "Flood of $u is set for rTorrent, not installed: pick the torrent client in Flood's settings"
+    if [[ -n $made && ! -f /install/.rtorrent.lock ]]; then
+        echo_info "Flood of $u is set for rTorrent, not installed: pick the torrent client in Flood's settings"
+    fi
 }
 
 # flood_set_password <user> <old password> <new password>: changes the password of the user's Flood account named
@@ -165,7 +194,7 @@ function flood_register() {
 function flood_set_password() {
     local u=$1 jar rc
     jar=$(mktemp) || return 1
-    printf '%s' "$2" | jq -Rcj --arg u "$u" '{username: $u, password: .}' | _flood_api "$u" authenticate -c "$jar" >> "$log" 2>&1 &&
+    flood_login "$u" "$2" -c "$jar" &&
         printf '%s' "$3" | jq -Rcj '{password: .}' | _flood_api "$u" "users/${u}" -X PATCH -b "$jar" >> "$log" 2>&1
     rc=$?
     rm -f "$jar"

@@ -31,8 +31,10 @@ _nginx() {
     fi
 }
 
+# _flood_port: gives $user's Flood its port, the one it has when it is set up already (a rerun: nginx's upstream and the
+# owner-only rule name it, and a running Flood listens on it)
 _flood_port() {
-    flood_port=$(port 3300 3400)
+    flood_port=$(flood_port "$user") || flood_port=$(port 3300 3400)
     { _as_user "${user}" mkdir -p "/home/${user}/.config/flood" &&
         flood_set_port "$user" "$flood_port"; } || {
         echo_warn "Could not write Flood's port for ${user}: Flood is not started for ${user}"
@@ -50,7 +52,9 @@ if [[ -n $1 ]]; then
     echo_progress_start "Assigning flood port to $user"
     _flood_port || exit 1
     flood_register "$user" || {
-        echo_warn "Could not make the Flood account of ${user} (see $log)"
+        # not started again at boot, with an account that is not theirs
+        systemctl disable -q flood@"${user}"
+        echo_warn "Could not set up the Flood account of ${user} (see $log): Flood of ${user} is stopped and disabled"
         exit 1
     }
     _nginx "$user"
@@ -67,7 +71,7 @@ for user in "${users[@]}"; do
     if _flood_port && systemctl enable --now "flood@${user}" >> "${log}" 2>&1; then
         if ! flood_register "$user"; then
             systemctl disable -q flood@"${user}"
-            echo_warn "Could not make the Flood account of ${user} (see $log): Flood of ${user} is stopped and disabled, to retry: bash /usr/local/bin/swizzin/install/flood.sh ${user} && systemctl enable --now flood@${user}"
+            echo_warn "Could not set up the Flood account of ${user} (see $log): Flood of ${user} is stopped and disabled, to retry: bash /usr/local/bin/swizzin/install/flood.sh ${user} && systemctl enable --now flood@${user}"
         fi
     fi
     echo_progress_done "Done"
