@@ -193,7 +193,9 @@ function servarr_nginx_config() {
         auth=Forms
         if ! servarr_set_login "$app" "$master" "$pass"; then
             auth=None
-            echo_warn "${app^} has no login of its own (see $log): any local account can open it on 127.0.0.1. Set one in its Settings > General"
+            # the install says it fails instead
+            [[ -n $SERVARR_INSTALL ]] ||
+                echo_warn "${app^} has no login of its own (see $log): any local account can open it on 127.0.0.1. Set one in its Settings > General"
         fi
     fi
     if [[ -z $stopped && -n $apikey && $base == "$app" ]] && [[ $(xml_value BindAddress <<< "$xml") == 127.0.0.1 ]] &&
@@ -243,7 +245,7 @@ function servarr_nginx_config() {
 # servarr_install <app>: installs an *arr app (lidarr, prowlarr, radarr, sonarr) for the master: its packages, its
 # release in /opt/<App>, its unit, started off the network (firststart_offline) until its nginx config or, without
 # nginx, its own login is set, then its lock. Fails with an error, before the lock, when a step fails or the app does
-# not answer within 2 minutes of its first start
+# not answer within 5 minutes of its first start; exits, the app stopped and disabled, when it has no login
 function servarr_install() {
     local app=$1 user url archive release sum
     _servarr_app "$app" || return 1
@@ -322,24 +324,28 @@ EOF
     # before nginx and the login: its first start creates the database the login is written to
     echo_progress_start "${app^} is loading..."
     # any answer: its login answers 401 once it runs
-    if ! wait_http "http://127.0.0.1:${servarr_port}" 120 -IL; then
+    if ! wait_http "http://127.0.0.1:${servarr_port}" 300 -IL; then
         # left enabled, it would start later with no lock (box remove refuses it) and, without nginx, no login yet
         systemctl disable -q --now "$app"
-        echo_error "${app^} did not answer within 2 minutes of its first start, see journalctl -u ${app}. It was stopped and disabled: run box install ${app} again"
+        echo_error "${app^} did not answer within 5 minutes of its first start, see journalctl -u ${app}. It was stopped and disabled: run box install ${app} again"
         return 1
     fi
     echo_progress_done "Loading finished"
 
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
-        bash "/etc/swizzin/scripts/nginx/${app}.sh"
+        SERVARR_INSTALL=1 bash "/etc/swizzin/scripts/nginx/${app}.sh"
         systemctl reload nginx
         echo_progress_done "Nginx configured"
+        # its nginx config sets the master's login when it has none: other local accounts reach 127.0.0.1 directly
+        [[ $(servarr_login_method "$app") =~ ^(Forms|Basic)$ ]] || install_no_login "$app" "${app^}" "$app"
     else
+        # on every address without nginx: its own login, the master's, is the only one; a kept one stays
+        if ! servarr_login_on "$app" "$user" "$(_get_user_password "$user")"; then
+            [[ $(servarr_login_method "$app") =~ ^(Forms|Basic)$ ]] || install_no_login "$app" "${app^}" "$app"
+            echo_warn "${app^} keeps the login it already has: it could not be made the master's (see $log)"
+        fi
         echo_warn_open "${app^}" "http://<your server>:${servarr_port}"
-        # on every address without nginx: its own login, the master's, is the only one
-        servarr_login_on "$app" "$user" "$(_get_user_password "$user")" ||
-            echo_warn "${app^} has no login of its own (see $log): anyone reaching port ${servarr_port} can use it. Set one in its Settings > General"
     fi
     firststart_online "$app"
 

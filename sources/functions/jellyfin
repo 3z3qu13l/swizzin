@@ -2,18 +2,17 @@
 # Jellyfin functions
 
 # /jellyfin in nginx has no password (Jellyfin has its own logins): until the first-run wizard is done, anyone who
-# reaches the server can create Jellyfin's admin. This finishes the wizard with the master's credentials. The
-# password goes to Jellyfin's API on 127.0.0.1 through stdin, never on a command line.
+# reaches the server can create Jellyfin's admin. This finishes the wizard with the master's credentials, waiting up
+# to 5 minutes for a first start. The password goes to Jellyfin's API on 127.0.0.1 through stdin, never on a command
+# line. Fails when Jellyfin is stopped or the wizard is still open
 function jellyfin_finish_wizard() {
-    local base api user pw i done=
-    # a stopped Jellyfin exposes nothing; the next box update finishes the wizard once it runs
-    systemctl -q is-active jellyfin || return 0
+    local base api user pw done='' end=$((SECONDS + 300))
+    systemctl -q is-active jellyfin || return 1
     base=$(xml_value BaseUrl 2> /dev/null < /etc/jellyfin/network.xml)
     api="https://127.0.0.1:8920${base}"
     # the certificate is self-signed, and this only talks to 127.0.0.1
-    for ((i = 0; i < 60; i++)); do
-        done=$(curl -sfk --max-time 10 "$api/System/Info/Public" | jq -r '.StartupWizardCompleted' 2> /dev/null)
-        [[ -n $done ]] && break
+    until done=$(curl -sfk --max-time 10 "$api/System/Info/Public" | jq -r '.StartupWizardCompleted' 2> /dev/null) &&
+        [[ -n $done ]] || ((SECONDS >= end)); do
         sleep 2
     done
     [[ $done == true ]] && return 0
@@ -31,7 +30,6 @@ function jellyfin_finish_wizard() {
         echo_info "Jellyfin's admin is ${user}, with the master password"
         return 0
     fi
-    echo_warn "Jellyfin's first-run wizard is still open: finish it now at /jellyfin, whoever does it first becomes Jellyfin's admin"
     return 1
 }
 export -f jellyfin_finish_wizard

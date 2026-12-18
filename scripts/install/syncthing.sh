@@ -34,7 +34,10 @@ syncthing_write_unit
 systemctl enable -q "syncthing@${MASTER}" 2>&1 | tee -a "$log"
 systemctl start "syncthing@${MASTER}" >> "$log" 2>&1
 # its web page has no login by default, and every local account reaches 127.0.0.1:8384
-syncthing_set_login "$MASTER" "$(_get_user_password "$MASTER")" || echo_warn "Syncthing's web page has no login (see $log): set one in its Settings > GUI"
+if ! syncthing_set_login "$MASTER" "$(_get_user_password "$MASTER")"; then
+    syncthing_has_login "$MASTER" || install_no_login "syncthing@${MASTER}" Syncthing syncthing
+    echo_warn "Syncthing keeps the login it already has: it could not be made the master's (see $log)"
+fi
 syncthing_crash_reports_off "$MASTER" || echo_warn "Could not turn off Syncthing's crash reports (see $log): untick Crash Reporting Enabled in its Actions > Advanced > Options"
 echo_progress_done
 

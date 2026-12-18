@@ -57,13 +57,13 @@ function _nzbhydra_obf() {
     printf '{OBF}%s' "$(printf '%s' "$1" | openssl enc -aes-128-cbc -K "${key:0:32}" -iv 4e5a4248796472613249563132333435 | base64 -w0)"
 }
 
-# nzbhydra_set_login <user> <password> [own]: as the user, makes <user> with this password (a bcrypt hash) the only
+# nzbhydra_set_login <user> <password> [own|set] [<seconds>]: as the user, makes <user> with this password (a bcrypt hash) the only
 # account of the user's NZBHydra, with full rights, and turns on its basic login for every area (search, details and
 # downloads, indexer selection, stats, admin). With "own", only changes the password of the account named <user>.
-# Waits up to 60 seconds for the nzbhydra.yml of a first start. Stops NZBHydra while it writes, starts it again if it
+# Waits up to <seconds> (300 by default, a first start) for its nzbhydra.yml. Stops NZBHydra while it writes, starts it again if it
 # ran. Fails, the config left alone, on an empty password, a config not written yet, or (own) no account named <user>
 function nzbhydra_set_login() {
-    local user=$1 conf hash obf active ret=0 i
+    local user=$1 conf hash obf active ret=0 end=$((SECONDS + ${4:-300}))
     conf=$(nzbhydra_config "$user")
     if [[ -z $2 ]]; then
         echo "NZBHydra: no password for ${user}, login left as it is" >> "$log"
@@ -72,8 +72,7 @@ function nzbhydra_set_login() {
     # the password goes through stdin
     hash=$(_bcrypt <<< "$2") || return 1
     obf=$(_nzbhydra_obf "$user") || return 1
-    for ((i = 0; i < 30; i++)); do
-        (cd / && runuser -u "$user" -- test -s "$conf") && break
+    until (cd / && runuser -u "$user" -- test -s "$conf") || ((SECONDS >= end)); do
         sleep 2
     done
     active=$(systemctl is-active nzbhydra)

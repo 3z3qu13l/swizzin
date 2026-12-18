@@ -45,12 +45,13 @@ dpkg -i "$archive" >> "$log" 2>&1 || {
 echo_progress_done "Emby package installed"
 
 echo_progress_start "Starting Emby"
-# start, not restart: the package has just started it, and a stop during a first start can end in a kill (#372)
-systemctl start emby-server > /dev/null 2>&1
+# start, not restart: the package has just started it, and a stop during a first start can end in a kill (#372).
+# Enabled too: a failed earlier run disabled it
+systemctl enable -q --now emby-server > /dev/null 2>&1
 echo_progress_done
 #shellcheck source=sources/functions/emby
 . /etc/swizzin/sources/functions/emby
-emby_finish_wizard
+emby_finish_wizard || install_no_login emby-server Emby emby
 # after the wizard: /emby/ has no site password, and nginx reaches Emby from 127.0.0.1
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Setting up Emby nginx configuration"

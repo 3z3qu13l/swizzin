@@ -107,11 +107,7 @@ fi
 systemctl -q restart "jellyfin.service"
 #shellcheck source=sources/functions/jellyfin
 . /etc/swizzin/sources/functions/jellyfin
-if systemctl -q is-active jellyfin; then
-    jellyfin_finish_wizard
-else
-    echo_warn "Jellyfin is not running: once it is, run box update to close its first-run wizard"
-fi
+jellyfin_finish_wizard || install_no_login jellyfin Jellyfin jellyfin
 # stopped before the drop-in goes: a restart right after the nginx script's start waits for its stop timeout, then kills it
 systemctl stop jellyfin
 firststart_online jellyfin

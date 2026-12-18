@@ -787,7 +787,7 @@ function _chpasswd() {
                     # one login, the master's; a login of another name is the admin's
                     if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/sickbeard
-                        sickbeard_set_login "$app" "$user" "$pass" own || echo_warn "${app^} keeps its password: its login may be another user's (see $log)"
+                        sickbeard_set_login "$app" "$user" "$pass" own 30 || echo_warn "${app^} keeps its password: its config.ini is missing, encrypted, or its login is another user's (see $log)"
                     fi
                     ;;
                 mylar)
@@ -801,7 +801,7 @@ function _chpasswd() {
                     # only the master has NZBHydra; its other accounts are the admin's
                     if [[ $user == "$master" ]]; then
                         . /etc/swizzin/sources/functions/nzbhydra
-                        nzbhydra_set_login "$user" "$pass" own || echo_warn "NZBHydra keeps its password: it has no account named $user (see $log)"
+                        nzbhydra_set_login "$user" "$pass" own 30 || echo_warn "NZBHydra keeps its password: it has no account named $user (see $log)"
                     fi
                     ;;
                 sabnzbd)

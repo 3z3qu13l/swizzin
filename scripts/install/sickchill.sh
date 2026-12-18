@@ -63,8 +63,10 @@ echo_progress_done "Sickchill started"
 
 echo_progress_start "Setting the SickChill login (the master's)"
 # behind nginx too: other local accounts reach 127.0.0.1 without going through it
+# a kept config.ini may hold a login swizzin cannot rewrite (encrypted): it is kept
 if ! sickbeard_set_login sickchill "$user" "$(_get_user_password "$user")"; then
-    echo_warn "SickChill has no login of its own (see $log): set one in its Settings > General > Interface"
+    sickbeard_has_login sickchill || install_no_login sickchill SickChill sickchill
+    echo_warn "SickChill keeps the login it already has: it could not be made the master's (see $log)"
 fi
 echo_progress_done
 

@@ -741,16 +741,31 @@ function firststart_offline() {
     systemctl daemon-reload
 }
 
-# firststart_online <unit>: takes the drop-in of firststart_offline away and restarts the unit if it runs
-function firststart_online() {
+# _firststart_forget <unit>: takes the unit out of those tmp_exit stops, its drop-in left as it is
+function _firststart_forget() {
     local unit kept=()
     for unit in "${firststart_units[@]}"; do
         [[ $unit == "$1" ]] || kept+=("$unit")
     done
     firststart_units=("${kept[@]}")
+}
+
+# firststart_online <unit>: takes the drop-in of firststart_offline away and restarts the unit if it runs
+function firststart_online() {
+    _firststart_forget "$1"
     firststart_drop "$1"
     systemctl daemon-reload
     systemctl try-restart "$1"
+}
+
+# install_no_login <unit> <name> <app>: ends an install whose app could not get its login, before firststart_online and
+# the lock: stops and disables the unit, so nobody reaches the app without a login, prints the error and exits 1. A
+# drop-in of firststart_offline stays: the unit started by hand is still closed to the network
+function install_no_login() {
+    _firststart_forget "$1"
+    systemctl disable -q --now "$1" >> "$log" 2>&1
+    echo_error "Could not set ${2}'s login (see $log and journalctl -u $1): ${2} is stopped and disabled, so nobody reaches it without one. Fix the cause, then run box install $3 again; or, to give it up, touch /install/.$3.lock && box remove $3"
+    exit 1
 }
 
 # firststart_drop <unit>: deletes the drop-in of firststart_offline, and its folder if it is then empty (no daemon-reload)
