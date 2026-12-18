@@ -366,6 +366,7 @@ function release_swap() {
         exit 1
     fi
     if [[ -n $active ]]; then
+        systemctl reset-failed "$unit" 2> /dev/null
         systemctl start "$unit"
         if ! "$answers"; then
             # without a copy of the data the old version would open data the new one may have migrated
@@ -391,6 +392,8 @@ function release_swap() {
                     exit 1
                 fi
             fi
+            # a crash loop of the new release hits the unit's start limit, which would refuse this start
+            systemctl reset-failed "$unit" 2> /dev/null
             systemctl start "$unit"
             if "$answers"; then
                 echo_error "${name} ${version} did not start (journalctl -u ${unit}): ${old_version} and its data are back"
