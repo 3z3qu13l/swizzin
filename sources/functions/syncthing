@@ -39,8 +39,9 @@ SYNC
 }
 
 # syncthing_set_login <user> <password>: makes <user> with this password the login of the user's Syncthing web page,
-# the one nginx passes on (Syncthing stores a bcrypt hash). Stops Syncthing while it writes, starts it again if it
-# ran. Fails on an empty password, or with a Syncthing that cannot read it from stdin
+# the one nginx passes on (Syncthing stores a bcrypt hash), generating its config (keys, defaults) when it has none yet.
+# Stops Syncthing while it writes, starts it again if it ran. Fails on an empty password, or with a Syncthing that
+# cannot read it from stdin
 function syncthing_set_login() {
     local user=$1 active ret=0
     # _get_user_password prints nothing without a password file for that user: that login would accept no password
