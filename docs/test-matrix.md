@@ -185,7 +185,7 @@ None has a remove script left.
 
 | Command | What to check |
 |---|---|
-| `box update` | Ends with `0`; a second run changes nothing and shows no warning. Run it on a server installed with an older version, not only a fresh one. From a version that kept `/root/<user>.info`: each user's file is moved to `/root/.swizzin/users`, the master's second copy deleted, and a `/root/<user>.info` identical to the one already in the new folder deleted; an unrelated `/root/test.info`, or one that differs from the user's file in the new folder, stays with a warning; every user still logs in and `box chpasswd <user>` works; `/etc/tmpfiles.d/<user>.conf`, `/etc/sudoers.d/<user>` and `/etc/nginx/conf.d/<user>.<app>.conf` are renamed with the `swizzin-` prefix, `visudo -c` and `nginx -t` pass, and `sudo box chpasswd <user>` still works as that user |
+| `box update` | Ends with `0`; a second run changes nothing and shows no warning. Run it on a server installed with an older version, not only a fresh one. |
 | `box upgrade --all` | See `box upgrade` above |
 | `box list` | Lists every app of the matrix, each with its description (none shows "Description missing") |
 | `box test` (no app) | Tests every installed app; a lock left by an app box no longer has (neither test nor install script, such as `/install/.dev.lock`) is skipped; the log path is shown at the end |
