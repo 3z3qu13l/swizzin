@@ -11,7 +11,10 @@
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
+# The login nginx asks goes on to SickChill, whose own basic login (the master's) checks it: one prompt
 nginx_app_conf /etc/nginx/apps/sickchill.conf "SickChill" << SRC || exit 1
+$(nginx_bare_redirect sickchill)
+
 location /sickchill {
     include /etc/nginx/snippets/proxy.conf;
     proxy_pass        http://127.0.0.1:8081/sickchill;

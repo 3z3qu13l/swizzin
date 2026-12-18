@@ -40,9 +40,7 @@ if [[ $bind != "unix:${netdata_socket}" ]]; then
 fi
 
 nginx_app_conf /etc/nginx/apps/netdata.conf "Netdata" << NET || exit 1
-location /netdata {
-  return 301 /netdata/;
-}
+$(nginx_bare_redirect netdata)
 
 location ~ ^/netdata/(?<ndpath>.*) {
   proxy_redirect off;
@@ -58,6 +56,7 @@ location ~ ^/netdata/(?<ndpath>.*) {
   proxy_pass http://unix:${netdata_socket}:/\$ndpath\$is_args\$args;
   auth_basic "What's the password?";
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
+  proxy_set_header Authorization "";
 
   gzip on;
   gzip_proxied any;

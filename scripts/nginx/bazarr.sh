@@ -13,6 +13,7 @@
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
 
+# The login nginx asks goes on to Bazarr, whose own basic login (the master's) checks it: one prompt
 nginx_app_conf /etc/nginx/apps/bazarr.conf "Bazarr" << BAZN || exit 1
 location /bazarr/ {
     proxy_pass              http://127.0.0.1:6767/bazarr/;

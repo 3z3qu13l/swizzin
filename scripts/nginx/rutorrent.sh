@@ -30,6 +30,7 @@ if [[ ! -f /install/.rutorrent.lock ]]; then
 fi
 rutorrent_nginx_config
 rutorrent_nginx_referer
+rutorrent_nginx_login
 rutorrent_user_config
 
 rutorrent_setup

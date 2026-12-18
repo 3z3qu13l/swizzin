@@ -47,7 +47,7 @@ Defaults:
 - a unit running as the master, with systemd hardening;
 - port from `port 10001 32001`;
 - `127.0.0.1` behind nginx, `0.0.0.0` without it;
-- `auth_basic off` only when the app has its own login.
+- `auth_basic off` only when the app has its own login; behind `auth_basic`, `proxy_set_header Authorization "";` (`.claude/rules/scripts.md`, Privileges).
 
 Bash or Python: bash runs the commands (apt, systemctl, runuser, curl, nginx confs). Move a step to Python as soon as the shell would parse a structured format or do the work of a library, where `grep`, `sed`, `awk` and `cut` break silently (CONTRIBUTING, "Python helpers"):
 

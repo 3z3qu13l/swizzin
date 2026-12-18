@@ -496,11 +496,13 @@ function _download_listings() {
 export -f _download_listings
 
 # _download_listing_conf <name> <location> <folder>: writes /etc/nginx/apps/<name>.conf, the listing at /<location> of
-# each user's ~/<folder>, when it is missing. Succeeds only when it wrote it
+# each user's ~/<folder>, when it is missing. Succeeds only when it wrote it. Needs sources/functions/nginx
 function _download_listing_conf() {
     [[ ! -f /etc/nginx/apps/$1.conf ]] || return 1
     # \.php($|/), like the default site's PHP location: no PHP file or path after one reaches PHP from a listing
-    cat > "/etc/nginx/apps/$1.conf" << DIN
+    {
+        nginx_bare_redirect "$2"
+        cat << DIN
 location /$2 {
   alias /home/\$remote_user/$3;
   disable_symlinks if_not_owner from=/home/\$remote_user;
@@ -521,6 +523,7 @@ location /$2 {
   }
 }
 DIN
+    } > "/etc/nginx/apps/$1.conf"
 }
 export -f _download_listing_conf
 

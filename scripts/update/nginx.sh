@@ -75,7 +75,7 @@ function _nginx_conf_sum() {
 }
 
 function update_nginx() {
-    local php_before nginx_before
+    local php_before nginx_before listing loc
     #shellcheck source=sources/functions/nginx
     . /etc/swizzin/sources/functions/nginx
     php_before=$(_nginx_conf_sum /etc/php)
@@ -127,6 +127,15 @@ function update_nginx() {
     fi
 
     _nginx_http2_on
+    # nginx kept the site password from the apps after these were written (nginx_base_conf, _download_listing_conf):
+    # the listings' bare paths answered 401, which made the browser send it to every path of the site
+    if [[ -f /etc/nginx/apps/fancyindex.conf ]] && ! grep -qF 'fastcgi_param HTTP_AUTHORIZATION "";' /etc/nginx/apps/fancyindex.conf; then
+        sed -i -E 's/^(\s*)include fastcgi_params;/&\n\1fastcgi_param HTTP_AUTHORIZATION "";/' /etc/nginx/apps/fancyindex.conf
+    fi
+    for listing in $(_download_listings); do
+        loc=$(sed -n 's|^location /\([^ ]*\) {$|\1|p' "/etc/nginx/apps/${listing}.conf" 2> /dev/null | head -1)
+        [[ -z $loc ]] || nginx_bare_redirect_add "/etc/nginx/apps/${listing}.conf" "$loc"
+    done
     # servers installed before the jail
     nginx_f2b_jail_write
 

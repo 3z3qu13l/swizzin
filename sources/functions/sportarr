@@ -18,6 +18,11 @@ function sportarr_port() {
     echo "$port"
 }
 
+# sportarr_login_method: prints the login config.xml names (Basic, Forms...), read as the master
+function sportarr_login_method() {
+    _as_user "$(_get_master_username)" cat "$(_sportarr_datadir)/config.xml" 2> /dev/null | xml_value AuthenticationMethod
+}
+
 # Downloads the latest stable release for this architecture and swaps it in place of $sportarr_dir (release_swap):
 # the service, if it runs, stops for the swap only. Exits on failure, the current version left in place, or put back
 # with its database and config.xml when the new one does not answer after starting

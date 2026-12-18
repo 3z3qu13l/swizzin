@@ -1,12 +1,17 @@
 #!/bin/bash
-# rutorrent_web_account, rtorrent_socket_acl and rtorrent_session_acl
+# rutorrent_web_account, rtorrent_socket_acl and rtorrent_session_acl; nginx_bare_redirect
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 # root's only: the users' profiles (settings, share links) box remove kept for the next install
 rutorrent_kept=/root/rutorrent-profiles.kept
 # the Referer nginx gives ruTorrent's PHP (rutorrent_nginx_referer)
 rutorrent_referer_map=/etc/nginx/conf.d/swizzin.rutorrent-referer.conf
+# what nginx gives ruTorrent's PHP of the login: the user's name, not their password (rutorrent_nginx_login)
+# shellcheck disable=SC2016 # nginx's variables, written as they are
+rutorrent_nginx_login_lines=('fastcgi_param REMOTE_USER $remote_user;' 'fastcgi_param HTTP_AUTHORIZATION "";')
 
 function rutorrent_install() {
     # php-sqlite3: the geoip plugin keeps the comments users write on peers in an SQLite file
@@ -728,6 +733,7 @@ location ^~ /fancyindex/share.php {
     set $path_info $fastcgi_path_info;
     fastcgi_param PATH_INFO $path_info;
     include fastcgi_params;
+    fastcgi_param HTTP_AUTHORIZATION "";
     fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
     fastcgi_pass unix:/run/php-fpm-rutorrent.sock;
 }
@@ -1236,12 +1242,64 @@ EOF
     return 1
 }
 
+# rutorrent_nginx_login: ruTorrent's PHP gets the user nginx checked as REMOTE_USER, which it maps to their rTorrent,
+# and no longer the Authorization header, from which PHP gives every script their password (PHP_AUTH_PW): both
+# lines in /rutorrent's PHP location, the public links' conf written again. /rutorrent alone redirects before asking
+# the password. Puts both confs back and fails, with a warning, when nginx refuses them
+function rutorrent_nginx_login() {
+    local f=/etc/nginx/apps/rutorrent.conf p=/etc/nginx/apps/rutorrent-public.conf bf bp line
+    [[ -f $f ]] || return 1
+    _rutorrent_nginx_login_on && return 0
+    bf=$(mktemp) || return 1
+    bp=$(mktemp) || {
+        rm -f "$bf"
+        return 1
+    }
+    if ! cp -p "$f" "$bf" || { [[ -f $p ]] && ! cp -p "$p" "$bp"; }; then
+        rm -f "$bf" "$bp"
+        return 1
+    fi
+    grep -qF 'location = /rutorrent {' "$f" || { nginx_bare_redirect rutorrent && cat "$bf"; } > "$f"
+    for line in "${rutorrent_nginx_login_lines[@]}"; do
+        grep -qF "$line" "$f" || sed -i -E "s/^(\s*)include fastcgi_params;/&\n\1${line}/" "$f"
+    done
+    [[ -f $p ]] && _rutorrent_nginx_public > "$p"
+    if ! grep -qE '^\s*include fastcgi_params;' "$f"; then
+        echo_warn "$f has no include fastcgi_params; line to add ${rutorrent_nginx_login_lines[*]} after: add them to its PHP location by hand"
+    elif ! _rutorrent_nginx_login_on; then
+        echo_warn "Could not write ruTorrent's nginx confs ($f, $p)"
+    elif nginx -t >> "$log" 2>&1; then
+        rm -f "$bf" "$bp"
+        return 0
+    else
+        echo_warn "nginx refused to give ruTorrent's PHP the user's name instead of their password, see $log"
+    fi
+    cat "$bf" > "$f"
+    [[ -f $p ]] && cat "$bp" > "$p"
+    rm -f "$bf" "$bp"
+    return 1
+}
+
+function _rutorrent_nginx_login_on() {
+    local line f=/etc/nginx/apps/rutorrent.conf p=/etc/nginx/apps/rutorrent-public.conf
+    for line in "${rutorrent_nginx_login_lines[@]}"; do
+        grep -qF "$line" "$f" || return 1
+    done
+    grep -qF 'location = /rutorrent {' "$f" && { [[ ! -f $p ]] || [[ $(< "$p") == "$(_rutorrent_nginx_public)" ]]; }
+}
+
+function rutorrent_nginx_login_needed() {
+    [[ -f /etc/nginx/apps/rutorrent.conf ]] && ! _rutorrent_nginx_login_on
+}
+
 # Written for the PHP pool of every app: rutorrent_setup moves it to ruTorrent's once that one answers
 function rutorrent_nginx_config() {
     if [[ ! -f /etc/nginx/apps/rutorrent.conf ]]; then
         phpversion=$(php_service_version)
         sock="php${phpversion}-fpm"
-        cat > /etc/nginx/apps/rutorrent.conf << RUM
+        {
+            nginx_bare_redirect rutorrent
+            cat << RUM
 location /rutorrent {
   auth_basic "What's the password?";
   auth_basic_user_file /etc/htpasswd;
@@ -1258,6 +1316,7 @@ $(rutorrent_nginx_deny)
   }
 }
 RUM
+        } > /etc/nginx/apps/rutorrent.conf
     fi
 
     if _download_listing_conf rindex rtorrent.downloads torrents/rtorrent; then

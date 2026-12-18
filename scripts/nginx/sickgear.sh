@@ -12,11 +12,14 @@
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
 nginx_app_conf /etc/nginx/apps/sickgear.conf "SickGear" << SGC || exit 1
+$(nginx_bare_redirect sickgear)
+
 location /sickgear {
     include /etc/nginx/snippets/proxy.conf;
     proxy_pass        http://127.0.0.1:8081/sickgear;
     auth_basic "What's the password?";
     auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
+    proxy_set_header Authorization "";
 }
 SGC
 conf=/opt/sickgear/config.ini

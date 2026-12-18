@@ -29,6 +29,8 @@ if [[ $1 == --setup ]]; then
 fi
 
 nginx_app_conf /etc/nginx/apps/organizr.conf "Organizr" << ORGNGINX || exit 1
+$(nginx_bare_redirect organizr)
+
 location /organizr {
   ${auth}
   root /srv;
@@ -39,6 +41,7 @@ location /organizr {
     include snippets/fastcgi-php.conf;
     fastcgi_pass unix:/run/php/$sock.sock;
     fastcgi_param SCRIPT_FILENAME /srv\$fastcgi_script_name;
+    fastcgi_param HTTP_AUTHORIZATION "";
     fastcgi_buffers 32 32k;
     fastcgi_buffer_size 32k;
   }

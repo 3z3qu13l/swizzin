@@ -8,12 +8,9 @@
 . /etc/swizzin/sources/functions/nginx
 mapfile -t users < <(_get_user_list)
 
-nginx_app_conf /etc/nginx/apps/qui.conf "qui" << 'qui' || exit 1
-# Redirect /qui to /qui/ for proper SPA routing
-location = /qui {
-    return 301 /qui/;
-}
-
+{
+    nginx_bare_redirect qui
+    cat << 'qui'
 location /qui/ {
     proxy_pass              http://$remote_user.qui;
     proxy_http_version      1.1;
@@ -25,8 +22,10 @@ location /qui/ {
 
     auth_basic "What's the password?";
     auth_basic_user_file /etc/htpasswd;
+    proxy_set_header Authorization "";
 }
 qui
+} | nginx_app_conf /etc/nginx/apps/qui.conf "qui" || exit 1
 
 for user in "${users[@]}"; do
     port=$(_user_conf_port "$user" "/home/${user}/.config/qui/config.toml" port) || {

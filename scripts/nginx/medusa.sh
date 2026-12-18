@@ -13,6 +13,8 @@
 user=$(_get_master_username)
 
 nginx_app_conf /etc/nginx/apps/medusa.conf "Medusa" << SRC || exit 1
+$(nginx_bare_redirect medusa)
+
 location /medusa {
   proxy_pass http://127.0.0.1:8081/medusa;
   proxy_set_header Host \$host;
@@ -25,6 +27,7 @@ location /medusa {
 
   auth_basic "What's the password?";
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
+  proxy_set_header Authorization "";
 
   # Websocket
   proxy_http_version 1.1;

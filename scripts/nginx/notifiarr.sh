@@ -29,6 +29,7 @@ location /notifiarr/ {
 
     auth_basic "What's the password?";
     auth_basic_user_file /etc/htpasswd.d/htpasswd.${master};
+    proxy_set_header Authorization "";
 }
 NGX
 

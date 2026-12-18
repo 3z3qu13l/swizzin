@@ -4,7 +4,8 @@
 # behind it, an app's conf written and checked by nginx -t, the port an app's server block listens on, turning an
 # app's site password off, whether an app still listens on every address, whether nginx accepts its config, the head
 # of an app's server block on its own HTTPS port, the fail2ban jail that bans wrong site passwords, the request limit
-# of the apps' own login pages, the HSTS line of a site with a Let's Encrypt certificate
+# of the apps' own login pages, the HSTS line of a site with a Let's Encrypt certificate, the redirect of a protected
+# bare path to its trailing slash
 
 # read before systemctl edit's override.conf, which keeps the admin's own settings on top
 nginx_restart_dropin=/etc/systemd/system/nginx.service.d/10-swizzin-restart.conf
@@ -213,6 +214,7 @@ location /fancyindex {
         fastcgi_pass unix:/run/php/${sock}.sock;
         fastcgi_param SCRIPT_FILENAME \$request_filename;
         include fastcgi_params;
+        fastcgi_param HTTP_AUTHORIZATION "";
         fastcgi_index index.php;
     }
 }
@@ -248,8 +250,43 @@ function nginx_conf_port() {
 function nginx_drop_site_password() {
     local conf=/etc/nginx/apps/$1.conf
     grep -q 'auth_basic off;' "$conf" && return 0
-    sed -i 's|auth_basic "[^"]*"; auth_basic_user_file [^;]*;|auth_basic off;|' "$conf"
+    # the Authorization header then carries the app's own login, which it needs
+    sed -E -i 's|auth_basic "[^"]*"; auth_basic_user_file [^;]*;( proxy_set_header Authorization "";)?|auth_basic off;|' "$conf"
     nginx_reload
+}
+
+# nginx_bare_redirect <path>: prints an exact location that sends /<path> to /<path>/, which nginx answers before any
+# auth_basic: a 401 on the bare path would make the browser send the site password to every path of the site. A
+# relative Location keeps the port the browser used (a NAT port forwarded to 443)
+function nginx_bare_redirect() {
+    # shellcheck disable=SC2016 # nginx's variables, written as they are
+    printf 'location = /%s {\n    absolute_redirect off;\n    return 301 /%s/$is_args$args;\n}\n\n' "$1" "$1"
+}
+
+# nginx_bare_redirect_add <conf> <path>: puts that location at the top of a download listing conf, written only once
+# (ruTorrent's conf has its own, rutorrent_nginx_login), kept when there; puts the file back and fails, with a
+# warning, when nginx refuses it
+function nginx_bare_redirect_add() {
+    local conf=$1 bak
+    [[ -f $conf ]] || return 0
+    grep -qF "location = /$2 {" "$conf" && return 0
+    bak=$(mktemp) || return 1
+    # a full disk would leave a short copy, put back over the conf
+    cp -p "$conf" "$bak" || {
+        rm -f "$bak"
+        return 1
+    }
+    if ! { nginx_bare_redirect "$2" && cat "$bak"; } > "$conf"; then
+        echo_warn "Could not write the redirect of /$2 to /$2/ in $conf"
+    elif nginx -t >> "$log" 2>&1; then
+        rm -f "$bak"
+        return 0
+    else
+        echo_warn "nginx refused the redirect of /$2 to /$2/ in $conf, see $log"
+    fi
+    cat "$bak" > "$conf"
+    rm -f "$bak"
+    return 1
 }
 
 # nginx_listens_public <port>: succeeds when something listens on this TCP port on another address than 127.0.0.1 or
