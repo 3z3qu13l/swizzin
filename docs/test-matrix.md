@@ -80,6 +80,7 @@ For the apps marked in the Users column, each user gets their own instance.
 - [ ] The other users' instances were not restarted.
 - [ ] When the new user's setup fails (for example `~/.config` is a link to a folder the user cannot write): `adduser` warns "<App> was not set up for <user> and is not started", and `systemctl is-enabled <app>@<user>` says `disabled` (Transmission: the user's `settings.json` is not replaced by defaults).
 - [ ] After `adduser`: `/etc/tmpfiles.d/swizzin-<user>.conf` and `/etc/sudoers.d/swizzin-<user>` exist (the sudoers file for a user other than the master), and each per-user app behind nginx has `/etc/nginx/conf.d/swizzin-<user>.<app>.conf`; nothing named `<user>.*` or `<user>` in those folders.
+- [ ] `box adduser php` (with php-fpm installed, `/run/php` exists) and `box adduser lock` are refused, naming the path; `/run/php` is untouched.
 - [ ] After `deluser`: the instance, its config and its nginx conf, `/etc/tmpfiles.d/swizzin-<user>.conf` and `/etc/sudoers.d/swizzin-<user>` are gone, and the other users still work.
 - [ ] `box deluser <user> </dev/null` refuses with nothing deleted; `DELUSER_CONFIRM=<other> box deluser <user>` refuses; `DELUSER_CONFIRM=<user> box deluser <user>` deletes. `box deluser <master>` refuses, also after `box chpasswd <master>`.
 

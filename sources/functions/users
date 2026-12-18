@@ -271,6 +271,18 @@ function username_check() {
         error_message+="$user is the name of a group -- please use something else.\n"
         badUsername=true
     fi
+    # paths named after the user that something else has: box adduser would take /run/<name> over (tmpfiles empties it
+    # at each boot) and box deluser delete it; a swizzin-<name> file of swizzin's own (netdata) would be overwritten
+    local p
+    if ! _get_user_list 2> /dev/null | grep -qxF -- "$user"; then
+        for p in "/run/$user" "$(_user_tmpfiles "$user")" "/etc/sudoers.d/$(_user_sudoers "$user")"; do
+            [[ $p == /run/* ]] && id -u "$user" > /dev/null 2>&1 && continue
+            if [[ -e $p || -L $p ]]; then
+                error_message+="$p already exists -- please use something else.\n"
+                badUsername=true
+            fi
+        done
+    fi
     ## Recurse if error found
     if [[ $badUsername = "true" ]]; then
         if _no_terminal; then

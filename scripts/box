@@ -702,7 +702,8 @@ function _deluser() {
     done
     rm -f "/etc/sudoers.d/$(_user_sudoers "$user")"
     rm -rf "/run/screen/S-${user}"
-    rm -rf "/var/run/${user}"
+    # only theirs (the account is gone, its uid stays on it): a folder of that name another program has stays
+    [[ $(stat -c %u "/run/${user}" 2> /dev/null) == "$uid" ]] && rm -rf "/run/${user}"
     # still mounted (an rclone mount its unit did not end): the home is kept, never deleted through it
     if findmnt -rno TARGET | grep -q "^/home/${user}/"; then
         echo_warn "/home/${user} is kept: something is still mounted in it. Unmount it, then delete the folder"
