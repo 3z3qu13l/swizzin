@@ -30,6 +30,7 @@ Run the server with **two users**: the master and a second one added with `box a
 - [ ] Medusa, SickChill, SickGear, NZBHydra, Sonarr, Radarr, Lidarr, Prowlarr, calibre-web, Jellyfin, Emby (unit `emby-server`), Shell In A Box and Webmin: another machine cannot reach the app's port (nor, for Jellyfin, Emby and calibre-web, its nginx page) while the install runs, and `journalctl -b | grep -i 'BPF/cgroup firewalling'` is empty; once it ends, `/etc/systemd/system/<unit>.service.d/swizzin-firststart.conf` is gone and the app answers again. Stopped with Ctrl+C after the app has started, the install stops the unit, warns, and leaves the drop-in; `box install <app>` again deletes it.
 - [ ] Without nginx installed: the app is on its own port, or the install refuses with a clear message ("needs nginx" in the notes).
 - [ ] Unattended: the questions can be answered by the environment variables in the Env column (see `unattended.example.env`).
+- [ ] An app that picks a random port (FileBrowser Quantum, Gotify, Uptime Kuma, qBittorrent…): `ls /var/lib/swizzin/db/ports` lists it, the file holds the app's name. Stop another app first (`systemctl stop <unit>`): the new app does not get its port, nor a port named in `/etc/nginx` (`grep -rn 127.0.0.1: /etc/nginx`).
 
 ### `box upgrade <app>`
 
@@ -44,6 +45,7 @@ Run the server with **two users**: the master and a second one added with `box a
 - [ ] Ends with SUCCESS, `echo $?` prints `0`.
 - [ ] Nothing is left: the lock in `/install`, the systemd unit, `/opt/<app>`, the config folder (unless the app's notes say `box remove` asks and the answer was no), `/etc/nginx/apps/<app>.conf`, the apt source in `/etc/apt/sources.list.d/`.
 - [ ] `nginx -t` passes and the other apps still open.
+- [ ] The app's ports are gone from `/var/lib/swizzin/db/ports` (`grep -lx <app> /var/lib/swizzin/db/ports/*` prints nothing).
 - [ ] `apt autoremove` did not take a library another app uses.
 - [ ] `box install <app>` again works.
 

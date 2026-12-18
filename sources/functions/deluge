@@ -263,7 +263,7 @@ function ltconfig() {
 
 # _dconf: writes the Deluge config of every user in $users; one it could not write is dropped from $users, and it fails
 function _dconf() {
-    local failed=() ok picked=" " remote=false
+    local failed=() ok remote=false
     # the daemon port takes the user's password with no limit on attempts: open to every address only on request
     [[ ${DELUGE_REMOTE,,} == yes ]] && remote=true
     for u in "${users[@]}"; do
@@ -276,19 +276,15 @@ function _dconf() {
             echo_progress_done
             continue
         fi
-        # port() sees only what listens: the daemons of a full install start once every user is configured
-        DPORT='' DWPORT=''
-        for _ in {1..20}; do
-            [[ -z $DPORT || $picked == *" $DPORT "* ]] && DPORT=$(port 10001 32001)
-            [[ -z $DWPORT || $picked == *" $DWPORT "* || $DWPORT == "$DPORT" ]] && DWPORT=$(port 10001 11000)
-        done
-        if [[ -z $DPORT || -z $DWPORT || $picked == *" $DPORT "* || $picked == *" $DWPORT "* || $DWPORT == "$DPORT" ]]; then
+        # port never hands out a port twice: the daemons of a full install start once every user is configured
+        DPORT=$(port 10001 32001)
+        DWPORT=$(port 10001 11000)
+        if [[ -z $DPORT || -z $DWPORT ]]; then
             echo_warn "No free port left for the Deluge of $u"
             failed+=("$u")
             echo_progress_done
             continue
         fi
-        picked+="$DPORT $DWPORT "
         DWSALT=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
         localpass=$(tr -dc 'a-f0-9' < /dev/urandom | fold -w 40 | head -n 1)
         DWP=$(printf %s "$pass" | swizpy swizlogin deluge-web "${DWSALT}")

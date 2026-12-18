@@ -1,5 +1,5 @@
 #!/bin/bash
-# Small shared helpers: rar, rm_if_exists, port, RAM and swap checks, installed apps, latest GitHub release and whether
+# Small shared helpers: rar, rm_if_exists, free ports and their register, RAM and swap checks, installed apps, latest GitHub release and whether
 # it is installed, nginx reload and compression, root-owned build trees, build resources, wait for an HTTP answer,
 # release swap with rollback and data copies, deletion as a user or as a folder's owner, kept git checkouts updated,
 # unit removal, rival apps, per-user binary apps, release
@@ -38,17 +38,36 @@ function rm_if_exists() {
     done
 }
 
-# Finds a random free port between a range
-# \
-# Parameters:
-# $1 = Lower bound
-# $2 = Upper bounf
-# \
-# Returns an integer
+# port <low> <high>: prints a random port of that range that is free: nothing uses it now, port did not hand it out
+# before, and no nginx config names it (an app that is stopped keeps its port). Records it in swizdb
+# (ports/<port>) for the app of the running script (its name without .sh), until port_release
 function port() {
-    LOW_BOUND=$1
-    UPPER_BOUND=$2
-    comm -23 <(seq "${LOW_BOUND}" "${UPPER_BOUND}" | sort) <(ss -Htan | awk '{sub(/.*:/, "", $4); print $4}' | sort -u) | shuf | head -n 1
+    local p
+    p=$(comm -23 <(seq "$1" "$2" | sort -u) <(_ports_taken | sort -u) | shuf -n 1)
+    [[ -n $p ]] || return 1
+    swizdb set "ports/$p" "$(basename "$0" .sh)"
+    echo "$p"
+}
+
+# _ports_taken: prints the TCP ports in use, those port handed out, and those nginx's configs name (its listen lines,
+# the 127.0.0.1 addresses of proxy_pass and upstreams)
+# shellcheck disable=SC2154 # dbdir is exported by sources/functions/swizdb
+function _ports_taken() {
+    ss -Htan | awk '{sub(/.*:/, "", $4); print $4}'
+    find "$dbdir/ports" -maxdepth 1 -type f -printf '%f\n' 2> /dev/null
+    grep -rhoE '(127\.0\.0\.1|localhost|\[::1\]):[0-9]+|^\s*listen\s+[^;[:space:]]+' /etc/nginx 2> /dev/null | grep -oE '[0-9]+$'
+}
+
+# port_release <app> [<port>...]: forgets the ports port handed out to that app's scripts, only the given ones if any:
+# once the app, or the user they served, is removed
+# shellcheck disable=SC2154 # dbdir is exported by sources/functions/swizdb
+function port_release() {
+    local app=$1 f
+    shift
+    if (($#)); then set -- "${@/#/$dbdir/ports/}"; else set -- "$dbdir"/ports/*; fi
+    for f in "$@"; do
+        [[ -f $f && $(< "$f") == "$app" ]] && rm -f "$f"
+    done
 }
 
 # Checks if there is enough RAM and Swap in total

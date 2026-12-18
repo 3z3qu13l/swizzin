@@ -172,7 +172,11 @@ function _cli() {
             if [[ -f /usr/local/bin/swizzin/install/$app.sh ]]; then
                 echo_info "Installing $app"
                 echo_docs "$(app_docs "$app")"
-                bash "/usr/local/bin/swizzin/install/$app.sh" || failed+=("$app")
+                if ! bash "/usr/local/bin/swizzin/install/$app.sh"; then
+                    failed+=("$app")
+                    # not installed: the ports it was handed are free again
+                    [[ -f /install/.${app}.lock ]] || port_release "$app"
+                fi
             else
                 echo_warn "Package $app not found"
                 [[ $app == filebrowser ]] && echo_info "File Browser is archived upstream and gets no security fixes: box install filebrowserquantum"
@@ -193,6 +197,8 @@ function _clr() {
     arg=("$@")
     packages=("${arg[@]:1}")
     local rc=0 kept_rc=0
+    #shellcheck source=sources/functions/utils
+    . /etc/swizzin/sources/functions/utils
     for app in "${packages[@]}"; do
         if [[ ! $app =~ ^[A-Za-z0-9_-]+$ ]]; then
             echo_warn "Invalid package name: $app"
@@ -224,6 +230,7 @@ function _clr() {
                 echo_error "$app removal failed"
                 rc=1
             else
+                port_release "$app"
                 echo_success "$app removed"
             fi
         else
@@ -683,8 +690,15 @@ function _deluser() {
     rm -f "/etc/htpasswd.d/htpasswd.${user}"
     htpasswd -D /etc/htpasswd "${user}" >> "$log" 2>&1
     rm -f "$(_user_tmpfiles "$user")"
+    #shellcheck source=sources/functions/utils
+    . /etc/swizzin/sources/functions/utils
+    local conf ports
     for app in "${peruser_apps[@]}"; do
-        rm -f "$(_user_nginx_conf "$user" "$app")"
+        conf=$(_user_nginx_conf "$user" "$app")
+        # the port of their instance, free for the next install; none given would release every user's
+        mapfile -t ports < <(grep -soE '127\.0\.0\.1:[0-9]+' "$conf" | cut -d: -f2)
+        ((${#ports[@]})) && port_release "$app" "${ports[@]}"
+        rm -f "$conf"
     done
     rm -f "/etc/sudoers.d/$(_user_sudoers "$user")"
     rm -rf "/run/screen/S-${user}"
