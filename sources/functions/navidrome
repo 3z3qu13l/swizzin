@@ -84,58 +84,54 @@ function navidrome_dir() {
     echo "/home/$(_get_master_username)/.config/navidrome"
 }
 
-# Makes the master Navidrome's admin while it has no user (its first visitor would become the admin), then
-# leaves .swizzin-open in its config folder, which the nginx script and remove/nginx.sh read. Navidrome runs.
-# $1 = install: an account already there was not made by swizzin (someone else claimed it first), Navidrome stays
-# closed, unless .swizzin-open, kept by box remove with the data, says swizzin made it; box update accepts it
+# navidrome_create_admin: makes the master Navidrome's admin while it has no user (its first visitor would become the
+# admin), waiting up to 5 minutes for a first start, then leaves .swizzin-open in its config folder, which the nginx
+# script and remove/nginx.sh read. Navidrome runs. Fails when an account is already there that swizzin did not make
+# (no .swizzin-open, which box remove keeps with the data), or when the admin could not be made
 function navidrome_create_admin() {
-    local user pw dir url code i
+    local user pw dir url code end=$((SECONDS + 300))
     user=$(_get_master_username)
     dir=$(navidrome_dir)
     pw=$(_get_user_password "$user")
     if [[ -z $pw ]]; then
-        echo_warn "No password found for ${user}, so Navidrome has no admin yet and stays closed"
+        echo "Navidrome: no password found for ${user}" >> "$log"
         return 1
     fi
     url=$(navidrome_url) || {
-        echo_warn "Could not read Navidrome's port in ${dir}/navidrome.toml, so Navidrome stays closed"
+        echo "Navidrome: could not read its port in ${dir}/navidrome.toml" >> "$log"
         return 1
     }
-    for ((i = 0; i < 30; i++)); do
-        code=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: .}' |
-            curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' --data @- "$url/auth/createAdmin")
-        [[ $code != 000 ]] && break
+    until code=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: .}' |
+        curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' --data @- "$url/auth/createAdmin") &&
+        [[ $code != 000 ]] || ((SECONDS >= end)); do
         sleep 2
     done
     case $code in
         200) echo_info "Navidrome's admin is ${user}, with the master password" ;;
         # it already has a user
         403)
-            if [[ $1 == install && ! -f $dir/.swizzin-open ]]; then
-                echo_warn "Navidrome already has an account that swizzin did not make, so it stays closed: check its users, then run box update to open it"
+            if [[ ! -f $dir/.swizzin-open ]]; then
+                echo_warn "Navidrome already has an account that swizzin did not make: check its users, then touch ${dir}/.swizzin-open as ${user} and run box install navidrome again"
                 return 1
             fi
             ;;
         *)
-            echo_warn "Could not make ${user} Navidrome's admin (HTTP ${code}), so Navidrome stays closed"
+            echo "Navidrome: could not make ${user} its admin (HTTP ${code})" >> "$log"
             return 1
             ;;
     esac
     runuser -u "$user" -- touch "$dir/.swizzin-open"
 }
 
-# Behind nginx, writes its conf, the site password in front until Navidrome has an admin. Without nginx, Navidrome's
-# own port is open to the network once it has one, on 127.0.0.1 until then
+# navidrome_publish: once the master is its admin, behind nginx writes its conf; without nginx, opens Navidrome's own
+# port to the network
 function navidrome_publish() {
-    local ip=127.0.0.1 toml
+    local toml
     toml="$(navidrome_dir)/navidrome.toml"
-    [[ -f $(navidrome_dir)/.swizzin-open ]] && ip=0.0.0.0
     if [[ -f /install/.nginx.lock ]]; then
         bash /etc/swizzin/scripts/nginx/navidrome.sh && systemctl reload nginx
-    elif ! grep -qx "Address = \"$ip\"" "$toml"; then
-        runuser -u "$(_get_master_username)" -- sed -ri "s|^Address = .*|Address = \"$ip\"|" "$toml"
+    elif ! grep -qx 'Address = "0.0.0.0"' "$toml"; then
+        runuser -u "$(_get_master_username)" -- sed -ri 's|^Address = .*|Address = "0.0.0.0"|' "$toml"
         systemctl try-restart navidrome
     fi
-    [[ $ip == 0.0.0.0 ]] ||
-        echo_warn "Navidrome has no admin yet, so it stays behind your site password, or on 127.0.0.1 without nginx: run box update to try again"
 }
