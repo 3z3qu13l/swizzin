@@ -19,7 +19,8 @@ for user in "${users[@]}"; do
         continue
     }
     _curl_user_config "$user" | check_port_curl "$port" "-K -" || BAD=true
-    # its RPC refuses a request without a login (local accounts reach the port), and takes this user's login only
+    check_local_guard "The Transmission of $user" "$port" || BAD=true
+    # its RPC refuses a request without a login (nginx reaches the port), and takes this user's login only
     check_login_asked "The Transmission of $user" "http://127.0.0.1:${port}/transmission/rpc" || BAD=true
     _as_user "$user" jq -r '.["rpc-username"] // empty' "/home/$user/.config/transmission-daemon/settings.json" 2> /dev/null |
         check_accounts "The Transmission of $user" "$user" || BAD=true

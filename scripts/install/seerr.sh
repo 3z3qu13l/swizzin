@@ -6,9 +6,11 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/seerr
 . /etc/swizzin/sources/functions/seerr
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
 
-# its setup page makes the first visitor the admin: the site password stays in front of it until the setup is done,
-# but local accounts can reach its port directly (the end message says so)
+# its setup page makes the first visitor the admin: the site password stays in front of it until the setup is done, and
+# other local accounts are kept off its port (local_guard_update)
 if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "Seerr needs nginx: install nginx first"
     exit 1
@@ -67,6 +69,8 @@ cat > "$seerr_unit" <<- SERV
 SERV
 systemctl daemon-reload
 
+# only the master, nginx and root reach its port: its first visitor would become its admin
+local_guard_update seerr
 # The first start writes settings.json. Seerr then trusts nginx's X-Forwarded-Proto, so its session cookie is HTTPS only
 systemctl start seerr
 if ! _seerr_answers; then
@@ -126,5 +130,4 @@ if seerr_setup_done; then
     echo_info "Log in with your Plex, Jellyfin or Emby account"
 else
     echo_info "Log in with your swizzin master credentials, then finish Seerr's setup with your Plex, Jellyfin or Emby admin account: the swizzin password is asked until then, Seerr's own login only afterwards"
-    echo_warn "Finish Seerr's setup now: until then every account on this server can reach Seerr directly on 127.0.0.1:${port}, without the site password, and make itself its admin"
 fi

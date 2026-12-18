@@ -21,6 +21,8 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/fpm
 . /etc/swizzin/sources/functions/fpm
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
 
 mapfile -t users < <(_get_user_list)
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
@@ -28,6 +30,8 @@ ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ -n $1 ]]; then
     users=("$1")
     _dconf || exit 1
+    # box adduser starts it next: only its owner, nginx and root reach its web and daemon ports from then on
+    local_guard_update
     if [[ -f /install/.nginx.lock ]]; then
         bash /etc/swizzin/scripts/nginx/deluge.sh "$1"
         systemctl reload nginx
@@ -59,6 +63,8 @@ case $DELUGE_VERSION in
         ;;
 esac
 _dconf
+# before their first start: only its owner, nginx and root reach each user's web and daemon ports
+local_guard_update deluge
 _dservice
 # the master's web interface, over https when its web.conf says so
 master=$(_get_master_username)

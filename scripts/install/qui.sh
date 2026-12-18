@@ -6,6 +6,8 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/qui
 . /etc/swizzin/sources/functions/qui
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
 
 _systemd() {
     echo_progress_start "Installing Systemd service"
@@ -84,6 +86,8 @@ CFG
             }
         fi
 
+        # before its first start: only its owner, nginx and root reach its port
+        local_guard_update qui
         systemctl enable -q --now qui@"${user}" 2>&1 | tee -a "$log"
         echo_progress_done "Started qui for $user"
         [[ -f /install/.nginx.lock ]] || echo_warn_open "qui of $user" "http://<your server>:${port}/qui/"

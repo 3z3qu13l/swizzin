@@ -6,6 +6,8 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/autobrr
 . /etc/swizzin/sources/functions/autobrr
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
 
 _systemd() {
     echo_progress_start "Installing Systemd service"
@@ -117,6 +119,8 @@ CFG
             }
         fi
 
+        # before its first start: only its owner, nginx and root reach its port
+        local_guard_update autobrr
         systemctl enable -q --now autobrr@"${user}" 2>&1 | tee -a "$log"
         echo_progress_done "Started autobrr for $user"
         [[ -f /install/.nginx.lock ]] || echo_warn_open "autobrr of $user" "http://<your server>:${port}"

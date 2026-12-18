@@ -162,6 +162,8 @@ function _cli() {
     local failed=()
     #shellcheck source=sources/functions/utils
     . /etc/swizzin/sources/functions/utils
+    #shellcheck source=sources/functions/localguard
+    . /etc/swizzin/sources/functions/localguard
     for app in "${packages[@]}"; do
         if [[ ! $app =~ ^[A-Za-z0-9_-]+$ ]]; then
             echo_warn "Invalid package name: $app"
@@ -174,8 +176,12 @@ function _cli() {
                 echo_docs "$(app_docs "$app")"
                 if ! bash "/usr/local/bin/swizzin/install/$app.sh"; then
                     failed+=("$app")
-                    # not installed: the ports it was handed are free again
-                    [[ -f /install/.${app}.lock ]] || port_release "$app"
+                    # not installed: the ports it was handed are free again, without the rule its install wrote for them
+                    if [[ ! -f /install/.${app}.lock ]]; then
+                        port_release "$app"
+                        # shellcheck disable=SC2119 # its arguments are optional, none needed here
+                        local_guard_update
+                    fi
                 fi
             else
                 echo_warn "Package $app not found"
@@ -238,6 +244,11 @@ function _clr() {
         fi
     done
     if [[ $schedule_remove = "true" ]]; then
+        # the owner-only rules of the removed apps' ports
+        #shellcheck source=sources/functions/localguard
+        . /etc/swizzin/sources/functions/localguard
+        # shellcheck disable=SC2119 # its arguments are optional, none needed here
+        local_guard_update
         # shellcheck disable=SC2119 # its arguments are optional, none needed here
         apt_autoremove
     fi
@@ -622,6 +633,11 @@ function _deluser() {
     else
         ask "Are you sure you want to continue?" N || exit 1
     fi
+    # the ports of their instances, read while their configs exist, freed for the next install below
+    #shellcheck source=sources/functions/localguard
+    . /etc/swizzin/sources/functions/localguard
+    local guarded
+    guarded=$(local_guard_user_ports "$user")
 
     for app in "${peruser_apps[@]}"; do
         if [[ -f /install/.${app}.lock ]]; then
@@ -700,6 +716,10 @@ function _deluser() {
         ((${#ports[@]})) && port_release "$app" "${ports[@]}"
         rm -f "$conf"
     done
+    local port
+    while read -r app port; do
+        [[ -n $port ]] && port_release "$app" "$port"
+    done <<< "$guarded"
     rm -f "/etc/sudoers.d/$(_user_sudoers "$user")"
     rm -rf "/run/screen/S-${user}"
     # only theirs (the account is gone, its uid stays on it): a folder of that name another program has stays
@@ -712,6 +732,9 @@ function _deluser() {
     fi
     swizdb clear "www-acl/${user}" > /dev/null 2>&1
     rm "$(_user_info_file "$user")"
+    # their ports, and their uid, which the next account may be given, leave the owner-only rules
+    # shellcheck disable=SC2119 # its arguments are optional, none needed here
+    local_guard_update
     [[ -f /install/.nginx.lock ]] && systemctl reload nginx
     echo_success "User $user removed"
 }

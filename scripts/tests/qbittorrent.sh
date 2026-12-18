@@ -43,6 +43,7 @@ for user in "${users[@]}"; do
     }
     # through its login API, never HTTP auth: _retry_fresh would repeat a refused login until qBittorrent bans 127.0.0.1
     check_port "$port" || BAD=true
+    check_local_guard "The qBittorrent of $user" "$port" || BAD=true
     check_own_login "The qBittorrent of $user" qbt_login "http://127.0.0.1:${port}/api/v2/auth/login" "$user" || BAD=true
     # without a session its API answers 403, not counted as a refused login; 200: it lets 127.0.0.1 in with no login
     # (WebUI\LocalHostAuth=false, or an address in WebUI\AuthSubnetWhitelist)

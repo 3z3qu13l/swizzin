@@ -18,6 +18,7 @@ for user in "${users[@]}"; do
         BAD=true
         continue
     }
+    check_local_guard "The Flood of $user" "$port" || BAD=true
     check_own_login "The Flood of $user" login_json "$(flood_auth_url "$user")/authenticate" "$user" || BAD=true
     # without its cookie, verify answers 401; 200 with --auth=none, or while the account is not made yet
     check_login_asked "The Flood of $user" "$(flood_auth_url "$user")/verify" || BAD=true
