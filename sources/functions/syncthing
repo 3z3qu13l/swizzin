@@ -3,7 +3,6 @@
 
 syncthing_list=/etc/apt/sources.list.d/syncthing.list
 syncthing_keyring=/usr/share/keyrings/syncthing-archive-keyring.gpg
-syncthing_pref=/etc/apt/preferences.d/syncthing
 syncthing_unit=/etc/systemd/system/syncthing@.service
 
 # Syncthing's own apt repository. The "stable" channel stopped at v1 (1.30.0), v2 is on "stable-v2"
@@ -13,12 +12,8 @@ function syncthing_apt_source() {
         return 1
     }
     echo "deb [signed-by=${syncthing_keyring}] https://apt.syncthing.net/ syncthing stable-v2" > "$syncthing_list"
-    # Debian and Ubuntu ship an older syncthing package: always take Syncthing's
-    cat > "$syncthing_pref" << PIN
-Package: *
-Pin: origin apt.syncthing.net
-Pin-Priority: 990
-PIN
+    # Debian and Ubuntu ship an older syncthing package: at the same priority, apt takes the newer, Syncthing's
+    apt_pin_origin syncthing apt.syncthing.net 'syncthing*'
 }
 
 # v2 refuses the single-dash options v1 accepted; "serve" with double dashes works on both

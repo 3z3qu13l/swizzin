@@ -15,6 +15,7 @@ _install_webmin() {
     cat > /etc/apt/sources.list.d/webmin.list << EOF
 deb [signed-by=/usr/share/keyrings/webmin-archive-keyring.gpg] https://download.webmin.com/download/newkey/repository stable contrib
 EOF
+    apt_pin_origin webmin download.webmin.com webmin
     echo_progress_done "Repo added"
     apt_update
     apt_install webmin

@@ -14,6 +14,7 @@ apt_key_install "${repo}/${codename}.noarmor.gpg" "$keyring" || {
     exit 1
 }
 echo "deb [signed-by=${keyring}] ${repo} ${codename} main" > /etc/apt/sources.list.d/tailscale.list
+apt_pin_origin tailscale pkgs.tailscale.com 'tailscale*'
 echo_progress_done "Repository added"
 apt_update
 apt_install tailscale

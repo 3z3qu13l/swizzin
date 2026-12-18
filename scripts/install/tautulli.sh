@@ -36,13 +36,18 @@ fi
 python3_venv tautulli tautulli
 
 cd /opt || exit 1
-echo_progress_start "Cloning latest Tautulli repo"
+echo_progress_start "Cloning Tautulli at its latest release"
 # a checkout box remove kept, with the settings and database in it, is used again
 if [[ -d /opt/tautulli/.git ]]; then
     git_update_kept /opt/tautulli
     # the folder only: the account wrote what is in it, and root never walks a tree it can change
     chown tautulli:tautulli /opt/tautulli
-elif git clone https://github.com/Tautulli/Tautulli.git tautulli >> "${log}" 2>&1; then
+elif git clone -b master https://github.com/Tautulli/Tautulli.git tautulli >> "${log}" 2>&1; then
+    # a clone left at the branch's head would be used again as a kept checkout by the next try
+    if ! git_reset_to_release /opt/tautulli Tautulli/Tautulli; then
+        rm -rf /opt/tautulli
+        exit 1
+    fi
     # only root wrote the clone
     chown -R tautulli:tautulli /opt/tautulli
 else

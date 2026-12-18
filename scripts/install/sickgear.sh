@@ -11,14 +11,14 @@
 
 user=$(_get_master_username)
 
-disable_rival_apps sickgear medusa sickchill
+sickbeard_no_rival sickgear
 
 #minver 3.7.2
 apt_install git openssl libssl-dev python3 python3-pip python3-dev python3-venv
 python3_venv "${user}" sickgear
 
 echo_progress_start "Installing python requirements"
-python3_venv_run sickgear pip3 install lxml regex scandir soupsieve cheetah3 >> "$log" 2>&1 || {
+python3_venv_run sickgear pip3 install lxml regex scandir soupsieve CT3 >> "$log" 2>&1 || {
     echo_error "SickGear's python dependencies failed to install, see $log"
     exit 1
 }

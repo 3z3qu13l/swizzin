@@ -1,19 +1,32 @@
 #!/bin/bash
-# NZBGet: download its installer, write its per-user service, each user's random login and read it back
+# NZBGet: download its installer (checked), write its per-user service, each user's random login and read it back
 
-# _download: downloads the installer to $nzbget_installer, in a new folder $nzbget_dir that only root can write
+# _download: downloads the installer of NZBGet's latest GitHub release to $nzbget_installer, in a new folder $nzbget_dir
+# that only root can write, and checks it against the sha256 GitHub gives for it. Exits when either fails
 function _download() {
+    local url
     echo_progress_start "Downloading install script"
+    # the -debug installer, built with debug symbols, is left out
+    url=$(github_release_asset nzbgetcom/nzbget '/nzbget-[0-9][0-9.]*-bin-linux\.run$') || {
+        echo_error "Could not find the installer of NZBGet's latest release (GitHub's API unreachable or rate-limited: try again later)"
+        exit 1
+    }
     # not a fixed name in /tmp: any user could plant a file there that the other users would run
     nzbget_dir=$(mktemp -d) || exit 1
     chmod 755 "$nzbget_dir"
-    nzbget_installer=$nzbget_dir/nzbget-latest-bin-linux.run
+    nzbget_installer=$nzbget_dir/${url##*/}
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    wget --timeout=30 --tries=3 -O "$nzbget_installer" https://nzbget.com/download/nzbget-latest-bin-linux.run >> "$log" 2>&1 || {
-        echo_error "Failed to download the nzbget installer"
+    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$nzbget_installer" "$url" >> "$log" 2>&1; then
         rm -rf "$nzbget_dir"
+        echo_error "Failed to download the nzbget installer"
         exit 1
-    }
+    fi
+    if ! release_digest_ok "$nzbget_installer" "$url"; then
+        rm -rf "$nzbget_dir"
+        echo_error "The nzbget installer could not be checked: not run"
+        exit 1
+    fi
+    echo_log_only "NZBGet installer ${url}, its sha256 matches GitHub's"
     # every user runs it, whatever root's umask
     chmod 644 "$nzbget_installer"
     echo_progress_done

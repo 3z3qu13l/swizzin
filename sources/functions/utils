@@ -440,6 +440,23 @@ function git_update_kept() {
         echo_warn "Could not update the kept ${1} (git pull --ff-only, see $log): it stays at its version"
 }
 
+# git_reset_to_release <dir> <owner/repo>: moves the branch of a new clone in <dir> back to the repo's latest release
+# tag (git reset --hard), so the install starts from a published release while the app's own updater still follows
+# that branch. False, with an error, when GitHub gives no release or the tag is not in the branch's history
+function git_reset_to_release() {
+    local tag
+    if ! tag=$(github_latest_version "$2"); then
+        echo_error "Could not find the latest release of $2 on GitHub"
+        return 1
+    fi
+    if ! git -C "$1" merge-base --is-ancestor "refs/tags/${tag}" HEAD >> "$log" 2>&1 ||
+        ! git -C "$1" reset -q --hard "refs/tags/${tag}" >> "$log" 2>&1; then
+        echo_error "Could not put ${1} at the release ${tag} of $2, which is not in the history of its branch (see $log)"
+        return 1
+    fi
+    echo_log_only "${1} is at the release ${tag} of $2"
+}
+
 # remove_unit <unit>...: stops and disables each service, clears its failed state, deletes
 # /etc/systemd/system/<unit>.service, a drop-in left by firststart_offline and the one of update/nonewprivileges.sh,
 # then reloads systemd once

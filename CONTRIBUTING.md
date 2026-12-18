@@ -147,6 +147,7 @@ We have developed our own internal set of functions for handling `apt` packages 
   * `apt_update [options]`
 * Helpers, also exported. Please consult the `sources/functions/apt` file to see what they do and how they work.
   * `apt_key_install <url> <keyring>`
+  * `apt_pin_origin <name> <origin host> <package pattern>...`: right after an app's third-party apt source, limits that repository to the app's own packages (`/etc/apt/preferences.d/swizzin-<name>`, which its remove script deletes)
   * `apt_dependants <package>...`: the packages apt would remove along with these, one per line
   * `get_candidate_version`
   * `_get_last_apt_log`
@@ -289,6 +290,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `rm_as_user <user> <path>...` to delete in a user's home as the user, with a warning for what is left;
     - `rm_owned_dir <dir>` to delete a folder under `/opt` that a user or an app account owns (its content as the owner, then the empty folder as root);
     - `git_update_kept <dir>` to update a git checkout a remove kept (`git pull --ff-only` as its owner, a warning when it fails);
+    - `git_reset_to_release <dir> <owner/repo>` to put a new clone at the repo's latest GitHub release, still on its branch (for apps whose own updater follows the branch);
     - `tmp_cleanup_add <path>...` right after each `mktemp` (the file or folder is removed when the script ends, failed or not, by the EXIT trap it shares with `tmp_exec`; a script that sets its own EXIT trap calls `tmp_exit` in it).
   - `sources/functions/npm`: `node_package_field <package.json> <key>` to read a field of a Node.js package without running it.
   - `sources/functions/fpm`: `install_fpm` and `apply_root_patch <file> <label>` (applies the admin's own `/root/<file>` patch to a source tree before a build, when it exists).
@@ -366,3 +368,14 @@ Build and test on a VM, on each supported OS (Debian 12 and Ubuntu 24.04 also co
 - `QBITTORRENT_VERSION=<5.4.x> box install qbittorrent` on a fresh server, then `box test qbittorrent`;
 - `box upgrade qbittorrent` from the previous minor version to the new one, and back: each user's port and password survive, `box test qbittorrent` passes;
 - each user logs in to their own web UI through nginx, and `box chpasswd <user>` changes their qBittorrent password.
+
+## Updating fpm
+fpm, which packages what the rTorrent, libtorrent, Deluge and qBittorrent builds compile, is pinned on purpose: root runs it at every build, so a new release of fpm or of a gem it needs never reaches a server before it was tested. `install_fpm` installs exactly the gems listed in `sources/functions/fpm`, with `--ignore-dependencies`. To move to a new fpm release (X.Y.Z below):
+
+- On a test VM, list the exact gems it needs, in a scratch folder: `gem install --install-dir /tmp/fpmtest --no-document fpm -v X.Y.Z && ls /tmp/fpmtest/gems` (each line is `<gem>-<version>`), then delete `/tmp/fpmtest`.
+- In `sources/functions/fpm`: `fpm_version=X.Y.Z`, and `fpm_gems` with each of those gems as `<gem>:<version>` (fpm itself stays `"fpm:${fpm_version}"`).
+- Update the changelog.
+
+Always change `fpm_version` with the list: a server reinstalls fpm at its next build only when `/opt/fpm/.swizzin-version` differs from `fpm_version`, so a list changed alone never reaches the servers that already have fpm.
+
+Test on a VM: a build that runs fpm (`RTORRENT_VERSION=<version> box install rtorrent`, compiled), then `cat /opt/fpm/.swizzin-version` shows X.Y.Z, `/opt/fpm` is root's, and a second build does not install fpm again.

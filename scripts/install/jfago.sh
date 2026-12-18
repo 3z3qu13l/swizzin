@@ -16,6 +16,7 @@ apt_key_install https://apt.hrfee.dev/hrfee.pubkey.gpg /usr/share/keyrings/jfa-g
     exit 1
 }
 echo "deb [signed-by=/usr/share/keyrings/jfa-go-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://apt.hrfee.dev trusty main" > /etc/apt/sources.list.d/jfa-go.list
+apt_pin_origin jfago apt.hrfee.dev jfa-go
 echo_progress_done "Repository added"
 
 # Install jfa-go using apt functions.
