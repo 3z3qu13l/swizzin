@@ -11,12 +11,7 @@ before=$(nginx_sum root "$jfago_nginx_dropin")$(nginx_sum jfago "$jfago_config")
 
 # Its setup page asks no login and only answers at the root, so nginx cannot guard it: jfa-go stays off the network,
 # and the admin reaches the page through an SSH tunnel. The -host flag is the only address jfa-go reads before its setup
-mkdir -p "${jfago_nginx_dropin%/*}"
-cat > "$jfago_nginx_dropin" << EOF
-[Service]
-ExecStart=
-ExecStart=$(jfago_exec -host 127.0.0.1)
-EOF
+jfago_local_only
 
 # Set before the setup, url_base would break the setup page, which takes its links from it
 if jfago_setup_done; then

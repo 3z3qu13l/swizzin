@@ -79,13 +79,12 @@ systemctl enable -q --now nzbhydra 2>&1 | tee -a "$log"
 echo_progress_done "Service installed and nzbhydra started"
 
 echo_progress_start "Setting the NZBHydra login (the master's)"
-# stopped only once its first start is over
-if ! wait_http http://127.0.0.1:5076 120; then
-    echo_warn "NZBHydra did not answer within 120 seconds"
-fi
-# behind nginx too: other local accounts reach 127.0.0.1 without going through it
+# stopped only once its first start is over. Behind nginx too: other local accounts reach 127.0.0.1 without going
+# through it
+wait_http http://127.0.0.1:5076 300 || install_no_login nzbhydra NZBHydra nzbhydra
 if ! nzbhydra_set_login "$username" "$(_get_user_password "$username")"; then
-    echo_warn "NZBHydra has no login of its own (see $log): box update sets it once NZBHydra has written its config, or set one in its Config > Authorization"
+    nzbhydra_has_login "$username" || install_no_login nzbhydra NZBHydra nzbhydra
+    echo_warn "NZBHydra keeps the login it already has: it could not be made the master's (see $log)"
 fi
 echo_progress_done
 

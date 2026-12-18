@@ -267,27 +267,15 @@ fi
 if [[ -f /install/.navidrome.lock ]]; then
     #shellcheck source=sources/functions/navidrome
     . /etc/swizzin/sources/functions/navidrome
-    ip=127.0.0.1
-    [[ -f $(navidrome_dir)/.swizzin-open ]] && ip=0.0.0.0
-    runuser -u "$(_get_master_username)" -- sed -ri -e "s|^Address = .*|Address = \"$ip\"|" -e 's|^BaseUrl = .*|BaseUrl = ""|' "$(navidrome_dir)/navidrome.toml"
+    runuser -u "$(_get_master_username)" -- sed -ri -e 's|^Address = .*|Address = "0.0.0.0"|' -e 's|^BaseUrl = .*|BaseUrl = ""|' "$(navidrome_dir)/navidrome.toml"
     systemctl try-restart navidrome
-    if [[ $ip == 0.0.0.0 ]]; then
-        echo_warn "Navidrome is now on http://<your server>:$(_as_user "$(_get_master_username)" sed -rn 's|^Port = "(.*)"|\1|p' "$(navidrome_dir)/navidrome.toml"), plain HTTP: passwords cross the network unencrypted"
-    else
-        echo_warn "Navidrome has no admin yet, so it stays on 127.0.0.1: run box update to make the master its admin and open it"
-    fi
+    echo_warn "Navidrome is now on http://<your server>:$(_as_user "$(_get_master_username)" sed -rn 's|^Port = "(.*)"|\1|p' "$(navidrome_dir)/navidrome.toml"), plain HTTP: passwords cross the network unencrypted"
 fi
 if [[ -f /install/.ombi.lock ]]; then
     #shellcheck source=sources/functions/ombi
     . /etc/swizzin/sources/functions/ombi
-    ip=127.0.0.1
-    swizdb get ombi/admin > /dev/null 2>&1 && ip=0.0.0.0
-    ombi_listen "$ip"
-    if [[ $ip == 0.0.0.0 ]]; then
-        echo_warn "Ombi is now on http://<your server>:3000, plain HTTP: passwords cross the network unencrypted"
-    else
-        echo_warn "Ombi has no admin yet, so it stays on 127.0.0.1: run box update to make the master its admin and open it"
-    fi
+    ombi_listen 0.0.0.0
+    echo_warn "Ombi is now on http://<your server>:3000, plain HTTP: passwords cross the network unencrypted"
 fi
 
 # Jackett back on every address, once it has its own admin password
@@ -503,7 +491,7 @@ fi
 if [[ -f /install/.nzbhydra.lock ]]; then
     #shellcheck source=sources/functions/nzbhydra
     . /etc/swizzin/sources/functions/nzbhydra
-    # given only where NZBHydra has no account yet, as box update does
+    # given only where NZBHydra has no account yet
     if ! nzbhydra_has_login "$master" && (cd / && runuser -u "$master" -- grep -qsE '^ +users: \[ *\]$' "$(nzbhydra_config "$master")"); then
         nzbhydra_set_login "$master" "$masterpass"
     fi

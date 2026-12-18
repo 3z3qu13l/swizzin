@@ -21,7 +21,7 @@ function _install() {
 
 _dependencies
 _install
-ombi_create_admin
+ombi_create_admin || install_no_login ombi Ombi ombi
 ombi_publish
 touch /install/.ombi.lock
 echo_success "Ombi installed"

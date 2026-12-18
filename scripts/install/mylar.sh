@@ -41,9 +41,7 @@ http_root = /
 authentication = 0
 EOF
 # behind nginx too: other local accounts reach 127.0.0.1 without going through it
-if ! mylar_set_login "${master}" "$(_get_user_password "${master}")"; then
-    echo_warn "Mylar has no login of its own (see ${log}): set one in its Settings > Web Interface"
-fi
+mylar_set_login "${master}" "$(_get_user_password "${master}")" || install_no_login mylar Mylar mylar
 echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then

@@ -114,7 +114,16 @@ _config() {
     # a config.yaml box remove kept: its settings stay, the master's login gets their current password
     if _as_user "$user" test -f "$bazarr_config"; then
         echo_info "Bazarr uses its kept settings again"
-        bazarr_set_login "$user" "$(_get_user_password "$user")" own || echo_warn "Bazarr's login is not the master's, left as it is (see $log)"
+        password=$(_get_user_password "$user")
+        if [[ -z $password ]]; then
+            echo "Bazarr: no password found for ${user}" >> "$log"
+            bazarr_has_login || install_no_login bazarr Bazarr bazarr
+            echo_warn "No password found for ${user}: Bazarr keeps the login it already has"
+        elif ! bazarr_set_login "$user" "$password" own; then
+            bazarr_has_login || install_no_login bazarr Bazarr bazarr
+            echo_warn "Bazarr's login is not the master's, left as it is (see $log)"
+        fi
+        unset password
         return
     fi
     # one left by an install stopped before Bazarr's first start: the sections below are appended
@@ -147,7 +156,8 @@ password = '$(_bazarr_md5 "$password")'
 
 BAZA
     else
-        echo_warn "No password found for ${user}: Bazarr has no login of its own, set one in its Settings > General"
+        echo "Bazarr: no password found for ${user}" >> "$log"
+        install_no_login bazarr Bazarr bazarr
     fi
     unset password
 
