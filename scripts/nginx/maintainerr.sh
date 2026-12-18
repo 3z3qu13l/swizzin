@@ -3,6 +3,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/maintainerr
 . /etc/swizzin/sources/functions/maintainerr
 
@@ -14,7 +16,7 @@ if [[ -z $master ]]; then
 fi
 
 # Maintainerr has no login: the site password is the only one, on its API too. Its live updates are server-sent events
-cat > /etc/nginx/apps/maintainerr.conf <<- NGX
+nginx_app_conf /etc/nginx/apps/maintainerr.conf "Maintainerr" <<- NGX || exit 1
 	location ${maintainerr_base}/ {
 	    proxy_pass http://unix:${maintainerr_socket}:;
 	    proxy_http_version 1.1;

@@ -62,8 +62,8 @@ function cleanup_repo_libtorrent() {
         for lib in "${libtorrent_libnames[@]}"; do
             #If these are not "swizzin" packages they must be repo, so just remove them and get on with it
             #Since deluge called the conflict function which only triggers when compiled, we can assume these packages are no longer required no matter what
-            if dpkg -s $lib > /dev/null 2>&1 && ! dpkg -s $lib 2> /dev/null | grep swizzin > /dev/null 2>&1; then
-                dpkg -r ${lib} > /dev/null 2>&1
+            if dpkg -s "$lib" > /dev/null 2>&1 && ! dpkg -s "$lib" 2> /dev/null | grep swizzin > /dev/null 2>&1; then
+                dpkg -r "${lib}" > /dev/null 2>&1
             fi
         done
     fi
@@ -115,19 +115,19 @@ function booststrap() {
 
             if [[ " ${boost_valid_mime_types[*]} " == *" ${boost_content_type} "* ]]; then
                 # shellcheck disable=SC2154 # log is exported by globals.sh
-                echo "Downloading from ${boost_mirror}: ${boost_url}..." >> ${log} 2>&1
-                if ! wget --timeout=30 --tries=3 --max-redirect=2 -O "$boost_tmp/boost.tar.gz" "${boost_url}" >> ${log} 2>&1; then
-                    echo_info "Download from ${boost_mirror}. Trying next mirror..." >> ${log}
+                echo "Downloading from ${boost_mirror}: ${boost_url}..." >> "${log}" 2>&1
+                if ! wget --timeout=30 --tries=3 --max-redirect=2 -O "$boost_tmp/boost.tar.gz" "${boost_url}" >> "${log}" 2>&1; then
+                    echo_info "Download from ${boost_mirror}. Trying next mirror..." >> "${log}"
                     ((boost_failed_downloads++))
                 elif ! sha256sum -c --status <<< "${boost_sha256}  $boost_tmp/boost.tar.gz"; then
-                    echo "Download from ${boost_mirror} does not match boost's sha256. Trying next mirror..." >> ${log}
+                    echo "Download from ${boost_mirror} does not match boost's sha256. Trying next mirror..." >> "${log}"
                     ((boost_failed_downloads++))
                 else
                     echo_info "Download from ${boost_mirror} successful, extracting files."
                     break
                 fi
             else
-                echo_info "Skipping mirror ${boost_mirror}. Not a gzip file or offline" >> ${log} 2>&1
+                echo_info "Skipping mirror ${boost_mirror}. Not a gzip file or offline" >> "${log}" 2>&1
                 ((boost_failed_downloads++))
             fi
         done
@@ -136,13 +136,13 @@ function booststrap() {
             echo_error "No download mirror gave boost with its sha256, see ${log}"
             exit 1
         fi
-        tar xvf "$boost_tmp/boost.tar.gz" -C "$boost_tmp" --no-same-owner >> ${log} 2>&1 || {
+        tar xvf "$boost_tmp/boost.tar.gz" -C "$boost_tmp" --no-same-owner >> "${log}" 2>&1 || {
             echo_error "Could not extract boost, see ${log}"
             exit 1
         }
         rm -f "$boost_tmp/boost.tar.gz"
         # only a bootstrapped tree goes to ${BOOST_ROOT}, which is never built again once it exists
-        (cd "$boost_tmp/boost_${BOOST_VERSION}" && BOOST_BUILD_PATH="$PWD" ./bootstrap.sh --with-libraries=system) >> ${log} 2>&1 || {
+        (cd "$boost_tmp/boost_${BOOST_VERSION}" && BOOST_BUILD_PATH="$PWD" ./bootstrap.sh --with-libraries=system) >> "${log}" 2>&1 || {
             echo_error "Could not bootstrap boost, see ${log}"
             exit 1
         }
@@ -179,7 +179,7 @@ function libtorrent_clone() {
         exit 1
     }
     tmp_cleanup_add "$libtorrent_tmp"
-    git clone --no-tags --single-branch --branch "${libtorrent_github_tag}" --shallow-submodules --recurse-submodules -j"$(nproc)" --depth 1 "https://github.com/arvidn/libtorrent.git" "$libtorrent_tmp/libtorrent" >> ${log} 2>&1 || {
+    git clone --no-tags --single-branch --branch "${libtorrent_github_tag}" --shallow-submodules --recurse-submodules -j"$(nproc)" --depth 1 "https://github.com/arvidn/libtorrent.git" "$libtorrent_tmp/libtorrent" >> "${log}" 2>&1 || {
         echo_error "Libtorrent could not be cloned from git. Setup will not proceed"
         exit 1
     }

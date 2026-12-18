@@ -3,6 +3,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/sportarr
 . /etc/swizzin/sources/functions/sportarr
 
@@ -16,7 +18,7 @@ fi
 
 sportarr_listen 127.0.0.1 /sportarr
 
-cat > /etc/nginx/apps/sportarr.conf <<- NGX
+nginx_app_conf /etc/nginx/apps/sportarr.conf "Sportarr" <<- NGX || exit 1
 	location ^~ /sportarr {
 	    proxy_pass http://127.0.0.1:${port};
 	    proxy_set_header Host \$host;

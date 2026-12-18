@@ -13,7 +13,7 @@
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
 
-cat > /etc/nginx/apps/bazarr.conf << BAZN
+nginx_app_conf /etc/nginx/apps/bazarr.conf "Bazarr" << BAZN || exit 1
 location /bazarr/ {
     proxy_pass              http://127.0.0.1:6767/bazarr/;
     proxy_set_header        X-Real-IP               \$remote_addr;

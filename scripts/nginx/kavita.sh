@@ -3,6 +3,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/kavita
 . /etc/swizzin/sources/functions/kavita
 
@@ -27,7 +29,7 @@ else
     auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);"
 fi
 
-cat > /etc/nginx/apps/kavita.conf <<- NGX
+nginx_app_conf /etc/nginx/apps/kavita.conf "Kavita" <<- NGX || exit 1
 	location /kavita/ {
 	    proxy_pass http://127.0.0.1:${port};
 	    proxy_http_version 1.1;

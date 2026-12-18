@@ -3,11 +3,18 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/filebrowserquantum
 . /etc/swizzin/sources/functions/filebrowserquantum
 
 config=$(_fbq_config)
-port=$(sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config")
+# the master's file: only a port number goes into nginx's config
+port=$(_as_user "$(_get_master_username)" sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config" 2> /dev/null | head -1)
+if ! _valid_port "$port"; then
+    echo_error "No valid port in $config: FileBrowser Quantum's nginx config is not written"
+    exit 1
+fi
 
 _rewrite_config() {
     # the forwarded headers are trusted from nginx only
@@ -25,7 +32,7 @@ if ! grep -q '^  trustProxyHeaders:' "$config"; then
     fi
 fi
 
-cat > /etc/nginx/apps/filebrowserquantum.conf <<- NGX
+nginx_app_conf /etc/nginx/apps/filebrowserquantum.conf "FileBrowser Quantum" <<- NGX || exit 1
 	location /filebrowserquantum/ {
 	    proxy_pass http://127.0.0.1:${port};
 	    proxy_http_version 1.1;

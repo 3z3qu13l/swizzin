@@ -39,6 +39,7 @@ function bazarr_set_login() {
     active=$(systemctl is-active bazarr)
     [[ $active == active ]] && systemctl stop bazarr
     # quoted: YAML would read a hash of digits only as a number
+    # shellcheck disable=SC2016 # the $ are awk's
     SWIZ_USER=$1 SWIZ_MD5=$md5 _rewrite_file "$owner" "$bazarr_config" awk '
         function add() {
             if (!t) print "  type: basic"
@@ -57,5 +58,5 @@ function bazarr_set_login() {
             if (!seen) { print "auth:"; add() }
         }' || ret=1
     [[ $active == active ]] && systemctl start bazarr
-    return $ret
+    return "$ret"
 }

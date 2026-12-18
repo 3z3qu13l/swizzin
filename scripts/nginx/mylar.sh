@@ -20,7 +20,7 @@ edit=(sed -r -e 's|http_host = (.*)|http_host = 127.0.0.1|g' -e '/http_root = "?
 # it writes its config when it stops: stopped only when there is something to change
 nginx_rewrite_stopped mylar "$master" "$conf" "Could not set Mylar's address and base URL" "${edit[@]}"
 
-cat > /etc/nginx/apps/mylar.conf << EON
+nginx_app_conf /etc/nginx/apps/mylar.conf "Mylar" << EON || exit 1
 location ^~ /mylar {
     include snippets/proxy.conf;
     proxy_pass http://127.0.0.1:${port};

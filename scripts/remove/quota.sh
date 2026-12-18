@@ -27,6 +27,7 @@ if quota_on "$mnt"; then
 else
     rm -f "${mnt%/}/aquota.user"
 fi
+# shellcheck disable=SC2119 # its arguments are optional, none needed here
 quota_fstab_strip
 
 if [[ -f /srv/rutorrent/plugins/diskspace/action.php ]]; then

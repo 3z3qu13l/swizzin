@@ -10,14 +10,12 @@
 #   under the GPL along with build & install instructions.
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
-if [[ ! -f /etc/nginx/apps/tautulli.conf ]]; then
-    cat > /etc/nginx/apps/tautulli.conf << RAD
+nginx_app_conf /etc/nginx/apps/tautulli.conf "Tautulli" << RAD || exit 1
 location /tautulli {
   include /etc/nginx/snippets/proxy.conf;
   proxy_pass        http://127.0.0.1:8181/tautulli;
 }
 RAD
-fi
 conf=/opt/tautulli/config.ini
 # Tautulli writes it back unquoted, maybe with slashes: those forms are right as they are
 edit=(sed -e '/http_root = "\?\/\?tautulli\/\?"\?$/!s/http_root.*/http_root = "tautulli"/g' -e "s/http_host.*/http_host = 127.0.0.1/g")

@@ -35,6 +35,7 @@ cat > /etc/systemd/system/komga.service <<- SERV
 	[Service]
 	User=${user}
 	Group=${user}
+	NoNewPrivileges=yes
 	Environment=KOMGA_CONFIGDIR=${config}
 	WorkingDirectory=${config}
 	ExecStart=$(komga_java) -jar ${komga_dir}/komga.jar
@@ -56,6 +57,10 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 systemctl enable -q --now komga >> "$log" 2>&1
+if ! _komga_wait; then
+    echo_error "Komga did not start (journalctl -u komga)"
+    exit 1
+fi
 touch /install/.komga.lock
 komga_claim
 
@@ -63,5 +68,6 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_success "Komga installed, on /komga/"
 else
     echo_success "Komga installed, on port ${port}"
+    echo_warn_open Komga "http://<your server>:${port}"
 fi
 echo_info "Log in as $(komga_login), and add your libraries in Komga's settings: folders under /home/${user} work"

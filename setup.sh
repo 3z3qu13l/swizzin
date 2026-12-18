@@ -22,6 +22,7 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 # checked before anything changes on the server (apt, the clone of swizzin)
+# shellcheck disable=SC1091 # /etc/os-release is the server's file, not in the repo
 os=$(. /etc/os-release && echo "$ID $VERSION_CODENAME")
 if [[ ! $os =~ ^(debian (bookworm|trixie)|ubuntu (noble|resolute))$ ]]; then
     echo "This release ($os) is not supported: swizzin runs on Debian 12 or 13 and Ubuntu 24.04 or 26.04"
@@ -36,15 +37,15 @@ fi
 
 export log=/root/logs/swizzin.log
 mkdir -p /root/logs
-touch $log
+touch "$log"
 
 # Setting up /etc/swizzin
 #shellcheck disable=SC2120
 function _source_setup() {
-    echo -e "...\tInstalling git"                                 # The one true dependency
-    apt-get update -q >> $log 2>&1                                # Force update just in case sources were never pulled
-    apt-get install -o DPkg::Lock::Timeout=600 git -y -qq >> $log # DO NOT PUT MORE DEPENDENCIES HERE
-    echo -e "\tGit Installed"                                     # All dependencies go to scripts/update/10-dependencies.sh
+    echo -e "...\tInstalling git"                                   # The one true dependency
+    apt-get update -q >> "$log" 2>&1                                # Force update just in case sources were never pulled
+    apt-get install -o DPkg::Lock::Timeout=600 git -y -qq >> "$log" # DO NOT PUT MORE DEPENDENCIES HERE
+    echo -e "\tGit Installed"                                       # All dependencies go to scripts/update/10-dependencies.sh
 
     if [[ "$*" =~ '--local' ]]; then
         RelativeScriptPath=$(dirname "${BASH_SOURCE[0]}")
@@ -59,7 +60,7 @@ function _source_setup() {
     elif [[ ! -e /etc/swizzin && ! -L /etc/swizzin ]] || [[ -d /etc/swizzin && -z $(ls -A /etc/swizzin) ]]; then
         echo -e "...\tCloning swizzin repo to localhost"
         # globals.sh, which sets git's limit for box, is not there yet
-        GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=60 clone https://github.com/3z3qu13l/swizzin.git /etc/swizzin >> ${log} 2>&1 || {
+        GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=60 clone https://github.com/3z3qu13l/swizzin.git /etc/swizzin >> "${log}" 2>&1 || {
             echo "Could not clone swizzin: see $log and run setup again"
             exit 1
         }
@@ -166,7 +167,7 @@ function _option_parse() {
         shift
     done
 
-    if [[ -z $pass && "${pass+x}" ]]; then # Generate a password if it is specifically empty
+    if [[ -z $pass && -n ${pass+x} ]]; then # Generate a password if it is specifically empty
         pass="$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
         echo_info "Generating random password"
         echo -e "\tPass = $pass"
@@ -198,19 +199,13 @@ _option_parse "$@"
 _os() {
     if [ ! -d /install ]; then mkdir /install; fi
     if [ ! -d /root/logs ]; then mkdir /root/logs; fi
-    if ! which lsb_release > /dev/null; then
-        echo -e "...\tInstalling lsb-release" # Okay MAYBE there's one more depend until we gut this app in favour of /etc/os-release
-        # scripts/update/nginx.sh reads the release with it
-        apt-get install -o DPkg::Lock::Timeout=600 lsb-release -y -qq >> $log || { # DO NOT PUT MORE DEPENDENCIES HERE
-            echo_error "Could not install lsb-release (is apt busy?): see $log and run setup again"
-            exit 1
-        }
-    fi
 }
 
 function _preparation() {
     echo_info "Preparing system"
+    # shellcheck disable=SC2119 # its arguments are optional, none needed here
     apt_update # Do this because sometimes the system install is so fresh it's got a good stam but it is "empty"
+    # shellcheck disable=SC2119 # its arguments are optional, none needed here
     apt_upgrade
 
     if ! bash /etc/swizzin/scripts/update/10-dependencies.sh; then
@@ -316,14 +311,17 @@ function _check_results() {
         fi
     fi
     if grep -qs rtorrent "$results"; then
+        #shellcheck source=sources/functions/rtorrent
         . /etc/swizzin/sources/functions/rtorrent
         whiptail_rtorrent
     fi
     if grep -qs deluge "$results"; then
+        #shellcheck source=sources/functions/deluge
         . /etc/swizzin/sources/functions/deluge
         whiptail_deluge
     fi
     if grep -qs qbittorrent "$results"; then
+        #shellcheck source=sources/functions/qbittorrent
         . /etc/swizzin/sources/functions/qbittorrent
         whiptail_qbittorrent
     fi
@@ -366,6 +364,7 @@ function _post() {
     user=$(_get_master_username)
 
     ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
+    # shellcheck disable=SC2016 # matches the literal line $PATH:...
     if ! grep -q -ow '^export PATH=$PATH:/usr/local/bin/swizzin$' ~/.bashrc; then
         echo "export PATH=\$PATH:/usr/local/bin/swizzin" >> /root/.bashrc
     fi

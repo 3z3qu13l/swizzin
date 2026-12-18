@@ -24,8 +24,8 @@ readarray -t users < <(_get_user_list)
 purge=
 ask_purge deluge "Delete the users' Deluge torrents, settings and watch folders in ~/.config/deluge and ~/dwatch?" && purge=1
 for u in "${users[@]}"; do
-    systemctl disable --now -q deluged@$u
-    systemctl disable --now -q deluge-web@$u
+    systemctl disable --now -q "deluged@$u"
+    systemctl disable --now -q "deluge-web@$u"
     [[ -n $purge ]] && rm_as_user "$u" "/home/$u/.config/deluge" "/home/${u}/dwatch"
 done
 [[ -z $purge ]] && echo_info "The users' Deluge torrents stay in ~/.config/deluge: a new install uses them again, with new settings"

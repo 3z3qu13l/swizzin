@@ -12,7 +12,7 @@ check_port "nzbhydra" || BAD="true"
 . /etc/swizzin/sources/functions/nzbhydra
 master=$(_get_master_username)
 base=$(_as_user "$master" sed -n 's/^ *urlBase: //p' "$(nzbhydra_config "$master")")
-check_login_asked "NZBHydra" "$(local_url 5076 "$base")" || BAD="true"
+check_login_asked "NZBHydra" "$(local_base_url 5076 "$base")" || BAD="true"
 check_nginx "nzbhydra" || BAD="true"
 
 evaluate_bad "nzbhydra"

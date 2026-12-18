@@ -14,6 +14,8 @@ if [[ ! -f /install/.nginx.lock ]]; then
 fi
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 ###################################
 
@@ -26,7 +28,7 @@ if [[ $1 == --setup ]]; then
     auth="allow 127.0.0.1; allow ::1; deny all;"
 fi
 
-cat > /etc/nginx/apps/organizr.conf << ORGNGINX
+nginx_app_conf /etc/nginx/apps/organizr.conf "Organizr" << ORGNGINX || exit 1
 location /organizr {
   ${auth}
   root /srv;
@@ -53,6 +55,3 @@ location ^~ /organizr_db {
 ORGNGINX
 
 reload_php_fpm
-
-# the install writes this conf before its clone
-[[ -d /srv/organizr ]] && chown -R www-data:www-data /srv/organizr

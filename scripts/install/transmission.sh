@@ -16,6 +16,7 @@ After=network.target
 [Service]
 User=%i
 Group=%i
+NoNewPrivileges=yes
 Type=simple
 ExecStart=/usr/bin/transmission-daemon -f --log-error --logfile /home/%i/.config/transmission-daemon/transmission.log
 ExecReload=/bin/kill -s HUP \$MAINPID
@@ -34,8 +35,8 @@ _start_transmission() {
     # shellcheck disable=SC2154 # bold is exported by color_echo, through globals.sh
     echo_progress_start "Starting transmission instance for ${bold}$user"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    systemctl enable -q transmission@${user} 2>> $log
-    service transmission@${user} start
+    systemctl enable -q "transmission@${user}" 2>> "$log"
+    service "transmission@${user}" start
     echo_progress_done "Instance started"
 }
 
@@ -70,7 +71,7 @@ _setenv_transmission() {
     echo_log_only "peer_port = $peer_port"
 
     . /etc/swizzin/sources/functions/utils
-    [[ -z $rpc_password ]] && rpc_password=$(_get_user_password ${user})
+    [[ -z $rpc_password ]] && rpc_password=$(_get_user_password "${user}")
     export rpc_password
 
     [[ -z $watch_dir ]] && export watch_dir='transmission/watch'
@@ -85,26 +86,26 @@ _unsetenv_transmission() {
 
 _mkdir_transmission() {
     echo_progress_start "Creating directories for ${bold}$user"
-    _as_user "${user}" mkdir -p /home/${user}/${download_dir} /home/${user}/.config/transmission-daemon/{blocklists,resume,torrents} || {
+    _as_user "${user}" mkdir -p /home/"${user}"/"${download_dir}" /home/"${user}"/.config/transmission-daemon/{blocklists,resume,torrents} || {
         echo_warn "Could not create Transmission's folders for ${user}"
         return 1
     }
 
     if [[ $incomplete_dir_enabled = "true" ]]; then
-        _as_user "${user}" mkdir -p /home/${user}/${incomplete_dir} || {
+        _as_user "${user}" mkdir -p "/home/${user}/${incomplete_dir}" || {
             echo_warn "Could not create Transmission's incomplete folder for ${user}"
             return 1
         }
     fi
 
     if [[ $watch_dir_enabled = "true" ]]; then
-        _as_user "${user}" mkdir -p /home/${user}/${watch_dir} || {
+        _as_user "${user}" mkdir -p "/home/${user}/${watch_dir}" || {
             echo_warn "Could not create Transmission's watch folder for ${user}"
             return 1
         }
     fi
     # the folder nginx serves, whatever download_dir is
-    _www_acl_served "${user}" transmission/downloads >> $log 2>&1 || echo_warn "Could not let nginx read /home/${user}/transmission/downloads"
+    _www_acl_served "${user}" transmission/downloads >> "$log" 2>&1 || echo_warn "Could not let nginx read /home/${user}/transmission/downloads"
 
     echo_progress_done "Directories created"
 }
@@ -116,8 +117,8 @@ _mkconf_transmission() {
     fi
     echo_progress_start "Creating config for ${bold}$user"
     # removed and written as the user: Transmission can read it under any umask, and a symlink placed there only reaches the user's own files
-    runuser -u ${user} -- rm -f /home/${user}/.config/transmission-daemon/settings.json
-    _as_user "${user}" tee /home/${user}/.config/transmission-daemon/settings.json > /dev/null << EOF || {
+    runuser -u "${user}" -- rm -f "/home/${user}/.config/transmission-daemon/settings.json"
+    _as_user "${user}" tee "/home/${user}/.config/transmission-daemon/settings.json" > /dev/null << EOF || {
 {
     "alt-speed-down": 50,
     "alt-speed-enabled": false,
@@ -199,14 +200,14 @@ EOF
     }
     echo_progress_done "Config created"
     if [[ ! -f /install/.nginx.lock ]]; then
-        echo_info "Transmission RPC port for ${bold}${user} = ${rpc_port}"
+        echo_warn_open "Transmission of ${user}" "http://<your server>:${rpc_port}"
     fi
 }
 
 _nginx_transmission() {
     echo_progress_start "Creating nginx config"
     if [[ -f /install/.nginx.lock ]]; then
-        bash /usr/local/bin/swizzin/nginx/transmission.sh
+        bash /etc/swizzin/scripts/nginx/transmission.sh
         systemctl reload nginx
     fi
 }
@@ -240,7 +241,7 @@ fi
 _install_transmission
 _mkservice_transmission
 failed=()
-for user in ${users[@]}; do
+for user in "${users[@]}"; do
     echo_progress_start "Setting up transmission for $user"
     _setenv_transmission
     if ! _mkdir_transmission || ! _mkconf_transmission; then
@@ -260,11 +261,18 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_progress_done "Nginx configured"
 fi
 
-for user in ${users[@]}; do
+for user in "${users[@]}"; do
     [[ " ${failed[*]} " == *" $user "* ]] && continue
     _start_transmission
 done
 
+# the master's instance, unless its setup failed above
+master=$(_get_master_username)
+if [[ " ${failed[*]} " != *" $master "* ]] &&
+    ! wait_http "http://127.0.0.1:$(runuser -u "$master" -- jq -r '.["rpc-port"]' "/home/${master}/.config/transmission-daemon/settings.json")/transmission/rpc" 300; then
+    echo_error "Transmission did not start (journalctl -u transmission@${master})"
+    exit 1
+fi
 echo_success "Transmission installed"
 
 touch /install/.transmission.lock

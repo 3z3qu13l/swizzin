@@ -19,7 +19,7 @@ _install() {
     . /etc/swizzin/sources/functions/python
 
     apt_install python3-pip python3-dev python3-venv
-    python3_venv ${user} bazarr
+    python3_venv "${user}" bazarr
 
     if [[ $(_os_arch) == arm64 ]]; then
         apt_install libxml2-dev libxslt1-dev python3-libxml2 python3-lxml unrar-free ffmpeg
@@ -33,7 +33,7 @@ _install() {
         exit 1
     }
     url="https://github.com/morpheus65535/bazarr/releases/download/${tag}/bazarr.zip"
-    wget --timeout=30 --tries=3 "$url" -O "$archive" >> $log 2>&1 || {
+    wget --timeout=30 --tries=3 "$url" -O "$archive" >> "$log" 2>&1 || {
         echo_error "Failed to download"
         exit 1
     }
@@ -52,7 +52,7 @@ _install() {
     fi
     rm -rf /opt/bazarr
     mkdir /opt/bazarr
-    unzip "$archive" -d /opt/bazarr >> $log 2>&1 || {
+    unzip "$archive" -d /opt/bazarr >> "$log" 2>&1 || {
         echo_error "Failed to extract zip"
         [[ -n $kept_data ]] && echo_info "The kept data of Bazarr is in ${kept_data}/data"
         exit 1
@@ -62,11 +62,15 @@ _install() {
     fi
     echo_progress_done "Zip extracted"
 
-    chown -R "${user}": /opt/bazarr
+    # the kept data is already the master's, who could have put links in it: root never walks it
+    skip=()
+    [[ -n $kept_data ]] && skip=(-path /opt/bazarr/data -prune -o)
+    find /opt/bazarr -mindepth 1 "${skip[@]}" -exec chown -h "${user}": {} +
+    chown "${user}": /opt/bazarr
 
     echo_progress_start "Installing python dependencies"
     # shellcheck disable=SC2024 # root writes its own log: the app account must not
-    sudo -u "${user}" bash -c "/opt/.venv/bazarr/bin/pip3 install -r /opt/bazarr/requirements.txt" >> $log 2>&1 || {
+    sudo -u "${user}" bash -c "/opt/.venv/bazarr/bin/pip3 install -r /opt/bazarr/requirements.txt" >> "$log" 2>&1 || {
         echo_error "Dependencies failed to install"
         exit 1
     }
@@ -178,12 +182,12 @@ _nginx() {
 
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
-        bash /usr/local/bin/swizzin/nginx/bazarr.sh
+        bash /etc/swizzin/scripts/nginx/bazarr.sh
         systemctl reload nginx
         echo_progress_done "nginx configured"
         echo_warn "If the bazarr wizard comes up, ensure that baseurl is set to: /bazarr/"
     else
-        echo_info "Bazarr will run on port 6767"
+        echo_warn_open Bazarr "http://<your server>:6767"
     fi
 }
 
@@ -198,6 +202,7 @@ After=syslog.target network.target
 WorkingDirectory=/opt/bazarr
 User=${user}
 Group=${user}
+NoNewPrivileges=yes
 UMask=0002
 Restart=on-failure
 RestartSec=5
@@ -213,9 +218,7 @@ SyslogIdentifier=bazarr.${user}
 WantedBy=multi-user.target
 BAZ
 
-    chown -R ${user}: /opt/bazarr
-
-    systemctl enable -q --now bazarr 2>&1 | tee -a $log
+    systemctl enable -q --now bazarr 2>&1 | tee -a "$log"
     echo_progress_done "Service started"
 }
 
@@ -223,6 +226,11 @@ _install
 _config
 _nginx
 _systemd
+# any answer: its first start turns config.ini into config.yaml
+if ! wait_http http://127.0.0.1:6767/ 300; then
+    echo_error "Bazarr did not start (journalctl -u bazarr)"
+    exit 1
+fi
 
 touch /install/.bazarr.lock
 

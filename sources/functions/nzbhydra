@@ -80,6 +80,7 @@ function nzbhydra_set_login() {
     [[ $active == active ]] && systemctl stop nzbhydra
     # The users list ends at the first line, indented no deeper than its key, that is not one of its items. Each
     # account's fields are on the lines of its item, the first one starting with "- "
+    # shellcheck disable=SC2016 # the $ are awk's
     SWIZ_USER=$user SWIZ_OBF=$obf SWIZ_HASH=$hash SWIZ_MODE=${3:-set} _rewrite_file "$user" "$conf" awk '
         function flush(i, l) {
             for (i = 1; i <= n; i++) {
@@ -139,5 +140,5 @@ function nzbhydra_set_login() {
             if (!done) exit 1
         }' || ret=1
     [[ $active == active ]] && systemctl start nzbhydra
-    return $ret
+    return "$ret"
 }

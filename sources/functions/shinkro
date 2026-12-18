@@ -29,6 +29,7 @@ function shinkro_set_password() {
     fi
     # shinkro (alexedwards/argon2id) reads the parameters from the hash; the salt is no secret
     hash=$(printf '%s' "$2" | argon2 "$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 16)" -id -t 1 -k 65536 -p 2 -l 32 -e)
+    # shellcheck disable=SC2016 # a literal hash prefix
     [[ $hash == '$argon2id$'* ]] || return 1
     code=$(swizpy_code swizlogin) || return 1
     printf '%s' "$hash" | (cd / && runuser -u "$1" -- python3 -I -c "$code" shinkro "/home/$1/.config/shinkro/shinkro.db" "$1") >> "$log" 2>&1

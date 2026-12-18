@@ -41,7 +41,7 @@ function sickbeard_set_login() {
     [[ $active == active ]] && systemctl stop "$app"
     python3_configobj_login "$app" "$conf" General web_username web_password "$2" "$3" "$4" || ret=1
     [[ $active == active ]] && systemctl start "$app"
-    return $ret
+    return "$ret"
 }
 
 # sickbeard_has_login <app>: true when the app's config.ini has a web password (SickChill indents its keys)

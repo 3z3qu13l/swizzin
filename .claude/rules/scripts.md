@@ -7,7 +7,7 @@ swizzin runs as root on servers shared by several users. These rules come from b
 - Root never runs `chown -R` or `chmod -R` on a tree an account can write: a planted link sends it to a system file. Use `root_own_tree`, or `find … -exec chown -h`. Root writes in a home only as its owner (`_as_user`, `_rewrite_file`, `_write_user_file`).
 - A secret never goes on a command line, which every account reads in the process list: that includes showing it (`whiptail --msgbox "$pw"`). Use stdin, an environment variable, `curl -K -`, or a root-only temp file.
 - A password shared with other people (viewers, a household, a public service) is never the master's, which is also SSH and sudo: generate a random one, keep it in a root-only file, and print its path, not its value.
-- Every service unit swizzin writes gets the sandbox block of Requestrr, Seerr and Uptime Kuma (`NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=strict`, `ProtectHome`, `ReadWritePaths` on its own data). `NoNewPrivileges` only where nothing needs setuid: Shell In A Box's login, rclone's `fusermount3`.
+- Every service unit swizzin writes gets the sandbox block of Requestrr, Seerr and Uptime Kuma (`NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=strict`, `ProtectHome`, `ReadWritePaths` on its own data). `NoNewPrivileges` only where nothing needs setuid: Shell In A Box's login, rclone's `fusermount3`. It also ignores setgid bits and file capabilities: check the setuid and setgid bits of every binary a unit runs.
 - An app account has its own group, never `nogroup` (other services share it). Create the group when an older account lacks it, before writing a unit that names it.
 - sudo rules run as `(root)` only, for fixed commands, with a wildcard only on the argument that varies, and go through `_write_user_sudoers` (a draft checked by visudo).
 - Text that comes from a user or a file is printed with `%s`, never as a printf format or through `echo -e`: escape sequences would reach root's terminal.
@@ -16,20 +16,28 @@ swizzin runs as root on servers shared by several users. These rules come from b
 
 - Files every user depends on (`/etc/htpasswd`, sudoers, nginx confs) change only under box's lock.
 - Never delete a config nginx serves and then write it again: rewrite it in place, and reload nginx once at the end of a batch (`SWIZZIN_NGINX_BATCH`).
+- In a batch that rewrites every app's conf, a step whose `nginx -t` is refused by another file warns and goes on (`nginx_app_conf`); only the batch's final check fails.
 - The default site serves `/srv` as plain files: data kept under `/srv` also gets a deny in the default server, so a missing app conf never exposes it.
-- A package whose install starts its service on its defaults (default password, every address) has its units masked before apt and unmasked once configured.
+- A package whose install starts its service on its defaults (default password, every address) has its units masked during apt (`apt_install_masked`), and unmasked on every path, a failed apt included.
 
 ## Installs and upgrades
 
 - An upgrade goes through `release_swap`: it backs up what the new release may migrate and everything it runs from (code, venv, `node_modules`), and puts the old release back when the new one does not answer. A failed upgrade never leaves the service stopped.
+- A migration drop-in never overrides a setting the admin made: check the unit and every drop-in of it (and of its instances) first.
 - An install can run again after a failure at any step. State that says "done" (swizdb keys, locks, records of what was added) is written only once the step succeeded.
 - swizzin edits only the keys it owns in an app's config file. It never rebuilds the file from a fixed list: the admin's other settings would vanish.
 - Before purging packages an install recorded as added, check `apt_dependants`: when other packages need them, keep them and print the manual command.
+- A backup copy whose restore failed is never deleted by the exit cleanup: take it out of it (`tmp_cleanup_keep`) and print its path.
+- A health check reads the scheme, host and port the app listens on from its config (`local_url`), unless swizzin fixes them (its nginx conf proxies to that port): an admin's own setting would fail the check of an app that works.
 - No `-march=native`: a build crashes once the server or its VM moves to another CPU. Use `-march=x86-64-v2` on amd64, nothing elsewhere.
 
 ## Turning on a protection
 
 Before turning on a check (CSRF, login limit, HSTS, a bind address, a stricter permission), list every client that is not a browser: API clients (the *arr apps, autobrr), phone apps, swizdash, `box test`, other apps' scripts. Check each one still works, and fix the path they use rather than leaving them broken. Say in the CHANGELOG what cannot be undone (HSTS stays in browsers for its whole max-age).
+
+A runtime switch that needs a server-side part (an nginx location, a unit, a key) is turned on for existing servers only once that part is in place and reloaded: switched on first, it locks the clients out.
+
+Never `return` in an nginx location meant to be protected: `return` runs before `auth_basic`, which then never asks.
 
 ## Dead code and duplication
 
@@ -42,3 +50,4 @@ Before turning on a check (CSRF, login limit, HSTS, a bind address, a stricter p
 
 - A `box test` that finds nothing to check fails or warns; it never passes.
 - A test sends what real clients send: an API client sends no `Origin`, a browser always does.
+- A test never runs `pgrep -f` on a pattern its own command line contains: it always finds itself.

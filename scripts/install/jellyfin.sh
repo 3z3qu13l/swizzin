@@ -119,7 +119,7 @@ firststart_online jellyfin
 if [[ -f /install/.nginx.lock ]]; then
     #shellcheck source=sources/functions/nginx
     . /etc/swizzin/sources/functions/nginx
-    bash /usr/local/bin/swizzin/nginx/jellyfin.sh
+    bash /etc/swizzin/scripts/nginx/jellyfin.sh
     if nginx_config_ok; then
         systemctl reload nginx
     else

@@ -20,7 +20,7 @@ bash <(curl -Ssf --connect-timeout 10 --max-time 60 https://get.netdata.cloud/ki
 echo_progress_done
 
 echo_progress_start "Configuring nginx"
-if ! bash /usr/local/bin/swizzin/nginx/netdata.sh; then
+if ! bash /etc/swizzin/scripts/nginx/netdata.sh; then
     # left running on its port, it would show the server's state to every local account without a password
     systemctl disable -q --now netdata netdata-updater.timer
     echo_error "Netdata could not be restricted to its socket for nginx, so it was stopped and disabled. Fix the cause, then run box install netdata again, or remove it with /usr/libexec/netdata/netdata-uninstaller.sh --yes -f (/opt/netdata/usr/libexec/netdata/netdata-uninstaller.sh for a static install)"

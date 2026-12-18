@@ -81,26 +81,26 @@ function update_nginx() {
     php_before=$(_nginx_conf_sum /etc/php)
     nginx_before=$(_nginx_conf_sum /etc/nginx)
     # Install missing nginx packages
-    LIST="php-fpm php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring php-zip"
-    apt_install $LIST
+    LIST=(php-fpm php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring php-zip)
+    apt_install "${LIST[@]}"
     # Include php functions and set vars
     #shellcheck source=sources/functions/php
     . /etc/swizzin/sources/functions/php
     phpversion=$(php_service_version)
     # php-opcache is a virtual package on Debian 13, which apt_install always takes for missing: its versioned one is checked.
     # PHP 8.5 (resolute) builds opcache in, there is no php-opcache package any more
-    if [[ $(lsb_release -cs) != resolute ]] && ! check_installed "php${phpversion}-opcache"; then
+    if [[ $(_os_codename) != resolute ]] && ! check_installed "php${phpversion}-opcache"; then
         apt_install php-opcache
     fi
     cd /etc/php || return 1
-    phpv=$(ls -d */ | cut -d/ -f1)
+    phpv=$(find . -mindepth 1 -maxdepth 1 -type d -printf '%f\n')
     # Reconfigure php.ini for php-fpm, enable opcache php module, set environment PATH var for php
     for version in $phpv; do
         if [[ -f /etc/php/$version/fpm/php.ini ]]; then
             if php_fpm_settings "$version"; then
                 echo_info "Updated the config of PHP $version"
             fi
-            [[ -f /etc/php/$version/mods-available/opcache.ini ]] && phpenmod -v $version opcache
+            [[ -f /etc/php/$version/mods-available/opcache.ini ]] && phpenmod -v "$version" opcache
         fi
     done
 

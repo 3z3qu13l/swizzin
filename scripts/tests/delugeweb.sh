@@ -11,6 +11,7 @@ deluge_web_login() {
     case $result in
         true) return 0 ;;
         false) return 1 ;;
+        *) ;;
     esac
     echo_log_only "$1 gave no login result"
     return 2

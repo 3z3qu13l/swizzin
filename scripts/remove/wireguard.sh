@@ -6,7 +6,7 @@ mapfile -t users < <(_get_user_list)
 # the users' keys stay unless the master asks; WIREGUARD_PURGE=yes answers without a question
 purge=
 ask_purge wireguard "Delete the users' WireGuard keys and client configs in ~/.wireguard?" && purge=1
-for u in ${users[@]}; do
+for u in "${users[@]}"; do
     systemctl disable --now -q "wg-quick@wg$(id -u "$u")"
     rm -f "/etc/wireguard/wg$(id -u "$u").conf"
     [[ -n $purge ]] && rm_as_user "$u" "/home/$u/.wireguard"

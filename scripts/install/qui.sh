@@ -18,6 +18,7 @@ After=syslog.target network.target
 Type=exec
 User=%i
 Group=%i
+NoNewPrivileges=yes
 ExecStart=/usr/bin/qui serve --config-dir=/home/%i/.config/qui/
 Restart=on-failure
 RestartSec=10
@@ -32,7 +33,7 @@ _nginx() {
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx for qui"
         bash /etc/swizzin/scripts/nginx/qui.sh
-        systemctl reload nginx >> $log 2>&1
+        systemctl reload nginx >> "$log" 2>&1
         echo_progress_done "Nginx configured for qui"
     fi
 }
@@ -83,7 +84,7 @@ CFG
             }
         fi
 
-        systemctl enable -q --now qui@"${user}" 2>&1 | tee -a $log
+        systemctl enable -q --now qui@"${user}" 2>&1 | tee -a "$log"
         echo_progress_done "Started qui for $user"
         [[ -f /install/.nginx.lock ]] || echo_warn_open "qui of $user" "http://<your server>:${port}/qui/"
 

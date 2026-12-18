@@ -78,6 +78,6 @@ function emby_remote_filter() {
         fi
     fi
     _emby_call "$token" POST /Sessions/Logout
-    return $ret
+    return "$ret"
 }
 export -f emby_remote_filter

@@ -6,11 +6,12 @@
 mapfile -t users < <(_get_user_list)
 #shellcheck source=sources/functions/transmission
 . /etc/swizzin/sources/functions/transmission
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 _download_listing_conf tmsindex transmission.downloads transmission/downloads
 
-if [[ ! -f /etc/nginx/apps/transmission.conf ]]; then
-    cat > /etc/nginx/apps/transmission.conf << TCONF
+nginx_app_conf /etc/nginx/apps/transmission.conf "Transmission" << TCONF || exit 1
 location /transmission {
     return 301 /transmission/web/;
 }
@@ -28,17 +29,16 @@ location /transmission/ {
     proxy_pass http://\$remote_user.transmission;
 }
 TCONF
-fi
 
-for u in ${users[@]}; do
+for u in "${users[@]}"; do
     confpath="/home/${u}/.config/transmission-daemon/settings.json"
     # nginx is now the way in: the web interface no longer answers on every address. It saves its settings when it
     # stops: stopped only for a change
     if [[ -f $confpath ]] && ! transmission_rpc_is_local "$u"; then
-        active=$(systemctl is-active transmission@$u)
+        active=$(systemctl is-active "transmission@$u")
         echo_log_only "Service for $u was $active"
         if [[ $active == "active" ]]; then
-            systemctl stop transmission@${u}
+            systemctl stop "transmission@${u}"
         fi
 
         # 0.3 s per turn: about 20 s
@@ -54,7 +54,7 @@ for u in ${users[@]}; do
 
         transmission_rpc_local "$u" || echo_warn "Could not make the Transmission web interface of $u listen on 127.0.0.1 only"
         if [[ $active == "active" ]]; then
-            systemctl start transmission@${u}
+            systemctl start "transmission@${u}"
             echo_log_only "Activating service"
         fi
     fi
@@ -64,7 +64,7 @@ for u in ${users[@]}; do
     if ! _valid_port "$RPCPORT"; then
         echo_warn "The Transmission port of $u is not a number, its web interface is not set up"
     else
-        cat > /etc/nginx/conf.d/${u}.transmission.conf << TDCONF
+        cat > "/etc/nginx/conf.d/${u}.transmission.conf" << TDCONF
 upstream ${u}.transmission {
     server 127.0.0.1:${RPCPORT};
 }

@@ -31,13 +31,12 @@ module.exports = {
 };
 EOF
 
-    chown -R lounge: /opt/lounge
     # users/*.json hold the bcrypt hash of the master's swizzin password
     chmod 700 /opt/lounge
 
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
-        bash /usr/local/bin/swizzin/nginx/lounge.sh
+        bash /etc/swizzin/scripts/nginx/lounge.sh
         systemctl reload nginx
         echo_progress_done
     else
@@ -55,6 +54,7 @@ Type=simple
 ExecStart=/usr/local/bin/thelounge start
 User=lounge
 Group=lounge
+NoNewPrivileges=yes
 Restart=on-failure
 RestartSec=5
 StartLimitInterval=60s
@@ -64,9 +64,11 @@ StartLimitBurst=3
 WantedBy=multi-user.target
 EOSD
 
-    systemctl enable -q --now lounge 2>&1 | tee -a $log
-
-    sleep 3
+    systemctl enable -q --now lounge 2>&1 | tee -a "$log"
+    if ! _lounge_answers; then
+        echo_error "The Lounge did not start (journalctl -u lounge)"
+        exit 1
+    fi
     echo_progress_done "Lounge started"
 }
 
@@ -100,7 +102,6 @@ function _add_master() {
 	"sessions": {}
 }
 EOU
-    chown -R lounge: /opt/lounge
     echo_progress_done "Added $u to lounge"
 }
 

@@ -104,6 +104,7 @@ cat > /etc/systemd/system/seerr-setup.service <<- SETUP
 
 	[Service]
 	Type=oneshot
+	NoNewPrivileges=yes
 	# with box's functions, as box runs its scripts; their colours need a terminal type
 	Environment=TERM=xterm
 	ExecStart=/bin/bash -c '. /etc/swizzin/sources/globals.sh && . /etc/swizzin/sources/functions/utils && . /etc/swizzin/sources/functions/seerr && seerr_open_when_setup'
@@ -120,7 +121,7 @@ systemctl enable -q --now seerr >> "$log" 2>&1
 seerr_setup_done || systemctl enable -q --now seerr-setup.timer >> "$log" 2>&1
 touch /install/.seerr.lock
 
-echo_success "Seerr installed, on https://<your server>:$(seerr_nginx_port)"
+echo_success "Seerr installed, on https://<your server>:$(nginx_conf_port "$seerr_nginx_conf")"
 if seerr_setup_done; then
     echo_info "Log in with your Plex, Jellyfin or Emby account"
 else

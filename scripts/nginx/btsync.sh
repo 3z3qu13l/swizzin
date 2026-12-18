@@ -40,7 +40,7 @@ fi
 master=$(_get_master_username)
 # The site password in front, Resilio Sync's own login behind it: both are basic logins with the master's name and
 # password, so the browser's one answer passes both. The web UI only answers HTTPS (force_https)
-cat > "$btsync_nginx_conf" << NGINX
+nginx_app_conf "$btsync_nginx_conf" "Resilio Sync" << NGINX || exit 1
 server {
 ${head}
 
@@ -56,4 +56,3 @@ ${head}
   }
 }
 NGINX
-nginx_site_check "$btsync_nginx_conf" "Resilio Sync" || exit 1

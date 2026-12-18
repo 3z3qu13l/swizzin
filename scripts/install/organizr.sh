@@ -7,7 +7,7 @@ if [[ ! -f /install/.nginx.lock ]]; then
 fi
 
 # its admin is the master with their swizzin password: an empty one (missing or damaged .info) would be accepted
-if [[ -z $(cut -d: -f2- /root/.master.info 2> /dev/null) ]]; then
+if [[ -z $(_get_user_password "$(_get_master_username 2> /dev/null)") ]]; then
     echo_error "No password found for the master in /root/.master.info: Organizr's admin would have none"
     exit 1
 fi
@@ -25,9 +25,10 @@ function organizr_install() {
     if [[ ! -d $organizr_dir ]]; then
         echo_progress_start "Cloning the Organizr Repo"
         # shellcheck disable=SC2154 # log is exported by globals.sh
-        git clone -b v2-master https://github.com/causefx/Organizr $organizr_dir --depth 1 >> "$log" 2>&1
-        chown -R www-data:www-data $organizr_dir
-        chmod 0700 -R $organizr_dir
+        git clone -b v2-master https://github.com/causefx/Organizr "$organizr_dir" --depth 1 >> "$log" 2>&1
+        # while only root can write in the fresh clone
+        chmod 0700 -R "$organizr_dir"
+        chown -R www-data:www-data "$organizr_dir"
         echo_progress_done "Organizr cloned"
     fi
 
@@ -40,21 +41,22 @@ function organizr_install() {
 # organizr_nginx [--setup]: see nginx/organizr.sh
 function organizr_nginx() {
     echo_progress_start "Configuring nginx"
-    bash /usr/local/bin/swizzin/nginx/organizr.sh "$@"
+    bash /etc/swizzin/scripts/nginx/organizr.sh "$@"
     systemctl reload nginx
     echo_progress_done
 }
 
 ####### Databse bootstrapping
 function organizr_setup() {
-    mkdir ${organizr_dir}_db -p
-    chown -R www-data:www-data ${organizr_dir}_db
+    mkdir "${organizr_dir}_db" -p
+    # the folder only: what is in it, and the app's folder, Organizr wrote as www-data
+    chown www-data:www-data "${organizr_dir}_db"
     # the database: every Organizr user's hash and API key
-    chmod 700 ${organizr_dir}_db
-    chmod 0700 -R $organizr_dir
+    chmod 700 "${organizr_dir}_db"
+    _as_user www-data chmod 0700 -R "$organizr_dir"
 
-    user=$(cut -d: -f1 < /root/.master.info)
-    pass=$(cut -d: -f2- < /root/.master.info)
+    user=$(_get_master_username)
+    pass=$(_get_user_password "$user")
 
     if [[ $user == "$pass" ]]; then
         echo_warn "Your username and password seem to be identical, please finish the Organizr setup manually."

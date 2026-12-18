@@ -25,7 +25,7 @@ done
 apt_install xfce4
 #disable lightdm because it causes suspend issues on Ubuntu
 # shellcheck disable=SC2154 # log is exported by globals.sh
-systemctl disable --now lightdm >> ${log} 2>&1
+systemctl disable --now lightdm >> "${log}" 2>&1
 
 apt_install x2goserver x2goserver-xsession pulseaudio
 

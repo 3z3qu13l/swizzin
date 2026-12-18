@@ -19,6 +19,7 @@ After=syslog.target network-online.target
 Type=exec
 User=%i
 Group=%i
+NoNewPrivileges=yes
 ExecStart=/usr/bin/shinkro --config=/home/%i/.config/shinkro/
 Restart=on-failure
 RestartSec=10

@@ -43,11 +43,11 @@ _library() {
     # Need to start a library with a book so might as well get some good ass literature here
     books=$(mktemp -d) || exit 1
     tmp_cleanup_add "$books"
-    wget --timeout=30 --tries=3 https://www.gutenberg.org/ebooks/59112.epub.images -O "$books/rur.epub" >> $log 2>&1
-    wget --timeout=30 --tries=3 https://www.gutenberg.org/ebooks/7849.epub.noimages -O "$books/trial.epub" >> $log 2>&1
+    wget --timeout=30 --tries=3 https://www.gutenberg.org/ebooks/59112.epub.images -O "$books/rur.epub" >> "$log" 2>&1
+    wget --timeout=30 --tries=3 https://www.gutenberg.org/ebooks/7849.epub.noimages -O "$books/trial.epub" >> "$log" 2>&1
 
     mkdir -p "$CALIBRE_LIBRARY_PATH"
-    calibredb add "$books/rur.epub" "$books/trial.epub" --with-library "$CALIBRE_LIBRARY_PATH"/ >> $log
+    calibredb add "$books/rur.epub" "$books/trial.epub" --with-library "$CALIBRE_LIBRARY_PATH"/ >> "$log"
     chown -R "$master":"$master" "$CALIBRE_LIBRARY_PATH"
     chmod 0770 -R "$CALIBRE_LIBRARY_PATH"
     echo_progress_done "Library installed to $CALIBRE_LIBRARY_PATH"

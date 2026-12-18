@@ -8,7 +8,7 @@
 . /etc/swizzin/sources/functions/nginx
 mapfile -t users < <(_get_user_list)
 
-cat > /etc/nginx/apps/autobrr.conf << 'AUTOBRR'
+nginx_app_conf /etc/nginx/apps/autobrr.conf "autobrr" << 'AUTOBRR' || exit 1
 location /autobrr/ {
     proxy_pass              http://$remote_user.autobrr;
     proxy_http_version      1.1;
@@ -22,12 +22,12 @@ location /autobrr/ {
 }
 AUTOBRR
 
-for user in ${users[@]}; do
+for user in "${users[@]}"; do
     port=$(_user_conf_port "$user" "/home/${user}/.config/autobrr/config.toml" port) || {
         echo_warn "No valid autobrr port in /home/${user}/.config/autobrr/config.toml, autobrr skipped for ${user}"
         continue
     }
-    cat > /etc/nginx/conf.d/${user}.autobrr.conf << AUTOBRRUC
+    cat > "/etc/nginx/conf.d/${user}.autobrr.conf" << AUTOBRRUC
 upstream ${user}.autobrr {
   server 127.0.0.1:${port};
 }

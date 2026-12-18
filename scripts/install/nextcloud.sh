@@ -245,8 +245,8 @@ EOF
     # Nextcloud 35 needs PHP 8.3, bookworm has 8.2: drop this with bookworm
     [[ $(_os_codename) == bookworm ]] && zip='latest-34.zip'
     nc_url="https://download.nextcloud.com/server/releases/$zip"
-    if ! wget --timeout=30 --tries=3 "$nc_url" >> ${log} 2>&1 || ! release_sum_ok "$zip" "$nc_url" "${zip}.sha256" ||
-        ! unzip "$zip" >> ${log} 2>&1 || [[ -e /srv/nextcloud ]] || ! mv nextcloud /srv; then
+    if ! wget --timeout=30 --tries=3 "$nc_url" >> "${log}" 2>&1 || ! release_sum_ok "$zip" "$nc_url" "${zip}.sha256" ||
+        ! unzip "$zip" >> "${log}" 2>&1 || [[ -e /srv/nextcloud ]] || ! mv nextcloud /srv; then
         rm -f /etc/nginx/apps/nextcloud.conf
         systemctl reload nginx
         echo_error "Could not download, check (sha256), extract or move Nextcloud to /srv/nextcloud (left by an earlier install? remove it first), see $log"
@@ -263,26 +263,26 @@ EOF
     htgroup='www-data'
     rootuser='root'
 
-    mkdir -p $ocpath/data
-    mkdir -p $ocpath/assets
-    mkdir -p $ocpath/updater
-    find ${ocpath}/ -type f -print0 | xargs -0 chmod 0640
-    find ${ocpath}/ -type d -print0 | xargs -0 chmod 0750
-    chown -R ${rootuser}:${htgroup} ${ocpath}/
-    chown -R ${htuser}:${htgroup} ${ocpath}/apps/
-    chown -R ${htuser}:${htgroup} ${ocpath}/assets/
-    chown -R ${htuser}:${htgroup} ${ocpath}/config/
-    chown -R ${htuser}:${htgroup} ${ocpath}/data/
-    chown -R ${htuser}:${htgroup} ${ocpath}/themes/
-    chown -R ${htuser}:${htgroup} ${ocpath}/updater/
-    chmod +x ${ocpath}/occ
-    if [ -f ${ocpath}/.htaccess ]; then
-        chmod 0644 ${ocpath}/.htaccess
-        chown ${rootuser}:${htgroup} ${ocpath}/.htaccess
+    mkdir -p "$ocpath/data"
+    mkdir -p "$ocpath/assets"
+    mkdir -p "$ocpath/updater"
+    find "${ocpath}/" -type f -print0 | xargs -0 chmod 0640
+    find "${ocpath}/" -type d -print0 | xargs -0 chmod 0750
+    chown -R "${rootuser}:${htgroup}" "${ocpath}/"
+    chown -R "${htuser}:${htgroup}" "${ocpath}/apps/"
+    chown -R "${htuser}:${htgroup}" "${ocpath}/assets/"
+    chown -R "${htuser}:${htgroup}" "${ocpath}/config/"
+    chown -R "${htuser}:${htgroup}" "${ocpath}/data/"
+    chown -R "${htuser}:${htgroup}" "${ocpath}/themes/"
+    chown -R "${htuser}:${htgroup}" "${ocpath}/updater/"
+    chmod +x "${ocpath}/occ"
+    if [ -f "${ocpath}/.htaccess" ]; then
+        chmod 0644 "${ocpath}/.htaccess"
+        chown "${rootuser}:${htgroup}" "${ocpath}/.htaccess"
     fi
-    if [ -f ${ocpath}/data/.htaccess ]; then
-        chmod 0644 ${ocpath}/data/.htaccess
-        chown ${rootuser}:${htgroup} ${ocpath}/data/.htaccess
+    if [ -f "${ocpath}/data/.htaccess" ]; then
+        chmod 0644 "${ocpath}/data/.htaccess"
+        chown "${rootuser}:${htgroup}" "${ocpath}/data/.htaccess"
     fi
     echo_progress_done "Permissions set"
 

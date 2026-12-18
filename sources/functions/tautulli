@@ -8,6 +8,7 @@ tautulli_config=/opt/tautulli/config.ini
 function _tautulli_set() {
     local add=1
     grep -q "^$1 = " "$tautulli_config" && add=0
+    # shellcheck disable=SC2016 # the $ are awk's
     TAUTULLI_VALUE="$2" _rewrite_file tautulli "$tautulli_config" awk -v k="$1" -v add="$add" '
         index($0, k " = ") == 1 { print k " = " ENVIRON["TAUTULLI_VALUE"]; next }
         { print }

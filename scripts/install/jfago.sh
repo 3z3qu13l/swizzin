@@ -4,6 +4,8 @@
 #
 # Licensed under GNU General Public License v3.0 GPL-3 (in short)
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/jfago
 . /etc/swizzin/sources/functions/jfago
 
@@ -32,6 +34,7 @@ chown jfago: /opt/jfago -R
 chmod 700 /opt/jfago
 
 # No config written here: jfa-go only opens its setup page when it writes its default config itself, at its first start
+# shellcheck disable=SC2119 # its arguments are optional, none needed here
 cat > /etc/systemd/system/jfago.service << EOF
 [Unit]
 Description=An account management system for Jellyfin.
@@ -40,6 +43,7 @@ After=network-online.target
 [Service]
 ExecStart=$(jfago_exec)
 User=jfago
+NoNewPrivileges=yes
 Restart=on-failure
 RestartSec=10
 
@@ -54,7 +58,7 @@ echo_progress_done "Service installed"
 if [[ -f /install/.nginx.lock ]]; then
     #shellcheck source=sources/functions/nginx
     . /etc/swizzin/sources/functions/nginx
-    bash /usr/local/bin/swizzin/nginx/jfago.sh
+    bash /etc/swizzin/scripts/nginx/jfago.sh
     if nginx_config_ok; then
         systemctl reload nginx
     else
@@ -65,6 +69,10 @@ fi
 # Start the service
 echo_progress_start "Enabling and starting jfago"
 systemctl -q enable jfago --now
+if ! wait_http http://127.0.0.1:8056/ 300; then
+    echo_error "jfa-go did not start (journalctl -u jfago)"
+    exit 1
+fi
 echo_progress_done
 
 # This file is created after installation to prevent reinstalling. You will need to remove the app first which deletes this file.

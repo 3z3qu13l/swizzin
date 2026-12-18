@@ -11,7 +11,7 @@ fi
 
 # The nginx config follows the installed swizdash: which accounts log in depends on its version
 function _swizdash_nginx() {
-    bash /usr/local/bin/swizzin/nginx/swizdash.sh && systemctl reload nginx
+    bash /etc/swizzin/scripts/nginx/swizdash.sh && systemctl reload nginx
 }
 
 if [[ -z $SWIZDASH_ARCHIVE && $(jq -r .version "${swizdash_dir}/package.json" 2> /dev/null) == "$swizdash_version" ]]; then

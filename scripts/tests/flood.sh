@@ -22,6 +22,7 @@ for user in "${users[@]}"; do
     # without its cookie, verify answers 401; 200 with --auth=none, or while the account is not made yet
     check_login_asked "The Flood of $user" "$(flood_auth_url "$user")/verify" || BAD=true
     # NeDB appends each change: the last copy of each record counts, and a deleted record drops out
+    # shellcheck disable=SC2016 # the $ are jq's
     _as_user "$user" jq -rs 'reduce (.[] | select(._id)) as $d ({}; if $d["$$deleted"] then del(.[$d._id]) else .[$d._id] = $d end) | .[].username // empty' \
         "/home/$user/.config/flood/db/users.db" 2> /dev/null | check_accounts "The Flood of $user" "$user" || BAD=true
 done

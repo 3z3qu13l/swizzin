@@ -3,6 +3,7 @@
 
 function whiptail_qbittorrent() {
     if [[ -z $QBITTORRENT_VERSION ]]; then
+        #shellcheck source=sources/functions/apt
         . /etc/swizzin/sources/functions/apt
         releases=$(timeout 60 git ls-remote -t --refs https://github.com/qbittorrent/qBittorrent.git | awk '{sub("refs/tags/release-", ""); print $2 }' | grep -v -e "beta" -e "rc" | sort -Vr)
 
@@ -71,9 +72,9 @@ function qbittorrent_version_info() {
 function skip_libtorrent_qbittorrent() {
     if [[ -f /usr/local/lib/libtorrent-rasterbar.a ]]; then
         libtorrent_current_version=$(strings /usr/local/lib/libtorrent-rasterbar.a | grep -m1 -P 'libtorrent/\d+\.\d+\.\d+\.\d+' | cut -d/ -f2)
-        if dpkg --compare-versions ${libtorrent_current_version} ge ${libtorrent_minimum_version}; then
+        if dpkg --compare-versions "${libtorrent_current_version}" ge "${libtorrent_minimum_version}"; then
             # a -march=native build crashes on another CPU: built again
-            if dpkg -s libtorrent-rasterbar | grep -q ${stdcver} && ! dpkg -s libtorrent-rasterbar | grep -q march=native &&
+            if dpkg -s libtorrent-rasterbar | grep -q "${stdcver}" && ! dpkg -s libtorrent-rasterbar | grep -q march=native &&
                 whiptail_skip_libtorrent_rasterbar; then
                 return
             fi
@@ -90,7 +91,7 @@ function install_qt() {
         qt_repo_version=0
         echo_log_only "${qt_packages[0]} was not found in the repo. setup will use qt6-swizzin instead"
     fi
-    if ! dpkg --compare-versions ${qt_repo_version} ge ${qt_minimum_version} 2>&1; then
+    if ! dpkg --compare-versions "${qt_repo_version}" ge "${qt_minimum_version}" 2>&1; then
         install_zlib_ng
         install_qt_swizzin
     else
@@ -107,16 +108,16 @@ function install_qt_swizzin() {
         exit 1
     }
     installed_qt_swizzin=$(dpkg-query --showformat='${Version}' --show qt6-swizzin 2> /dev/null)
-    if [[ -z ${installed_qt_swizzin} ]] || dpkg --compare-versions ${installed_qt_swizzin} lt ${latest_qt_swizzin}; then
+    if [[ -z ${installed_qt_swizzin} ]] || dpkg --compare-versions "${installed_qt_swizzin}" lt "${latest_qt_swizzin}"; then
         echo_progress_start "Installing latest qt6-swizzin"
         qt_deb=$(mktemp) || exit 1
         tmp_cleanup_add "$qt_deb"
         # shellcheck disable=SC2154 # log is exported by globals.sh
-        wget --timeout=30 --tries=3 -O "$qt_deb" "https://github.com/swizzin/qt6_crossbuild/releases/download/${latest_qt_swizzin}/$(_os_distro)-$(_os_codename)-qt6-swizzin-$(_os_arch).deb" >> ${log} 2>&1 || {
+        wget --timeout=30 --tries=3 -O "$qt_deb" "https://github.com/swizzin/qt6_crossbuild/releases/download/${latest_qt_swizzin}/$(_os_distro)-$(_os_codename)-qt6-swizzin-$(_os_arch).deb" >> "${log}" 2>&1 || {
             echo_error "qt6-swizzin could not be downloaded from github. Setup will not proceed"
             exit 1
         }
-        dpkg -i "$qt_deb" >> ${log} 2>&1 || {
+        dpkg -i "$qt_deb" >> "${log}" 2>&1 || {
             echo_error "Something went wrong when installing qt6-swizzin. Setup will not proceed"
             exit 1
         }
@@ -133,15 +134,15 @@ function install_zlib_ng() {
         exit 1
     }
     installed_zlib_ng=$(dpkg-query --showformat='${Version}' --show zlib-ng 2> /dev/null)
-    if [[ -z ${installed_zlib_ng} ]] || dpkg --compare-versions ${installed_zlib_ng} lt ${latest_zlib_ng//_/+}; then
+    if [[ -z ${installed_zlib_ng} ]] || dpkg --compare-versions "${installed_zlib_ng}" lt "${latest_zlib_ng//_/+}"; then
         echo_progress_start "Installing latest zlib-ng"
         zlib_deb=$(mktemp) || exit 1
         tmp_cleanup_add "$zlib_deb"
-        wget --timeout=30 --tries=3 -O "$zlib_deb" "https://github.com/swizzin/zlib-ng-crossbuild/releases/download/${latest_zlib_ng}/$(_os_distro)-$(_os_codename)-zlib-ng-$(_os_arch).deb" >> ${log} 2>&1 || {
+        wget --timeout=30 --tries=3 -O "$zlib_deb" "https://github.com/swizzin/zlib-ng-crossbuild/releases/download/${latest_zlib_ng}/$(_os_distro)-$(_os_codename)-zlib-ng-$(_os_arch).deb" >> "${log}" 2>&1 || {
             echo_error "zlib-ng could not be downloaded from github. Setup will not proceed"
             exit 1
         }
-        dpkg -i "$zlib_deb" >> ${log} 2>&1 || {
+        dpkg -i "$zlib_deb" >> "${log}" 2>&1 || {
             echo_error "Something went wrong when installing zlib-ng. Setup will not proceed"
             exit 1
         }
@@ -171,15 +172,15 @@ function build_libtorrent_qbittorrent() {
         -D BUILD_SHARED_LIBS=OFF \
         -D CMAKE_CXX_FLAGS="${CXXFLAGS}" \
         -D CMAKE_C_FLAGS="${CFLAGS}" \
-        -D CMAKE_INSTALL_PREFIX="$libtorrent_tmp/dist/usr/local" >> ${log} 2>&1 || {
+        -D CMAKE_INSTALL_PREFIX="$libtorrent_tmp/dist/usr/local" >> "${log}" 2>&1 || {
         echo_error "The cmake build of libtorrent did not complete successfully"
         exit 1
     }
-    PATH=/opt/local/bin:${PATH} cmake --build build >> ${log} 2>&1 || {
+    PATH=/opt/local/bin:${PATH} cmake --build build >> "${log}" 2>&1 || {
         echo_error "The cmake build of libtorrent did not complete successfully"
         exit 1
     }
-    PATH=/opt/local/bin:${PATH} cmake --install build >> ${log} 2>&1 || {
+    PATH=/opt/local/bin:${PATH} cmake --install build >> "${log}" 2>&1 || {
         echo_error "The cmake install of libtorrent did not complete successfully"
         exit 1
     }
@@ -188,13 +189,13 @@ function build_libtorrent_qbittorrent() {
     sed -i 's|-ltorrent-rasterbar|-l:libtorrent-rasterbar.a|g' "$libtorrent_tmp/dist/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc"
     tag=" static with ${stdcver} O3"
     mkdir -p /root/dist
-    fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rasterbar_VERSION.deb -s dir -t deb -n libtorrent-rasterbar --version ${VERSION} --description "Libtorrent rasterbar compiled by swizzin$tag" >> ${log} 2>&1 || {
+    fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rasterbar_VERSION.deb -s dir -t deb -n libtorrent-rasterbar --version "${VERSION}" --description "Libtorrent rasterbar compiled by swizzin$tag" >> "${log}" 2>&1 || {
         echo_error "Error packaging libtorrent-rasterbar, check $log"
         exit 1
     }
     cd /tmp || exit 1
     rm -rf "$libtorrent_tmp"
-    dpkg -i /root/dist/libtorrent-rasterbar_${VERSION}.deb >> ${log} 2>&1 || {
+    dpkg -i "/root/dist/libtorrent-rasterbar_${VERSION}.deb" >> "${log}" 2>&1 || {
         echo_error "Libtorrent could not be installed. Setup will not proceed"
         exit 1
     }
@@ -203,21 +204,21 @@ function build_libtorrent_qbittorrent() {
 function build_qbittorrent() {
     tmp_exec
     VERSION=${QBITTORRENT_VERSION}
-    OS_DEPS='libdouble-conversion3 libdouble-conversion-dev libmd4c0 libmd4c-dev libmd4c-html0 libmd4c-html0-dev'
-    LIST='build-essential pkg-config git zlib1g-dev libssl-dev libgeoip-dev python3 libstdc++-*-dev libicu-dev libiconv-hook-dev'
-    apt_install --no-recommends "$LIST ${OS_DEPS}"
+    OS_DEPS=(libdouble-conversion3 libdouble-conversion-dev libmd4c0 libmd4c-dev libmd4c-html0 libmd4c-html0-dev)
+    LIST=(build-essential pkg-config git zlib1g-dev libssl-dev libgeoip-dev python3 'libstdc++-*-dev' libicu-dev libiconv-hook-dev)
+    apt_install --no-recommends "${LIST[@]}" "${OS_DEPS[@]}"
     install_qt
     # private to root: a local user could create a fixed /tmp path first and swap what root builds and installs
-    qbittorrent_tmp=$(mktemp -d) && mkdir "$qbittorrent_tmp/src" || {
+    { qbittorrent_tmp=$(mktemp -d) && mkdir "$qbittorrent_tmp/src"; } || {
         echo_error "Could not create a build folder for qBittorrent"
         exit 1
     }
     tmp_cleanup_add "$qbittorrent_tmp"
-    wget --timeout=30 --tries=3 -O "$qbittorrent_tmp/release.tar.gz" https://github.com/qbittorrent/qBittorrent/archive/release-${VERSION}.tar.gz >> "${log}" 2>&1 || {
+    wget --timeout=30 --tries=3 -O "$qbittorrent_tmp/release.tar.gz" "https://github.com/qbittorrent/qBittorrent/archive/release-${VERSION}.tar.gz" >> "${log}" 2>&1 || {
         echo_error "qBittorrent could not be downloaded. Setup will not proceed"
         exit 1
     }
-    tar -xvf "$qbittorrent_tmp/release.tar.gz" -C "$qbittorrent_tmp/src" --strip-components=1 --no-same-owner >> $log 2>&1
+    tar -xvf "$qbittorrent_tmp/release.tar.gz" -C "$qbittorrent_tmp/src" --strip-components=1 --no-same-owner >> "$log" 2>&1
     rm -f "$qbittorrent_tmp/release.tar.gz"
 
     cd "$qbittorrent_tmp/src" || exit 1
@@ -232,15 +233,15 @@ function build_qbittorrent() {
         -D CMAKE_CXX_FLAGS="${CXXFLAGS}" \
         -D CMAKE_C_FLAGS="${CFLAGS}" \
         -D GUI=OFF \
-        -D CMAKE_INSTALL_PREFIX="$qbittorrent_tmp/dist/usr" >> ${log} 2>&1 || {
+        -D CMAKE_INSTALL_PREFIX="$qbittorrent_tmp/dist/usr" >> "${log}" 2>&1 || {
         echo_error "The cmake build of qbittorrent did not complete successfully"
         exit 1
     }
-    PATH=/opt/local/bin:${PATH} cmake --build build >> ${log} 2>&1 || {
+    PATH=/opt/local/bin:${PATH} cmake --build build >> "${log}" 2>&1 || {
         echo_error "The cmake build of qbittorrent did not complete successfully"
         exit 1
     }
-    PATH=/opt/local/bin:${PATH} cmake --install build >> ${log} 2>&1 || {
+    PATH=/opt/local/bin:${PATH} cmake --install build >> "${log}" 2>&1 || {
         echo_error "The cmake install of qbittorrent did not complete successfully"
         exit 1
     }
@@ -253,23 +254,23 @@ function build_qbittorrent() {
     cd "$qbittorrent_tmp/dist/usr/bin" || exit 1
     # the release archive holds the qbt binary at its root (goreleaser default layout)
     qbt_cli_url=https://github.com/ludviglundgren/qbittorrent-cli/releases/download/${qbt_cli_version}/qbittorrent-cli_${qbt_cli_version//v/}_linux_$(_os_arch).tar.gz
-    if ! wget --timeout=30 --tries=3 -O qbtcli.tar.gz "$qbt_cli_url" >> ${log} 2>&1 ||
+    if ! wget --timeout=30 --tries=3 -O qbtcli.tar.gz "$qbt_cli_url" >> "${log}" 2>&1 ||
         ! release_sum_ok qbtcli.tar.gz "$qbt_cli_url" "qbittorrent-cli_${qbt_cli_version//v/}_checksums.txt" ||
-        ! tar xvf qbtcli.tar.gz --no-same-owner qbt >> ${log} 2>&1; then
+        ! tar xvf qbtcli.tar.gz --no-same-owner qbt >> "${log}" 2>&1; then
         rm -f qbt
         echo_warn "Could not add qbittorrent-cli (qbt) ${qbt_cli_version} to the package, qBittorrent is built without it (see $log)"
     fi
-    rm -f qbtcli.tar.gz >> ${log} 2>&1
+    rm -f qbtcli.tar.gz >> "${log}" 2>&1
     mkdir -p /root/dist
-    fpm -f -C "$qbittorrent_tmp/dist" -p /root/dist/qbittorrent-nox_VERSION.deb -s dir -t deb -n qbittorrent-nox --version ${VERSION} --description "qbittorrent-nox compiled by swizzin$tag" >> ${log} 2>&1 || {
+    fpm -f -C "$qbittorrent_tmp/dist" -p /root/dist/qbittorrent-nox_VERSION.deb -s dir -t deb -n qbittorrent-nox --version "${VERSION}" --description "qbittorrent-nox compiled by swizzin$tag" >> "${log}" 2>&1 || {
         echo_error "Error packaging qBittorrent, check $log"
         exit 1
     }
-    dpkg -i /root/dist/qbittorrent-nox_${VERSION}.deb >> ${log} 2>&1 || {
+    dpkg -i "/root/dist/qbittorrent-nox_${VERSION}.deb" >> "${log}" 2>&1 || {
         echo_error "qBittorrent could not be installed. Setup will not proceed"
         exit 1
     }
-    apt-mark hold qbittorrent-nox >> ${log} 2>&1
+    apt-mark hold qbittorrent-nox >> "${log}" 2>&1
     cd /tmp || exit 1
     rm -rf "$qbittorrent_tmp"
     tmp_exec_restore
@@ -288,6 +289,7 @@ After=network-online.target nss-lookup.target
 Type=exec
 User=%i
 Group=%i
+NoNewPrivileges=yes
 ExecStart=/usr/bin/qbittorrent-nox
 Restart=on-failure
 RestartSec=10
@@ -300,7 +302,7 @@ EOQBS
 
 function qbittorrent_user_config() {
     user=$1
-    password=$(_get_user_password ${user})
+    password=$(_get_user_password "${user}")
     if [[ -z $password ]]; then
         echo_warn "No password found for ${user}: qBittorrent is not set up for ${user}"
         return 1
@@ -314,12 +316,12 @@ function qbittorrent_user_config() {
     [[ -f /install/.nginx.lock ]] && address=127.0.0.1
     # folders and config are made by the user, never by root: a symlink the user put in their home
     # only reaches their own files, where a root mkdir, chown or write would follow it anywhere
-    runuser -u "${user}" -- mkdir -p /home/${user}/.config/qBittorrent /home/${user}/torrents/qbittorrent
-    _www_acl_served "${user}" torrents/qbittorrent >> $log 2>&1 || echo_warn "Could not let nginx read /home/${user}/torrents/qbittorrent"
-    runuser -u "${user}" -- rm -f /home/${user}/.config/qBittorrent/qBittorrent.conf
+    runuser -u "${user}" -- mkdir -p "/home/${user}/.config/qBittorrent" "/home/${user}/torrents/qbittorrent"
+    _www_acl_served "${user}" torrents/qbittorrent >> "$log" 2>&1 || echo_warn "Could not let nginx read /home/${user}/torrents/qbittorrent"
+    runuser -u "${user}" -- rm -f "/home/${user}/.config/qBittorrent/qBittorrent.conf"
     # reverse proxy support stays off: a local account could send a made-up X-Forwarded-For on the user's port and
     # never meet the 5-try ban, guessing the user's swizzin password, which is also their Linux one
-    runuser -u "${user}" -- tee /home/${user}/.config/qBittorrent/qBittorrent.conf > /dev/null << QBTCONF || {
+    runuser -u "${user}" -- tee "/home/${user}/.config/qBittorrent/qBittorrent.conf" > /dev/null << QBTCONF || {
 [BitTorrent]
 Session\DisableAutoTMMByDefault=false
 
@@ -356,6 +358,7 @@ QBTCONF
 # Read as the user: the file is theirs and may be a symlink to anything
 function qbittorrent_webui_setting() {
     # [WebUI] wins: the one 5.3 reads if a stale [Preferences] key is left behind
+    # shellcheck disable=SC2016 # the $ are awk's
     runuser -u "$1" -- timeout 5 awk -F= -v k="$2" '/^\[/ {s = $0} s == "[WebUI]" && $1 == k {print $2; f = 1; exit} s == "[Preferences]" && $1 == "WebUI\\" k && !o {o = 1; v = $2} END {if (!f && o) print v}' "/home/$1/.config/qBittorrent/qBittorrent.conf" 2> /dev/null
 }
 
@@ -373,6 +376,7 @@ function qbittorrent_webui_before_53() {
     systemctl stop "qbittorrent@${user}"
     # [WebUI] goes: 5.3 would read it first, over settings changed meanwhile. MigrationVersion goes back to 10, the
     # step before 5.3 moved the keys, so 5.3 moves them again even if this instance never starts on the older version
+    # shellcheck disable=SC2016 # the $ are awk's
     _rewrite_file "$user" "$conf" awk '
         { line[++n] = $0 }
         /^\[/ { s = $0; next }
@@ -399,20 +403,21 @@ function qbittorrent_webui_before_53() {
 function qbittorrent_chpasswd() {
     user=$1
     password=$2
-    active=$(systemctl is-active qbittorrent@${user})
+    active=$(systemctl is-active "qbittorrent@${user}")
     hashed=$(printf %s "$password" | swizpy swizlogin qbittorrent 2>> "$log")
     if [[ -z $hashed ]]; then
         echo_warn "Could not change the qBittorrent password of ${user} (see $log)"
         return 1
     fi
-    systemctl stop qbittorrent@${user}
+    systemctl stop "qbittorrent@${user}"
     # the hash through the environment, out of the process list; 5.3 keeps it as Password_PBKDF2 in [WebUI]
-    QBT_HASH="\"@ByteArray($hashed)\"" _rewrite_file "${user}" /home/${user}/.config/qBittorrent/qBittorrent.conf awk '
+    # shellcheck disable=SC2016 # the $ are awk's
+    QBT_HASH="\"@ByteArray($hashed)\"" _rewrite_file "${user}" "/home/${user}/.config/qBittorrent/qBittorrent.conf" awk '
         /^\[/ {s = $0}
         index($0, "WebUI\\Password") == 1 {print "WebUI\\Password_PBKDF2=" ENVIRON["QBT_HASH"]; next}
         s == "[WebUI]" && /^Password_PBKDF2=/ {print "Password_PBKDF2=" ENVIRON["QBT_HASH"]; next}
         {print}' || echo_warn "Could not change the qBittorrent password of ${user} (see $log)"
     if [[ $active == "active" ]]; then
-        systemctl start qbittorrent@${user}
+        systemctl start "qbittorrent@${user}"
     fi
 }

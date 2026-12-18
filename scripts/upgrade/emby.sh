@@ -19,7 +19,7 @@ if [[ -z $latest ]]; then
     exit 1
 fi
 
-if dpkg --compare-versions ${latest} gt ${current}; then
+if dpkg --compare-versions "${latest}" gt "${current}"; then
     echo_info "Upgrading Emby"
     releases=https://github.com/MediaBrowser/Emby.Releases/releases/download
     # The installed release is fetched first, so a failed upgrade can always be rolled back to it
@@ -27,12 +27,12 @@ if dpkg --compare-versions ${latest} gt ${current}; then
     tmp_cleanup_add "$emby_tmp"
     previous_url="${releases}/${current}/emby-server-deb_${current}_$(_os_arch).deb"
     latest_url="${releases}/${latest}/emby-server-deb_${latest}_$(_os_arch).deb"
-    if ! wget --timeout=30 --tries=3 -O "$emby_tmp/emby-previous.dpkg" "$previous_url" >> $log 2>&1 ||
+    if ! wget --timeout=30 --tries=3 -O "$emby_tmp/emby-previous.dpkg" "$previous_url" >> "$log" 2>&1 ||
         ! release_digest_ok "$emby_tmp/emby-previous.dpkg" "$previous_url"; then
         echo_error "Could not download and check (sha256) the installed Emby ${current} to roll back to, not upgrading (see ${log}). To upgrade without a rollback, install the latest .deb by hand with dpkg -i"
         exit 1
     fi
-    wget --timeout=30 --tries=3 -O "$emby_tmp/emby.dpkg" "$latest_url" >> $log 2>&1 || {
+    wget --timeout=30 --tries=3 -O "$emby_tmp/emby.dpkg" "$latest_url" >> "$log" 2>&1 || {
         echo_error "Emby failed to download"
         exit 1
     }
@@ -41,13 +41,13 @@ if dpkg --compare-versions ${latest} gt ${current}; then
         exit 1
     }
     was_active=$(systemctl is-active emby-server)
-    if ! dpkg -i --force-confdef --force-confold "$emby_tmp/emby.dpkg" >> ${log} 2>&1; then
+    if ! dpkg -i --force-confdef --force-confold "$emby_tmp/emby.dpkg" >> "${log}" 2>&1; then
         if [[ $(dpkg-query -f='${db:Status-Status} ${Version}' -W emby-server) == "installed ${current}" ]]; then
             # dpkg changed nothing (busy lock, preinst failure it already undid)
             echo_error "Emby ${latest} failed to install, ${current} is unchanged, see ${log}"
         else
             echo_warn "Emby ${latest} failed to install, rolling back to ${current}"
-            if ! dpkg -i --force-confdef --force-confold "$emby_tmp/emby-previous.dpkg" >> ${log} 2>&1; then
+            if ! dpkg -i --force-confdef --force-confold "$emby_tmp/emby-previous.dpkg" >> "${log}" 2>&1; then
                 echo_error "Emby could not be upgraded nor restored to ${current}, see ${log}"
             elif [[ $was_active == active ]] && ! { sleep 15 && systemctl is-active -q emby-server; }; then
                 # the new version may already have migrated Emby's database, which the old one cannot read

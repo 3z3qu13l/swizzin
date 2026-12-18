@@ -28,7 +28,7 @@ if [[ $(nginx_sum root "$jfago_nginx_dropin")$(nginx_sum jfago "$jfago_config") 
 fi
 
 # Create our nginx application conf for jfa-go
-cat > /etc/nginx/apps/jfago.conf <<- NGINXCONF
+nginx_app_conf /etc/nginx/apps/jfago.conf "jfa-go" <<- NGINXCONF || exit 1
 location ^~ /jfa-go {
     proxy_pass http://127.0.0.1:8056/jfa-go;
 

@@ -4,8 +4,10 @@
 
 #shellcheck source=sources/functions/flood
 . /etc/swizzin/sources/functions/flood
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
-cat > /etc/nginx/apps/flood.conf << EOF
+nginx_app_conf /etc/nginx/apps/flood.conf "Flood" << EOF || exit 1
 location /flood/api {
   proxy_pass http://\$remote_user.flood;
   proxy_set_header X-Forwarded-For \$remote_addr;
@@ -37,7 +39,7 @@ for user in "${users[@]}"; do
         echo_warn "Could not determine flood port for ${user}, skipped"
         continue
     fi
-    cat > /etc/nginx/conf.d/${user}.flood.conf << FLUPS
+    cat > "/etc/nginx/conf.d/${user}.flood.conf" << FLUPS
 upstream $user.flood {
   server 127.0.0.1:${FLOOD_PORT};
 }

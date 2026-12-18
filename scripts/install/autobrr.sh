@@ -18,6 +18,7 @@ After=syslog.target network.target
 Type=exec
 User=%i
 Group=%i
+NoNewPrivileges=yes
 ExecStart=/usr/bin/autobrr --config=/home/%i/.config/autobrr/
 Restart=on-failure
 RestartSec=10
@@ -32,7 +33,7 @@ _nginx() {
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx for autobrr"
         bash /etc/swizzin/scripts/nginx/autobrr.sh
-        systemctl reload nginx >> $log 2>&1
+        systemctl reload nginx >> "$log" 2>&1
         echo_progress_done "Nginx configured for autobrr"
     fi
 }
@@ -116,7 +117,7 @@ CFG
             }
         fi
 
-        systemctl enable -q --now autobrr@"${user}" 2>&1 | tee -a $log
+        systemctl enable -q --now autobrr@"${user}" 2>&1 | tee -a "$log"
         echo_progress_done "Started autobrr for $user"
         [[ -f /install/.nginx.lock ]] || echo_warn_open "autobrr of $user" "http://<your server>:${port}"
 

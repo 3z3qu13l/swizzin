@@ -41,7 +41,7 @@ _process_apt_args() {
                 ;;
             --no-recommends)
                 _apt_install_recommends=false
-                echo_log_only "Info: APT will NOT install recommends" >> $log
+                echo_log_only "Info: APT will NOT install recommends" >> "$log"
                 ;;
             -*)
                 echo_error "Error: Invalid option: $1"
@@ -79,7 +79,7 @@ export -f _get_last_apt_log
 _apt_logcheck_mark() {
     # never empty: an empty marker matched the log's first empty line, and errors of earlier runs with it
     _apt_logcheck_marker_text=$(< /proc/sys/kernel/random/uuid)
-    echo "$_apt_logcheck_marker_text" >> $log
+    echo "$_apt_logcheck_marker_text" >> "$log"
     echo_log_only "Inserted apt logcheck marker"
 }
 export -f _apt_logcheck_mark
@@ -117,9 +117,9 @@ _apt_wait_locks() {
         for f in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock; do
             ino=$(stat -c %i "$f" 2> /dev/null) || continue
             # an inode number is only unique on one disk: check the locking process really has this file open
-            for pid in $(awk -v i="$ino" '$6 ~ ":" i "$" {print $5}' /proc/locks); do
-                if [[ $(readlink -f /proc/$pid/fd/* 2> /dev/null) == *"$f"* ]]; then held=1; fi
-            done
+            while read -r pid; do
+                if [[ $(readlink -f /proc/"$pid"/fd/* 2> /dev/null) == *"$f"* ]]; then held=1; fi
+            done < <(awk -v i="$ino" '$6 ~ ":" i "$" {print $5}' /proc/locks)
         done
         [[ -n $held ]] || return 0
         if ((i == 0)); then echo_info "Waiting for another apt or dpkg to finish"; fi
@@ -132,7 +132,7 @@ export -f _apt_wait_locks
 # Check if apt is locked, says by what, and kills top script if the lock is present
 _check_dpkg_lock() {
     _apt_wait_locks
-    if lsof /var/lib/dpkg/lock >> $log 2>&1; then
+    if lsof /var/lib/dpkg/lock >> "$log" 2>&1; then
         offender=$(lsof /var/lib/dpkg/lock | grep dpkg | awk '{ print $1 }')
         if [[ $_apt_ignore_errors != "true" ]]; then
             echo_error "dpkg database is locked by $offender. Please try again later"
@@ -149,7 +149,7 @@ export -f _check_dpkg_lock
 
 # Check if install can run or not and kill top script if not
 _apt_check() {
-    if ! apt-get check >> $log 2>&1; then
+    if ! apt-get check >> "$log" 2>&1; then
         echo_warn "Dumping apt log errors and warnings"
         _get_last_apt_log | grep 'E:\|W:'
         if [[ $_apt_ignore_errors != "true" ]]; then
@@ -167,7 +167,7 @@ export -f _apt_check
 
 # Performs a simulation of an apt-get call and kills top script if it fails
 _apt_simulate() {
-    if ! apt-get --simulate "$@" >> $log 2>&1; then
+    if ! apt-get --simulate "$@" >> "$log" 2>&1; then
         _get_last_apt_log | grep 'E:'
         if [[ $_apt_ignore_errors != "true" ]]; then
             echo_error "The simulation check resulted in an error. Please consult the log."
@@ -186,15 +186,15 @@ _apt_update() {
     last_update=$(stat -c %Y /var/cache/apt/pkgcache.bin)
     now=$(date +%s)
     echo_log_only "Apt log age = $((now - last_update)), update is forced= $_update_is_forced"
-    if [ $((now - last_update)) -gt $_max_apt_age ] || [ "$_update_is_forced" = "true" ]; then
+    if [ $((now - last_update)) -gt "$_max_apt_age" ] || [ "$_update_is_forced" = "true" ]; then
         echo_progress_start "Performing apt update"
         _apt_wait_locks
         local rc=0
-        apt-get update >> $log 2>&1 || rc=$?
-        _apt_logcheck $rc
+        apt-get update >> "$log" 2>&1 || rc=$?
+        _apt_logcheck "$rc"
         echo_progress_done
     else
-        echo_log_only " Apt sufficiently up to date, skipping" >> $log
+        echo_log_only " Apt sufficiently up to date, skipping" >> "$log"
     fi
 }
 export -f _apt_update
@@ -247,9 +247,9 @@ apt_upgrade() {
     if [[ $upgradable -gt 0 ]]; then
         echo_progress_start "Performing apt upgrade\n$upgradable packages to upgrade."
         local rc=0
-        DEBIAN_FRONTEND=noninteractive apt-get upgrade -o DPkg::Lock::Timeout=600 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y >> $log 2>&1 || rc=$?
+        DEBIAN_FRONTEND=noninteractive apt-get upgrade -o DPkg::Lock::Timeout=600 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y >> "$log" 2>&1 || rc=$?
 
-        _apt_logcheck $rc
+        _apt_logcheck "$rc"
         echo_progress_done "Apt upgrade complete"
     else
         echo_log_only "$upgradable packages to upgrade."
@@ -264,8 +264,8 @@ apt_install() {
     # Check existing packages; an upgrade is only for installed ones, apt itself skips the others
     if [[ $_apt_only_upgrade != "true" ]]; then
         apt_uninstalled=()
-        for package in ${_apt_packages[@]}; do
-            if ! check_installed $package; then
+        for package in "${_apt_packages[@]}"; do
+            if ! check_installed "$package"; then
                 apt_uninstalled+=("$package")
             fi
         done
@@ -283,16 +283,16 @@ apt_install() {
 
     action_msg="installation"
     #Prepare flags for install
-    flags=""
+    flags=()
     if [[ $_apt_install_recommends == "true" ]]; then
-        flags+="--install-recommends "
+        flags+=(--install-recommends)
     elif [[ $_apt_install_recommends == "false" ]]; then
-        flags+="--no-install-recommends "
+        flags+=(--no-install-recommends)
     fi
 
     if [[ $_apt_only_upgrade == "true" ]]; then
         # an upgrade stops rather than remove a package to solve dependencies
-        flags+="--only-upgrade --no-remove "
+        flags+=(--only-upgrade --no-remove)
         action_msg="upgrade"
     fi
 
@@ -300,10 +300,10 @@ apt_install() {
     echo_progress_start "Performing $action_msg of ${#_apt_packages[@]} apt packages\n(${_apt_packages[*]})"
     local rc=0
     for pekkidge in "${_apt_packages[@]}"; do
-        DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=600 $flags -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y "$pekkidge" >> $log 2>&1 || rc=$?
+        DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=600 "${flags[@]}" -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y "$pekkidge" >> "$log" 2>&1 || rc=$?
     done
 
-    _apt_logcheck $rc
+    _apt_logcheck "$rc"
 
     echo_progress_done "Apt install complete"
 }
@@ -351,17 +351,17 @@ apt_remove() {
     # Run the install
     echo_progress_start "Removing ${#_apt_packages[@]} packages\n(${_apt_packages[*]})"
 
-    flags=""
+    flags=()
     if [[ $_apt_remove_purge == "true" ]]; then
-        flags="--purge"
+        flags=(--purge)
         echo_log_only "purge baby purge dat apt for me"
     fi
 
     local rc=0
     for pekkidge in "${_apt_packages[@]}"; do
-        DEBIAN_FRONTEND=noninteractive apt-get remove -o DPkg::Lock::Timeout=600 $flags --allow-change-held-packages -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y "$pekkidge" >> $log 2>&1 || rc=$?
+        DEBIAN_FRONTEND=noninteractive apt-get remove -o DPkg::Lock::Timeout=600 "${flags[@]}" --allow-change-held-packages -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y "$pekkidge" >> "$log" 2>&1 || rc=$?
     done
-    _apt_logcheck $rc
+    _apt_logcheck "$rc"
     echo_progress_done "Apt remove complete"
 }
 export -f apt_remove
@@ -382,9 +382,9 @@ apt_autoremove() {
     _apt_simulate autoremove
     echo_progress_start "Cleaning up apt clutter"
     local rc=0
-    DEBIAN_FRONTEND=noninteractive apt-get autoremove -o DPkg::Lock::Timeout=600 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y >> $log 2>&1 || rc=$?
+    DEBIAN_FRONTEND=noninteractive apt-get autoremove -o DPkg::Lock::Timeout=600 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y >> "$log" 2>&1 || rc=$?
 
-    _apt_logcheck $rc
+    _apt_logcheck "$rc"
 
     echo_progress_done "Apt autoremove complete"
 }
@@ -407,6 +407,6 @@ function apt_key_install() {
     fi
     rm -f "$tmp" "$key"
     if ((rc)); then echo_log_only "No valid signing key at $url"; fi
-    return $rc
+    return "$rc"
 }
 export -f apt_key_install

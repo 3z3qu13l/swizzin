@@ -10,7 +10,7 @@
 
 port=$(listenarr_port)
 # kept across box remove nginx, which deletes the site file
-listen_port=$(nginx_own_port listenarr "$(listenarr_nginx_port)" "$port")
+listen_port=$(nginx_own_port listenarr "$(nginx_conf_port "$listenarr_nginx_conf")" "$port")
 
 # a broken server block would take the whole nginx down
 if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
@@ -25,7 +25,7 @@ master=$(_get_master_username)
 # its routes open without a key (login, session, status), matched case-insensitively as ASP.NET routes them.
 # X-Forwarded-For is required: Listenarr trusts callers from 127.0.0.1 more (its [LocalOrAdmin] diagnostics,
 # secrets left unredacted), though its login or API key still applies to them while AuthenticationRequired is on
-cat > "$listenarr_nginx_conf" << NGINX
+nginx_app_conf "$listenarr_nginx_conf" "Listenarr" << NGINX || exit 1
 server {
 ${head}
 
@@ -61,6 +61,3 @@ if grep -q '^Environment=ASPNETCORE_URLS=http://0.0.0.0:' "$listenarr_unit"; the
     systemctl daemon-reload
     systemctl -q is-active listenarr && systemctl restart listenarr
 fi
-
-# after the move to 127.0.0.1: a refused config elsewhere would otherwise leave it on every address
-nginx_site_check "$listenarr_nginx_conf" "Listenarr" || exit 1

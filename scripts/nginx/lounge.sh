@@ -4,7 +4,7 @@
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 
-cat > /etc/nginx/apps/lounge.conf << EOF
+nginx_app_conf /etc/nginx/apps/lounge.conf "The Lounge" << EOF || exit 1
 location /irc/ {
 proxy_pass http://127.0.0.1:9000/;
 proxy_http_version 1.1;

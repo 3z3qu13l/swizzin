@@ -92,7 +92,7 @@ fi
 touch /install/.listenarr.lock
 
 if [[ -f /install/.nginx.lock ]]; then
-    echo_success "Listenarr installed, on https://<your server>:$(listenarr_nginx_port)"
+    echo_success "Listenarr installed, on https://<your server>:$(nginx_conf_port "$listenarr_nginx_conf")"
     echo_info "Log in with your swizzin master credentials, to the site then to Listenarr. Apps use its API key (Settings) instead of the site password"
 else
     echo_success "Listenarr installed, on http://<your server>:${port}"

@@ -29,6 +29,7 @@ After=network-online.target
 [Service]
 User=ombi
 Group=ombi
+NoNewPrivileges=yes
 WorkingDirectory=/opt/Ombi/
 ExecStart=/opt/Ombi/Ombi --storage /etc/Ombi/
 Type=simple

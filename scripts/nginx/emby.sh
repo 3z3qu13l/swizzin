@@ -10,9 +10,8 @@
 #   under the GPL along with build & install instructions.
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
-if [[ ! -f /etc/nginx/apps/emby.conf ]]; then
-    nginx_login_zone
-    cat > /etc/nginx/apps/emby.conf << EMB
+nginx_login_zone
+nginx_app_conf /etc/nginx/apps/emby.conf "Emby" << EMB || exit 1
 location /emby/ {
   rewrite /emby/(.*) /\$1 break;
   include /etc/nginx/snippets/proxy.conf;
@@ -29,7 +28,6 @@ location /emby/ {
   }
 }
 EMB
-fi
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/emby

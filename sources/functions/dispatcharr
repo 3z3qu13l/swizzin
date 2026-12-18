@@ -4,6 +4,8 @@
 
 #shellcheck source=sources/functions/npm
 . /etc/swizzin/sources/functions/npm
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 dispatcharr_dir=/opt/dispatcharr
 # a link to the running release: a Python venv cannot move, so each release is built where it runs
@@ -17,6 +19,7 @@ dispatcharr_uwsgi_ini=${dispatcharr_dir}/uwsgi.ini
 dispatcharr_unit=/etc/systemd/system/dispatcharr.service
 # shellcheck disable=SC2034 # read by the scripts that source this file
 dispatcharr_redis_unit=/etc/systemd/system/dispatcharr-redis.service
+# shellcheck disable=SC2034 # read by the scripts that source this file
 dispatcharr_nginx_conf=/etc/nginx/sites-enabled/dispatcharr
 dispatcharr_db=dispatcharr
 # root 600: the master's Xtream Codes password swizzin set (never a /root/*.info name: swizzin reads those as users)
@@ -34,11 +37,6 @@ function _dispatcharr_env() {
 # Prints the port uWSGI, Dispatcharr's web server, listens on
 function dispatcharr_port() {
     _dispatcharr_env DISPATCHARR_HTTP_PORT
-}
-
-# Prints the HTTPS port nginx serves Dispatcharr on, nothing without its server block
-function dispatcharr_nginx_port() {
-    grep -oP 'listen \K[0-9]+' "$dispatcharr_nginx_conf" 2> /dev/null | head -1
 }
 
 # _dispatcharr_manage <release dir> <manage.py arguments>...: runs manage.py as the master, with the service's
@@ -111,6 +109,7 @@ function _dispatcharr_build() {
     case "$(_os_arch)" in
         amd64) arch=x86_64 ;;
         arm64) arch=aarch64 ;;
+        *) ;;
     esac
     echo_progress_start "Downloading Dispatcharr ${version}"
     rm -rf "$dir"
@@ -134,7 +133,8 @@ for dep in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
         print(dep)' "$dir/pyproject.toml" > "$build/requirements.txt"
     # cached M3U and EPG files: Django puts them next to its code
     ln -s /data/media "$dir/media"
-    chown -R "$user:" "$dir"
+    # the link itself, never /data/media on the server
+    find "$dir" -exec chown -h "$user:" {} +
     echo_progress_done
 
     echo_progress_start "Installing the Dispatcharr Python packages"

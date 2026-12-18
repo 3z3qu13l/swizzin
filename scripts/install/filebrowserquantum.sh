@@ -51,6 +51,7 @@ cat > /etc/systemd/system/filebrowserquantum.service <<- SERV
 	[Service]
 	User=${user}
 	Group=${user}
+	NoNewPrivileges=yes
 	UMask=002
 	WorkingDirectory=${confdir}
 	ExecStart=${fbq_bin} -c ${confdir}/config.yaml
@@ -71,6 +72,10 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 systemctl enable -q --now filebrowserquantum >> "$log" 2>&1
+if ! _fbq_answers; then
+    echo_error "FileBrowser Quantum did not start (journalctl -u filebrowserquantum)"
+    exit 1
+fi
 touch /install/.filebrowserquantum.lock
 
 if [[ -f /install/.nginx.lock ]]; then

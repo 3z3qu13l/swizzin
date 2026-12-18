@@ -10,6 +10,7 @@ function _get_next_port_from_json() {
     local relpath=".config/transmission-daemon/settings.json"
     while read -r u; do
         [[ -n $u && -f /home/$u/$relpath ]] || continue
+        # shellcheck disable=SC2016 # the $ are jq's
         value=$(_as_user "$u" timeout 5 jq -r --arg k "$key" '.[$k] // empty' "/home/$u/$relpath" 2> /dev/null)
         _valid_port "$value" || continue
         if ((10#$value >= highestvalue)); then
@@ -47,6 +48,7 @@ function transmission_rpc_is_local() {
 # Sets the address a user's Transmission web interface listens on ($2, 127.0.0.1 by default). The daemon
 # must be stopped: it saves its settings over the file when it stops
 function transmission_rpc_local() {
+    # shellcheck disable=SC2016 # the $ are jq's
     _rewrite_file "$1" "/home/$1/.config/transmission-daemon/settings.json" \
         jq --arg a "${2:-127.0.0.1}" '.["rpc-bind-address"] = $a | if has("rpc_bind_address") then .rpc_bind_address = $a else . end'
 }

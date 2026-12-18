@@ -3,6 +3,9 @@
 # URL for this architecture, config folder, config.xml, local URL and API key (also Sportarr's), the login in the app,
 # the settings swizzin enforces behind nginx
 
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+
 # _servarr_app <app>: sets what differs between the *arr apps (lidarr, prowlarr, radarr, sonarr): servarr_port,
 # servarr_ssl_port (in config.xml, SSL stays off), servarr_branch, servarr_feed (the version of its calendar feed's API,
 # none for Prowlarr), servarr_changes (the update API's list of releases, without the architecture), servarr_packages.
@@ -138,7 +141,7 @@ function servarr_set_login() {
     [[ $active == active ]] && systemctl stop "$app"
     _servarr_login "$app" "$2" "${4:-set}" "$3" || ret=1
     [[ $active == active ]] && systemctl start "$app"
-    return $ret
+    return "$ret"
 }
 
 # servarr_login_on <app> <user> <password>: makes <user> with this password the only login of an *arr app swizzin
@@ -159,7 +162,7 @@ function servarr_login_on() {
         ret=1
     fi
     [[ $active == active ]] && systemctl start "$app"
-    return $ret
+    return "$ret"
 }
 
 # servarr_nginx_config <app> <port> <ssl port> <branch> <log level>: behind nginx, makes an *arr app swizzin
@@ -224,6 +227,7 @@ function servarr_nginx_config() {
         printf '<Config>\n%s\n</Config>\n' "$lines" | _write_user_file "$master" "$file"
     else
         # the app writes one element per line; an empty value as <Key />
+        # shellcheck disable=SC2016 # the $ are awk's
         SWIZ_KEYS=$keys SWIZ_LINES=$lines _rewrite_file "$master" "$file" awk '
             $0 ~ "^[[:space:]]*<(" ENVIRON["SWIZ_KEYS"] ")[[:space:]>/]" { next }
             /^[[:space:]]*<\/Config>/ && !done { print ENVIRON["SWIZ_LINES"]; done = 1 }
@@ -269,6 +273,8 @@ function servarr_install() {
     echo_progress_done "Archive downloaded"
 
     echo_progress_start "Extracting archive"
+    # a folder left by an install that failed (stopped) holds what the app's own updater wrote, as the master
+    rm_owned_dir "/opt/${app^}"
     if ! tar xfv "$archive" --directory /opt/ --no-same-owner >> "$log" 2>&1; then
         echo_error "Failed to extract"
         return 1
@@ -286,6 +292,7 @@ After=syslog.target network.target
 # Change the user and group variables here.
 User=${user}
 Group=${user}
+NoNewPrivileges=yes
 # no Sentry error reports nor web UI analytics; wins over config.xml
 Environment=${app^^}__LOG__ANALYTICSENABLED=false
 
@@ -329,7 +336,7 @@ EOF
         systemctl reload nginx
         echo_progress_done "Nginx configured"
     else
-        echo_info "${app^} will run on port ${servarr_port}"
+        echo_warn_open "${app^}" "http://<your server>:${servarr_port}"
         # on every address without nginx: its own login, the master's, is the only one
         servarr_login_on "$app" "$user" "$(_get_user_password "$user")" ||
             echo_warn "${app^} has no login of its own (see $log): anyone reaching port ${servarr_port} can use it. Set one in its Settings > General"
@@ -353,7 +360,8 @@ function servarr_nginx() {
         api="~ ^/${app}(/[0-9]+)?/api(/|\$)"
         note="The API and the indexer feeds (/<id>/api)"
     fi
-    cat > "/etc/nginx/apps/${app}.conf" << ARRNGINX
+    {
+        cat << ARRNGINX
 location ${match}/${app} {
     proxy_pass http://127.0.0.1:${servarr_port};
     proxy_set_header Host \$host;
@@ -380,8 +388,7 @@ location ${api} {
     proxy_read_timeout 900;
 }
 ARRNGINX
-    if [[ -n $servarr_feed ]]; then
-        cat >> "/etc/nginx/apps/${app}.conf" << ARRNGINX
+        [[ -z $servarr_feed ]] || cat << ARRNGINX
 
 # The calendar feed, with the app's API key instead of the site password
 location ^~ /${app}/feed/${servarr_feed}/calendar/ {
@@ -391,7 +398,7 @@ location ^~ /${app}/feed/${servarr_feed}/calendar/ {
     proxy_set_header X-Real-IP \$remote_addr;
 }
 ARRNGINX
-    fi
+    } | nginx_app_conf "/etc/nginx/apps/${app}.conf" "${app^}" || return 1
     servarr_nginx_config "$app" "$servarr_port" "$servarr_ssl_port" "$servarr_branch" info
 }
 

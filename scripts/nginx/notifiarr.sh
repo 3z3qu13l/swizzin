@@ -3,6 +3,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/notifiarr
 . /etc/swizzin/sources/functions/notifiarr
 
@@ -15,7 +17,7 @@ if [[ -z $port ]]; then
 fi
 
 # the site password stays: should its config lose the API key, Notifiarr's UI lets anyone set theirs or shut it down
-cat > /etc/nginx/apps/notifiarr.conf << NGX
+nginx_app_conf /etc/nginx/apps/notifiarr.conf "Notifiarr" << NGX || exit 1
 location /notifiarr/ {
     proxy_pass http://127.0.0.1:${port};
     proxy_http_version 1.1;

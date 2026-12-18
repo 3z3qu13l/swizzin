@@ -9,7 +9,7 @@ function _get_user_password() {
 
     for file in $(find /root/ -maxdepth 1 -name '*.info' | sort); do
         if [[ -f $file ]]; then
-            user_in_file=$(cat $file | cut -d: -f1)
+            user_in_file=$(cat "$file" | cut -d: -f1)
             if [ "$user_in_file" = "$user_to_get" ]; then
                 password="$(cut -d: -f2- < "$file")"
                 break
@@ -318,6 +318,7 @@ export -f _htpasswd_perms
 function _htpasswd_set() {
     local hash tmp rc=0
     hash=$(openssl passwd -6 -stdin 2>> "$log") || return 1
+    # shellcheck disable=SC2016 # a literal hash prefix
     [[ $hash == '$6$'* ]] || return 1
     tmp=$(umask 077 && mktemp /etc/.htpasswd.XXXXXX) || return 1
     if [[ -f $1 ]]; then awk -F: -v u="$2" '$1 != u' "$1" > "$tmp" || rc=1; fi
@@ -327,7 +328,7 @@ function _htpasswd_set() {
         rc=1
     fi
     rm -f "$tmp"
-    return $rc
+    return "$rc"
 }
 export -f _htpasswd_set
 
@@ -575,6 +576,7 @@ function _www_acl_drop() {
             case $kind in
                 tree) (cd / && _acl_tree "$u" "$p" "u:www-data,d:u:www-data" "u:www-data" -nx) ;;
                 parent) if [[ $(stat -c %U "$p") == "$u" ]]; then (cd / && runuser -u "$u" -- setfacl -P -nx u:www-data "$p"); fi ;;
+                *) ;;
             esac
         fi
     done <<< "$recs"

@@ -8,8 +8,10 @@ for u in $(_get_user_list); do
     for f in /etc/htpasswd /etc/htpasswd.d/htpasswd."$u"; do
         [[ -f $f ]] || continue
         old=$(awk -F: -v u="$u" '$1 == u {print $2; exit}' "$f")
+        # shellcheck disable=SC2016 # a literal hash prefix
         [[ $old == '$apr1$'* ]] || continue
         pass=$(_get_user_password "$u") || continue
+        # shellcheck disable=SC2016 # a literal hash prefix
         salt=${old#'$apr1$'}
         salt=${salt%%'$'*}
         # shellcheck disable=SC2154 # log is exported by globals.sh

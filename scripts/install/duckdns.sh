@@ -62,24 +62,24 @@ duckLog="$duckPath/duck.log"
 duckScript="$duckPath/duck.sh"
 
 echo_progress_start "Registering domain with Duck DNS"
-mkdir -p $duckPath
-rm -f $duckLog
+mkdir -p "$duckPath"
+rm -f "$duckLog"
 # the script holds the token: readable by root only from its creation
 (
     umask 077
-    cat > $duckScript << EOS
+    cat > "$duckScript" << EOS
 subdomain=$subdomain
 token=$token
 
 echo url="https://www.duckdns.org/update?domains=\$subdomain&token=\$token&ip=" | curl -sS --connect-timeout 10 --max-time 30 -o $duckLog -K -
 EOS
 )
-chmod 600 $duckScript
+chmod 600 "$duckScript"
 
-bash $duckScript >> "$log" 2>&1
-response=$(cat $duckLog 2> /dev/null)
+bash "$duckScript" >> "$log" 2>&1
+response=$(cat "$duckLog" 2> /dev/null)
 if [ "$response" != "OK" ]; then
-    rm -rf $duckPath
+    rm -rf "$duckPath"
     if crontab -l 2> /dev/null | grep -q "$duckPath/"; then
         crontab -l | grep -v "$duckPath/" | crontab -
     fi
@@ -90,12 +90,12 @@ echo_progress_done
 
 ## Installing into cron
 echo_progress_start "Installing duckdns update script"
-checkCron=$(crontab -l | grep -c $duckScript)
+checkCron=$(crontab -l | grep -c "$duckScript")
 if [ "$checkCron" -eq 0 ]; then
     crontab -l | {
         cat
         echo "*/5 * * * * bash $duckScript"
-    } | crontab - >> $log 2>&1
+    } | crontab - >> "$log" 2>&1
 fi
 echo_progress_done
 

@@ -10,7 +10,7 @@
 
 port=$(superstation_port)
 # kept across box remove nginx, which deletes the site file
-listen_port=$(nginx_own_port superstation "$(superstation_nginx_port)" "$port")
+listen_port=$(nginx_own_port superstation "$(nginx_conf_port "$superstation_nginx_conf")" "$port")
 
 # a broken server block would take the whole nginx down
 if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
@@ -19,7 +19,7 @@ if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
 fi
 
 # no basic auth: Superstation has its own site password, and TVs and players fetch its signed stream links
-cat > "$superstation_nginx_conf" << NGINX
+nginx_app_conf "$superstation_nginx_conf" "Superstation" << NGINX || exit 1
 server {
 ${head}
 
@@ -47,6 +47,3 @@ if grep -q '^Environment=HOST=0.0.0.0$' "$superstation_unit"; then
     systemctl daemon-reload
     systemctl -q is-active superstation && systemctl restart superstation
 fi
-
-# after the move to 127.0.0.1: a refused config elsewhere would otherwise leave it on every address
-nginx_site_check "$superstation_nginx_conf" "Superstation" || exit 1

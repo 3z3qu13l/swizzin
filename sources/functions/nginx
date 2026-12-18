@@ -1,9 +1,10 @@
 #!/bin/bash
 # nginx helpers: HTTPS listen lines with HTTP/2 in the form the installed nginx expects, its systemd restart policy,
-# the default site and snippets box install and box upgrade nginx write, whether a script changed the config of an
-# app behind it, whether an app still listens on every address, whether nginx accepts its config, the head of an
-# app's server block on its own HTTPS port, the fail2ban jail that bans wrong site passwords, the request limit of the
-# apps' own login pages, the HSTS line of a site with a Let's Encrypt certificate
+# the default site and snippets box install and box upgrade nginx write, whether a script changed the config of an app
+# behind it, an app's conf written and checked by nginx -t, the port an app's server block listens on, turning an
+# app's site password off, whether an app still listens on every address, whether nginx accepts its config, the head
+# of an app's server block on its own HTTPS port, the fail2ban jail that bans wrong site passwords, the request limit
+# of the apps' own login pages, the HSTS line of a site with a Let's Encrypt certificate
 
 # read before systemctl edit's override.conf, which keeps the admin's own settings on top
 nginx_restart_dropin=/etc/systemd/system/nginx.service.d/10-swizzin-restart.conf
@@ -59,6 +60,7 @@ JAIL
 # through conf.d), which the login location of an app that checks its own passwords uses. Part of nginx's base config;
 # those apps' nginx scripts also call it, for a server whose nginx was set up before it. Kept when unchanged
 function nginx_login_zone() {
+    # shellcheck disable=SC2016 # nginx variables, written as they are
     local zone='limit_req_zone $binary_remote_addr zone=swizzin_login:1m rate=10r/m;'
     [[ $(cat "$nginx_login_zone_conf" 2> /dev/null) == "$zone" ]] && return 0
     mkdir -p "${nginx_login_zone_conf%/*}"
@@ -236,6 +238,20 @@ function nginx_filter_changes() {
     [[ $(printf '%s\n' "$old" | "$@") != "$old" ]]
 }
 
+# nginx_conf_port <server block file>: prints the first port the file listens on, nothing without that file
+function nginx_conf_port() {
+    grep -oP 'listen \K[0-9]+' "$1" 2> /dev/null | head -1
+}
+
+# nginx_drop_site_password <app>: turns the site password off in /etc/nginx/apps/<app>.conf (auth_basic off), for an
+# app that has its own login, and reloads nginx; nothing when it is already off
+function nginx_drop_site_password() {
+    local conf=/etc/nginx/apps/$1.conf
+    grep -q 'auth_basic off;' "$conf" && return 0
+    sed -i 's|auth_basic "[^"]*"; auth_basic_user_file [^;]*;|auth_basic off;|' "$conf"
+    nginx_reload
+}
+
 # nginx_listens_public <port>: succeeds when something listens on this TCP port on another address than 127.0.0.1 or
 # [::1]. A run stopped between writing an app's config and restarting it left the app there, config already right
 function nginx_listens_public() {
@@ -252,22 +268,41 @@ function nginx_config_ok() {
     return 1
 }
 
-# nginx_site_check <file> <app name>: run right after an app script wrote its server block to <file>. Succeeds when
-# nginx accepts the config. Else deletes <file> when nginx accepts the config without it (a block nginx refuses would
-# stop every app at nginx's next restart), or keeps it when the error is in another file, and fails
-function nginx_site_check() {
-    # out of sites-enabled: nginx loads every file there, whatever its name
-    local aside="/etc/nginx/${1##*/}.refused"
-    nginx_config_ok && return 0
-    mv -f "$1" "$aside"
-    if nginx -t > /dev/null 2>&1; then
-        rm -f "$aside"
-        echo_error "nginx refused the $2 config, not written"
-    else
-        mv -f "$aside" "$1"
-        echo_error "nginx refuses another file (above): the $2 config is kept, fix that file then reload nginx"
+# nginx_app_conf <file> <app name>: writes stdin to <file>, an app's conf in /etc/nginx/apps or its own site in
+# sites-enabled, in place, then checks the whole config (nginx -t). When nginx refuses this conf, puts the previous
+# content back, or deletes a new file, and fails with an error. When the refusal comes from another file, keeps the new
+# conf, warns and succeeds: the app's script goes on, and the reload or the batch's final check reports it. Reloads
+# nothing: the caller does, or the batch
+function nginx_app_conf() {
+    local file=$1 name=$2 new old='' kept="not written"
+    new=$(mktemp) || return 1
+    cat > "$new"
+    if [[ -f $file ]]; then
+        old=$(mktemp) || {
+            rm -f "$new"
+            return 1
+        }
+        cat "$file" > "$old"
     fi
-    return 1
+    cat "$new" > "$file"
+    if nginx_config_ok; then
+        rm -f "$new" "$old"
+        return 0
+    fi
+    if [[ -n $old ]]; then
+        cat "$old" > "$file"
+        kept="the previous one is kept"
+    else
+        rm -f "$file"
+    fi
+    if nginx -t > /dev/null 2>&1; then
+        rm -f "$new" "$old"
+        echo_error "nginx refused the new ${name} config, ${kept}"
+        return 1
+    fi
+    cat "$new" > "$file"
+    rm -f "$new" "$old"
+    echo_warn "nginx refuses another file (above): the ${name} config is written, fix that file then reload nginx"
 }
 
 # nginx_rewrite_stopped <unit> <owner> <file> <warning> <filter...>: for an app that writes its config when it stops.

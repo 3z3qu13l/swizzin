@@ -12,7 +12,7 @@
 port=$(dispatcharr_port)
 ws_port=$(_dispatcharr_env DISPATCHARR_WS_PORT)
 # kept across box remove nginx, which deletes the site file
-listen_port=$(nginx_own_port dispatcharr "$(dispatcharr_nginx_port)" "$port" "$ws_port" "$(_dispatcharr_env REDIS_PORT)")
+listen_port=$(nginx_own_port dispatcharr "$(nginx_conf_port "$dispatcharr_nginx_conf")" "$port" "$ws_port" "$(_dispatcharr_env REDIS_PORT)")
 
 # a broken server block would take the whole nginx down
 if [[ -z $port || -z $ws_port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
@@ -23,7 +23,7 @@ fi
 # No basic auth: the web interface sends its own Authorization header (a JWT), which basic auth would refuse, and
 # players cannot answer it. Dispatcharr checks its users itself: the interface and API need a login, Xtream Codes
 # clients a user's XC password, and the M3U and EPG links answer no address until allowed in its settings
-cat > "$dispatcharr_nginx_conf" << NGINX
+nginx_app_conf "$dispatcharr_nginx_conf" Dispatcharr << NGINX || exit 1
 server {
 ${head}
   client_max_body_size 0;
@@ -87,4 +87,3 @@ ${head}
   }
 }
 NGINX
-nginx_site_check "$dispatcharr_nginx_conf" Dispatcharr || exit 1

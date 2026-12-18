@@ -30,6 +30,7 @@ cat > /etc/systemd/system/kavita.service <<- SERV
 	[Service]
 	User=${user}
 	Group=${user}
+	NoNewPrivileges=yes
 	WorkingDirectory=${kavita_dir}
 	ExecStart=${kavita_dir}/Kavita
 	TimeoutStopSec=20
@@ -49,6 +50,10 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 systemctl enable -q --now kavita >> "$log" 2>&1
+if ! _kavita_answers; then
+    echo_error "Kavita did not start (journalctl -u kavita)"
+    exit 1
+fi
 touch /install/.kavita.lock
 kavita_create_admin install
 
@@ -56,5 +61,6 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_success "Kavita installed, on /kavita/"
 else
     echo_success "Kavita installed, on port ${port}"
+    echo_warn_open Kavita "http://<your server>:${port}"
 fi
 echo_info "Add your libraries in Kavita's settings: folders under /home/${user} work"

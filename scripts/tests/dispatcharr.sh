@@ -17,8 +17,8 @@ if [[ -f /install/.nginx.lock && ! -f $dispatcharr_nginx_conf ]]; then
     BAD=true
 elif [[ -f /install/.nginx.lock ]]; then
     echo_log_only "Checking if dispatcharr is reachable via nginx"
-    curl -sSfk --connect-timeout 10 --max-time 30 "https://127.0.0.1:$(dispatcharr_nginx_port)/" -o /dev/null >> "$log" 2>&1 || {
-        echo_warn "Querying https://127.0.0.1:$(dispatcharr_nginx_port)/ failed"
+    curl -sSfk --connect-timeout 10 --max-time 30 "https://127.0.0.1:$(nginx_conf_port "$dispatcharr_nginx_conf")/" -o /dev/null >> "$log" 2>&1 || {
+        echo_warn "Querying https://127.0.0.1:$(nginx_conf_port "$dispatcharr_nginx_conf")/ failed"
         BAD=true
     }
 else

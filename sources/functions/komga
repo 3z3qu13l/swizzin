@@ -1,6 +1,9 @@
 #!/bin/bash
 # Komga helpers
 
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+
 komga_dir=/opt/komga
 
 function _komga_config() {
@@ -26,59 +29,31 @@ function komga_dependencies() {
     fi
 }
 
-# Downloads the latest Komga release to $komga_dir/komga.jar, checked against its published sha256
+# Downloads the latest Komga release, checked against its published sha256, and swaps it in place of $komga_dir
+# (release_swap): a release that does not start goes back, with the database it may have migrated (one way only)
 function komga_download_latest() {
-    local version tmp url active=
+    local version url new="${komga_dir}.new"
     version=$(github_latest_version gotson/komga)
     if [[ -z $version ]]; then
         echo_error "Could not find the latest Komga release"
         exit 1
     fi
     echo_progress_start "Downloading Komga ${version}"
-    mkdir -p "$komga_dir"
-    tmp=$(mktemp "$komga_dir/komga.jar.XXXXXX")
+    rm -rf "$new"
+    mkdir -p "$new"
     url="https://github.com/gotson/komga/releases/download/${version}/komga-${version}.jar"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$tmp" >> "$log" 2>&1 || ! release_sum_ok "$tmp" "$url" checksums_sha256.txt; then
-        rm -f "$tmp"
+    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$new/komga.jar" >> "$log" 2>&1 || ! release_sum_ok "$new/komga.jar" "$url" checksums_sha256.txt; then
+        rm -rf "$new"
         echo_error "Could not download Komga"
         exit 1
     fi
-    chmod 644 "$tmp"
-    local db old='' owner dbs=("$(_komga_config)"/database.sqlite{,-wal,-shm})
-    owner=$(_get_master_username)
-    systemctl -q is-active komga && active=1 && systemctl stop komga
-    # a release that does not start goes back, with the database it may have migrated (one way only)
-    if [[ -f $komga_dir/komga.jar ]]; then
-        old=1
-        cp -p "$komga_dir/komga.jar" "$komga_dir/komga.jar.old"
-        cp -p "$komga_dir/.swizzin-version" "$komga_dir/.swizzin-version.old" 2> /dev/null
-        for db in "${dbs[@]}"; do
-            _as_user "$owner" rm -f "$db.swizzin-bak"
-            [[ -f $db ]] && _as_user "$owner" cp -p "$db" "$db.swizzin-bak"
-        done
-    fi
-    mv "$tmp" "$komga_dir/komga.jar"
-    echo "$version" > "$komga_dir/.swizzin-version"
+    chmod 644 "$new/komga.jar"
+    echo "$version" > "$new/.swizzin-version"
     echo_progress_done
-    if [[ -n $active ]]; then
-        systemctl start komga
-        if [[ -n $old ]] && ! _komga_wait; then
-            systemctl stop komga
-            mv "$komga_dir/komga.jar.old" "$komga_dir/komga.jar"
-            mv "$komga_dir/.swizzin-version.old" "$komga_dir/.swizzin-version" 2> /dev/null
-            for db in "${dbs[@]}"; do
-                _as_user "$owner" rm -f "$db"
-                [[ -f $db.swizzin-bak ]] && _as_user "$owner" mv "$db.swizzin-bak" "$db"
-            done
-            systemctl start komga
-            echo_error "Komga ${version} did not start: the previous release and its database are back"
-            exit 1
-        fi
-    fi
-    rm -f "$komga_dir/komga.jar.old" "$komga_dir/.swizzin-version.old"
-    for db in "${dbs[@]}"; do rm -f "$db.swizzin-bak"; done
-    return 0
+    release_swap Komga komga "$komga_dir" "$version" "$(cat "$komga_dir/.swizzin-version" 2> /dev/null)" _komga_wait \
+        "$(_get_master_username)" "$(_komga_config)" database.sqlite database.sqlite-wal database.sqlite-shm \
+        tasks.sqlite tasks.sqlite-wal tasks.sqlite-shm
 }
 
 # Waits for Komga to answer, up to 5 minutes: its first start migrates the database
@@ -101,10 +76,7 @@ function _komga_open() {
     local config
     config=$(_komga_config)/application.yml
     if [[ -f /install/.nginx.lock && -f /etc/nginx/apps/komga.conf ]]; then
-        if ! grep -q 'auth_basic off;' /etc/nginx/apps/komga.conf; then
-            sed -i 's|auth_basic "[^"]*"; auth_basic_user_file [^;]*;|auth_basic off;|' /etc/nginx/apps/komga.conf
-            systemctl reload nginx
-        fi
+        nginx_drop_site_password komga
     elif grep -q '^  address: 127.0.0.1$' "$config"; then
         systemctl stop komga
         _rewrite_file "$(_get_master_username)" "$config" sed 's|^  address: 127.0.0.1$|  address: 0.0.0.0|' ||

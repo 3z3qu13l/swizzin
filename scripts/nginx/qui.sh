@@ -8,7 +8,7 @@
 . /etc/swizzin/sources/functions/nginx
 mapfile -t users < <(_get_user_list)
 
-cat > /etc/nginx/apps/qui.conf << 'qui'
+nginx_app_conf /etc/nginx/apps/qui.conf "qui" << 'qui' || exit 1
 # Redirect /qui to /qui/ for proper SPA routing
 location = /qui {
     return 301 /qui/;
@@ -28,12 +28,12 @@ location /qui/ {
 }
 qui
 
-for user in ${users[@]}; do
+for user in "${users[@]}"; do
     port=$(_user_conf_port "$user" "/home/${user}/.config/qui/config.toml" port) || {
         echo_warn "No valid qui port in /home/${user}/.config/qui/config.toml, qui skipped for ${user}"
         continue
     }
-    cat > /etc/nginx/conf.d/${user}.qui.conf << quiUC
+    cat > "/etc/nginx/conf.d/${user}.qui.conf" << quiUC
 upstream ${user}.qui {
   server 127.0.0.1:${port};
 }

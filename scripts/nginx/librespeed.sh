@@ -5,11 +5,13 @@
 
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 phpversion=$(php_service_version)
 sock="php${phpversion}-fpm"
 # the site password: without it anyone could use the server's bandwidth
-cat > /etc/nginx/apps/librespeed.conf << RAP
+nginx_app_conf /etc/nginx/apps/librespeed.conf "LibreSpeed" << RAP || exit 1
 location /librespeed {
     alias /srv/librespeed;
     auth_basic "What's the password?";

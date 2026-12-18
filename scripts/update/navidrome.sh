@@ -6,6 +6,7 @@
 #shellcheck source=sources/functions/navidrome
 . /etc/swizzin/sources/functions/navidrome
 [[ -f $(navidrome_dir)/.swizzin-open ]] && exit 0
+# shellcheck disable=SC2119 # its arguments are optional, none needed here
 systemctl -q is-active navidrome && navidrome_create_admin
 navidrome_publish
 exit 0

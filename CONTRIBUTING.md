@@ -29,7 +29,7 @@ This fork works on `master`: branch from it and target it with your PR. `box upd
 ## Requirements for consideration
 We expect the following criteria from a PR. You're more than welcome to ask us how to achieve any of these that you are not familiar with, and we'll be happy to help.
 - A completed checklist
-- No `shellcheck` warning or error, no `shfmt` diff: `pre-commit run --all-files` passes (see "Before pushing").
+- No `shellcheck` finding at any level (error, warning, info or style), no `shfmt` diff: `pre-commit run --all-files` passes (see "Before pushing").
 - A proof of the changes being tested
 
 You are welcome to submit PRs that do not fit this spec, but they are required to be marked as Draft PRs and preferrably pre-pended with `WIP: ` at the beginning of the PR title. If that is the case, please mention what your outstanding TODOs for the PR are.
@@ -75,7 +75,7 @@ Run `pre-commit run --all-files` before every `git push`, not only before openin
 - Commit first: it checks the files git tracks as they are on disk. An uncommitted change is not what the CI will see, and a new file not yet added is not checked at all.
 - It checks every file, not only the ones your branch changed: a change in one file can break the check of another that sources it (a function defined twice, a helper sourced after its first use), and a change to `.shellcheckrc` reaches them all.
 - `bash -n` and `shfmt` alone do not replace it: they miss what shellcheck reports.
-- It fails on shellcheck warnings and errors (`--severity=warning`, #342). Fix the code; a `# shellcheck disable=SCxxxx` goes on the line, with the reason, only for a false positive or a pattern meant as it is (#342). For `$log` and the other variables box exports, put `# shellcheck disable=SC2154 # log is exported by globals.sh` on the first line that uses it.
+- It fails on every shellcheck finding, info and style notes included, and on the optional checks `.shellcheckrc` turns on (#342). Quote every expansion that holds one value, and put a list (packages, options) in an array rather than a string split on spaces. Fix the code; a `# shellcheck disable=SCxxxx` goes on the line, with the reason, only for a false positive or a pattern meant as it is (#342). For `$log` and the other variables box exports, put `# shellcheck disable=SC2154 # log is exported by globals.sh` on the first line that uses it.
 - The hook versions are pinned by commit (`# frozen:` comments) and nothing updates them on its own: `pre-commit autoupdate --freeze` moves them, then update `pre-commit==` in `.github/workflows/lint.yml` to the same release of pre-commit.
 - On Windows, `pip install pre-commit` and run it as `python -m pre_commit ...`; the hooks install their own shellcheck and shfmt.
 
@@ -284,7 +284,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `root_own_tree <dir>` to give root a tree a user built (a venv, a build), without following its links;
     - `build_check_resources <name> <RAM MB> <disk MB>` to warn before a build on the server;
     - `wait_http` to wait for an app to answer (below);
-    - `release_swap <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...` to put a build made in `<dir>.new` in place, with a copy of the data files and the previous build put back when the app does not answer;
+    - `release_swap [--tar] <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...` to put a build made in `<dir>.new` in place, with a copy of the data files and the previous build put back when the app does not answer; with `--tar`, the whole data folder is archived instead, without the folders named after the first file (Superstation's recordings and caches);
     - `release_backup <user> <dir> <suffix> <file>...` and `release_restore <user> <dir> <suffix> <file>...`, that copy of the data files and its restore, for an app whose own swap cannot use `release_swap` (Kavita, whose data lives inside its release folder);
     - `rm_as_user <user> <path>...` to delete in a user's home as the user, with a warning for what is left;
     - `rm_owned_dir <dir>` to delete a folder under `/opt` that a user or an app account owns (its content as the owner, then the empty folder as root);
@@ -307,9 +307,11 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `_install_sudoers <name> <content> [<fallback>]` for a sudoers drop-in checked by `visudo`;
     - `_download_listing_conf <name> <location> <folder>` for the nginx listing of a torrent client's downloads (add `<name>` to `_download_listings`, which `box fix-downloads` and the ACL cleanup read).
   - `sources/functions/nginx`:
-    - `nginx_ssl_listen <port> [<listen option>...]` for the listen lines of an app on its own HTTPS port, and `nginx_own_port <app> <port of its site file> <app port>...` to choose that port (kept across `box remove nginx` in swizdb `<app>/nginx-port`);
+    - `nginx_ssl_listen <port> [<listen option>...]` for the listen lines of an app on its own HTTPS port, and `nginx_own_port <app> <port of its site file> <app port>...` to choose that port (kept across `box remove nginx` in swizdb `<app>/nginx-port`), and `nginx_conf_port <server block file>` to read the port back;
     - `nginx_sum <owner> <file>...` (a checksum taken before and after an edit) and `nginx_filter_changes <owner> <file> <filter...>` (whether a `_rewrite_file` filter would change the file, for an app that writes its config when it stops), so an nginx script restarts its app only for a change; `nginx_rewrite_restart <unit> <owner> <file> <warning> <filter...>` and, stopping the app around the edit, `nginx_rewrite_stopped` with the same arguments, do the whole sequence;
-    - `nginx_listens_public <port>` to restart the app anyway when it still listens on every address (a run stopped before the restart).
+    - `nginx_listens_public <port>` to restart the app anyway when it still listens on every address (a run stopped before the restart);
+    - `nginx_app_conf <file> <app name>` (the conf on stdin) to write an app's `/etc/nginx/apps` conf or own site, checked by `nginx -t` and put back as it was when nginx refuses it (kept, with a warning, when another file is the one refused): every nginx script writes its conf with it, on every run;
+    - `nginx_drop_site_password <app>` to turn the site password off in `/etc/nginx/apps/<app>.conf` once the app has its own login (Kavita, Komga).
   - `sources/functions/flood`:
     - `flood_port <user>` and `flood_set_port <user> <port>` (the root-owned drop-in `flood@<user>.service.d/swizzin-port.conf` that gives the port);
     - `flood_register <user>` (the user's Flood account, made at install so no other local account makes it first);
@@ -319,7 +321,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
   - `sources/functions/tests`:
     - `check_service <unit>` for the unit (for a template, its instance) to be enabled, so it starts again after a reboot, and active;
     - `require_nginx <name>` for an app only nginx serves: `check_nginx` skips without nginx, this fails;
-    - `local_url <port> <base>` for the local URL of an app with the base path read from its config;
+    - `local_base_url <port> <base>` for the local URL of an app with the base path read from its config;
     - `user_local_url <user> <port> <conf> <key>` for that URL with the base path read from a user's config;
     - `check_user_url <user> <port> <conf> <key>` to query a user's app at that URL;
     - `check_login_form <name> <url> <marker> [<curl option>...]` for an app that answers 200 with its login form at every URL (Webmin): the page asked without a login holds that piece of the form;
@@ -327,7 +329,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - for per-user apps, `set_up_for <app> <user> <file>` (skips only a user the app was never set up for, by a file its install writes), then `check_service <unit>` on the user's instance;
     - `check_own_login <name> <login> <target> <user>` for an app that logs in through its own API (`login_json <url> <who>` as `<login>` for a JSON `{username, password}` login, or a function of the test built on `login_body <who> <jq filter>`);
     - `check_accounts <name> <account>...` (account names on stdin, never a secret: the instance holds its user's account only; `db_accounts <autobrr|qui> <user> <database>` reads them from an app's SQLite database).
-- An app on its own HTTPS port gets it from `nginx_own_port` in its nginx script, starts its server block with `nginx_ssl_server_head <port>` (listen lines, the main site's certificate, SSL settings: it fails when the main site has no certificate), and checks the block it writes with `nginx_site_check <file> <app name>` (`sources/functions/nginx`). Its remove script runs `swizdb clear <app>/nginx-port`. `box install letsencrypt` runs again every nginx script that calls `nginx_ssl_server_head`, so the app gets the new certificate.
+- An app on its own HTTPS port gets it from `nginx_own_port` in its nginx script, starts its server block with `nginx_ssl_server_head <port>` (listen lines, the main site's certificate, SSL settings: it fails when the main site has no certificate), and writes the block with `nginx_app_conf <file> <app name>` (`sources/functions/nginx`), which checks it with `nginx -t`. Its remove script runs `swizdb clear <app>/nginx-port`. `box install letsencrypt` runs again every nginx script that calls `nginx_ssl_server_head`, so the app gets the new certificate.
 - A location that proxies to an app includes `snippets/proxy.conf` or sets `proxy_set_header X-Forwarded-For $remote_addr;`, never `$proxy_add_x_forwarded_for`: that one keeps the address list the client sent, and an app reading its first address would trust an address the client chose.
 - Every question needs an environment variable that answers it, prefixed with the app's name (`<APP>_PURGE`, ports). Add it to `unattended.example.env` in the same PR, commented out, with what an empty value does.
 - Scripts run as root on servers shared by several accounts. Treat everything in a user's home as written by that user:

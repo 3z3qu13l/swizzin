@@ -4,6 +4,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/gotify
 . /etc/swizzin/sources/functions/gotify
 
@@ -26,7 +28,7 @@ if ! grep -q '^GOTIFY_SERVER_LISTENADDR=' "$config"; then
 fi
 
 # Gotify checks the Origin of the websocket (/stream) against the Host
-cat > /etc/nginx/apps/gotify.conf <<- NGX
+nginx_app_conf /etc/nginx/apps/gotify.conf "Gotify" <<- NGX || exit 1
 	location /gotify/ {
 	    proxy_pass http://127.0.0.1:${port}/;
 	    proxy_http_version 1.1;

@@ -9,6 +9,7 @@
 # since), 2 for any other answer
 qbt_login() {
     local out code
+    # shellcheck disable=SC2016 # the $ are jq's
     out=$(login_body "$2" '"username=\($u | @uri)&password=\(. | @uri)"' |
         curl -s --connect-timeout 10 --max-time 30 --data-binary @- -w '\n%{http_code}' "$1")
     code=${out##*$'\n'}
@@ -19,6 +20,7 @@ qbt_login() {
             ;;
         401) return 1 ;;
         403) echo_warn "qBittorrent at $1 bans 127.0.0.1, nginx's address too, after failed logins: restart it, or wait for WebUI\\BanDuration" ;;
+        *) ;;
     esac
     echo_log_only "$1 answered $code to a login"
     return 2

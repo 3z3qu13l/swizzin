@@ -14,7 +14,7 @@ if ask_purge transmission "Delete the users' Transmission torrents, resume files
 else
     echo_info "The users' Transmission torrents stay in ~/.config/transmission-daemon: a new install uses them again, with new settings"
 fi
-for u in ${users[@]}; do
+for u in "${users[@]}"; do
     echo_log_only "Shutting down transmission@$u"
     systemctl stop transmission@"$u" >> "$log" 2>&1
     systemctl disable transmission@"$u" >> "$log" 2>&1

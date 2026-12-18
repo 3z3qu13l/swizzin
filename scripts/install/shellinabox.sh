@@ -16,7 +16,7 @@ apt_install shellinabox
 
 echo_progress_start "Configuring shellinabox"
 # shellcheck disable=SC2154 # log is exported by globals.sh
-systemctl stop shellinabox >> $log 2>&1
+systemctl stop shellinabox >> "$log" 2>&1
 rm -rf /etc/init.d/shellinabox
 
 cat > /etc/systemd/system/shellinabox.service << SIAB
@@ -38,19 +38,19 @@ WantedBy=multi-user.target
 SIAB
 
 systemctl daemon-reload -q
-systemctl enable -q shellinabox 2>&1 | tee -a $log
+systemctl enable -q shellinabox 2>&1 | tee -a "$log"
 echo_progress_done "Configured"
 
 # before the start: nginx/shellinabox.sh puts it on 127.0.0.1 only, and only restarts it when it already runs
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    bash /usr/local/bin/swizzin/nginx/shellinabox.sh
+    bash /etc/swizzin/scripts/nginx/shellinabox.sh
     systemctl reload nginx
     echo_progress_done
 fi
 
 echo_progress_start "Starting shellinabox"
-systemctl start shellinabox >> $log 2>&1
+systemctl start shellinabox >> "$log" 2>&1
 firststart_online shellinabox
 echo_progress_done "Started"
 

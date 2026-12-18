@@ -37,7 +37,7 @@ check_service() {
     }
     systemctl -q is-active "$1" || {
         # shellcheck disable=SC2154 # log is exported by globals.sh
-        systemctl status "$1" >> $log 2>&1
+        systemctl status "$1" >> "$log" 2>&1
         echo_warn "$unit not active!"
         return 1
     }
@@ -47,7 +47,7 @@ check_service() {
     if [[ $started =~ ^[1-9][0-9]*$ && $up =~ ^[0-9]+$ ]] && ((up - started / 1000000 < 60)); then
         fresh_until=$(($(date +%s) + 60 - (up - started / 1000000)))
     fi
-    return $ret
+    return "$ret"
 }
 
 # _retry_fresh <command...>: runs the check, then again every 2 seconds while the service check_service saw started less
@@ -64,8 +64,10 @@ _retry_fresh() {
 # answers would hold box test forever
 _curl_local() {
     if [[ -n $3 ]]; then
+        # shellcheck disable=SC2086 # $2 is zero or more curl options, split on purpose
         printf '%s\n' "$3" | curl -sSfLk --connect-timeout 10 --max-time 30 $2 http://127.0.0.1:"$1" -o /dev/null
     else
+        # shellcheck disable=SC2086 # $2 is zero or more curl options, split on purpose
         curl -sSfLk --connect-timeout 10 --max-time 30 $2 http://127.0.0.1:"$1" -o /dev/null
     fi
 }
@@ -77,6 +79,7 @@ _curl_user_url() {
 
 # _curl_nginx <path> <extra curl options> [<user>]: GETs https://127.0.0.1/<path> with the user's login, the master's by default
 _curl_nginx() {
+    # shellcheck disable=SC2086 # $2 is zero or more curl options, split on purpose
     _curl_user_config "${3:-$(_get_master_username)}" | curl --connect-timeout 10 --max-time 30 -K - $2 -sSfLk https://127.0.0.1/"$1" -o /dev/null
 }
 
@@ -111,7 +114,7 @@ check_nginx() {
 
     extra_params="$2"
     echo_log_only "Checking if $1 is reachable via nginx"
-    _retry_fresh _curl_nginx "$1" "$extra_params" "$3" >> $log 2>&1 || {
+    _retry_fresh _curl_nginx "$1" "$extra_params" "$3" >> "$log" 2>&1 || {
         echo_warn "Querying https://127.0.0.1/$1 failed"
         return 1
     }
@@ -158,7 +161,7 @@ check_port_curl() {
     # the login piped in for -K - is read once, and given again to each try
     [[ $extra_params == *"-K -"* ]] && cfg=$(cat)
 
-    _retry_fresh _curl_local "$port" "$extra_params" "$cfg" >> $log 2>&1 || {
+    _retry_fresh _curl_local "$port" "$extra_params" "$cfg" >> "$log" 2>&1 || {
         echo_warn "Querying http://127.0.0.1:$port failed"
         return 1
     }
@@ -209,9 +212,9 @@ _unit_answers() {
     [[ $(curl -sk --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' http://127.0.0.1:"$port"/) != 000 ]]
 }
 
-# local_url <port> <base>: prints http://127.0.0.1:<port>/<base>/, the base path as read from the app's config (quotes
-# and slashes trimmed; left out unless it is a plain path)
-local_url() {
+# local_base_url <port> <base>: prints http://127.0.0.1:<port>/<base>/, the base path as read from the app's config
+# (quotes and slashes trimmed; left out unless it is a plain path). Not utils' local_url, which takes a scheme and host
+local_base_url() {
     local base=${2//[\'\"]/}
     base=${base#/}
     base=${base%/}
@@ -219,12 +222,12 @@ local_url() {
     echo "http://127.0.0.1:${1}/${base:+$base/}"
 }
 
-# user_local_url <user> <port> <conf> <key>: prints the local_url of a user's app, the base path read as the user from
+# user_local_url <user> <port> <conf> <key>: prints the local_base_url of a user's app, the base path read as the user from
 # the line <key> = "..." of its config
 user_local_url() {
     local base
     base=$(_as_user "$1" timeout 5 sed -nE "s/^$4[[:space:]]*=[[:space:]]*\"([^\"]*)\".*/\1/p" "$3" 2> /dev/null | head -1)
-    local_url "$2" "$base"
+    local_base_url "$2" "$base"
 }
 
 # check_user_url <user> <port> <conf> <key>: fails unless the user's app answers, with their login, at its
@@ -268,7 +271,7 @@ check_login_asked() {
 check_sickbeard_login() {
     local root
     root=$(cd / && runuser -u "$(stat -c %U "/opt/$1")" -- sed -n 's/^[[:space:]]*web_root = //p' "/opt/$1/config.ini" 2> /dev/null | head -1)
-    check_login_asked "${1^}" "$(local_url 8081 "$root")home/" login
+    check_login_asked "${1^}" "$(local_base_url 8081 "$root")home/" login
 }
 
 # check_login_form <name> <url> <marker> [<curl option>...]: fails unless the page at this local URL, asked as nobody
@@ -289,7 +292,9 @@ _nobody_get() {
     local out
     while :; do
         out=$(cd / && runuser -u nobody -- curl -s --connect-timeout 10 --max-time 30 -w '\n%{http_code}' "${@:2}" "$1")
-        [[ ${out##*$'\n'} =~ ^(000|5..)$ ]] && (($(date +%s) < ${fresh_until:-0})) || break
+        if ! [[ ${out##*$'\n'} =~ ^(000|5..)$ ]] || (($(date +%s) >= ${fresh_until:-0})); then
+            break
+        fi
         sleep 2
     done
     printf '%s\n' "$out"
@@ -305,11 +310,13 @@ login_body() {
 # takes it (2xx), 1 when it refuses it (401, 403), 2 for any other answer
 login_json() {
     local code
+    # shellcheck disable=SC2016 # the $ are jq's
     code=$(login_body "$2" '{username: $u, password: .}' |
         curl -s --connect-timeout 10 --max-time 30 -H 'Content-Type: application/json' --data-binary @- -o /dev/null -w '%{http_code}' "$1")
     case $code in
         2??) return 0 ;;
         401 | 403) return 1 ;;
+        *) ;;
     esac
     echo_log_only "$1 answered $code to a login"
     return 2

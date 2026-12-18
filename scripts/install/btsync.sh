@@ -49,7 +49,7 @@ function _installBTSync4() {
         echo_error "Could not create /home/${MASTER}/sync_folder"
         exit 1
     }
-    _as_user "${MASTER}" chmod 2775 /home/${MASTER}/sync_folder
+    _as_user "${MASTER}" chmod 2775 "/home/${MASTER}/sync_folder"
 }
 function _installBTSync5() {
     local listen="${BTSYNCIP}:${btsync_port}"
@@ -73,6 +73,7 @@ RSCONF
     cp -a /lib/systemd/system/resilio-sync.service /etc/systemd/system/
     sed -i "s/=rslsync/=${MASTER}/g" /etc/systemd/system/resilio-sync.service
     sed -i "s/rslsync:rslsync/${MASTER}:${MASTER}/g" /etc/systemd/system/resilio-sync.service
+    sed -i '/^\[Service\]$/a NoNewPrivileges=yes' /etc/systemd/system/resilio-sync.service
     systemctl daemon-reload
     # without a login, whoever opens the web UI first takes the instance
     btsync_set_login "$MASTER" "$pass" || {
@@ -81,10 +82,17 @@ RSCONF
     }
 }
 function _installBTSync6() {
+    local listen
+    systemctl enable -q resilio-sync 2>&1 | tee -a "$log"
+    systemctl start resilio-sync >> "$log" 2>&1
+    systemctl restart resilio-sync >> "$log" 2>&1
+    # its web UI only answers https, where config.json has it listen
+    listen=$(btsync_listen)
+    if ! wait_http "$(local_url https "${listen%:*}" "${listen##*:}")gui/" 300 -k; then
+        echo_error "Resilio Sync did not start (journalctl -u resilio-sync)"
+        exit 1
+    fi
     touch /install/.btsync.lock
-    systemctl enable -q resilio-sync 2>&1 | tee -a $log
-    systemctl start resilio-sync >> $log 2>&1
-    systemctl restart resilio-sync >> $log 2>&1
 }
 
 echo_progress_start "Installing btsync keys and sources"

@@ -205,7 +205,7 @@ function do_the_wrap() {
             fi
         fi
         width=$((width - 8))
-        fold -s -w${width} | sed -e '2,$s/^/\t/'
+        fold -s "-w${width}" | sed -e '2,$s/^/\t/'
     else
         cat
     fi

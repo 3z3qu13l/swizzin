@@ -85,9 +85,10 @@ systemctl enable -q --now superstation >> "$log" 2>&1
 touch /install/.superstation.lock
 
 if [[ -f /install/.nginx.lock ]]; then
-    echo_success "Superstation installed, on https://<your server>:$(superstation_nginx_port)"
+    echo_success "Superstation installed, on https://<your server>:$(nginx_conf_port "$superstation_nginx_conf")"
 else
     echo_success "Superstation installed, on http://<your server>:${port}"
+    echo_warn_open Superstation "http://<your server>:${port}"
 fi
 echo_info "The site password, shared with everyone who watches, is in ${superstation_password_file} (cat ${superstation_password_file}); the first profile you create is the admin"
 echo_info "To fill it, add IPTV lists (M3U playlists): public ones by country, language or category are at https://github.com/iptv-org/iptv/blob/master/PLAYLISTS.md"

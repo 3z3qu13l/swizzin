@@ -15,10 +15,10 @@ disable_rival_apps sickgear medusa sickchill
 
 #minver 3.7.2
 apt_install git openssl libssl-dev python3 python3-pip python3-dev python3-venv
-python3_venv ${user} sickgear
+python3_venv "${user}" sickgear
 
 echo_progress_start "Installing python requirements"
-python3_venv_run sickgear pip3 install lxml regex scandir soupsieve cheetah3 >> $log 2>&1 || {
+python3_venv_run sickgear pip3 install lxml regex scandir soupsieve cheetah3 >> "$log" 2>&1 || {
     echo_error "SickGear's python dependencies failed to install, see $log"
     exit 1
 }
@@ -39,6 +39,7 @@ After=syslog.target network.target
 [Service]
 User=${user}
 Group=${user}
+NoNewPrivileges=yes
 ExecStart=/opt/.venv/sickgear/bin/python /opt/sickgear/sickgear.py -q --nolaunch --datadir=/opt/sickgear
 Restart=on-failure
 RestartSec=10
@@ -49,7 +50,7 @@ WantedBy=multi-user.target
 SRS
 # its port answers no other machine until the install has set its login and address
 firststart_offline sickgear
-systemctl enable -q --now sickgear 2>&1 | tee -a $log
+systemctl enable -q --now sickgear 2>&1 | tee -a "$log"
 sleep 5
 # Restart because first start doesn't always generate the config.ini
 systemctl restart sickgear
@@ -66,7 +67,7 @@ echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    bash /usr/local/bin/swizzin/nginx/sickgear.sh
+    bash /etc/swizzin/scripts/nginx/sickgear.sh
     systemctl reload nginx
     echo_progress_done
 else

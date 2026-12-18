@@ -31,6 +31,7 @@ After=network.target
 
 [Service]
 User=%i
+NoNewPrivileges=yes
 ExecStart=/usr/bin/syncthing serve --no-browser --no-restart
 Restart=on-failure
 SuccessExitStatus=3 4
@@ -65,7 +66,7 @@ function syncthing_set_login() {
     printf '%s\n' "$2" | (cd / && runuser -u "$user" -- env -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_DATA_HOME \
         -u STHOMEDIR -u STCONFDIR -u STDATADIR HOME="/home/${user}" /usr/bin/syncthing generate --gui-user="$user" --gui-password=-) >> "$log" 2>&1 || ret=1
     [[ $active == active ]] && systemctl start "syncthing@${user}"
-    return $ret
+    return "$ret"
 }
 
 # syncthing_has_login <user>: true when the user's Syncthing config names a web page user (v2 and v1 locations)
@@ -113,5 +114,5 @@ function syncthing_gui_address() {
         fi
         [[ $active == active ]] && systemctl start "syncthing@$1"
     done
-    return $ret
+    return "$ret"
 }

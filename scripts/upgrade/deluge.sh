@@ -43,7 +43,7 @@ esac
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Reconfiguring deluge nginx configs"
-    bash /usr/local/bin/swizzin/nginx/deluge.sh
+    bash /etc/swizzin/scripts/nginx/deluge.sh
     systemctl reload nginx
     echo_progress_done
 fi
@@ -56,7 +56,7 @@ for u in "${users[@]}"; do
     echo_progress_start "Running ltconfig check ..."
     ltconfig
     echo_progress_done
-    systemctl try-restart deluged@${u}
-    systemctl try-restart deluge-web@${u}
+    systemctl try-restart "deluged@${u}"
+    systemctl try-restart "deluge-web@${u}"
 done
 echo_success "Deluge upgraded"

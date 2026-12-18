@@ -10,6 +10,8 @@
 #   under the GPL along with build & install instructions.
 #shellcheck source=sources/functions/netdata
 . /etc/swizzin/sources/functions/netdata
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
@@ -37,7 +39,7 @@ if [[ $bind != "unix:${netdata_socket}" ]]; then
     [[ $isactive == "active" ]] && systemctl restart netdata
 fi
 
-cat > /etc/nginx/apps/netdata.conf << NET
+nginx_app_conf /etc/nginx/apps/netdata.conf "Netdata" << NET || exit 1
 location /netdata {
   return 301 /netdata/;
 }

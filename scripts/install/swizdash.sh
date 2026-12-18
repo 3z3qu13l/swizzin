@@ -13,6 +13,8 @@ fi
 . /etc/swizzin/sources/functions/swizdash
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 # iproute2: ss, which the helper uses to check who listens on a port
 apt_install jq curl sudo vnstat iproute2
@@ -34,10 +36,10 @@ swizdash_systemd
 echo_progress_done
 
 echo_progress_start "Configuring nginx"
-bash /usr/local/bin/swizzin/nginx/swizdash.sh || exit 1
+bash /etc/swizzin/scripts/nginx/swizdash.sh || exit 1
 systemctl reload nginx
 echo_progress_done
 
 touch /install/.swizdash.lock
 echo_success "swizdash installed"
-echo_info "swizdash is available at https://<your server>:$(grep -oP 'listen \K[0-9]+' /etc/nginx/sites-enabled/swizdash | head -1), every user logs in with their own swizzin password, the master manages the server"
+echo_info "swizdash is available at https://<your server>:$(nginx_conf_port /etc/nginx/sites-enabled/swizdash), every user logs in with their own swizzin password, the master manages the server"

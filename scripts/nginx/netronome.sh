@@ -13,7 +13,7 @@ port=$(_user_conf_port "$user" "$conf" port) || {
     echo_error "No valid netronome port in ${conf}"
     exit 1
 }
-cat > /etc/nginx/apps/netronome.conf << NETRONOME
+nginx_app_conf /etc/nginx/apps/netronome.conf "netronome" << NETRONOME || exit 1
 location /netronome/ {
     proxy_pass              http://127.0.0.1:${port};
     proxy_http_version      1.1;

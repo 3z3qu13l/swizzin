@@ -22,7 +22,7 @@ if [[ -n ${PLEX_CLAIM+set} ]]; then
 else
     echo_info "Please visit https://www.plex.tv/claim, login, copy your plex claim token to your clipboard and paste it here. This will automatically claim your server! Otherwise, you can leave this blank and to tunnel to the port instead."
     echo_query "Insert your Plex claim token" "e.g. 'claim-...' or blank"
-    read 'claim'
+    read -r claim
 fi
 
 echo_progress_start "Installing plex keys and sources ... "
@@ -46,7 +46,8 @@ if [[ ! -d /var/lib/plexmediaserver ]]; then
 fi
 perm=$(stat -c '%U' /var/lib/plexmediaserver/)
 if [[ ! $perm == plex ]]; then
-    chown -R plex:plex /var/lib/plexmediaserver
+    # a library kept by box remove: links in it are never followed
+    find /var/lib/plexmediaserver -exec chown -h plex:plex {} +
 fi
 
 #shellcheck source=sources/functions/plex
@@ -65,8 +66,8 @@ fi
 
 # enabled too: after a box remove that kept the library, the package would leave it disabled
 # shellcheck disable=SC2154 # log is exported by globals.sh
-systemctl -q enable plexmediaserver >> $log 2>&1
-systemctl restart plexmediaserver >> $log 2>&1
+systemctl -q enable plexmediaserver >> "$log" 2>&1
+systemctl restart plexmediaserver >> "$log" 2>&1
 
 touch /install/.plex.lock
 

@@ -17,11 +17,11 @@ if [ -f /install/.rutorrent.lock ]; then
 
     # Only a clone of its own: a copy without .git would make git act on /srv/rutorrent itself.
     if [[ -d $cqbdir/.git && $(git -C "$cqbdir" config --get remote.origin.url) == "$(rutorrent_cqb_url)" ]]; then
-        if git -C "$cqbdir" fetch >> $log 2>&1 &&
+        if git -C "$cqbdir" fetch >> "$log" 2>&1 &&
             [[ ! $(git -C "$cqbdir" rev-parse HEAD) == $(git -C "$cqbdir" rev-parse '@{u}') ]]; then
             echo_progress_start "Updating rutorrent theme"
             # not a pull: a shallow clone cannot merge once the fork's branch is rewritten
-            git -C "$cqbdir" reset --hard '@{u}' >> $log 2>&1
+            git -C "$cqbdir" reset --hard '@{u}' >> "$log" 2>&1
             echo_progress_done
         fi
     elif [[ -d $cqbdir ]] && rm -rf "${cqbdir}.new" && rutorrent_cqb_clone "${cqbdir}.new"; then
@@ -66,9 +66,11 @@ if [ -f /install/.rutorrent.lock ]; then
     fi
     # written off before: a page on another site could make a logged-in browser drive its user's rTorrent. Only once
     # nginx gives the API clients, which send no Origin or Referer, one: they would get 403
+    # shellcheck disable=SC2016 # matches the PHP variable as written
     if grep -q '^\s*\$enableCSRFCheck = false;' /srv/rutorrent/conf/config.php 2> /dev/null; then
         echo_progress_start "Turning on ruTorrent's check that requests come from its own page"
         if rutorrent_nginx_referer && systemctl reload nginx >> "$log" 2>&1; then
+            # shellcheck disable=SC2016 # matches the PHP variable as written
             sed -i 's/^\(\s*\)\$enableCSRFCheck = false;/\1$enableCSRFCheck = true;/' /srv/rutorrent/conf/config.php
             fmplugs=1
         else

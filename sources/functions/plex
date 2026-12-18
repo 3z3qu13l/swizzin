@@ -56,7 +56,7 @@ function claimPlex() {
             echo_log_only "Attempting to obtain server token from claim token"
             # the URL, which holds the claim token, goes to curl on stdin, out of the process list
             loginInfo="$(printf 'url = "%s"\n' "$(_curl_quote "https://plex.tv/api/claim/exchange?token=${claimtoken}")" | curl -s --connect-timeout 10 --max-time 30 -X POST \
-                -H 'X-Plex-Client-Identifier: '${clientId} \
+                -H 'X-Plex-Client-Identifier: '"${clientId}" \
                 -H 'X-Plex-Product: Plex Media Server' \
                 -H 'X-Plex-Version: 1.1' \
                 -H 'X-Plex-Provides: server' \

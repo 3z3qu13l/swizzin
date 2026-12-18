@@ -19,13 +19,13 @@ if [[ -z $latest ]]; then
     echo_error "Failed to query GitHub for the latest NZBHydra release"
     exit 1
 fi
-latestversion=$(echo $latest | grep -oP 'v\d+\.\d+\.\d+')
+latestversion=$(echo "$latest" | grep -oP 'v\d+\.\d+\.\d+')
 if [[ -z $latestversion ]]; then
     echo_error "Could not read the latest NZBHydra version from ${latest}"
     exit 1
 fi
 # nzbhydra2.old: kept by an upgrade that did not start, installed again
-if [[ -z $localversion || -d /opt/nzbhydra2.old ]] || dpkg --compare-versions ${localversion#v} lt ${latestversion#v}; then
+if [[ -z $localversion || -d /opt/nzbhydra2.old ]] || dpkg --compare-versions "${localversion#v}" lt "${latestversion#v}"; then
     echo_progress_start "Upgrading NZBHydra to ${latestversion}"
     # extracted next to the current install, which keeps running until the swap
     nzbhydra_fetch "$latest" "$latestversion" "$username" || exit 1

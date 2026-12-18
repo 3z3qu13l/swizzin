@@ -98,12 +98,13 @@ function _notifiarr_write_config() {
     runuser -u "$user" -- rm -f "$new"
     # the values (API keys, login hash) come on stdin, never in the arguments every local user can read in ps;
     # umask: the config holds them
+    # shellcheck disable=SC2016 # expanded by the sh it starts
     printf '%s\n' "$@" | runuser -u "$user" -- env -i HOME="/home/${user}" PATH=/usr/bin:/bin \
         sh -c 'umask 077; while IFS= read -r kv; do export "$kv"; done; exec "$0" --config "$1" --write "$2"' \
         "$notifiarr_bin" "$seed" "$new" >> "$log" 2>&1 &&
         runuser -u "$user" -- mv -f "$new" "$conf" || ret=1
     runuser -u "$user" -- rm -f "${conf}.seed" "$new"
-    return $ret
+    return "$ret"
 }
 
 # notifiarr_set_password <user> <password>: sets the Notifiarr UI login to this user and password, then restarts

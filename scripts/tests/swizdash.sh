@@ -2,13 +2,15 @@
 
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 # socket-activated: the service itself only starts on the first request
 check_service "swizdash.socket" || BAD=true
 # nginx/swizdash.sh picks another port when 8444 is taken
 conf=/etc/nginx/sites-enabled/swizdash
 if [[ -f $conf ]]; then
-    port=$(grep -oP 'listen \K[0-9]+' "$conf" | head -1)
+    port=$(nginx_conf_port "$conf")
     check_port "$port" || BAD=true
     check_nginx_auth "https://127.0.0.1:${port}/" || BAD=true
 elif [[ -f /install/.nginx.lock ]]; then

@@ -15,8 +15,10 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
-MASTER=$(cut -d: -f1 < /root/.master.info)
+MASTER=$(_get_master_username)
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/syncthing
 . /etc/swizzin/sources/functions/syncthing
 
@@ -29,8 +31,8 @@ apt_install syncthing
 
 echo_progress_start "Configuring Syncthing & Starting"
 syncthing_write_unit
-systemctl enable -q syncthing@${MASTER} 2>&1 | tee -a $log
-systemctl start syncthing@${MASTER} >> $log 2>&1
+systemctl enable -q "syncthing@${MASTER}" 2>&1 | tee -a "$log"
+systemctl start "syncthing@${MASTER}" >> "$log" 2>&1
 # its web page has no login by default, and every local account reaches 127.0.0.1:8384
 syncthing_set_login "$MASTER" "$(_get_user_password "$MASTER")" || echo_warn "Syncthing's web page has no login (see $log): set one in its Settings > GUI"
 syncthing_crash_reports_off "$MASTER" || echo_warn "Could not turn off Syncthing's crash reports (see $log): untick Crash Reporting Enabled in its Actions > Advanced > Options"
@@ -38,12 +40,17 @@ echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    bash /usr/local/bin/swizzin/nginx/syncthing.sh
+    bash /etc/swizzin/scripts/nginx/syncthing.sh
     systemctl reload nginx
     echo_progress_done
 else
     echo_info "Syncthing's web page only answers on this server (127.0.0.1:8384): install nginx to open it from elsewhere"
 fi
 
+# its web page, on 127.0.0.1:8384 (what nginx proxies to)
+if ! wait_http http://127.0.0.1:8384/ 300; then
+    echo_error "Syncthing did not start (journalctl -u syncthing@${MASTER})"
+    exit 1
+fi
 touch /install/.syncthing.lock
 echo_success "Syncthing installed"

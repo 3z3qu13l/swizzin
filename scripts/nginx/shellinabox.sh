@@ -8,10 +8,11 @@
 #   changes/dates in source files. Any modifications to our software
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
-MASTER=$(cut -d: -f1 < /root/.master.info)
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+MASTER=$(_get_master_username)
 isactive=$(systemctl is-active shellinabox)
-if [[ ! -f /etc/nginx/apps/shell.conf ]]; then
-    cat > /etc/nginx/apps/shell.conf << RAD
+nginx_app_conf /etc/nginx/apps/shell.conf "Shell In A Box" << RAD || exit 1
 location /shell/ {
   include /etc/nginx/snippets/proxy.conf;
   proxy_pass        http://127.0.0.1:4200;
@@ -19,12 +20,9 @@ location /shell/ {
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${MASTER};
 }
 RAD
-fi
 # Behind nginx, shellinabox must only answer on 127.0.0.1, or its login prompt is open to the network without
 # nginx's password. Set in a drop-in of ours: /etc/default/shellinabox belongs to the package (Ubuntu 26.04's has
 # no SHELLINABOX_ARGS line, and a package upgrade can replace it). Keep ExecStart in step with install/shellinabox.sh
-#shellcheck source=sources/functions/nginx
-. /etc/swizzin/sources/functions/nginx
 before=$(nginx_sum root /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf)
 mkdir -p /etc/systemd/system/shellinabox.service.d
 cat > /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf << 'SIAB'

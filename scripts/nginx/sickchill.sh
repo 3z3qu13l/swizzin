@@ -10,9 +10,8 @@
 #   under the GPL along with build & install instructions.
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
-user=$(cut -d: -f1 < /root/.master.info)
-if [[ ! -f /etc/nginx/apps/sickchill.conf ]]; then
-    cat > /etc/nginx/apps/sickchill.conf << SRC
+user=$(_get_master_username)
+nginx_app_conf /etc/nginx/apps/sickchill.conf "SickChill" << SRC || exit 1
 location /sickchill {
     include /etc/nginx/snippets/proxy.conf;
     proxy_pass        http://127.0.0.1:8081/sickchill;
@@ -20,7 +19,6 @@ location /sickchill {
     auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
 }
 SRC
-fi
 conf=/opt/sickchill/config.ini
 edit=(sed -e "s/web_root.*/web_root = \/sickchill/g" -e "s/web_host.*/web_host = 127.0.0.1/g")
 # it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs

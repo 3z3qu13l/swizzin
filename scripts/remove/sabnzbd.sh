@@ -1,6 +1,8 @@
 #!/bin/bash
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 
 user=$(_get_master_username)
 
@@ -12,10 +14,7 @@ if ask_purge sabnzbd "Delete SABnzbd's queue, history and settings in /home/${us
 else
     echo_info "SABnzbd's data stays in /home/${user}/.config/sabnzbd: a new install keeps its queue and history, but writes a new sabnzbd.ini (servers and categories to set again)"
 fi
-rm -rf /opt/.venv/sabnzbd
-if [ -z "$(ls -A /opt/.venv)" ]; then
-    rm -rf /opt/.venv
-fi
+python3_venv_remove sabnzbd
 rm -f /etc/nginx/apps/sabnzbd.conf
 nginx_reload
 rm /install/.sabnzbd.lock

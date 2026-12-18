@@ -4,6 +4,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 
 remove_unit medusa
 
@@ -15,9 +17,6 @@ if ask_purge medusa "Delete Medusa's settings, shows and history in /opt/medusa?
 else
     echo_info "Medusa stays in /opt/medusa, its settings, shows and history included: a new install uses them again"
 fi
-rm -rf /opt/.venv/medusa
-if [ -z "$(ls -A /opt/.venv)" ]; then
-    rm -rf /opt/.venv
-fi
+python3_venv_remove medusa
 
 rm /install/.medusa.lock

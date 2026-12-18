@@ -1,11 +1,11 @@
 #!/bin/bash
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 
 remove_unit tautulli
-rm -rf /opt/.venv/tautulli
-# the other Python apps keep their venvs there
-rmdir --ignore-fail-on-non-empty /opt/.venv 2> /dev/null
+python3_venv_remove tautulli
 # its settings, Plex token and watch history stay in its folder, with the account that owns them, unless the master
 # asks; TAUTULLI_PURGE=yes answers without a question
 if ask_purge tautulli "Delete Tautulli's settings and watch history in /opt/tautulli?"; then

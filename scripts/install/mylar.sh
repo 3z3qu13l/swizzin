@@ -4,6 +4,8 @@
 # Author: Brett
 # Copyright (C) 2021 Swizzin
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/python
 . /etc/swizzin/sources/functions/python
 #shellcheck source=sources/functions/mylar
@@ -46,18 +48,22 @@ echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    bash /usr/local/bin/swizzin/nginx/mylar.sh || exit 1
+    bash /etc/swizzin/scripts/nginx/mylar.sh || exit 1
     systemctl reload -q nginx
     echo_progress_done
     echo_info "Mylar is now running on /mylar"
 else
-    echo_info "Mylar is now running on port ${http_port}"
+    echo_warn_open Mylar "http://<your server>:${http_port}"
 fi
 
 echo_progress_start "Installing systemd service"
 _service
 systemctl -q daemon-reload
 systemctl enable -q --now mylar >> "${log}" 2>&1
+if ! wait_http "http://127.0.0.1:${http_port}/" 300; then
+    echo_error "Mylar did not start (journalctl -u mylar)"
+    exit 1
+fi
 echo_progress_done "Mylar started"
 echo_success "Mylar installed"
 touch /install/.mylar.lock
