@@ -366,3 +366,14 @@ Build and test on a VM, on each supported OS (Debian 12 and Ubuntu 24.04 also co
 - `QBITTORRENT_VERSION=<5.4.x> box install qbittorrent` on a fresh server, then `box test qbittorrent`;
 - `box upgrade qbittorrent` from the previous minor version to the new one, and back: each user's port and password survive, `box test qbittorrent` passes;
 - each user logs in to their own web UI through nginx, and `box chpasswd <user>` changes their qBittorrent password.
+
+## Updating fpm
+fpm, which packages what the rTorrent, libtorrent, Deluge and qBittorrent builds compile, is pinned on purpose: root runs it at every build, so a new release of fpm or of a gem it needs never reaches a server before it was tested. `install_fpm` installs exactly the gems listed in `sources/functions/fpm`, with `--ignore-dependencies`. To move to a new fpm release (X.Y.Z below):
+
+- On a test VM, list the exact gems it needs, in a scratch folder: `gem install --install-dir /tmp/fpmtest --no-document fpm -v X.Y.Z && ls /tmp/fpmtest/gems` (each line is `<gem>-<version>`), then delete `/tmp/fpmtest`.
+- In `sources/functions/fpm`: `fpm_version=X.Y.Z`, and `fpm_gems` with each of those gems as `<gem>:<version>` (fpm itself stays `"fpm:${fpm_version}"`).
+- Update the changelog.
+
+Always change `fpm_version` with the list: a server reinstalls fpm at its next build only when `/opt/fpm/.swizzin-version` differs from `fpm_version`, so a list changed alone never reaches the servers that already have fpm.
+
+Test on a VM: a build that runs fpm (`RTORRENT_VERSION=<version> box install rtorrent`, compiled), then `cat /opt/fpm/.swizzin-version` shows X.Y.Z, `/opt/fpm` is root's, and a second build does not install fpm again.
