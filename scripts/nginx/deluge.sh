@@ -60,7 +60,7 @@ for u in "${users[@]}"; do
         echo_warn "No valid Deluge web port found for $u"
         continue
     }
-    cat > "/etc/nginx/conf.d/${u}.deluge.conf" << DUPS
+    cat > "$(_user_nginx_conf "$u" deluge)" << DUPS
 upstream $u.deluge {
   server 127.0.0.1:$DWPORT;
 }

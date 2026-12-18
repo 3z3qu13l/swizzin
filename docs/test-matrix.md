@@ -30,6 +30,7 @@ Run the server with **two users**: the master and a second one added with `box a
 - [ ] Medusa, SickChill, SickGear, NZBHydra, Sonarr, Radarr, Lidarr, Prowlarr, calibre-web, Jellyfin, Emby (unit `emby-server`), Shell In A Box and Webmin: another machine cannot reach the app's port (nor, for Jellyfin, Emby and calibre-web, its nginx page) while the install runs, and `journalctl -b | grep -i 'BPF/cgroup firewalling'` is empty; once it ends, `/etc/systemd/system/<unit>.service.d/swizzin-firststart.conf` is gone and the app answers again. Stopped with Ctrl+C after the app has started, the install stops the unit, warns, and leaves the drop-in; `box install <app>` again deletes it.
 - [ ] Without nginx installed: the app is on its own port, or the install refuses with a clear message ("needs nginx" in the notes).
 - [ ] Unattended: the questions can be answered by the environment variables in the Env column (see `unattended.example.env`).
+- [ ] An app that picks a random port (FileBrowser Quantum, Gotify, Uptime Kuma, qBittorrent…): `ls /var/lib/swizzin/db/ports` lists it, the file holds the app's name. Stop another app first (`systemctl stop <unit>`): the new app does not get its port, nor a port named in `/etc/nginx` (`grep -rn 127.0.0.1: /etc/nginx`).
 
 ### `box upgrade <app>`
 
@@ -44,6 +45,7 @@ Run the server with **two users**: the master and a second one added with `box a
 - [ ] Ends with SUCCESS, `echo $?` prints `0`.
 - [ ] Nothing is left: the lock in `/install`, the systemd unit, `/opt/<app>`, the config folder (unless the app's notes say `box remove` asks and the answer was no), `/etc/nginx/apps/<app>.conf`, the apt source in `/etc/apt/sources.list.d/`.
 - [ ] `nginx -t` passes and the other apps still open.
+- [ ] The app's ports are gone from `/var/lib/swizzin/db/ports` (`grep -lx <app> /var/lib/swizzin/db/ports/*` prints nothing).
 - [ ] `apt autoremove` did not take a library another app uses.
 - [ ] `box install <app>` again works.
 
@@ -73,10 +75,13 @@ Change the password of the master, then of the second user.
 
 For the apps marked in the Users column, each user gets their own instance.
 
+- [ ] After `adduser`: the user's password file is `/root/.swizzin/users/<user>.info` (root, 600, folder 700), nothing new in `/root`. A file `/root/.swizzin/users/test.info` holding `x:y`, or `/root/test.info`, is no user: `box chpasswd test` refuses.
 - [ ] After `adduser`: the new user's instance runs (`systemctl status <app>@<user>`) and opens with the new user's login.
 - [ ] The other users' instances were not restarted.
 - [ ] When the new user's setup fails (for example `~/.config` is a link to a folder the user cannot write): `adduser` warns "<App> was not set up for <user> and is not started", and `systemctl is-enabled <app>@<user>` says `disabled` (Transmission: the user's `settings.json` is not replaced by defaults).
-- [ ] After `deluser`: the instance, its config and its nginx conf are gone, and the other users still work.
+- [ ] After `adduser`: `/etc/tmpfiles.d/swizzin-<user>.conf` and `/etc/sudoers.d/swizzin-<user>` exist (the sudoers file for a user other than the master), and each per-user app behind nginx has `/etc/nginx/conf.d/swizzin-<user>.<app>.conf`; nothing named `<user>.*` or `<user>` in those folders.
+- [ ] `box adduser php` (with php-fpm installed, `/run/php` exists) and `box adduser lock` are refused, naming the path; `/run/php` is untouched.
+- [ ] After `deluser`: the instance, its config and its nginx conf, `/etc/tmpfiles.d/swizzin-<user>.conf` and `/etc/sudoers.d/swizzin-<user>` are gone, and the other users still work.
 - [ ] `box deluser <user> </dev/null` refuses with nothing deleted; `DELUSER_CONFIRM=<other> box deluser <user>` refuses; `DELUSER_CONFIRM=<user> box deluser <user>` deletes. `box deluser <master>` refuses, also after `box chpasswd <master>`.
 
 ### `box remove nginx`
@@ -180,7 +185,7 @@ None has a remove script left.
 
 | Command | What to check |
 |---|---|
-| `box update` | Ends with `0`; a second run changes nothing and shows no warning. Run it on a server installed with an older version, not only a fresh one |
+| `box update` | Ends with `0`; a second run changes nothing and shows no warning. Run it on a server installed with an older version, not only a fresh one. From a version that kept `/root/<user>.info`: each user's file is moved to `/root/.swizzin/users`, the master's second copy deleted, and a `/root/<user>.info` identical to the one already in the new folder deleted; an unrelated `/root/test.info`, or one that differs from the user's file in the new folder, stays with a warning; every user still logs in and `box chpasswd <user>` works; `/etc/tmpfiles.d/<user>.conf`, `/etc/sudoers.d/<user>` and `/etc/nginx/conf.d/<user>.<app>.conf` are renamed with the `swizzin-` prefix, `visudo -c` and `nginx -t` pass, and `sudo box chpasswd <user>` still works as that user |
 | `box upgrade --all` | See `box upgrade` above |
 | `box list` | Lists every app of the matrix, each with its description (none shows "Description missing") |
 | `box test` (no app) | Tests every installed app; a lock left by an app box no longer has (neither test nor install script, such as `/install/.dev.lock`) is skipped; the log path is shown at the end |
@@ -189,7 +194,7 @@ None has a remove script left.
 | `box status [--refresh]` | With a few apps, one per-user (two users): one row per installed app, the per-user app as `2/2 up`; `systemctl stop sonarr`: its row says `inactive`, a problem names it and the exit code is `1`; started again and every app active, no failed unit, disks under 90 %: "No problem found" and `0`. After `box test sonarr`, its row shows `pass` and the date; a failed test shows `fail` and is a problem. Behind nginx the web column shows the app's path (`/sonarr`), an app on its own HTTPS port `:<port>`, without nginx the port the app listens on. With swizdash: `box status --refresh` fills the versions (a newer release as `1.2 -> 1.3`), a second `box status` within 6 hours shows the same without any network call (`ip link set <iface> down` on a VM console, or block outgoing traffic: it still answers at once). `box status extra` exits `2` |
 | `box logs <app> [<user>] [-f] [-n <lines>]` | `box logs sonarr` shows the last 100 lines of `sonarr`'s journal; `box logs qbittorrent` those of every user's `qbittorrent@<user>`, `box logs qbittorrent <user>` only theirs; `box logs deluge` both `deluged@` and `deluge-web@`; `box logs emby` the journal of `emby-server`, `box logs wireguard <user>` that of `wg-quick@wg<uid>`. `-f` follows, `-n 5` shows 5 lines. With swizdash, `box logs bazarr` first names `/opt/bazarr/data/log/bazarr.log`. `box logs ffmpeg` (no service), `box logs notinstalled`, `box logs sonarr <user>` (one instance) and `box logs qbittorrent nosuchuser` fail with a message and exit `1` |
 | `box rtx` | Offers only the ruTorrent plugins actually installed; refuses other names with a non-zero exit, and `pausewebui` or the Agent34, Agent46 and FlatUI themes with the reason |
-| `box uninstall` | On a throwaway server with several apps, Let's Encrypt and a second user: every app is removed (nginx last), then `/etc/swizzin`, `/install`, `/root/logs`, `/var/lib/swizzin`, `/etc/htpasswd*`, the `/root/*.info` files, the swizzin sudoers files, the BBR sysctl file, the `DefaultLimitNOFILE` line, the box completion and the PATH line of `/root/.bashrc` are gone, and acme.sh too when it renewed only swizzin's certificate. The users and their files stay, ssh, sudo and cron still work. `box uninstall </dev/null` refuses, so does a run from Shell In A Box or Webmin's terminal; a removal that fails stops it before nginx and swizzin are removed, the app still on 127.0.0.1; a second run then finishes |
+| `box uninstall` | On a throwaway server with several apps, Let's Encrypt and a second user: every app is removed (nginx last), then `/etc/swizzin`, `/install`, `/root/logs`, `/var/lib/swizzin`, `/etc/htpasswd*`, `/root/.master.info` and `/root/.swizzin/users`, the swizzin sudoers files, the BBR sysctl file, the `DefaultLimitNOFILE` line, the box completion and the PATH line of `/root/.bashrc` are gone, and acme.sh too when it renewed only swizzin's certificate. The users and their files stay, ssh, sudo and cron still work. `box uninstall </dev/null` refuses, so does a run from Shell In A Box or Webmin's terminal; a removal that fails stops it before nginx and swizzin are removed, the app still on 127.0.0.1; a second run then finishes |
 
 ## Checks at the end of each session
 

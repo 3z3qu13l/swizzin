@@ -20,7 +20,7 @@
 #shellcheck source=sources/functions/btsync
 . /etc/swizzin/sources/functions/btsync
 MASTER=$(_get_master_username)
-# _get_user_password prints nothing without /root/<master>.info: never an open web UI
+# _get_user_password prints nothing without a password file for the master: never an open web UI
 pass=$(_get_user_password "$MASTER")
 if [[ -z $pass ]]; then
     echo_error "No password found for ${MASTER}: Resilio Sync's web UI would have no login"

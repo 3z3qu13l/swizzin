@@ -28,7 +28,7 @@ function _btsync_conf_edit() {
 # password_hash_unified), and turns on HTTPS so the password does not cross the network in clear
 function btsync_set_login() {
     local salt hash
-    # _get_user_password prints nothing without /root/<user>.info: never write an empty login
+    # _get_user_password prints nothing without a password file for that user: never write an empty login
     if [[ -z $2 ]]; then
         echo "Resilio Sync: no password for $1, login left as it is" >> "$log"
         return 1

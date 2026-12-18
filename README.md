@@ -107,7 +107,7 @@ swizzin applies the tuning that is safe on every server. [Server tuning for seed
 
 ### Uninstalling
 
-`box uninstall` removes swizzin from the server: every installed app first, nginx last (most removals ask before deleting the app's data), then swizzin itself (`/etc/swizzin`, the `box` command, `/install`, the logs, the web passwords and the password files in `/root`). Run it as root in a terminal over SSH, not from a web terminal (Shell In A Box, Webmin): it removes them. It cannot be undone.
+`box uninstall` removes swizzin from the server: every installed app first, nginx last (most removals ask before deleting the app's data), then swizzin itself (`/etc/swizzin`, the `box` command, `/install`, the logs, the web passwords and the password files, `/root/.master.info` and `/root/.swizzin/users`). Run it as root in a terminal over SSH, not from a web terminal (Shell In A Box, Webmin): it removes them. It cannot be undone.
 
 What stays: the users, their homes and files (the master keeps sudo), and the packages swizzin installs for itself (sudo, git, curl, fail2ban, cron...), which the server may have had before; the command lists them at the end so you can `apt purge` those you no longer need. If an app fails to uninstall, it stops before removing swizzin: fix it, then run `box uninstall` again.
 

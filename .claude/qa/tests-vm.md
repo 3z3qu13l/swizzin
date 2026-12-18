@@ -71,7 +71,7 @@ Set the test server up with the default umask (022), unless the umask is what yo
 
 ## 7. Who can reach what
 
-Run with the master and two other users (`box adduser`), on each app the change touches. Use curl with `-w '%{http_code}'` only. Credentials go through `-K -` on stdin and are read from `/root/<user>.info` into variables, never printed. [multi-user access checklist of the review agent, #306, #308]
+Run with the master and two other users (`box adduser`), on each app the change touches. Use curl with `-w '%{http_code}'` only. Credentials go through `-K -` on stdin and are read from `/root/.swizzin/users/<user>.info` (the master's from `/root/.master.info`) into variables, never printed. [multi-user access checklist of the review agent, #306, #308]
 
 - [ ] **Site password**: `https://127.0.0.1/<app>/` with the master's, another user's and no login. The codes must match the app's model in the wiki App catalog (Users column): a master-only app refuses the other user (401), a per-user app shows each user their own instance.
 - [ ] **The app's own login**: the expected account gets in, every other one is refused.

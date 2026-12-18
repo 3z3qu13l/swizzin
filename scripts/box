@@ -172,7 +172,11 @@ function _cli() {
             if [[ -f /usr/local/bin/swizzin/install/$app.sh ]]; then
                 echo_info "Installing $app"
                 echo_docs "$(app_docs "$app")"
-                bash "/usr/local/bin/swizzin/install/$app.sh" || failed+=("$app")
+                if ! bash "/usr/local/bin/swizzin/install/$app.sh"; then
+                    failed+=("$app")
+                    # not installed: the ports it was handed are free again
+                    [[ -f /install/.${app}.lock ]] || port_release "$app"
+                fi
             else
                 echo_warn "Package $app not found"
                 [[ $app == filebrowser ]] && echo_info "File Browser is archived upstream and gets no security fixes: box install filebrowserquantum"
@@ -193,6 +197,8 @@ function _clr() {
     arg=("$@")
     packages=("${arg[@]:1}")
     local rc=0 kept_rc=0
+    #shellcheck source=sources/functions/utils
+    . /etc/swizzin/sources/functions/utils
     for app in "${packages[@]}"; do
         if [[ ! $app =~ ^[A-Za-z0-9_-]+$ ]]; then
             echo_warn "Invalid package name: $app"
@@ -224,6 +230,7 @@ function _clr() {
                 echo_error "$app removal failed"
                 rc=1
             else
+                port_release "$app"
                 echo_success "$app removed"
             fi
         else
@@ -461,9 +468,9 @@ function _list() {
     done
 }
 
-# Writes a user's password file, readable by root only: it also passes on with backups of /root
+# Writes a user's password file, readable by root only, and its folder: it also passes on with backups of /root
 function _write_info() {
-    (umask 077 && : >> "$3" && chmod 600 "$3" && printf '%s\n' "$1:$2" > "$3")
+    (umask 077 && mkdir -p "${3%/*}" && : >> "$3" && chmod 600 "$3" && printf '%s\n' "$1:$2" > "$3")
 }
 
 function _adduser() {
@@ -471,8 +478,9 @@ function _adduser() {
     pass=${3:-$box_password}
 
     username_check
+    info=$(_user_info_file "$user")
 
-    if [[ -f /root/${user}.info ]]; then
+    if [[ -f $info ]]; then
         echo_error "User already exists within swizzin"
         exit 1
     fi
@@ -504,8 +512,8 @@ function _adduser() {
         echo_error "Could not set the password of ${user} (see $log)"
         exit 1
     fi
-    if ! _write_info "$user" "$pass" /root/"${user}".info; then
-        echo_error "Could not write /root/${user}.info"
+    if ! _write_info "$user" "$pass" "$info"; then
+        echo_error "Could not write $info"
         exit 1
     fi
     mkdir -p /etc/htpasswd.d/
@@ -513,7 +521,7 @@ function _adduser() {
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
     if [[ -n $webfail ]]; then
         # only the system account stays, which box adduser takes again
-        rm -f /root/"${user}".info /etc/htpasswd.d/htpasswd."${user}"
+        rm -f "$info" /etc/htpasswd.d/htpasswd."${user}"
         htpasswd -D /etc/htpasswd "$user" >> "$log" 2>&1
         echo_error "Could not write the web login of ${user} (see $log): run box adduser ${user} again"
         exit 1
@@ -529,8 +537,8 @@ function _adduser() {
 
     _home_acl "$user" >> "$log" 2>&1 || echo_warn "Could not set an ACL on /home/${user}, its web download listings will be refused"
     _home_private "$user" >> "$log" 2>&1
-    echo "D /var/run/${user} 0750 ${user} ${user} -" >> /etc/tmpfiles.d/"${user}".conf
-    systemd-tmpfiles /etc/tmpfiles.d/"${user}".conf --create >> "$log" 2>&1
+    echo "D /var/run/${user} 0750 ${user} ${user} -" >> "$(_user_tmpfiles "$user")"
+    systemd-tmpfiles "$(_user_tmpfiles "$user")" --create >> "$log" 2>&1
 
     for app in "${peruser_apps[@]}"; do
         if [[ -f /install/.${app}.lock ]]; then
@@ -570,7 +578,7 @@ function _adduser() {
             echo_error "Could not write /root/.master.info"
             exit 1
         fi
-        rm /root/"$user".info
+        rm "$info"
     elif [[ -z $SETUP_USER ]]; then # Only for non-master users, therefore only if this is not coming from setup.sh
         _write_user_sudoers "$user"
     fi
@@ -584,18 +592,17 @@ function _adduser() {
 
 function _deluser() {
     user=$2
-    # before the file check: box chpasswd writes /root/<master>.info too
     if [[ $user == "$(_get_master_username)" ]]; then
         echo_warn "Master user deletion is not supported"
         exit 1
     fi
-    if [[ ! $user =~ ^[a-z_][a-z0-9_-]*$ || ! -f /root/${user}.info ]]; then
+    if [[ ! $user =~ $swizzin_user_regex || ! -f $(_user_info_file "$user") ]]; then
         echo_error "Error: user ${user} not found. Exiting."
         exit 1
     fi
     # deleting www-data or root would take the web server or the whole server down
     if _system_account "$user"; then
-        echo_error "${user} is a system account, not deleted: remove /root/${user}.info and its web logins by hand"
+        echo_error "${user} is a system account, not deleted: remove $(_user_info_file "$user") and its web logins by hand"
         exit 1
     fi
     # rm -r would go into a disk mounted in the home and delete what is on it. Their rclone mounts end with rclone@ below.
@@ -682,14 +689,21 @@ function _deluser() {
     groupdel "${user}" >> "$log" 2>&1
     rm -f "/etc/htpasswd.d/htpasswd.${user}"
     htpasswd -D /etc/htpasswd "${user}" >> "$log" 2>&1
-    rm -f "/etc/tmpfiles.d/${user}.conf"
-    # only their upstreams: <user>.* would also match swizzin's own files (a user named swizzin: swizzin.gzip.conf)
+    rm -f "$(_user_tmpfiles "$user")"
+    #shellcheck source=sources/functions/utils
+    . /etc/swizzin/sources/functions/utils
+    local conf ports
     for app in "${peruser_apps[@]}"; do
-        rm -f "/etc/nginx/conf.d/${user}.${app}.conf"
+        conf=$(_user_nginx_conf "$user" "$app")
+        # the port of their instance, free for the next install; none given would release every user's
+        mapfile -t ports < <(grep -soE '127\.0\.0\.1:[0-9]+' "$conf" | cut -d: -f2)
+        ((${#ports[@]})) && port_release "$app" "${ports[@]}"
+        rm -f "$conf"
     done
-    rm -f "/etc/sudoers.d/${user}"
+    rm -f "/etc/sudoers.d/$(_user_sudoers "$user")"
     rm -rf "/run/screen/S-${user}"
-    rm -rf "/var/run/${user}"
+    # only theirs (the account is gone, its uid stays on it): a folder of that name another program has stays
+    [[ $(stat -c %u "/run/${user}" 2> /dev/null) == "$uid" ]] && rm -rf "/run/${user}"
     # still mounted (an rclone mount its unit did not end): the home is kept, never deleted through it
     if findmnt -rno TARGET | grep -q "^/home/${user}/"; then
         echo_warn "/home/${user} is kept: something is still mounted in it. Unmount it, then delete the folder"
@@ -697,7 +711,7 @@ function _deluser() {
         rm -rf /home/"${user:?}"
     fi
     swizdb clear "www-acl/${user}" > /dev/null 2>&1
-    rm "/root/${user}.info"
+    rm "$(_user_info_file "$user")"
     [[ -f /install/.nginx.lock ]] && systemctl reload nginx
     echo_success "User $user removed"
 }
@@ -722,12 +736,11 @@ function _chpasswd() {
         echo_error "Could not change the system password of $user (see $log)"
         exit 1
     fi
-    if [[ $user = "$master" ]] && ! _write_info "$user" "$pass" /root/.master.info; then
-        echo_error "Could not write /root/.master.info"
-        exit 1
-    fi
-    if ! _write_info "$user" "$pass" /root/"${user}".info; then
-        echo_error "Could not write /root/${user}.info"
+    # the master's in /root/.master.info only
+    info=$(_user_info_file "$user")
+    [[ $user = "$master" ]] && info=/root/.master.info
+    if ! _write_info "$user" "$pass" "$info"; then
+        echo_error "Could not write $info"
         exit 1
     fi
     _htpasswd_set /etc/htpasswd "$user" <<< "$pass" || webfail=1

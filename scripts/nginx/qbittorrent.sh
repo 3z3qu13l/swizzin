@@ -37,7 +37,7 @@ for user in "${users[@]}"; do
         echo_warn "qBittorrent of ${user} has no valid WebUI port, it is not added to nginx"
         continue
     fi
-    cat > "/etc/nginx/conf.d/${user}.qbittorrent.conf" << QBTUC
+    cat > "$(_user_nginx_conf "$user" qbittorrent)" << QBTUC
 upstream ${user}.qbittorrent {
   server 127.0.0.1:${port};
 }

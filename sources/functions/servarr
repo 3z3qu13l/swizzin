@@ -132,7 +132,7 @@ function servarr_login_method() {
 # another user's login
 function servarr_set_login() {
     local app=$1 active ret=0
-    # _get_user_password prints nothing without /root/<user>.info: that login would accept no password
+    # _get_user_password prints nothing without a password file for that user: that login would accept no password
     if [[ -z $3 ]]; then
         echo "${app^}: no password for ${2}, login left as it is" >> "$log"
         return 1

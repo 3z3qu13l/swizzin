@@ -19,6 +19,12 @@ _box_installed() {
     done
 }
 
+# _box_users: swizzin's users, from root's password files: nothing for an account that cannot read them
+_box_users() {
+    # shellcheck source=sources/functions/users
+    (. /etc/swizzin/sources/functions/users && _get_user_list) 2> /dev/null
+}
+
 _command_complete() {
     local cur sub_cmd
     cur=${COMP_WORDS[COMP_CWORD]}
@@ -55,15 +61,14 @@ _command_complete() {
                     if ((COMP_CWORD == 2)); then
                         mapfile -t COMPREPLY < <(compgen -W "$(_box_installed tests install)" -- "${cur}")
                     else
-                        mapfile -t COMPREPLY < <(compgen -W "-f -n $(cut -d: -f1 /root/*.info /root/.master.info 2> /dev/null | sort -u)" -- "${cur}")
+                        mapfile -t COMPREPLY < <(compgen -W "-f -n $(_box_users)" -- "${cur}")
                     fi
                     ;;
                 status)
                     ((COMP_CWORD == 2)) && mapfile -t COMPREPLY < <(compgen -W "--refresh" -- "${cur}")
                     ;;
                 deluser | chpasswd | fix-downloads)
-                    # swizzin's users, from root's password files: nothing for an account that cannot read them
-                    ((COMP_CWORD == 2)) && mapfile -t COMPREPLY < <(compgen -W "$(cut -d: -f1 /root/*.info /root/.master.info 2> /dev/null | sort -u)" -- "${cur}")
+                    ((COMP_CWORD == 2)) && mapfile -t COMPREPLY < <(compgen -W "$(_box_users)" -- "${cur}")
                     ;;
                 *) ;;
             esac

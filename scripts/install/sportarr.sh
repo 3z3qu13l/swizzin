@@ -13,7 +13,7 @@ port=$(port 10001 32001)
 
 # without a password the login would accept none
 if [[ -z $pass ]]; then
-    echo_error "No password found for ${user} in /root/${user}.info"
+    echo_error "No password found for ${user} in $(_user_info_file "$user")"
     exit 1
 fi
 

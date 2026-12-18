@@ -111,7 +111,7 @@ function _notifiarr_write_config() {
 # Notifiarr if it runs, which logs its sessions out
 function notifiarr_set_password() {
     local hash
-    # _get_user_password prints nothing without /root/<user>.info: never write an empty login
+    # _get_user_password prints nothing without a password file for that user: never write an empty login
     if [[ -z $2 ]]; then
         echo "Notifiarr: no password for $1, login left as it is" >> "$log"
         return 1

@@ -51,11 +51,10 @@ if [[ " $added " == *" redis-server "* ]]; then
 fi
 
 echo_progress_start "Configuring Dispatcharr"
+# port never hands out a port twice
 http_port=$(port 10001 32001)
-ws_port=$http_port
-while [[ $ws_port == "$http_port" ]]; do ws_port=$(port 10001 32001); done
-redis_port=$http_port
-while [[ $redis_port == "$http_port" || $redis_port == "$ws_port" ]]; do redis_port=$(port 10001 32001); done
+ws_port=$(port 10001 32001)
+redis_port=$(port 10001 32001)
 
 runuser -u "$user" -- mkdir -p -m 700 "$datadir"
 # the folders upstream's image creates in /data
