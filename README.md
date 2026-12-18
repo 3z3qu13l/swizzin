@@ -37,7 +37,7 @@ git clone https://github.com/3z3qu13l/swizzin.git /etc/swizzin
 bash /etc/swizzin/setup.sh && . ~/.bashrc
 ```
 
-`setup.sh` keeps the clone, and `box update` follows this fork. Do not add `--local`: it would turn off `box update`. The one-line `s5n.sh` installer of upstream's docs installs upstream swizzin, not this fork.
+`setup.sh` keeps the clone, and `box update` follows this fork. After a failure, run it again: it keeps the master it already created, with its password, and refuses another master name (add other users with `box adduser <name>`). Do not add `--local`: it would turn off `box update`. The one-line `s5n.sh` installer of upstream's docs installs upstream swizzin, not this fork.
 
 ### Make sure you are root
 
