@@ -22,7 +22,7 @@ if [[ -f /install/.flood.lock ]]; then
     nginx_reload
 fi
 
-npm -g remove flood >> "$log" 2>&1
+rm -rf /opt/flood /opt/flood.new /opt/flood.old
 
 rm -f /etc/systemd/system/flood@.service /etc/systemd/system/flood@*.service.d/swizzin-port.conf
 rmdir /etc/systemd/system/flood@*.service.d 2> /dev/null

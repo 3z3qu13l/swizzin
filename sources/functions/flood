@@ -1,8 +1,82 @@
 #!/bin/bash
 # Flood helpers, shared by its install, update, nginx setup, box chpasswd and box remove nginx: one unit,
-# flood@.service, for every user
+# flood@.service, for every user, running the release in /opt/flood
+
+#shellcheck source=sources/functions/node_app
+. /etc/swizzin/sources/functions/node_app
 
 flood_unit=/etc/systemd/system/flood@.service
+flood_dir=/opt/flood
+# what the unit runs
+# shellcheck disable=SC2034 # read by the scripts that source this file
+flood_js=${flood_dir}/node_modules/flood/dist/index.js
+
+# Prints the installed version, written by flood_build
+function flood_installed_version() {
+    cat "${flood_dir}/.swizzin-version" 2> /dev/null
+}
+
+# flood_build: installs the latest release (flood_version) from npm into ${flood_dir}.new as the master (Flood's
+# package has no install script, and none would run as root), then gives it to root. Exits on failure, ${flood_dir}.new
+# deleted
+function flood_build() {
+    local new="${flood_dir}.new" user
+    user=$(_get_master_username)
+    npm_install
+    flood_version=$(github_latest_version jesec/flood)
+    flood_version=${flood_version#v}
+    if [[ -z $flood_version ]]; then
+        echo_error "Could not find the latest Flood release"
+        exit 1
+    fi
+    echo_progress_start "Installing Flood ${flood_version}"
+    rm -rf "$new"
+    mkdir -p "$new"
+    # shellcheck disable=SC2016 # $FLOOD_VERSION is expanded by the build's shell
+    if ! node_app_build "$user" "$new" '/usr/bin/npm install --prefix . --omit=dev --no-audit --no-fund "flood@${FLOOD_VERSION}"' \
+        FLOOD_VERSION="$flood_version" || [[ ! -f $new/node_modules/flood/dist/index.js ]]; then
+        rm -rf "$new"
+        # shellcheck disable=SC2154 # log is exported by globals.sh
+        echo_error "Could not install Flood ${flood_version} (see $log)"
+        exit 1
+    fi
+    if ! node_app_seal "$user" "$new" .npm-cache .npm; then
+        rm -rf "$new"
+        echo_error "Could not give Flood to root"
+        exit 1
+    fi
+    echo "$flood_version" > "$new/.swizzin-version"
+    echo_progress_done
+}
+
+# _flood_answers: restarts the Flood of the users in _flood_others (running before the swap), then waits up to a
+# minute for each running Flood, _flood_main's first, to answer on its port
+function _flood_answers() {
+    local u port
+    for u in "${_flood_others[@]}"; do
+        systemctl restart "flood@${u}"
+    done
+    for u in "$_flood_main" "${_flood_others[@]}"; do
+        port=$(flood_port "$u") || continue
+        wait_http "http://127.0.0.1:${port}/" 60 || return 1
+    done
+}
+
+# flood_download_latest: builds the latest release (flood_build) and swaps it in place of $flood_dir (release_swap, on
+# the first user whose Flood runs, with a copy of their accounts file); the other running ones restart on it, and on
+# the previous release when it is put back. Exits on failure, the current release left in place or put back
+function flood_download_latest() {
+    local u
+    flood_build
+    _flood_main='' _flood_others=()
+    for u in $(_get_user_list); do
+        systemctl -q is-active "flood@${u}" || continue
+        if [[ -z $_flood_main ]]; then _flood_main=$u; else _flood_others+=("$u"); fi
+    done
+    [[ -n $_flood_main ]] || _flood_main=$(_get_master_username)
+    release_swap Flood "flood@${_flood_main}" "$flood_dir" "$flood_version" "$(flood_installed_version)" _flood_answers \
+        "$_flood_main" "/home/${_flood_main}/.config/flood" db/users.db
+}
 
 # flood_port_conf <user>: prints the path of the drop-in that gives the user's Flood its port. Root's, out of their
 # home: systemd reads it as root

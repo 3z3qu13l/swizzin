@@ -7,6 +7,7 @@
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 
+assets=${flood_dir}/node_modules/flood/dist/assets
 nginx_app_conf /etc/nginx/apps/flood.conf "Flood" << EOF || exit 1
 location /flood/api {
   proxy_pass http://\$remote_user.flood;
@@ -22,7 +23,7 @@ location /flood {
 }
 
 location /flood/ {
-  alias /usr/lib/node_modules/flood/dist/assets/;
+  alias ${assets}/;
   try_files \$uri /flood/index.html;
   gzip on;
   gzip_vary on;

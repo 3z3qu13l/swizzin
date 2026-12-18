@@ -2,19 +2,6 @@
 # Flood for rtorrent installation script for swizzin
 # Author: liara
 
-_install() {
-    #shellcheck source=sources/functions/npm
-    . /etc/swizzin/sources/functions/npm
-    npm_install
-
-    echo_progress_start "Installing flood"
-    npm install --global flood >> "${log}" 2>&1 || {
-        echo_error "Flood failed to install, see ${log}"
-        exit 1
-    }
-    echo_progress_done "Flood installed"
-}
-
 _systemd() {
     cat > "$flood_unit" << EOF
 [Unit]
@@ -22,7 +9,7 @@ Description=Flood Web UI
 After=network.target
 
 [Service]
-ExecStart=/usr/bin/env flood -p \${FLOOD_PORT} -d /home/%i/.config/flood --allowedpath=/home/%i
+ExecStart=/usr/bin/node ${flood_js} -p \${FLOOD_PORT} -d /home/%i/.config/flood --allowedpath=/home/%i
 User=%i
 NoNewPrivileges=yes
 Restart=on-failure
@@ -71,7 +58,7 @@ if [[ -n $1 ]]; then
     exit 0
 fi
 
-_install
+flood_download_latest
 _systemd
 
 readarray -t users < <(_get_user_list)
