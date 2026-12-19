@@ -39,6 +39,10 @@ _process_apt_args() {
                 _apt_install_recommends=true
                 echo_log_only "APT will install recommends"
                 ;;
+            --replace)
+                # a package=version given replaces the installed one, a newer or held one included
+                _apt_replace=true
+                ;;
             --no-recommends)
                 _apt_install_recommends=false
                 echo_log_only "Info: APT will NOT install recommends" >> "$log"
@@ -63,6 +67,7 @@ _unset_apt_args() {
     unset _apt_remove_purge
     unset _apt_install_recommends
     unset _apt_only_upgrade
+    unset _apt_replace
     unset _apt_packages
     echo_log_only "Variables unset"
 }
@@ -279,11 +284,12 @@ apt_install() {
     _check_dpkg_lock
     _apt_check
     _apt_update
-    _apt_simulate install "${_apt_packages[@]}"
+    flags=()
+    [[ $_apt_replace == "true" ]] && flags+=(--allow-downgrades --allow-change-held-packages)
+    _apt_simulate install "${flags[@]}" "${_apt_packages[@]}"
 
     action_msg="installation"
     #Prepare flags for install
-    flags=()
     if [[ $_apt_install_recommends == "true" ]]; then
         flags+=(--install-recommends)
     elif [[ $_apt_install_recommends == "false" ]]; then
