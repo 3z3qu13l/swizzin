@@ -1,0 +1,48 @@
+name: pins-check
+# Weekly: the versions swizzin pins (acme.sh, fpm, Boost, the qBittorrent, rTorrent and Deluge build sources...)
+# compared with their newest upstream release. One open issue lists what is behind, with a comment each time that list
+# changes; it is closed once every pin is current
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  pins-check:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compare the pinned versions with upstream
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          findings=$(python3 .github/scripts/pins_check.py)
+          title="Pinned versions behind upstream"
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title $title" --json number,title \
+            --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)
+          if [[ -z $findings ]]; then
+            if [[ -n $number ]]; then
+              gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "Every pin matches its newest upstream release."
+            fi
+            exit 0
+          fi
+          body=$(printf '%s\n\n%s\n\n%s\n' \
+            'The weekly pins-check workflow found these pins behind upstream (CONTRIBUTING, "Updating pinned build sources"):' \
+            "$findings" \
+            "Last checked: $(date -u +%F).")
+          if [[ -z $number ]]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label chore --body "$body"
+            exit 0
+          fi
+          # on its own line, so a failed read stops the job; an edit in the web page stores CRLF
+          current=$(gh issue view "$number" --repo "$GITHUB_REPOSITORY" --json body --jq .body | tr -d '\r' | sed '$d')
+          if [[ $current != "$(sed '$d' <<< "$body")" ]]; then
+            # the list changed: a comment notifies, an edit alone does not
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$(printf 'The list changed:\n\n%s\n' "$findings")"
+          else
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          fi
