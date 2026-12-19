@@ -391,9 +391,9 @@ function _rutorrent_report_changes() {
 }
 
 # The first ruTorrent release that handles what rTorrent 0.16 changed, up to the 0.16 release swizzin builds: the
-# XML-RPC size limit 0.16.22 refuses, finished times, fast resume, retrackers, and the old command names that got past
-# the proxy's refusals on 0.16
-rutorrent_rtorrent016_min=5.3.24
+# XML-RPC size limit 0.16.22 refuses, finished times, fast resume, retrackers, the old command names that got past
+# the proxy's refusals on 0.16, and the load.*_edited commands 0.16.29 needs to resume edited torrents
+rutorrent_rtorrent016_min=5.3.27
 
 # rutorrent_too_old_for_016: true when ruTorrent is installed and its release is older than
 # $rutorrent_rtorrent016_min, or cannot be read

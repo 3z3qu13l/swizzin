@@ -82,17 +82,13 @@ function qbittorrent_version_info() {
     CXXFLAGS="-O3"
     case $QBITTORRENT_VERSION in
         5.1.*)
-            libtorrent_set_branch
-            libtorrent_minimum_version=1.2.20
+            libtorrent_set_branch qbittorrent
             stdcver="c++20"
             qt_minimum_version=6.5
             ;;
         5.2.* | 5.3.*)
-            libtorrent_set_branch
-            libtorrent_minimum_version=1.2.20
-            # qBittorrent 5.2/5.3 require libtorrent >= 2.0.10 on the 2.0 branch
-            # shellcheck disable=SC2154 # libtorrent_branch is set by libtorrent_set_branch (sources/functions/libtorrent)
-            if [[ $libtorrent_branch == RC_2_0 ]]; then libtorrent_minimum_version=2.0.10; fi
+            # qBittorrent 5.2/5.3 require libtorrent >= 2.0.10 on the 2.0 branch: the pinned release is newer
+            libtorrent_set_branch qbittorrent
             stdcver="c++20"
             qt_minimum_version=6.6 # Support for Qt 6.5 was dropped with 5.2 (see https://github.com/qbittorrent/qBittorrent/pull/22599)
             ;;
@@ -107,7 +103,7 @@ function qbittorrent_version_info() {
 function skip_libtorrent_qbittorrent() {
     if [[ -f /usr/local/lib/libtorrent-rasterbar.a ]]; then
         libtorrent_current_version=$(strings /usr/local/lib/libtorrent-rasterbar.a | grep -m1 -P 'libtorrent/\d+\.\d+\.\d+\.\d+' | cut -d/ -f2)
-        if dpkg --compare-versions "${libtorrent_current_version}" ge "${libtorrent_minimum_version}"; then
+        if libtorrent_is_pinned "$libtorrent_current_version"; then
             # a -march=native build crashes on another CPU: built again
             if dpkg -s libtorrent-rasterbar | grep -q "${stdcver}" && ! dpkg -s libtorrent-rasterbar | grep -q march=native &&
                 whiptail_skip_libtorrent_rasterbar; then
@@ -186,6 +182,7 @@ function build_libtorrent_qbittorrent() {
 
     # shellcheck disable=SC2154 # libtorrent_tmp is set by libtorrent_clone (sources/functions/libtorrent)
     cd "$libtorrent_tmp/libtorrent" || exit 1
+    # shellcheck disable=SC2154 # libtorrent_branch is set by libtorrent_set_branch (sources/functions/libtorrent)
     apply_root_patch "libtorrent-${libtorrent_branch}.patch" libtorrent
     VERSION=$(grep -oP "VERSION\ = \K\d\.\d\.\d+" Jamfile)
     apt_install cmake ninja-build

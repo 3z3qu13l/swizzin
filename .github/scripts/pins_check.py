@@ -13,6 +13,15 @@ from pathlib import Path
 
 Version = tuple[int, ...]
 
+# Pins held back on purpose, by finding name: what is newer is printed to the job's log, not to the issue, which
+# then closes. Each reason says what lifts the hold; issue #422 tracks them
+HELD = {
+    "Boost": "Boost 1.87 and later removed boost/asio/io_service.hpp, which libtorrent 1.2.20 (RC_1_2, the default "
+    "branch) includes: its builds fail until RC_1_2 goes or builds with another Boost",
+    "libtorrent-rasterbar": "2.1 links Boost's compiled charconv library, while swizzin uses Boost's headers only: "
+    "qBittorrent 5.3.1 and Deluge's binding fail to link against it",
+}
+
 
 def read(path: str) -> str:
     return Path(path).read_text(encoding="utf-8")
@@ -88,12 +97,18 @@ def newest(tags: list[str], pattern: str) -> str | None:
 def main() -> int:
     findings: list[str] = []
 
+    def add(name: str, line: str) -> None:
+        if name in HELD:
+            print(f"held: {line.removeprefix('- ')} ({HELD[name]})", file=sys.stderr)
+        else:
+            findings.append(line)
+
     def behind(name: str, have: str, latest: str | None, where: str, url: str) -> None:
         # a lookup that finds nothing, or no plain version, fails the job: read as "current", it would close the issue
         if latest is None or not re.fullmatch(r"\d+(\.\d+)+", latest):
             raise SystemExit(f"{name}: no upstream version found ({latest!r}): the check itself needs fixing")
         if ver(latest) > ver(have):
-            findings.append(f"- **{name}**: {have} pinned, [{latest}]({url}) available (`{where}`)")
+            add(name, f"- **{name}**: {have} pinned, [{latest}]({url}) available (`{where}`)")
 
     def series(name: str, pins: list[str], tags: list[str], pattern: str, url: str, where: str) -> None:
         """Each pinned series (major.minor) against its newest tag, and a newer series than the newest pinned."""
@@ -108,7 +123,7 @@ def main() -> int:
             behind(f"{name} {'.'.join(map(str, key))}", have, latest, where, url)
         top = newest(tags, pattern.replace("VERSION", r"(\d+\.\d+\.\d+)"))
         if top and ver(top)[:2] > max(groups):
-            findings.append(f"- **{name}**: a new series, [{top}]({url}), is not offered (`{where}`)")
+            add(name, f"- **{name}**: a new series, [{top}]({url}), is not offered (`{where}`)")
 
     qb = "sources/functions/qbittorrent"
     rt = "sources/functions/rtorrent"

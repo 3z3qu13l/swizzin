@@ -11,14 +11,14 @@ declare -gA rtorrent_sha256=(
     ["0.15.3"]=4d70e381f2dd0c93ceb1d07f0c4ff01dda76461635efa8047cec68642f0210d8
     ["0.15.5"]=ea38383f84ab6de25115febea6849315735c3a6d5f6bfc9d30ea9eff528c1db0
     ["0.15.7"]=d4ff490a5da0b829d544a4d2535588c0d60ae93c8b375031f581b901f51814ed
-    ["0.16.28"]=7d93cf88a75264b267bb66d576d311f6f3bf9af1da01fa645194ccc7e4a50190
+    ["0.16.30"]=fd5b26a0f5d6cadfbbd4f224c18a5c854e6537529717d0386bcf0292b8812680
 )
 declare -gA libtorrent_rakshasa_sha256=(
     ["0.15.1"]=27bdd00949ef0b43161002a475f5eeb777929ad96dddd6c9b2f76f14c9be3a69
     ["0.15.3"]=dd0e011dfe0c37b8a41cfc7a778cc92e52352f1091347ab98e63aa8a5c532dad
     ["0.15.5"]=e3c1728c3dba615424db0b7e6ade105a9c041d02b8f5c8443ada06e50d21ed46
     ["0.15.7"]=4958e49c7aa3f288bbd2e96e1aeb4eb523e1f30c7a47747090d62cba268838b9
-    ["0.16.28"]=2957ac68b8450fb78220b05ab17facfc1f6baa25d820182eeb4baa3db740cdc8
+    ["0.16.30"]=21df14231c433ad8c8191b9aab62f51072aa733ff9b47d8af17a2760a685eb38
 )
 
 function whiptail_rtorrent() {
@@ -28,7 +28,7 @@ function whiptail_rtorrent() {
         whiptail --title "rTorrent Install Advisory" --msgbox "We recommend the latest rTorrent version selection instead of repo (distro) releases. They will compile additional performance and stability improvements in 90s." 15 50
 
         function=$(whiptail --title "Choose an rTorrent version" --menu "All versions other than repo will be locally compiled from source" --ok-button "Continue" 14 50 5 \
-            0.16.28 "" \
+            0.16.30 "" \
             0.15.7 "" \
             0.15.5 "" \
             0.15.3 "" \
@@ -66,9 +66,9 @@ function set_rtorrent_version() {
             export libtorrentver='0.15.7'
             ;;
 
-        0.16.28)
-            export rtorrentver='0.16.28'
-            export libtorrentver='0.16.28'
+        0.16.30)
+            export rtorrentver='0.16.30'
+            export libtorrentver='0.16.30'
             ;;
 
         Repo)
