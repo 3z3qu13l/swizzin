@@ -384,3 +384,12 @@ fpm, which packages what the rTorrent, libtorrent, Deluge and qBittorrent builds
 Always change `fpm_version` with the list: a server reinstalls fpm at its next build only when `/opt/fpm/.swizzin-version` differs from `fpm_version`, so a list changed alone never reaches the servers that already have fpm.
 
 Test on a VM: a build that runs fpm (`RTORRENT_VERSION=<version> box install rtorrent`, compiled), then `cat /opt/fpm/.swizzin-version` shows X.Y.Z, `/opt/fpm` is root's, and a second build does not install fpm again.
+
+## Updating acme.sh
+acme.sh, which `box install letsencrypt` installs in `/root/.acme.sh` and root runs at every renewal, is pinned for the same reason. To move to a new release (X.Y.Z below, a tag of `acmesh-official/acme.sh`):
+
+- Take the sha256 of its archive: `curl -fsSL https://github.com/acmesh-official/acme.sh/archive/refs/tags/X.Y.Z.tar.gz | sha256sum`.
+- In `sources/functions/letsencrypt`: `le_acme_version=X.Y.Z` and `le_acme_sha256=<that sum>`.
+- Update the changelog.
+
+A server keeps the acme.sh it has: `box install letsencrypt` installs the pinned one only where acme.sh is missing, or when it cannot set Let's Encrypt as its certificate authority. Test on a VM: `box install letsencrypt` on a server without `/root/.acme.sh` (a fake domain stops after the acme.sh step), then `/root/.acme.sh/acme.sh --version` shows X.Y.Z, `/root/.acme.sh/dnsapi/dns_cf.sh` exists and `crontab -l` has its `acme.sh --cron` line; with a real domain, `box test letsencrypt` passes.

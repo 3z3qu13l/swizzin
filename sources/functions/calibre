@@ -1,5 +1,5 @@
 #!/bin/bash
-# Calibre: the library path calibre, calibrecs and calibreweb share, and calibre's own installer
+# Calibre: the library path calibre, calibrecs and calibreweb share, and calibre's checked install from its GitHub release
 
 # calibre_library_path <master>: sets CALIBRE_LIBRARY_PATH to the one given in the environment, else the recorded one,
 # else the master's ~/Calibre Library, and records it (swizdb calibre/library_path)
@@ -13,14 +13,42 @@ function calibre_library_path() {
     swizdb set calibre/library_path "$CALIBRE_LIBRARY_PATH"
 }
 
-# calibre_run_installer: downloads calibre's installer and runs it, which installs or upgrades calibre in /opt/calibre
-# (amd64 only). Output to $log; false when either step fails
+# calibre_run_installer: installs or upgrades calibre in /opt/calibre (amd64 only) from its latest GitHub release,
+# checked against the sha256 GitHub gives for it, then runs its calibre_postinstall (the /usr/bin links), as calibre's
+# own installer does. The installed calibre stays when the new one does not run here: calibre 9.20 and later need
+# glibc 2.38. Output to $log; false when a step fails
 function calibre_run_installer() {
-    local installer
-    # a fixed /tmp file a local user made first is kept when wget cannot write it, and root would run it
-    installer=$(mktemp) || return 1
-    tmp_cleanup_add "$installer"
+    local url tmp new=/opt/calibre.new old=/opt/calibre.old
+    url=$(github_release_asset kovidgoyal/calibre '/calibre-[0-9][0-9.]*-x86_64\.txz$') || {
+        echo_log_only "No x86_64 archive in calibre's latest GitHub release (GitHub's API unreachable or rate-limited?)"
+        return 1
+    }
+    tmp=$(mktemp -d) || return 1
+    tmp_cleanup_add "$tmp"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    wget --timeout=30 --tries=3 https://download.calibre-ebook.com/linux-installer.sh -O "$installer" >> "$log" 2>&1 &&
-        bash "$installer" install_dir=/opt >> "$log" 2>&1
+    curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp/calibre.txz" "$url" >> "$log" 2>&1 &&
+        release_digest_ok "$tmp/calibre.txz" "$url" || return 1
+    rm -rf "$new" "$old"
+    mkdir -m 755 "$new" || return 1
+    # an interrupted run leaves no 600 MB copy behind; nothing to delete once it is /opt/calibre
+    tmp_cleanup_add "$new"
+    if ! tar -xJf "$tmp/calibre.txz" -C "$new" --no-same-owner >> "$log" 2>&1; then
+        rm -rf "$new"
+        return 1
+    fi
+    if ! "$new/calibredb" --version >> "$log" 2>&1; then
+        rm -rf "$new"
+        echo_warn "calibre ${url##*/} does not run on this server: calibre 9.20 and later need glibc 2.38 (see $log)"
+        return 1
+    fi
+    if [[ -e /opt/calibre ]] && ! mv /opt/calibre "$old"; then
+        rm -rf "$new"
+        return 1
+    fi
+    if ! mv "$new" /opt/calibre || ! /opt/calibre/calibre_postinstall >> "$log" 2>&1; then
+        rm -rf /opt/calibre "$new"
+        [[ ! -e $old ]] || mv "$old" /opt/calibre
+        return 1
+    fi
+    rm -rf "$old"
 }
