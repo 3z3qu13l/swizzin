@@ -23,9 +23,21 @@ whiptail_qbittorrent
 
 case ${QBITTORRENT_VERSION} in
     [Rr][Ee][Pp][Oo])
-        apt_remove --purge qbittorrent-nox
+        # in place, over a build swizzin made too (a newer version): removed first, a failed install would leave no
+        # qBittorrent for the users' next restart
+        # shellcheck disable=SC2119 # its arguments are optional, none needed here
+        apt_update
+        # the version apt picks by its priorities: a build swizzin made is only in dpkg's status, priority 100
+        repo_version=$(LC_ALL=C apt-cache policy qbittorrent-nox | awk '/Candidate:/ {print $2}')
+        if [[ -z $repo_version || $repo_version == "(none)" ]]; then
+            echo_error "The distribution offers no qbittorrent-nox, the installed one stays"
+            exit 1
+        fi
+        # apt_install exits on a failure, before anything was removed
+        apt_install --replace "qbittorrent-nox=${repo_version}"
+        # a build was held, so that apt never replaced it: the distribution's follows apt upgrade
+        apt-mark unhold qbittorrent-nox >> "$log" 2>&1
         check_shared_libtorrent_rasterbar qbittorrent
-        apt_install qbittorrent-nox
         ;;
     *)
         qbittorrent_version_info

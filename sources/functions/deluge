@@ -117,7 +117,8 @@ function build_libtorrent_deluge() {
     cd /tmp || exit 1
     rm -rf "$libtorrent_tmp"
     echo_log_only "Checking python bindings for libtorrent"
-    dpkg -r python3-libtorrent >> "${log}" 2>&1
+    # dpkg -i replaces the installed binding, and keeps it when the new one fails: removed first, a failure would
+    # leave Deluge unable to start again
     dpkg -i "/root/dist/${python}-libtorrent_${VERSION}.deb" >> "${log}" 2>&1 || {
         echo_error "Libtorrent python binding could not be installed. Setup will not proceed"
         exit 1
@@ -155,10 +156,20 @@ function build_deluge() {
     }
     # only once the package is built: the installed Deluge keeps running if the build fails
     cleanup_deluge
-    dpkg -i "/root/dist/deluge-common_${VERSION}.deb" >> "${log}" 2>&1 || {
-        echo_error "Deluge could not be installed, check $log"
+    if ! dpkg -i "/root/dist/deluge-common_${VERSION}.deb" >> "${log}" 2>&1; then
+        # the distribution's packages it removed go back, or Deluge would not start again
+        # needs the EXIT trap tmp_exec set: one set inside the subshell would delete the build folder on its way out
+        if ((${#deluge_removed[@]})) && (apt_install_masked deluged deluge-web -- "${deluge_removed[@]}"); then
+            deluge_disable_system_units
+            echo_error "Deluge could not be installed, the distribution's Deluge was put back: check $log"
+        else
+            systemctl unmask -q deluged.service deluge-web.service >> "$log" 2>&1
+            # what apt installed before it failed would start on 0.0.0.0:8112 with Deluge's default password
+            deluge_disable_system_units
+            echo_error "Deluge could not be installed, check $log"
+        fi
         exit 1
-    }
+    fi
     cd /tmp || exit 1
     rm -rf "$deluge_tmp"
     apt-mark hold deluge-common >> "${log}" 2>&1
@@ -166,20 +177,56 @@ function build_deluge() {
     echo_progress_done "Deluge installed"
 }
 
+# apt_install_deluge: installs the distribution's Deluge, or upgrades it in place. A build swizzin made ships the
+# same files, so it is removed first; its packages are kept aside and put back when the distribution's cannot be
+# installed, else Deluge would not start again. Exits on a failure
 function apt_install_deluge() {
-    cleanup=(python3-libtorrent)
-    for a in "${cleanup[@]}"; do
-        if dpkg -l | grep "$a" | grep swizzin > /dev/null 2>&1; then
-            echo_info "Removing conflicting package: $a."
-            dpkg -r "$a" > /dev/null 2>&1
-        fi
-    done
-    if [[ -f /install/.deluge.lock ]]; then
-        apt_remove --purge '^deluge.*'
+    local p v keep others=() built=() pkgs=(deluged deluge-web deluge-console)
+    # a build is swizzin's deluge-common; swizzin's binding alone, under the distribution's Deluge (a switch to a build
+    # that failed), stays: the distribution's packages accept it
+    if dpkg -s deluge-common 2> /dev/null | grep -q swizzin; then
+        for p in python3-libtorrent deluge-common; do
+            if dpkg -s "$p" 2> /dev/null | grep -q swizzin; then built+=("$p"); fi
+        done
     fi
-
-    # the packages would start their own instance with Deluge's default password
-    apt_install_masked deluged deluge-web -- deluged deluge-web deluge-console
+    if ((${#built[@]} == 0)); then
+        # the packages would start their own instance with Deluge's default password. The missing ones are installed
+        # (a run that stopped halfway), then the installed ones upgraded in place
+        apt_install_masked deluged deluge-web -- "${pkgs[@]}"
+        apt_install_masked deluged deluge-web -- --only-upgrade "${pkgs[@]}"
+    else
+        keep=$(mktemp -d) || exit 1
+        tmp_cleanup_add "$keep"
+        for p in "${built[@]}"; do
+            v=$(dpkg-query -W -f='${Version}' "$p")
+            if ! cp "/root/dist/${p}_${v}.deb" "$keep/" >> "$log" 2>&1; then
+                echo_error "No copy of ${p} ${v} in /root/dist to put it back if the distribution's Deluge failed to install: nothing was changed. Build Deluge again (DELUGE_VERSION=2.2.x box upgrade deluge), then switch"
+                exit 1
+            fi
+        done
+        mapfile -t others < <(apt_dependants "${built[@]}")
+        if ((${#others[@]})); then
+            echo_error "Removing ${built[*]} would also remove ${others[*]}: nothing was changed"
+            exit 1
+        fi
+        echo_info "Removing the Deluge swizzin built: ${built[*]}"
+        apt_remove --purge "${built[@]}"
+        # in a subshell: apt_install exits on a failure, and the build must go back first. It needs the EXIT trap
+        # tmp_cleanup_add set above: one set inside the subshell would delete $keep on its way out
+        if ! (apt_install_masked deluged deluge-web -- "${pkgs[@]}"); then
+            # what apt installed before it failed ships the build's files: it goes, and its units are not left on
+            cleanup_deluge
+            systemctl unmask -q deluged.service deluge-web.service >> "$log" 2>&1
+            deluge_disable_system_units
+            if dpkg -i "$keep"/*.deb >> "$log" 2>&1; then
+                apt-mark hold deluge-common >> "$log" 2>&1
+                echo_error "The distribution's Deluge could not be installed, the previous one was put back: check $log"
+            else
+                echo_error "The distribution's Deluge could not be installed, nor the previous one put back: run box upgrade deluge again (see $log)"
+            fi
+            exit 1
+        fi
+    fi
     deluge_disable_system_units
     update-rc.d deluged remove
     rm -f /etc/init.d/deluged
@@ -557,14 +604,16 @@ DW
     fi
 }
 
-# Removes the distribution's Deluge packages, whose files the swizzin deluge-common replaces. deluge-common
-# itself is left for dpkg -i to replace, which puts the previous one back if it fails
+# Removes the distribution's Deluge packages, whose files the swizzin deluge-common replaces, and lists them in
+# deluge_removed for build_deluge to put back if its package fails. deluge-common itself is left for dpkg -i to
+# replace, which puts the previous one back if it fails
 function cleanup_deluge() {
+    local p
+    deluge_removed=()
     echo_progress_start "Performing cleanup"
-    toclean=(deluge-web deluged deluge-console)
-    for p in "${toclean[@]}"; do
-        if dpkg -l | grep "$p" > /dev/null 2>&1; then
-            dpkg -r "$p" > /dev/null 2>&1
+    for p in deluge-web deluged deluge-console; do
+        if check_installed "$p" && dpkg -r "$p" >> "$log" 2>&1; then
+            deluge_removed+=("$p")
         fi
     done
     echo_progress_done

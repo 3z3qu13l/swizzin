@@ -390,6 +390,22 @@ function _rutorrent_report_changes() {
     fi
 }
 
+# The first ruTorrent release that handles what rTorrent 0.16 changed, up to the 0.16 release swizzin builds: the
+# XML-RPC size limit 0.16.22 refuses, finished times, fast resume, retrackers, and the old command names that got past
+# the proxy's refusals on 0.16
+rutorrent_rtorrent016_min=5.3.24
+
+# rutorrent_too_old_for_016: true when ruTorrent is installed and its release is older than
+# $rutorrent_rtorrent016_min, or cannot be read
+function rutorrent_too_old_for_016() {
+    local tag
+    [[ -f /install/.rutorrent.lock ]] || return 1
+    # root git only reads ruTorrent's clone once it is root's
+    if rutorrent_perms_needed; then rutorrent_perms; fi
+    tag=$(rutorrent_git describe --tags --abbrev=0 2> /dev/null)
+    [[ -z $tag ]] || dpkg --compare-versions "${tag#v}" lt "$rutorrent_rtorrent016_min"
+}
+
 # git as root on ruTorrent's own clone only: never a repository found another way, such as a bare one
 # www-data could have planted in /srv/rutorrent while it owned it
 function rutorrent_git() {

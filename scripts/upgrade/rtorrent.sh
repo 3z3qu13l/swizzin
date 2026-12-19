@@ -12,7 +12,20 @@ export DEBIAN_FRONTEND=noninteractive
 
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
+#shellcheck source=sources/functions/rutorrent
+. /etc/swizzin/sources/functions/rutorrent
 whiptail_rtorrent
+
+# ruTorrent first: one too old for rTorrent 0.16 would run against it, with settings and plugins failing
+target=$rtorrentver
+[[ $target == repo ]] && target=$(get_candidate_version rtorrent)
+if [[ -n $target ]] && dpkg --compare-versions "$target" ge 0.16 && rutorrent_too_old_for_016; then
+    echo_info "Upgrading ruTorrent first: rTorrent ${target} needs ruTorrent ${rutorrent_rtorrent016_min} or newer"
+    if ! bash /etc/swizzin/scripts/upgrade/rutorrent.sh || rutorrent_too_old_for_016; then
+        echo_error "ruTorrent could not be upgraded to ${rutorrent_rtorrent016_min} or newer, so rTorrent stays as it is: fix that (box upgrade rutorrent), then run box upgrade rtorrent again"
+        exit 1
+    fi
+fi
 
 readarray -t users < <(_get_user_list)
 
@@ -87,14 +100,9 @@ done
 
 if rtorrent_installed_atleast 0.16; then
     echo_warn "rTorrent 0.16 renamed some commands. swizzin converted its own settings in each .rtorrent.rc, check any line you added yourself if rTorrent does not start."
-    # ruTorrent handles the 0.16 commands from v5.3.9
-    # root git only reads ruTorrent's clone once it is root's
-    #shellcheck source=sources/functions/rutorrent
-    . /etc/swizzin/sources/functions/rutorrent
-    if rutorrent_perms_needed; then rutorrent_perms; fi
-    rutorrent_tag=$(rutorrent_git describe --tags 2> /dev/null)
-    if [[ -n $rutorrent_tag ]] && dpkg --compare-versions "${rutorrent_tag#v}" lt 5.3.9; then
-        echo_warn "ruTorrent ${rutorrent_tag} does not support rTorrent 0.16 (settings and some plugins will fail). Run box upgrade rutorrent to get the latest version."
+    # a repo rTorrent that turned out 0.16 after all: ruTorrent was checked against the candidate version
+    if rutorrent_too_old_for_016; then
+        echo_warn "ruTorrent is older than ${rutorrent_rtorrent016_min}, which rTorrent 0.16 needs (settings and some plugins will fail). Run box upgrade rutorrent to get the latest version."
     fi
 fi
 
