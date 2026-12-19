@@ -364,7 +364,7 @@ The qBittorrent version menu is a fixed list on purpose: each minor version gets
 
 - `whiptail_qbittorrent`: a `latestv54` line, its menu entry after `Repo` (raise the menu's list height with it) and its `case` branch.
 - `qbittorrent_sha256`: the release built for it with the sha256 of its source archive (see "Updating pinned build sources"); `latest` is the newest there.
-- `qbittorrent_version_info`: a `case` branch with the version's `libtorrent_minimum_version` (for each libtorrent branch, `RC_1_2` and `RC_2_0`), `stdcver` and `qt_minimum_version`, read from the release's own build requirements.
+- `qbittorrent_version_info`: a `case` branch with the version's `stdcver` and `qt_minimum_version`, read from the release's own build requirements; check that the pinned libtorrent releases (`libtorrent_tag`, `RC_1_2` and `RC_2_0`) meet its minimum libtorrent version, or move them.
 - What the new version changes for swizzin: a setting moved or renamed in `qBittorrent.conf` (as 5.3 moved the WebUI keys: `qbittorrent_webui_setting`, `qbittorrent_webui_before_53`, called by the upgrade on a downgrade), the login answers `scripts/tests/qbittorrent.sh` reads, and the authentication `scripts/nginx/qbittorrent.sh` relies on.
 
 Dropping the oldest version removes its menu entry, its `case` branch and the code only it used. Update the README ("Versions"), the changelog, and the qbittorrent row of `docs/test-matrix.md` when its notes change.
