@@ -2,7 +2,8 @@
 # Owner-only local ports: an nftables table, inet swizzin_local. Only the owner of a web interface other local accounts
 # could reach on this server (the users' clients, Seerr, jfa-go), nginx and root connect to its port; only the account
 # of an app nginx hands requests to answers on its local port. No other account logs in there, or takes the port while
-# the app restarts to receive the logins sent through nginx
+# the app restarts to receive the logins sent through nginx. Emby, which listens on every address, is reached on its
+# port behind nginx from this server only
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
@@ -66,29 +67,33 @@ function _local_guard_service_uid() {
     [[ -n $users && $users != *$'\n'* ]] && id -u "$users" 2> /dev/null
 }
 
-# _local_guard_nginx_apps: prints "<port> <uid> <app> answer system" for each local TCP port nginx hands requests to
-# (proxy_pass, an upstream's server, in /etc/nginx/apps, sites-enabled and conf.d), the users' upstreams left to their own
-# rules, from 1024 up. <uid> is the account of the app's service (_local_guard_service_uid, its units from the file's
-# name); a port without one is left out
+# _local_guard_nginx_apps: prints "<port> <uid> <app> <answer|loopback> system" for each local TCP port nginx hands
+# requests to (proxy_pass, an upstream's server, in /etc/nginx/apps, sites-enabled and conf.d), the users' upstreams left
+# to their own rules, from 1024 up. <uid> is the account of the app's service (_local_guard_service_uid, its units from
+# the file's name); a port without one is left out. loopback: Emby's, which other machines then no longer reach
 function _local_guard_nginx_apps() {
-    local conf app p uid units
+    local conf app p uid units mode
     for conf in /etc/nginx/apps/*.conf /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
         [[ -f $conf && $conf != /etc/nginx/conf.d/swizzin-*.*.conf ]] || continue
         app=${conf##*/}
         app=${app%.conf}
         mapfile -t units < <(app_units "$app")
+        mode=answer
+        # Emby has no setting to listen on 127.0.0.1 only: its port would bypass nginx's HTTPS, in plain HTTP
+        [[ $app == emby ]] && mode=loopback
         while read -r p <&3; do
             { _valid_port "$p" && ((10#$p >= 1024)); } || continue
             uid=$(_local_guard_service_uid "$((10#$p))" "${units[@]}") || continue
-            echo "$((10#$p)) $uid $app answer system"
+            echo "$((10#$p)) $uid $app $mode system"
         done 3< <(grep -E '^\s*(proxy_pass|server|uwsgi_pass|fastcgi_pass|grpc_pass)\s' "$conf" |
             grep -oE '(127\.0\.0\.1|localhost|\[::1\]):[0-9]+' | grep -oE '[0-9]+$' | sort -u)
     done
 }
 
-# _local_guard_entries [<app>...]: prints "<port> <owner> <app> <guard|answer> <user|system> [<account>...]" for each port
-# of the apps installed, running, or being installed (<app>), and of _local_guard_nginx_apps. guard: only <owner>
-# answers on it, only <owner>, root, www-data and the <account>s connect to it. answer: only <owner> answers on it.
+# _local_guard_entries [<app>...]: prints "<port> <owner> <app> <guard|answer|loopback> <user|system> [<account>...]" for
+# each port of the apps installed, running, or being installed (<app>), and of _local_guard_nginx_apps. guard: only
+# <owner> answers on it, only <owner>, root, www-data and the <account>s connect to it. answer: only <owner> answers on
+# it. loopback: answer, and only this server connects to it.
 # user: the port comes from a file of <owner>, system: from root's or the master's. A subshell: the app helpers it
 # sources stay out of the caller
 function _local_guard_entries() (
@@ -128,8 +133,8 @@ function _local_guard_entries() (
 # than the users' upstreams or the register of port (another app) claims it. A port the users' upstreams name (root's
 # files) is its upstream's user's only. Else, claimed by several users, it is kept for the one whose account listens on
 # it, skipped for all when none does; claimed by one, it is kept when the register gives it to that app (a squatter
-# listening there changes nothing), skipped when another account listens on it. An answer entry on a port that already
-# has a rule is dropped (the entries come guard ones first)
+# listening there changes nothing), skipped when another account listens on it. An answer or loopback entry on a port
+# that already has a rule is dropped (the entries come guard ones first)
 function _local_guard_checked() {
     local entries port owner app mode src rest uid listener conf user keep
     local -A system=() owners=() nginx=() upstream=() kept=()
@@ -156,7 +161,7 @@ function _local_guard_checked() {
     done
     while read -r port owner app mode src rest; do
         [[ -n $port ]] || continue
-        [[ $mode == answer && -n ${kept[$port]} ]] && continue
+        [[ $mode != guard && -n ${kept[$port]} ]] && continue
         if [[ $src == user ]]; then
             uid=$(id -u "$owner" 2> /dev/null) || continue
             listener=$(ss -Hltne "sport = :$port" 2> /dev/null | grep -oP 'uid:\K[0-9]+' | sort -u)
@@ -195,7 +200,7 @@ function local_guard_user_ports() {
 # change of the ports or users. Warns, and returns 1, when the rules cannot be loaded: other local accounts reach
 # these ports then
 function local_guard_update() {
-    local entries port owner app mode src accounts account uid uids www tmp nft
+    local entries port owner app mode src accounts account uid uids www tmp nft loopback=()
     entries=$(_local_guard_entries "$@" | _local_guard_checked)
     if [[ -z $entries ]]; then
         _local_guard_off
@@ -236,8 +241,15 @@ function local_guard_update() {
             # an account that took the port while the app restarted would get the logins nginx passes on
             echo "        oifname \"lo\" tcp flags & (syn | ack) == syn | ack tcp sport ${port} meta skuid { $(printf '%s\n' 0 "$uid" | sort -nu | paste -sd, | sed 's/,/, /g') } accept"
             echo "        oifname \"lo\" tcp flags & (syn | ack) == syn | ack tcp sport ${port} drop"
+            [[ $mode == loopback ]] && loopback+=("$port")
         done <<< "$entries"
         echo "    }"
+        if ((${#loopback[@]})); then
+            echo "    chain input {"
+            echo "        type filter hook input priority filter; policy accept;"
+            echo "        iifname != \"lo\" tcp dport { $(printf '%s\n' "${loopback[@]}" | paste -sd, | sed 's/,/, /g') } reject with tcp reset"
+            echo "    }"
+        fi
         echo "}"
     } > "$tmp"
     if ! "$nft" -c -f "$tmp" >> "$log" 2>&1; then
@@ -248,7 +260,7 @@ function local_guard_update() {
     mv -f "$tmp" "$local_guard_file"
     _local_guard_unit_write "$nft"
     if ! systemctl restart swizzin-local-guard >> "$log" 2>&1; then
-        echo_warn "Could not load ${local_guard_file} (journalctl -u swizzin-local-guard): every local account reaches the users' web interfaces on 127.0.0.1"
+        echo_warn "Could not load ${local_guard_file} (journalctl -u swizzin-local-guard): every local account reaches the users' web interfaces on 127.0.0.1, and other machines Emby's own port"
         return 1
     fi
 }
@@ -261,7 +273,7 @@ function _local_guard_unit_write() {
     unit=$(
         cat << UNIT
 [Unit]
-Description=swizzin: only their owner, nginx and root reach the local ports of the users' web interfaces
+Description=swizzin: only their owner, nginx and root reach the local ports of the users' web interfaces; only this server reaches Emby's
 DefaultDependencies=no
 Wants=network-pre.target
 Before=network-pre.target shutdown.target

@@ -79,4 +79,9 @@ nginx -t > /dev/null 2>&1 || {
 apt_install --only-upgrade nginx
 
 systemctl reload nginx
+# the rules of the local ports the configs now name, Emby's closed to other machines
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
+# shellcheck disable=SC2119 # its arguments are optional, none needed here
+local_guard_update
 echo_success "nginx upgraded, its configs written again"
