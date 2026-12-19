@@ -4,6 +4,23 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
+# The sha256 of the GitHub source archives of each version the menu offers: root builds and installs them
+# (CONTRIBUTING, "Updating pinned build sources")
+declare -gA rtorrent_sha256=(
+    ["0.15.1"]=13a179a6d817951055ebc12d7335ae2a5500ce6939c0bfcfb8cd54174eaf73e7
+    ["0.15.3"]=4d70e381f2dd0c93ceb1d07f0c4ff01dda76461635efa8047cec68642f0210d8
+    ["0.15.5"]=ea38383f84ab6de25115febea6849315735c3a6d5f6bfc9d30ea9eff528c1db0
+    ["0.15.7"]=d4ff490a5da0b829d544a4d2535588c0d60ae93c8b375031f581b901f51814ed
+    ["0.16.28"]=7d93cf88a75264b267bb66d576d311f6f3bf9af1da01fa645194ccc7e4a50190
+)
+declare -gA libtorrent_rakshasa_sha256=(
+    ["0.15.1"]=27bdd00949ef0b43161002a475f5eeb777929ad96dddd6c9b2f76f14c9be3a69
+    ["0.15.3"]=dd0e011dfe0c37b8a41cfc7a778cc92e52352f1091347ab98e63aa8a5c532dad
+    ["0.15.5"]=e3c1728c3dba615424db0b7e6ade105a9c041d02b8f5c8443ada06e50d21ed46
+    ["0.15.7"]=4958e49c7aa3f288bbd2e96e1aeb4eb523e1f30c7a47747090d62cba268838b9
+    ["0.16.28"]=2957ac68b8450fb78220b05ab17facfc1f6baa25d820182eeb4baa3db740cdc8
+)
+
 function whiptail_rtorrent() {
     if [[ -z $rtorrentver ]] && [[ -z $RTORRENT_VERSION ]]; then
         repov=$(get_candidate_version rtorrent)
@@ -227,8 +244,9 @@ function download_libtorrent_rakshasa() {
     }
     tmp_cleanup_add "$libtorrent_tmp"
     { curl -sfL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "${libtorrentloc}" -o "$libtorrent_tmp/libtorrent.tar.gz" &&
+        sha256sum -c --status <<< "${libtorrent_rakshasa_sha256[$libtorrentver]:-none}  $libtorrent_tmp/libtorrent.tar.gz" &&
         tar -xf "$libtorrent_tmp/libtorrent.tar.gz" -C "$libtorrent_tmp/src" --strip-components=1 --no-same-owner >> "$log" 2>&1; } || {
-        echo_error "Could not download libtorrent ${libtorrentver}"
+        echo_error "Could not download libtorrent ${libtorrentver}, or it does not match its sha256"
         exit 1
     }
     cd "$libtorrent_tmp/src" || exit 1
@@ -278,8 +296,9 @@ function download_rtorrent() {
     }
     tmp_cleanup_add "$rtorrent_tmp"
     { curl -sfL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "${rtorrentloc}" -o "$rtorrent_tmp/rtorrent.tar.gz" &&
+        sha256sum -c --status <<< "${rtorrent_sha256[$rtorrentver]:-none}  $rtorrent_tmp/rtorrent.tar.gz" &&
         tar -xzf "$rtorrent_tmp/rtorrent.tar.gz" -C "$rtorrent_tmp/src" --strip-components=1 --no-same-owner >> "$log" 2>&1; } || {
-        echo_error "Could not download rtorrent ${rtorrentver}"
+        echo_error "Could not download rtorrent ${rtorrentver}, or it does not match its sha256"
         exit 1
     }
     cd "$rtorrent_tmp/src" || exit 1

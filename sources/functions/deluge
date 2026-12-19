@@ -1,6 +1,11 @@
 #!/bin/bash
 # Deluge: version menu, libtorrent and Deluge builds or apt packages, its services, web UI and per-user config
 
+# The Deluge release built, and its commit: root builds and installs it, so a moved tag is refused, and a new release
+# reaches a server only once it is changed here (CONTRIBUTING, "Updating pinned build sources")
+deluge_tag=deluge-2.2.0
+deluge_commit=e9777eaabc8698473a05d8c02624f462bdc5af61
+
 function whiptail_deluge() {
     echo_progress_start "Choosing Deluge versions"
     if [[ -z $DELUGE_VERSION ]]; then
@@ -34,7 +39,7 @@ function deluge_version_info() {
             pythonver=python3
             pythonmajor=$(get_candidate_version python3 | cut -d. -f1-2)
             python=python3
-            deluge_git_branch="$(timeout 60 git ls-remote -q -t --refs https://github.com/deluge-torrent/deluge.git | awk '{sub("refs/tags/", ""); print $2 }' | awk '!/^$/' | sort -rV | grep "deluge-2.2." | grep -v "dev" | grep -v "post" | head -n 1)"
+            deluge_git_branch=$deluge_tag
             ;;
         *)
             echo_error "Deluge ${DELUGE_VERSION} is not supported: choose 2.2.x or repo. Setup will not proceed."
@@ -136,6 +141,10 @@ function build_deluge() {
         echo_error "Cloning Deluge from GitHub failed. Setup will now exit."
         exit 1
     }
+    if [[ $(git -C "$deluge_tmp/deluge" rev-parse HEAD) != "$deluge_commit" ]]; then
+        echo_error "Deluge ${deluge_git_branch} is not the pinned commit ${deluge_commit}: its tag moved. Setup will not proceed"
+        exit 1
+    fi
     cd "$deluge_tmp/deluge" || exit 1
     VERSION=$(git describe | cut -d- -f2)
     sed -i 's/-dev//g' setup.cfg
@@ -249,11 +258,19 @@ function dweb_check() {
 function ltconfig() {
     dver=$(deluged -v | grep deluged | grep -oP '\d+\.\d+\.\d+')
     ltcver=2.0.0
+    local ltcsum=c286427e0077c84b83b0ba88b964067e247c905eb1b94c0e982d382fa6f3ae09
     # as the user: root must not follow links planted in the user's config
     local plugins="/home/${u}/.config/deluge/plugins" ltconf="/home/${u}/.config/deluge/ltconfig.conf" new
     _as_user "$u" mkdir -p "$plugins"
     if [[ ! -f $plugins/ltConfig-${ltcver}.egg ]]; then
-        _as_user "$u" wget -q --timeout=30 --tries=3 -P "$plugins" "https://github.com/ratanakvlun/deluge-ltconfig/releases/download/v${ltcver}/ltConfig-${ltcver}.egg"
+        # its release gives no digest: Deluge loads it, so it goes in only with the sha256 known here
+        _as_user "$u" wget -q --timeout=30 --tries=3 -O "$plugins/ltConfig-${ltcver}.egg.part" "https://github.com/ratanakvlun/deluge-ltconfig/releases/download/v${ltcver}/ltConfig-${ltcver}.egg"
+        if _as_user "$u" sha256sum -c --status <<< "${ltcsum}  $plugins/ltConfig-${ltcver}.egg.part"; then
+            _as_user "$u" mv -f "$plugins/ltConfig-${ltcver}.egg.part" "$plugins/ltConfig-${ltcver}.egg"
+        else
+            _as_user "$u" rm -f "$plugins/ltConfig-${ltcver}.egg.part"
+            echo_warn "The ltConfig ${ltcver} plugin of ${u} could not be downloaded, or does not match its sha256: Deluge runs without it"
+        fi
     fi
     if _as_user "$u" grep -q user_agent "$ltconf" > /dev/null 2>&1; then
         new=$(_as_user "$u" sed "s/Deluge[^\"]*/Deluge ${dver}/g" "$ltconf") &&

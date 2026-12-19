@@ -16,6 +16,7 @@ swizzin runs as root on servers shared by several users. These rules come from b
 - An app account has its own group, never `nogroup` (other services share it). Create the group when an older account lacks it, before writing a unit that names it.
 - sudo rules run as `(root)` only, for fixed commands, with a wildcard only on the argument that varies, and go through `_write_user_sudoers` (a draft checked by visudo).
 - A path swizzin builds from a user's name (in /etc, /run, /var) carries a swizzin- prefix, or the name is refused when that path already exists.
+- Keys of an associative array written in the code are quoted (`["debian-bookworm-amd64"]=`): shfmt rewrites an unquoted `[a-b]` as the subtraction `[a - b]`, and every lookup then silently finds nothing.
 - Text that comes from a user or a file is printed with `%s`, never as a printf format or through `echo -e`: escape sequences would reach root's terminal.
 
 ## Shared state and races
