@@ -162,7 +162,10 @@ apt_install socat
 
 if [[ ! -f /root/.acme.sh/acme.sh ]]; then
     echo_progress_start "Installing ACME script"
-    curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 https://get.acme.sh | sh >> "$log" 2>&1
+    le_acme_install || {
+        echo_error "Could not download, check (sha256) or install acme.sh ${le_acme_version}, see $log"
+        exit 1
+    }
     echo_progress_done
 fi
 
@@ -170,16 +173,16 @@ mkdir -p "/etc/nginx/ssl/${hostname}"
 chmod 700 /etc/nginx/ssl
 
 /root/.acme.sh/acme.sh --set-default-ca --server letsencrypt >> "$log" 2>&1 || {
-    echo_warn "Could not set default certificate authority to Let's Encrypt. Upgrading acme.sh to retry."
-    /root/.acme.sh/acme.sh --upgrade >> "$log" 2>&1 || {
-        echo_error "Could not upgrade acme.sh."
+    echo_warn "Could not set default certificate authority to Let's Encrypt. Installing acme.sh ${le_acme_version} to retry."
+    le_acme_install || {
+        echo_error "Could not download, check (sha256) or install acme.sh ${le_acme_version}, see $log"
         exit 1
     }
     /root/.acme.sh/acme.sh --set-default-ca --server letsencrypt >> "$log" 2>&1 || {
         echo_error "Could not set default certificate authority to Let's Encrypt"
         exit 1
     }
-    echo_info "acme.sh has been upgraded successfully."
+    echo_info "acme.sh ${le_acme_version} installed"
 }
 
 if [[ $main == yes ]]; then

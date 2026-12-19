@@ -1,5 +1,31 @@
 #!/bin/bash
-# Let's Encrypt helpers: certificate check, Cloudflare API calls, renewal hooks giving the new certificate to vsftpd and ZNC, taking them away, and removing acme.sh
+# Let's Encrypt helpers: acme.sh's checked install, certificate check, Cloudflare API calls, renewal hooks giving the new certificate to vsftpd and ZNC, taking them away, and removing acme.sh
+
+# acme.sh, pinned: root runs it, so a new release reaches a server only once its version and the sha256 of its GitHub
+# archive are changed here (CONTRIBUTING)
+le_acme_version=3.1.8
+le_acme_sha256=86aaff8ad8b4fd1c93a3fd376d2f7a90640d904fd84ccb28fdb60bdd72a1a3a7
+
+# le_acme_install: installs acme.sh $le_acme_version, with its DNS API scripts and its cron job, in /root/.acme.sh
+# (over an older one too), from its GitHub archive checked against $le_acme_sha256. False when a step fails
+function le_acme_install() {
+    local tmp rc=1
+    # cleans up itself: install/letsencrypt.sh sets its own exit trap
+    tmp=$(mktemp -d) || return 1
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    if curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp/acme.tar.gz" \
+        "https://github.com/acmesh-official/acme.sh/archive/refs/tags/${le_acme_version}.tar.gz" >> "$log" 2>&1; then
+        if ! sha256sum -c --status <<< "${le_acme_sha256}  $tmp/acme.tar.gz"; then
+            echo_log_only "The acme.sh ${le_acme_version} archive does not match its sha256: not run"
+        # sh: /tmp may be mounted noexec
+        elif tar -xzf "$tmp/acme.tar.gz" -C "$tmp" --no-same-owner >> "$log" 2>&1 &&
+            (cd "$tmp/acme.sh-${le_acme_version}" && sh ./acme.sh --install --home /root/.acme.sh) >> "$log" 2>&1; then
+            rc=0
+        fi
+    fi
+    rm -rf "$tmp"
+    return "$rc"
+}
 
 # le_cert_ready <host>: true when /etc/nginx/ssl/<host>/ holds a non-empty fullchain.pem and key.pem
 function le_cert_ready() {
