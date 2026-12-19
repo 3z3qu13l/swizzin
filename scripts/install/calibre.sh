@@ -11,7 +11,7 @@ master=$(_get_master_username)
 calibre_library_path "$master"
 
 _install() {
-    apt_install xdg-utils wget xz-utils libxcb-xinerama0 libfontconfig libgl1 libopengl0 libxcb-cursor0 libxkbcommon0
+    apt_install xdg-utils wget xz-utils libxcb-xinerama0 libfontconfig libgl1 libegl1 libopengl0 libxcb-cursor0 libxkbcommon0
     echo_progress_start "Installing calibre"
     if [[ $(_os_arch) = "amd64" ]]; then
         if ! calibre_run_installer; then
