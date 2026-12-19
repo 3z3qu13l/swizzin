@@ -41,9 +41,10 @@ function netdata_web_bind_set() {
 }
 
 # Creates the socket's folder, netdata's, that www-data may only enter, and its tmpfiles.d entry for the next boots.
-# Older installs put every swizzin user in the www-data group: the user www-data is named in an ACL, not the group
+# Older installs put every swizzin user in the www-data group: the user www-data is named in an ACL, not the group.
+# The mask is in the entry: on a folder that exists, the d line's chmod sets the mask to ---, which a+ leaves as it is
 function netdata_socket_dir() {
-    printf '%s\n' "d ${netdata_socket%/*} 0700 netdata netdata -" "a+ ${netdata_socket%/*} - - - - u:www-data:x" > "$netdata_tmpfiles" &&
+    printf '%s\n' "d ${netdata_socket%/*} 0700 netdata netdata -" "a+ ${netdata_socket%/*} - - - - u:www-data:x,m::x" > "$netdata_tmpfiles" &&
         systemd-tmpfiles --create "$netdata_tmpfiles"
 }
 
