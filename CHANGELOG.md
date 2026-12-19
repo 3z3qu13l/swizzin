@@ -221,6 +221,8 @@
 - The nginx scripts of Navidrome, Komga and FileBrowser Quantum stop with an error, nginx untouched, when the app's config has no valid port, where they wrote an nginx config nginx refuses.
 
 ### Changed
+- Listenarr 1.11.6 (from 1.11.2). Existing server: `box update`, then `box upgrade listenarr`.
+- rTorrent and its libtorrent 0.16.30 replace 0.16.28 in the version menu (0.16.29 fixed security issues). ruTorrent's floor for rTorrent 0.16 is now 5.3.27, the first release using the `load.*_edited` commands 0.16.29 added to resume edited torrents: `box upgrade rtorrent` upgrades an older ruTorrent first. `RTORRENT_VERSION=0.16.28` is now refused: use 0.16.30. Existing server: `RTORRENT_VERSION=0.16.30 box upgrade rtorrent`.
 - Without nginx, the installs of Bazarr, Jackett, Medusa, Mylar, Sonarr, Radarr, Lidarr, Prowlarr, Kavita, Komga, Transmission, NZBGet and Superstation warn that the app listens on every address over plain HTTP, where passwords cross the network unencrypted, as the other apps already did.
 - `box test <app>` fails, saying the app has no test, for an installed app without a test script, where it ran a generic test that guessed a service named like the app, the port of its nginx conf and `/<app>` behind nginx. Every app has its own test now. The locks of apps box no longer has are still left out of `box test`.
 - CI: GitHub Actions, pre-commit and its hooks are pinned to fixed commits; Python formatting is checked with ruff format, and Python types with mypy in strict mode (`mypy.ini`). shellcheck's optional `which` and "quote safe variables" checks now run in editors: their names were misspelled, so shellcheck skipped them.
