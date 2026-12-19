@@ -154,23 +154,20 @@ function booststrap() {
     fi
 }
 
+# The libtorrent-rasterbar release built for each branch, and its commit: root builds and installs it, so a moved
+# tag is refused, and a new release reaches a server only once it is changed here (CONTRIBUTING, "Updating pinned
+# build sources")
+declare -gA libtorrent_tag=(["RC_1_2"]=v1.2.20 ["RC_2_0"]=v2.0.16)
+declare -gA libtorrent_commit=(
+    ["RC_1_2"]=2e537ee7afcfa92d02862d81c53db2a363bfdd1e
+    ["RC_2_0"]=0a49da5d07a961b8f3e423a3a2ca83517ad8b37d
+)
+
+# libtorrent_clone: clones the pinned release of $libtorrent_branch (RC_1_2 when unset) with its submodules into
+# $libtorrent_tmp/libtorrent, and checks it is the pinned commit. Exits when either fails
 function libtorrent_clone() {
-    libtorrent_github_tags_list=$(timeout 60 git ls-remote -q -t --refs https://github.com/arvidn/libtorrent.git | awk '/\/v/{sub("refs/tags/", "");sub("(.*)(-[^0-9].*)(.*)", ""); print $2 }' | awk '!/^$/' | sort -rV)
-
-    case $libtorrent_branch in
-        RC_1_2)
-            tag_libtorrent_version=1.2
-            ;;
-        RC_2_0)
-            tag_libtorrent_version=2.0
-            ;;
-        *)
-            tag_libtorrent_version=1.2
-            ;;
-    esac
-
-    libtorrent_github_tag_default="$(grep -Eom1 "v${tag_libtorrent_version}.([0-9]{1,2})" <<< "${libtorrent_github_tags_list}")"
-    libtorrent_github_tag="${libtorrent_github_tag:-$libtorrent_github_tag_default}"
+    local branch=${libtorrent_branch:-RC_1_2}
+    libtorrent_github_tag=${libtorrent_tag[$branch]}
 
     # private to root, with the package tree in $libtorrent_tmp/dist: a local user could create a fixed /tmp path first
     # and swap what root builds and installs
@@ -183,4 +180,9 @@ function libtorrent_clone() {
         echo_error "Libtorrent could not be cloned from git. Setup will not proceed"
         exit 1
     }
+    # the submodules come at the commits this one records
+    if [[ $(git -C "$libtorrent_tmp/libtorrent" rev-parse HEAD) != "${libtorrent_commit[$branch]}" ]]; then
+        echo_error "libtorrent ${libtorrent_github_tag} is not the pinned commit ${libtorrent_commit[$branch]}: its tag moved. Setup will not proceed"
+        exit 1
+    fi
 }

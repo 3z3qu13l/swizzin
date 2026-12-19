@@ -363,7 +363,8 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
 The qBittorrent version menu is a fixed list on purpose: each minor version gets its own tested Qt and libtorrent minimums in `qbittorrent_version_info`. To add one (5.4 below), in `sources/functions/qbittorrent`:
 
 - `whiptail_qbittorrent`: a `latestv54` line, its menu entry after `Repo` (raise the menu's list height with it) and its `case` branch.
-- `qbittorrent_version_info`: the minor versions `latest` picks from (`grep -E '^5\.[1-4]\.'`), a `case` branch with the version's `libtorrent_minimum_version` (for each libtorrent branch, `RC_1_2` and `RC_2_0`), `stdcver` and `qt_minimum_version`, read from the release's own build requirements, and the range named in the error message.
+- `qbittorrent_sha256`: the release built for it with the sha256 of its source archive (see "Updating pinned build sources"); `latest` is the newest there.
+- `qbittorrent_version_info`: a `case` branch with the version's `libtorrent_minimum_version` (for each libtorrent branch, `RC_1_2` and `RC_2_0`), `stdcver` and `qt_minimum_version`, read from the release's own build requirements.
 - What the new version changes for swizzin: a setting moved or renamed in `qBittorrent.conf` (as 5.3 moved the WebUI keys: `qbittorrent_webui_setting`, `qbittorrent_webui_before_53`, called by the upgrade on a downgrade), the login answers `scripts/tests/qbittorrent.sh` reads, and the authentication `scripts/nginx/qbittorrent.sh` relies on.
 
 Dropping the oldest version removes its menu entry, its `case` branch and the code only it used. Update the README ("Versions"), the changelog, and the qbittorrent row of `docs/test-matrix.md` when its notes change.
@@ -384,6 +385,17 @@ fpm, which packages what the rTorrent, libtorrent, Deluge and qBittorrent builds
 Always change `fpm_version` with the list: a server reinstalls fpm at its next build only when `/opt/fpm/.swizzin-version` differs from `fpm_version`, so a list changed alone never reaches the servers that already have fpm.
 
 Test on a VM: a build that runs fpm (`RTORRENT_VERSION=<version> box install rtorrent`, compiled), then `cat /opt/fpm/.swizzin-version` shows X.Y.Z, `/opt/fpm` is root's, and a second build does not install fpm again.
+
+## Updating pinned build sources
+Root builds rTorrent, qBittorrent, libtorrent-rasterbar and Deluge from source, and installs the original swizzin project's qt6-swizzin and zlib-ng packages, so each is pinned with the sha256 of what is downloaded, or the commit of a git tag. A new release reaches a server only once it is added here.
+
+- rTorrent and its libtorrent (`sources/functions/rtorrent`): a version the menu offers (`set_rtorrent_version`) has a line in `rtorrent_sha256` and `libtorrent_rakshasa_sha256`: `curl -fsSL https://github.com/rakshasa/rtorrent/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`, and the same for `rakshasa/libtorrent`.
+- qBittorrent (`sources/functions/qbittorrent`): `qbittorrent_sha256` holds the releases built, one per series the menu offers; the newest is `latest`. `curl -fsSL https://github.com/qbittorrent/qBittorrent/archive/release-X.Y.Z.tar.gz | sha256sum`. A new series also needs its case in `qbittorrent_version_info`.
+- libtorrent-rasterbar (`sources/functions/libtorrent`): `libtorrent_tag` and `libtorrent_commit` per branch; the commit is `git ls-remote https://github.com/arvidn/libtorrent.git refs/tags/vX.Y.Z`.
+- Deluge (`sources/functions/deluge`): `deluge_tag` and `deluge_commit`; for this annotated tag the commit is the `^{}` line of `git ls-remote https://github.com/deluge-torrent/deluge.git 'refs/tags/deluge-X.Y.Z*'`.
+- qt6-swizzin and zlib-ng (`sources/functions/qbittorrent`): `qt_swizzin_version` or `zlib_ng_version`, and the sha256 of each package (`<distribution>-<codename>-<arch>`, amd64 and arm64) of that release.
+- Quote the keys of these tables (`["0.16.28"]=`, `["debian-bookworm-amd64"]=`): shfmt rewrites an unquoted `[a-b]` as `[a - b]`, and the lookup then finds nothing.
+- Update the changelog. Test on a VM: a build of the new version (`RTORRENT_VERSION=`, `QBITTORRENT_VERSION=`, `DELUGE_VERSION=2.2.x`) on Debian 13 and Ubuntu 26.04, then its `box test`; a qt6-swizzin or zlib-ng change needs a qBittorrent build on Debian 12 or Ubuntu 24.04, the only systems that install them.
 
 ## Updating acme.sh
 acme.sh, which `box install letsencrypt` installs in `/root/.acme.sh` and root runs at every renewal, is pinned for the same reason. To move to a new release (X.Y.Z below, a tag of `acmesh-official/acme.sh`):
