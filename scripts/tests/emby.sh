@@ -14,16 +14,21 @@ if ! grep -q '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' /var/li
     BAD=true
 fi
 check_nginx --open "emby" || BAD=true
-# behind nginx Emby refuses every client but 127.0.0.1 (scripts/nginx/emby.sh). This server's own addresses always count
-# as local to it, so its settings are read instead of a request
+# behind nginx other machines are refused on port 8096 by the firewall (local_guard_update) and by Emby itself
+# (scripts/nginx/emby.sh). A request from this server goes through lo, which both let in: the rule and the settings
+# are read instead
 if [[ -f /install/.nginx.lock ]]; then
+    if ! nft list table inet swizzin_local 2> /dev/null | grep -qE '^\s*iifname != "lo" tcp dport .*\b8096\b.* reject'; then
+        echo_warn "Other machines reach Emby on port 8096, over plain HTTP: no firewall rule refuses them (box update writes it; journalctl -u swizzin-local-guard)"
+        BAD=true
+    fi
     emby_xml=/var/lib/emby/config/system.xml
     remote=$(xml_value EnableRemoteAccess 2> /dev/null < "$emby_xml")
     headers=$(xml_value ProxyHeaderMode 2> /dev/null < "$emby_xml")
     subnets=$(tr -d ' \t\r\n' < "$emby_xml")
     if [[ $remote != false || $headers != None ||
         $subnets != *'<LocalNetworkSubnets><string>127.0.0.1/32</string></LocalNetworkSubnets>'* ]]; then
-        echo_warn "Emby answers every address on port 8096, over plain HTTP: run bash /etc/swizzin/scripts/nginx/emby.sh"
+        echo_warn "Emby's own settings let other machines in on port 8096, over plain HTTP: run bash /etc/swizzin/scripts/nginx/emby.sh"
         BAD=true
     fi
 fi

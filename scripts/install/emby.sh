@@ -57,6 +57,11 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Setting up Emby nginx configuration"
     bash /etc/swizzin/scripts/nginx/emby.sh
     systemctl reload nginx
+    # now, not at the end of box install: Emby goes on the network below, and other apps may install after it
+    #shellcheck source=sources/functions/localguard
+    . /etc/swizzin/sources/functions/localguard
+    # shellcheck disable=SC2119 # its arguments are optional, none needed here
+    local_guard_update
     echo_progress_done
 else
     # data kept from an install behind nginx would still refuse every other machine
