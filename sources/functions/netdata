@@ -1,19 +1,26 @@
 #!/bin/bash
-# Netdata helpers: where its netdata.conf is, and the unix socket its web server listens on, for nginx only
+# Netdata helpers: its apt source, where its netdata.conf is, and the unix socket its web server listens on, for nginx only
 
 # Netdata has no login: its web server listens on a socket in a folder only netdata and nginx (an ACL for www-data) can
 # enter, never on a port every local account reaches. Netdata makes the socket itself 0777: the folder is the lock
 netdata_socket=/run/netdata-web/netdata.sock
 # creates the socket's folder at boot (/run is emptied)
 netdata_tmpfiles=/etc/tmpfiles.d/swizzin-netdata.conf
+netdata_list=/etc/apt/sources.list.d/netdata.list
+netdata_keyring=/usr/share/keyrings/netdata-archive-keyring.gpg
 
-# Prints the path of netdata.conf (it may not exist yet); returns 1 when no netdata config directory exists.
-# A static install (no package for the distribution) keeps its configuration under /opt/netdata.
+# Netdata's own signed apt repository, stable channel. Debian and Ubuntu ship an older netdata package: the pin lets
+# Netdata's repository provide its own packages only
+function netdata_apt_source() {
+    apt_key_install https://repository.netdata.cloud/netdatabot.gpg.key "$netdata_keyring" || return 1
+    echo "deb [signed-by=${netdata_keyring}] https://repository.netdata.cloud/repos/stable/$(_os_distro)/ $(_os_codename)/" > "$netdata_list"
+    apt_pin_origin netdata repository.netdata.cloud 'netdata*'
+}
+
+# Prints the path of netdata.conf (it may not exist yet); returns 1 when /etc/netdata does not exist
 function netdata_conf() {
-    local dir=/etc/netdata
-    [[ -d $dir || ! -d /opt/netdata/etc/netdata ]] || dir=/opt/netdata/etc/netdata
-    [[ -d $dir ]] || return 1
-    echo "$dir/netdata.conf"
+    [[ -d /etc/netdata ]] || return 1
+    echo /etc/netdata/netdata.conf
 }
 
 # Prints the "bind to" value of the [web] section of netdata.conf $1, empty when unset.
