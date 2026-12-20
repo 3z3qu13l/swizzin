@@ -89,7 +89,7 @@
 	function maskSpan(name) {
 		var s = document.createElement("span");
 		s.className = "cqb-icon";
-		var u = "url(" + (cqb && cqb.path ? cqb.path : "") + "images/icons/" + name + ".svg)";
+		var u = "url(" + (cqb && cqb.path ? cqb.path : "") + "images/icons/" + name + ".svg?cqb=" + (cqb && cqb.rev || "") + ")";
 		s.style.webkitMaskImage = u;
 		s.style.maskImage = u;
 		return s;
@@ -102,9 +102,6 @@
 	}
 	function fmtBytes(b) {
 		try { var s = conv().bytes(b, "details"); return s || "0 B"; } catch (e) { return "0 B"; }
-	}
-	function fmtTime(sec) {
-		try { return conv().time(sec); } catch (e) { return ""; }
 	}
 	function dash(el) { el.textContent = "—"; el.classList.add("cqb-muted"); }
 	function setText(el, text) {
@@ -122,6 +119,8 @@
 	 * path/hash/url survives at any card width. The full value goes to the
 	 * shared tooltip. */
 	function setMidTrunc(container, full, headRatio) {
+		if (container.__cqbFull === full) return;
+		container.__cqbFull = full;
 		container.textContent = "";
 		if (full == null || full === "") {
 			container.textContent = "—";
@@ -198,7 +197,7 @@
 	 * ---------------------------------------------------------- */
 	var ov = null;              /* references to the widgets we update live */
 	var lastDID = null;
-	var SPARK_MAX = 30;         /* ~60s of samples at the 2.5s refresh */
+	var SPARK_MAX = 24;         /* ~60s of samples at the 2.5s default refresh */
 	var sparkDown = [];
 	var sparkUp = [];
 	var RING_R = 38;            /* ring radius; circumference below */
@@ -400,7 +399,6 @@
 			var trkStatusVal = el("div", "cqb-meta-value cqb-status-cell", trkStatusRow);
 			var trkStatusPill = el("span", "cqb-status-pill", trkStatusVal);
 			trkStatusPill.textContent = "—";
-			var trkAnnounceMeta = metaRow(tracker, t("cqb_det_next_announce", "Next announce"));
 
 			var storage = buildCard(cards, "tab-filemanager", t("cqb_det_storage", "Storage"));
 			var pathRow = el("div", "cqb-meta cqb-meta-wide", storage);
@@ -464,7 +462,7 @@
 				tEta: tEta.value, tEl: tEl.value, tRem: tRem.value,
 				seedVal: seedVal, seedFill: seedFill, peerVal: peerVal, peerFill: peerFill,
 				wasted: wastedMeta.value,
-				trkUrl: trkUrl, trkStatus: trkStatusPill, trkAnnounce: trkAnnounceMeta.value,
+				trkUrl: trkUrl, trkStatus: trkStatusPill,
 				pathVal: pathVal, diskVal: diskVal, diskFill: diskFill, diskTrack: diskTrack,
 				hashVal: hashVal, cmtVal: cmtVal, fmBtn: fmBtn
 			};
@@ -478,11 +476,34 @@
 		if (n.indexOf("Paused") !== -1) return "paused";
 		if (n.indexOf("Down") !== -1) return "downloading";
 		if (n.indexOf("Up") !== -1 || n.indexOf("Completed") !== -1) return "seeding";
-		if (n.indexOf("Incompleted") !== -1) return "stopped";
 		return "stopped";
 	}
 
-	function renderGeneral() {
+	/* Tone from ruTorrent 5.3.28+ per-tracker `state` (error / warning / working /
+	 * unannounced / disabled), worst counted tracker wins, mirroring core's own
+	 * summary order. Returns "" when no tracker carries a state (older core, or the
+	 * status getters switched off), so the caller falls back to the text match. */
+	function trackerStateTone(trks) {
+		if (!trks) return "";
+		var seen = false, error = false, live = false, unannounced = false;
+		for (var k in trks) {
+			var trk = trks[k];
+			if (!trk || !trk.state) continue;
+			seen = true;
+			if (trk.state === "disabled") continue;
+			if (window.theFormatter && typeof theFormatter.trackerType === "function" &&
+				theFormatter.trackerType(trk.type) === "dht") continue;
+			if (trk.state === "error") error = true;
+			else if (trk.state === "warning" || trk.state === "working") live = true;
+			else unannounced = true;
+		}
+		if (!seen) return "";
+		if (error) return "error";
+		if (live) return "ok";
+		return unannounced ? "updating" : "";
+	}
+
+	function renderGeneral(sample) {
 		try {
 			if (!ov || !window.theWebUI) return;
 			var dID = theWebUI.dID;
@@ -490,6 +511,13 @@
 			var d = theWebUI.torrents[dID];
 
 			if (dID !== lastDID) { sparkDown = []; sparkUp = []; lastDID = dID; }
+			if (sample) {
+				sparkDown.push(Math.max(0, d.dl || 0));
+				sparkUp.push(Math.max(0, d.ul || 0));
+				if (sparkDown.length > SPARK_MAX) sparkDown.shift();
+				if (sparkUp.length > SPARK_MAX) sparkUp.shift();
+			}
+			if (currentTab !== "gcont") return;
 
 			/* Completion ring */
 			var pct = Math.max(0, Math.min(100, (d.done || 0) / 10));
@@ -516,10 +544,6 @@
 			/* Live speeds + 60s sparklines */
 			ov.spDownNum.textContent = fmtSpeed(d.dl);
 			ov.spUpNum.textContent = fmtSpeed(d.ul);
-			sparkDown.push(Math.max(0, d.dl || 0));
-			sparkUp.push(Math.max(0, d.ul || 0));
-			if (sparkDown.length > SPARK_MAX) sparkDown.shift();
-			if (sparkUp.length > SPARK_MAX) sparkUp.shift();
 			var dPts = sparkPoints(sparkDown, 84, 26);
 			var uPts = sparkPoints(sparkUp, 84, 26);
 			ov.spDownLine.setAttribute("points", dPts);
@@ -562,19 +586,16 @@
 			var tsTone = "ok", tsLabel = tsTxt || t("cqb_det_tracker_ok", "OK");
 			if (/error|fail|denied|unreach|not\s*reg|timeout|refus|invalid|unauth/i.test(tsTxt)) tsTone = "error";
 			else if (/updat|announc|pend|connect|work|request/i.test(tsTxt)) tsTone = "updating";
+			/* ruTorrent 5.3.28+ tags each tracker with a language-independent state.
+			 * When present it decides the tone; the English-word match above stays the
+			 * path on every release that does not carry it. A torrent message (d.msg)
+			 * is shown verbatim as the status, so it keeps its word match unless a
+			 * tracker state already says error. */
+			var stTone = trackerStateTone(theWebUI.trackers && theWebUI.trackers[dID]);
+			if (stTone && (!d.msg || stTone === "error")) tsTone = stTone;
 			ov.trkStatus.textContent = tsLabel;
 			ov.trkStatus.setAttribute("data-tone", tsTone);
 			ov.trkStatus.classList.remove("cqb-muted");
-			var nextAnn = "";
-			try {
-				var trks = theWebUI.trackers && theWebUI.trackers[dID];
-				var t0 = trks && (trks[0] || trks["0"]);
-				if (t0 && typeof t0.interval === "number" && typeof t0.last === "number" && t0.last >= 0) {
-					var nxt = Math.round(t0.interval - t0.last);
-					nextAnn = nxt > 0 ? fmtTime(nxt) : t("cqb_det_due_now", "due now");
-				}
-			} catch (e) {}
-			setText(ov.trkAnnounce, nextAnn);
 
 			/* Storage */
 			setMidTrunc(ov.pathVal, spanText("bf"), 0.7);
@@ -604,12 +625,17 @@
 			setMidTrunc(ov.hashVal, (dID || "").substring(0, 40).toUpperCase(), 0.5);
 			var cmtSrc = document.getElementById("cmt");
 			var cmtTxt = cmtSrc ? (cmtSrc.textContent || "").trim() : "";
+			if (ov.cmtVal.__cqbFull === cmtTxt) return;
+			ov.cmtVal.__cqbFull = cmtTxt;
 			if (cmtTxt) {
 				ov.cmtVal.textContent = "";
 				ov.cmtVal.classList.remove("cqb-muted");
-				var cl = cmtSrc.cloneNode(true);
-				cl.removeAttribute("id");
-				ov.cmtVal.appendChild(cl);
+				/* Rebuilt from text, not cloned: only http(s) links become markup. */
+				if (typeof window.linkifyToNodes === "function") {
+					linkifyToNodes(cmtTxt).forEach(function (n) { ov.cmtVal.appendChild(n); });
+				} else {
+					ov.cmtVal.textContent = cmtTxt;
+				}
 			} else {
 				ov.cmtVal.textContent = t("cqb_det_no_comment", "No comment");
 				ov.cmtVal.classList.add("cqb-muted");
@@ -649,7 +675,7 @@
 				if (typeof updateDetails === "function") {
 					theWebUI.updateDetails = function () {
 						var r = updateDetails.apply(this, arguments);
-						renderGeneral();
+						renderGeneral(true);
 						return r;
 					};
 				}
@@ -657,7 +683,7 @@
 			}
 			currentTab = resolveActiveTab();
 			refreshEmpty();
-			renderGeneral();
+			renderGeneral(true);
 		} catch (e) { /* never break the bundle */ }
 	}
 
