@@ -1,8 +1,8 @@
 #!/bin/bash
 # nginx fancyindex: the theme of the directory listings (3z3qu13l/nginx-fancyindex-flat-theme), served as /fancyindex/flat-theme
 
-fancyindex_version=1.3.3
-fancyindex_sha256=a06268411e67c1dfe158b78efe534730750edab7c1d27e5a21cb671c00fe7326
+fancyindex_version=1.3.4
+fancyindex_sha256=7c5d2e769d14135eafe7dbc92e7661eed417b664609e0e6026cb01aab32709a0
 
 # download_theme: installs the pinned theme in /srv/fancyindex/flat-theme and deletes the former theme's files.
 # Returns 1, the installed theme untouched, when a step fails
