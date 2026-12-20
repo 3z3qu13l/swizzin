@@ -26,7 +26,7 @@ function _swizdash_node_ok() {
 }
 
 # Installs the pinned release in $swizdash_dir (release_swap): when swizdash runs, it starts again on the new release,
-# which must answer, else the previous release and its job history are put back. SWIZDASH_ARCHIVE installs a local
+# which must answer, else the previous release and its usage history are put back. SWIZDASH_ARCHIVE installs a local
 # archive instead.
 function swizdash_download() {
     local tmp new="${swizdash_dir}.new"
@@ -98,7 +98,11 @@ function _swizdash_answers() {
 
 # The root helper and the only sudo rule of the dashboard user
 function swizdash_helper() {
-    install -o root -g root -m 0755 "${swizdash_dir}/helper/swizdash-helper" /usr/local/sbin/swizdash-helper
+    # without it, the new release would run with the previous helper
+    install -o root -g root -m 0755 "${swizdash_dir}/helper/swizdash-helper" /usr/local/sbin/swizdash-helper || {
+        echo_error "Could not install the swizdash helper"
+        exit 1
+    }
     local head="# swizdash runs unprivileged, only this helper runs as root and it checks every argument"
     local rule="swizdash ALL=(root) NOPASSWD: /usr/local/sbin/swizdash-helper"
     # the dashboard polls the helper: keep it out of the auth log where sudo allows it
@@ -202,8 +206,11 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
-# quotactl: the helper's quota command (@privileged)
+# quotactl: the helper's quota command (@privileged). A call outside the list fails (EPERM) instead of killing the
+# service: Node uses some only when the CPU or kernel has them (pkey_* with memory protection keys, in no group), and
+# systemd before 255 also kills on a call newer than itself (Debian 12). Node and the helper go on without them.
 SystemCallFilter=@system-service quotactl quotactl_fd
+SystemCallErrorNumber=EPERM
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 # systemd sets these filters before it switches to User=, so they do not imply NoNewPrivileges (checked: NoNewPrivs 0).
 # Left out: NoNewPrivileges (sudo to the helper refuses to run), PrivateDevices (smartctl reads the disks),
