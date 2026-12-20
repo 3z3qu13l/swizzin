@@ -25,8 +25,9 @@ function _swizdash_node_ok() {
     [[ -n $major && $major -ge 24 ]]
 }
 
-# Installs the pinned release in $swizdash_dir, stopped: swizdash_systemd starts it again.
-# SWIZDASH_ARCHIVE installs a local archive instead.
+# Installs the pinned release in $swizdash_dir (release_swap): when swizdash runs, it starts again on the new release,
+# which must answer, else the previous release and its job history are put back. SWIZDASH_ARCHIVE installs a local
+# archive instead.
 function swizdash_download() {
     local tmp new="${swizdash_dir}.new"
     if ! _swizdash_node_ok; then
@@ -70,23 +71,29 @@ function swizdash_download() {
     chown -R root:root "$new"
     chmod -R u=rwX,go=rX "$new"
 
-    # the socket would start the service again on the next request, halfway through the swap
-    systemctl stop swizdash.socket swizdash > /dev/null 2>&1
-    rm -rf "${swizdash_dir}.old"
-    if [[ -d $swizdash_dir ]] && ! mv "$swizdash_dir" "${swizdash_dir}.old"; then
-        rm -rf "$new"
-        echo_error "Could not move the current swizdash aside"
-        exit 1
-    fi
-    if ! mv "$new" "$swizdash_dir"; then
-        # puts the previous version back
-        [[ -d ${swizdash_dir}.old ]] && mv "${swizdash_dir}.old" "$swizdash_dir"
-        echo_error "Could not install swizdash in ${swizdash_dir}"
-        exit 1
-    fi
-    rm -rf "${swizdash_dir}.old"
+    # the units the release runs with, its health check included
+    swizdash_units
+    systemctl daemon-reload
+    # the socket, not the service: stopping it stops the service too (Requires=), and no request starts the service
+    # halfway through the swap
+    release_swap swizdash swizdash.socket "$swizdash_dir" "$swizdash_version" \
+        "$(jq -r .version "${swizdash_dir}/package.json" 2> /dev/null)" _swizdash_answers swizdash /var/lib/swizdash \
+        history.db history.db-wal history.db-shm
     swizdash_helper
     return 0
+}
+
+# Waits up to a minute for swizdash to serve its page to the master on its socket, as nginx asks: the request starts
+# it. The token goes through a root-only file, never the command line
+function _swizdash_answers() {
+    local cfg ret
+    cfg=$(mktemp) || return 1
+    tmp_cleanup_add "$cfg"
+    printf 'header = "X-Swizdash-Token: %s"\nheader = "X-Swizdash-User: %s"\n' "$(cat /etc/swizdash/token)" "$(_get_master_username)" > "$cfg"
+    wait_http http://localhost/ 60 -f --unix-socket /run/swizdash/http.sock -K "$cfg"
+    ret=$?
+    rm -f "$cfg"
+    return "$ret"
 }
 
 # The root helper and the only sudo rule of the dashboard user
