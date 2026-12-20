@@ -69,6 +69,7 @@ cat > /etc/systemd/system/gotify.service <<- SERV
 	LockPersonality=yes
 	SystemCallArchitectures=native
 	SystemCallFilter=@system-service
+	SystemCallErrorNumber=EPERM
 
 	[Install]
 	WantedBy=multi-user.target
