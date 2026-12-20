@@ -355,6 +355,8 @@ function release_swap() {
     [[ $1 == --tar ]] && tar=1 && shift
     local name=$1 unit=$2 dir=$3 version=$4 old_version=$5 answers=$6 user=$7 datadir=$8 backup='' failed='' active=''
     shift 8
+    # a socket unit stops and starts its service, whose journal says why it failed
+    local journal=${unit%.socket}
     systemctl -q is-active "$unit" && active=1 && systemctl stop "$unit"
     # the new version migrates the data on its first start: the last version's copy stays next to it
     if [[ -f $datadir/$1 ]]; then
@@ -390,7 +392,7 @@ function release_swap() {
         if ! "$answers"; then
             # without a copy of the data the old version would open data the new one may have migrated
             if [[ ! -d ${dir}.old || -z $backup ]]; then
-                echo_error "${name} ${version} did not start (journalctl -u ${unit}), and there is no copy of its data to go back with: the previous version stays in ${dir}.old. To go back to it anyway: systemctl stop ${unit}; rm -rf ${dir}; mv ${dir}.old ${dir}; systemctl start ${unit}"
+                echo_error "${name} ${version} did not start (journalctl -u ${journal}), and there is no copy of its data to go back with: the previous version stays in ${dir}.old. To go back to it anyway: systemctl stop ${unit}; rm -rf ${dir}; mv ${dir}.old ${dir}; systemctl start ${unit}"
                 exit 1
             fi
             systemctl stop "$unit"
@@ -415,9 +417,9 @@ function release_swap() {
             systemctl reset-failed "$unit" 2> /dev/null
             systemctl start "$unit"
             if "$answers"; then
-                echo_error "${name} ${version} did not start (journalctl -u ${unit}): ${old_version} and its data are back"
+                echo_error "${name} ${version} did not start (journalctl -u ${journal}): ${old_version} and its data are back"
             else
-                echo_error "${name} ${version} did not start, nor did ${old_version} put back with its data (journalctl -u ${unit})"
+                echo_error "${name} ${version} did not start, nor did ${old_version} put back with its data (journalctl -u ${journal})"
             fi
             exit 1
         fi

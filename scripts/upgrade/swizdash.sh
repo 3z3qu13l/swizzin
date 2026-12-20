@@ -8,6 +8,8 @@ fi
 
 #shellcheck source=sources/functions/swizdash
 . /etc/swizzin/sources/functions/swizdash
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 
 # The nginx config follows the installed swizdash: which accounts log in depends on its version
 function _swizdash_nginx() {
@@ -24,8 +26,10 @@ fi
 swizdash_download
 swizdash_token
 swizdash_ptrace
-# nginx first, while swizdash is stopped: an older swizdash, installed back, must never answer behind a config that lets every user in
+# nginx only once the new release answered: a release put back keeps the config written for it. An older swizdash,
+# installed back later, must never answer behind a config that lets every user in: stopped when it cannot be written
 if ! _swizdash_nginx; then
+    systemctl stop swizdash.socket swizdash
     echo_error "swizdash's nginx config could not be written: swizdash stays stopped. Run box upgrade swizdash again once nginx -t passes"
     exit 1
 fi
