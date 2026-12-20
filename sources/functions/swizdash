@@ -176,22 +176,34 @@ Group=swizdash
 WorkingDirectory=${swizdash_dir}
 Environment=NODE_ENV=production
 Environment=SWIZDASH_MASTER=${master}
+# outside the sandbox (+), before the service's own: a /var/log emptied at boot (log2ram) would lack it. The - of
+# ReadWritePaths lets systemd set up this command's namespace while it is missing
+ExecStartPre=+/usr/bin/install -d -o root -g swizdash -m 0750 /var/log/swizdash /var/log/swizdash/jobs
 ExecStart=${swizdash_node} --disable-warning=ExperimentalWarning ${swizdash_dir}/server/main.ts
 StateDirectory=swizdash
 StateDirectoryMode=0750
 Restart=on-failure
 RestartSec=5
-# The root helper runs inside this sandbox too: it can read the homes but not write
-# to them or to /etc. Installs and removals run in their own unit (systemd-run).
-ProtectSystem=full
+# The root helper runs inside this sandbox too, which limits what a bug in it could overwrite: it reads, and writes
+# only its job files, its lock and sudo's state in /run. It still starts installs, removals and the backups before
+# them in their own unit (systemd-run), outside it.
+ProtectSystem=strict
+ReadWritePaths=-/var/log/swizdash /run
 ProtectHome=read-only
 PrivateTmp=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
+ProtectKernelLogs=yes
 ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectClock=yes
 LockPersonality=yes
 RestrictRealtime=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
 SystemCallArchitectures=native
+# quotactl: the helper's quota command (@privileged)
+SystemCallFilter=@system-service quotactl quotactl_fd
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 # systemd sets these filters before it switches to User=, so they do not imply NoNewPrivileges (checked: NoNewPrivs 0).
 # Left out: NoNewPrivileges (sudo to the helper refuses to run), PrivateDevices (smartctl reads the disks),
