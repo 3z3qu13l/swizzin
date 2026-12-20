@@ -6,7 +6,7 @@ Local copies of third-party web assets, kept in case their GitHub repository bec
 
 | Folder | Source | Version | License |
 |---|---|---|---|
-| `club-QuickBox/` | https://github.com/3z3qu13l/club-QuickBox (swizzin's fork of QuickBox/club-QuickBox), branch `main` | commit `e199355e0738ba5804bc5d778e2f1a137fa30c24` (2026-11-29), theme 2.7.2 and the reduced-motion fix, with `js/peers.js` and `css/peers.css` from commit `f555ff1` (2026-12-06, flags from ruTorrent's geoip plugin) | Unlicense |
+| `club-QuickBox/` | https://github.com/3z3qu13l/club-QuickBox (swizzin's fork of QuickBox/club-QuickBox), branch `main` | commit `ca198db32333b07e8c12033d6b29c7354b60c306` (2026-12-20), theme 2.7.3 with the fork's fixes | Unlicense |
 
 `club-QuickBox/` holds the runtime files only (the repository's `bin/`, `docs/`, `.github/`, `changelogs/`, README and TRANSLATING are left out).
 

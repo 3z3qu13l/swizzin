@@ -65,53 +65,6 @@
 		}
 	}
 
-	/* ============================================================
-	 * cqb.setVariant -- apply a variant override the way init.js does.
-	 * Defined here only when init.js has not already exposed it, so the
-	 * palette can switch themes. Mirrors the init.js resolve + apply.
-	 * ============================================================ */
-	function cssVar(n) {
-		return getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-	}
-	function cookieVariant() {
-		var m = document.cookie.match(/(?:^|;\s*)qb_theme=([^;]*)/);
-		var theme = m ? decodeURIComponent(m[1]) : "";
-		return VARIANTS.indexOf(theme) !== -1 ? theme : "spectre";
-	}
-	function repaintMeters() {
-		if (typeof RGBackground !== "function") return;
-		var prgStart = cssVar("--qb-prg-start"), prgEnd = cssVar("--qb-prg-end");
-		var ok = cssVar("--qb-primary"), danger = cssVar("--qb-destructive");
-		if (window.theWebUI && theWebUI.tables) {
-			for (var k in theWebUI.tables) {
-				var obj = theWebUI.tables[k] && theWebUI.tables[k].obj;
-				if (obj) { obj.prgStartColor = new RGBackground(prgStart); obj.prgEndColor = new RGBackground(prgEnd); }
-			}
-		}
-		if (window.thePlugins) {
-			["diskapceh", "diskspace", "quotaspace", "cpuload"].forEach(function (n) {
-				var p = thePlugins.get(n);
-				if (p && p.enabled) { p.prgStartColor = new RGBackground(ok); p.prgEndColor = new RGBackground(danger); }
-			});
-		}
-	}
-	if (typeof cqb.setVariant !== "function") {
-		cqb.setVariant = function (override) {
-			try {
-				if (override === "auto") window.localStorage.removeItem(VKEY);
-				else window.localStorage.setItem(VKEY, override);
-			} catch (e) { /* storage unavailable: session-only apply */ }
-			var variant = override === "auto" ? cookieVariant() : override;
-			var dark = variant !== "defaulted";
-			var root = document.documentElement;
-			root.setAttribute("data-qb-variant", variant);
-			root.setAttribute("data-bs-theme", dark ? "dark" : "light");
-			root.style.colorScheme = dark ? "dark" : "light";
-			root.style.accentColor = cssVar("--qb-primary");
-			if (typeof setThemeHint === "function") { try { setThemeHint(dark); } catch (e) {} }
-			try { repaintMeters(); } catch (e) {}
-		};
-	}
 	function currentOverride() {
 		try {
 			var v = window.localStorage.getItem(VKEY);
@@ -235,7 +188,6 @@
 	 * Speed widget -- live down/up rates + a 60s sparkline.
 	 * ============================================================ */
 	var SVGNS = "http://www.w3.org/2000/svg";
-	var N = 60;
 	var downBuf = [], upBuf = [];
 	var speed = el("div", "cqb-speed");
 	var rates = el("div", "cqb-speed-rates");
@@ -299,21 +251,39 @@
 		dLine.setAttribute("points", pointsFor(downBuf, max));
 		uLine.setAttribute("points", pointsFor(upBuf, max));
 	}
+	/* Samples in 60 s at ruTorrent's real refresh interval (it adapts to the
+	 * request time), so the line always spans one minute. */
+	function windowLen() {
+		var w = window.theWebUI, ms = w && +w.interval > 0 ? +w.interval
+			: (w && w.settings && +w.settings["webui.update_interval"]) || 2500;
+		return Math.max(2, Math.round(60000 / ms));
+	}
 	function sampleSpeed() {
 		if (!window.theWebUI || !theWebUI.total) return;
 		var d = +theWebUI.total.speedDL || 0, u = +theWebUI.total.speedUL || 0;
+		var n = windowLen();
 		downBuf.push(d); upBuf.push(u);
-		if (downBuf.length > N) downBuf.shift();
-		if (upBuf.length > N) upBuf.shift();
+		while (downBuf.length > n) downBuf.shift();
+		while (upBuf.length > n) upBuf.shift();
 		dRate.val.textContent = fmtSpeed(d);
 		uRate.val.textContent = fmtSpeed(u);
 		drawSpark();
 	}
 	/* Prefill the window so the sparkline spans full width from the start and
 	 * rests on the baseline track rather than showing a single short segment. */
-	for (var pf = 0; pf < N; pf++) { downBuf.push(0); upBuf.push(0); }
+	for (var pf = windowLen(); pf > 0; pf--) { downBuf.push(0); upBuf.push(0); }
 	drawSpark();
-	window.setInterval(sampleSpeed, 1000);
+	/* One sample per list refresh: the speeds only change then. */
+	if (window.theWebUI && typeof theWebUI.setSpeedValues === "function") {
+		var setSpeedValues = theWebUI.setSpeedValues;
+		theWebUI.setSpeedValues = function () {
+			var r = setSpeedValues.apply(this, arguments);
+			sampleSpeed();
+			return r;
+		};
+	} else {
+		window.setInterval(sampleSpeed, 2500);
+	}
 	sampleSpeed();
 
 	/* ============================================================

@@ -64,7 +64,7 @@
 				var rm = document.createElement("button");
 				rm.type = "button";
 				rm.className = "cqb-chip-remove";
-				rm.setAttribute("aria-label", t("remove", "Remove") + " " + f.name);
+				rm.setAttribute("aria-label", t("cqb_remove", "Remove") + " " + f.name);
 				rm.addEventListener("click", function (e) {
 					e.preventDefault();
 					e.stopPropagation();
@@ -205,7 +205,7 @@
 		zh.className = "cqb-dropzone-hint";
 		var browse = document.createElement("span");
 		browse.className = "cqb-dropzone-browse";
-		browse.textContent = t("browse", "browse");
+		browse.textContent = t("cqb_browse_link", "browse");
 		var dropHint = t("cqb_add_drop_hint", "Drag .torrent files here or {browse}").split("{browse}");
 		zh.appendChild(document.createTextNode(dropHint[0]));
 		zh.appendChild(browse);
@@ -266,7 +266,7 @@
 				grp.appendChild(dirBtn);
 				dirBtn.classList.add("cqb-browse");
 				dirBtn.textContent = "";
-				if (cqb && cqb.tooltip) cqb.tooltip(dirBtn, t("cqb_browse", t("Browse", "Browse")));
+				if (cqb && cqb.tooltip) cqb.tooltip(dirBtn, t("cqb_browse", "Browse"));
 				dirField.appendChild(grp);
 			} else {
 				dirField.appendChild(dirEdit);
@@ -521,10 +521,10 @@
 		seg.className = "cqb-mi-seg";
 		var segFmt = document.createElement("button");
 		segFmt.type = "button";
-		segFmt.textContent = t("Formatted", "Formatted");
+		segFmt.textContent = t("cqb_mi_formatted", "Formatted");
 		var segRaw = document.createElement("button");
 		segRaw.type = "button";
-		segRaw.textContent = t("raw", "Raw");
+		segRaw.textContent = t("cqb_mi_raw", "Raw");
 		seg.appendChild(segFmt);
 		seg.appendChild(segRaw);
 		segFmt.addEventListener("click", function () { if (showRaw) { showRaw = false; renderMI(); } });
@@ -643,15 +643,13 @@
 				close.classList.add("cqb-primary");
 				close.textContent = (ctx.status === "running")
 					? t("Cancel", "Cancel")
-					: (window.theUILang && theUILang.Close) || "Close";
+					: t("cqb_close", "Close");
 			}
 		}
 
-		var writing = false;
 		function renderHeader(status) {
 			if (status === "done" && errorsPresent()) status = "failed";
 			ctx.status = status;
-			writing = true;
 			hObs.disconnect();
 			header.textContent = "";
 			var ttl = document.createElement("span");
@@ -668,16 +666,14 @@
 			pill.className = "cqb-task-status-pill cqb-status-" + status;
 			pill.textContent = status === "running"
 				? t("tskRunning", "Running")
-				: status === "failed" ? t("tskFailed", "Failed") : t("tskDone", "Done");
+				: status === "failed" ? t("cqb_task_failed", "Failed") : t("cqb_task_done", "Done");
 			header.appendChild(pill);
 			dlg.classList.toggle("cqb-task-running", status === "running");
 			decorateFooter();
-			writing = false;
 			hObs.observe(header, { childList: true, subtree: true, characterData: true });
 		}
 
 		var hObs = new MutationObserver(function () {
-			if (writing) return;
 			if (header.querySelector(".cqb-task-status-pill")) return;
 			var s = statusFromText((header.textContent || "").trim());
 			renderHeader(s || "running");
@@ -706,7 +702,7 @@
 
 		/* Headings read inside the card; drop the trailing colons from labels. */
 		dlg.querySelectorAll("label").forEach(function (l) {
-			l.textContent = l.textContent.replace(/\s*:\s*$/, "");
+			if (!l.children.length) l.textContent = l.textContent.replace(/\s*:\s*$/, "");
 		});
 
 		pathEdit.setAttribute("placeholder", t("cqb_create_source_ph", "Path to a file or folder, or pick one"));
@@ -720,7 +716,8 @@
 
 		function appendTracker(url) {
 			var val = trackers.value;
-			if (val.indexOf(url) >= 0) { trackers.value = val.trim(); trackers.focus(); return; }
+			var have = val.split(/\r?\n|\r/).some(function (l) { return l.trim() === url.trim(); });
+			if (have) { trackers.value = val.trim(); trackers.focus(); return; }
 			trackers.value = val.split(/\r?\n/).concat([url]).join("\r").trim();
 			trackers.dispatchEvent(new Event("input", { bubbles: true }));
 			trackers.focus();
@@ -746,7 +743,7 @@
 				var x = document.createElement("button");
 				x.type = "button";
 				x.className = "cqb-tchip-x";
-				x.setAttribute("aria-label", t("remove", "Remove") + " " + domain);
+				x.setAttribute("aria-label", t("cqb_remove", "Remove") + " " + domain);
 				x.addEventListener("click", function (e) {
 					e.preventDefault();
 					e.stopPropagation();
@@ -892,7 +889,7 @@
 		group.appendChild(btn);
 		btn.classList.add("cqb-browse");
 		btn.textContent = "";
-		if (cqb && cqb.tooltip) cqb.tooltip(btn, t("cqb_browse", t("Browse", "Browse")));
+		if (cqb && cqb.tooltip) cqb.tooltip(btn, t("cqb_browse", "Browse"));
 	}
 
 	/* Wrap every already-built browse pair inside a dialog window. */
@@ -908,8 +905,8 @@
 		if (dirPatched) return;
 		if (!window.theWebUI || typeof theWebUI.rDirBrowser !== "function") return;
 		var Orig = theWebUI.rDirBrowser;
-		var Wrapped = function (edit_id, withFiles, height) {
-			var inst = new Orig(edit_id, withFiles, height);
+		var Wrapped = function (edit_id) {
+			var inst = Reflect.construct(Orig, arguments, new.target || Wrapped);
 			try {
 				var b = document.getElementById(edit_id + "_btn");
 				if (b && b.closest && b.closest(".dlg-window")) wrapBrowsePair(b);
@@ -917,6 +914,7 @@
 			return inst;
 		};
 		Wrapped.prototype = Orig.prototype;
+		Object.setPrototypeOf(Wrapped, Orig); /* inherit static members */
 		theWebUI.rDirBrowser = Wrapped;
 		dirPatched = true;
 	}
@@ -992,7 +990,7 @@
 		zh.className = "cqb-dropzone-hint";
 		var browse = document.createElement("span");
 		browse.className = "cqb-dropzone-browse";
-		browse.textContent = t("browse", "browse");
+		browse.textContent = t("cqb_browse_link", "browse");
 		var parts = t("cqb_tl_drop_hint", "Drag a .png here or {browse}").split("{browse}");
 		zh.appendChild(document.createTextNode(parts[0]));
 		zh.appendChild(browse);
@@ -1147,6 +1145,29 @@
 		obs.observe(container, { childList: true });
 	}
 
+	/* ruTorrent 5.3.29 builds some dialogs (Remove torrent confirm, Label, Help,
+	 * About, Add peer, Rename view) only on first open (theDialogManager.ensure
+	 * appends each straight into #dialog-container), so the one-shot run() never
+	 * sees them. Re-run the idempotent sweeps when a dialog node lands. The
+	 * observer watches direct children only (no subtree) and the sweeps write
+	 * inside the dialogs, so it cannot trigger itself. Older cores build every
+	 * dialog up front and the observer simply never fires. */
+	var lazyObserved = false;
+	function observeLazyDialogs() {
+		if (lazyObserved || !window.MutationObserver) return;
+		var container = document.getElementById("dialog-container");
+		if (!container) return;
+		lazyObserved = true;
+		new MutationObserver(function (muts) {
+			var added = muts.some(function (m) {
+				return Array.prototype.some.call(m.addedNodes, function (n) {
+					return n.nodeType === 1 && n.classList.contains("dlg-window");
+				});
+			});
+			if (added) decorate();
+		}).observe(container, { childList: true });
+	}
+
 	/* Edit Torrent (Torrent Properties): each row ships a "change this field"
 	 * checkbox beside a value control, and the plugin submits set_<field>=<cb>
 	 * with the value applied only when the box is on. With nothing disabling the
@@ -1248,7 +1269,7 @@
 
 	/* Both dialogs are preloaded, but the task console is built a little after
 	 * the add dialog; retry (idempotently) until both are decorated. */
-	function run() {
+	function decorate() {
 		try { enhanceAddTorrent(); } catch (e) { /* never break the dialog */ }
 		try { enhanceTaskConsole(); } catch (e) { /* never break the dialog */ }
 		try { enhanceCreate(); } catch (e) { /* never break the dialog */ }
@@ -1260,8 +1281,13 @@
 		try { enhanceEditTorrent(); } catch (e) { /* never break the dialog */ }
 		try { enhanceEmptyStates(); } catch (e) { /* never break the dialog */ }
 		try { decorateConfirms(); normalizeFooters(); } catch (e) { /* never break the dialog */ }
-		try { observeFileManager(); } catch (e) { /* never break the dialog */ }
 		try { sweepBrowse(); patchDirBrowser(); } catch (e) { /* never break the dialog */ }
+	}
+
+	function run() {
+		decorate();
+		try { observeFileManager(); } catch (e) { /* never break the dialog */ }
+		try { observeLazyDialogs(); } catch (e) { /* never break the dialog */ }
 		return enhanced("tadd", "data-cqb-add") &&
 			enhanced("tskConsole", "data-cqb-tsk") &&
 			enhanced("tcreate", "data-cqb-create") &&

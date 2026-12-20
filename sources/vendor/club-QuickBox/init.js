@@ -19,10 +19,10 @@
 	/* Cache key for every theme asset URL. The build tool rewrites the value
 	 * whenever a theme file changes, so a changed file always resolves to a new
 	 * URL and no stale copy is served from the browser cache. */
-	var CQB_REV = "4a454b8720";
+	var CQB_REV = "e3ecd51910";
 	/* The released theme version (major.minor.patch). The release tool rewrites
 	 * this value; it is surfaced on window.cqb.version for About/diagnostics. */
-	var CQB_VERSION = "2.7.2";
+	var CQB_VERSION = "2.7.3";
 	var VARIANTS = ["spectre", "smoked", "reel", "defaulted"];
 	var OVERRIDE_KEY = "qb-rutorrent-variant";
 	var CSS_MODULES = ["base", "topbar", "sidebar", "table", "peers", "details", "chunks", "dialogs", "settings", "settings-plugins", "select", "statusbar", "extras", "about", "icons"];
@@ -42,7 +42,7 @@
 	 * chrome never flashes unstyled; a timer clears it even if a fetch fails. */
 	var hold = document.createElement("style");
 	hold.id = "cqb-hold";
-	hold.textContent = "#Layout,#t,#StatusBar,#side-panel{visibility:hidden!important}";
+	hold.textContent = "#t,#StatusBar,#side-panel,#offcanvas-sidepanel,#maincont{visibility:hidden!important}";
 	(document.head || root).appendChild(hold);
 	function clearHold() {
 		var h = document.getElementById("cqb-hold");
@@ -52,8 +52,15 @@
 	function cssDone() {
 		if (--remaining <= 0) clearHold();
 	}
+	/* Not core injectCSS: it sets no onerror, so one failed sheet held the shell
+	 * until the safety timer. */
 	CSS_MODULES.forEach(function (name) {
-		injectCSS(plugin.path + "css/" + name + ".css?cqb=" + CQB_REV, cssDone);
+		var lk = document.createElement("link");
+		lk.rel = "stylesheet";
+		lk.onload = cssDone;
+		lk.onerror = cssDone;
+		lk.href = plugin.path + "css/" + name + ".css?cqb=" + CQB_REV;
+		(document.head || root).appendChild(lk);
 	});
 
 	/* ============================================================
@@ -187,7 +194,7 @@
 	 * window.cqb -- shared helpers for the feature modules.
 	 * ============================================================ */
 	var TIP_DELAY = 400;
-	var tipEl = null, tipTimer = null, tipTarget = null;
+	var tipEl = null, tipTimer = null, tipTarget = null, tipShownFor = null;
 	function ensureTip() {
 		if (tipEl) return tipEl;
 		tipEl = document.createElement("div");
@@ -209,6 +216,7 @@
 		return !!(ex && ex.getAttribute("aria-expanded") === "true");
 	}
 	function showTip(el, pointerX) {
+		if (!el.isConnected) { hideTip(); return; } /* its row re-rendered during the hover delay */
 		if (tipSuppressed(el)) return;
 		var text = el.getAttribute("data-cqb-tip");
 		if (!text) return;
@@ -245,6 +253,7 @@
 		t.style.left = left + "px";
 		t.style.top = top + "px";
 		t.style.opacity = "1";
+		tipShownFor = el;
 	}
 	function scheduleTip(el, pointerX) {
 		clearTimeout(tipTimer);
@@ -254,6 +263,7 @@
 	function hideTip() {
 		clearTimeout(tipTimer);
 		tipTarget = null;
+		tipShownFor = null;
 		if (tipEl) tipEl.style.opacity = "0";
 	}
 
@@ -287,19 +297,12 @@
 		 * key its own same-origin fetches (e.g. the changelog files) the same way
 		 * the loader keys CSS/JS, and an update never serves a stale file. */
 		rev: CQB_REV,
-		/* Return a mask <span> that tints the named SVG glyph with --qb-icon.
-		 * Size/color come from inline style so it works without a stylesheet. */
-		icon: function (name) {
-			var s = document.createElement("span");
-			s.className = "cqb-icon";
-			s.style.cssText =
-				"display:inline-block;width:18px;height:18px;flex:none;" +
-				"background-color:var(--qb-icon);" +
-				"-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat;";
-			var u = "url(" + cqb.path + "images/icons/" + name + ".svg)";
-			s.style.webkitMaskImage = u;
-			s.style.maskImage = u;
-			return s;
+		/* Append ctrl to parent, with the custom trigger select.js put after a
+		 * <select> when it ran first, so the enhanced control moves whole. */
+		appendControl: function (parent, ctrl) {
+			var trig = ctrl.nextElementSibling;
+			parent.appendChild(ctrl);
+			if (ctrl.tagName === "SELECT" && trig && trig.classList.contains("cqb-select-trigger")) parent.appendChild(trig);
 		},
 		/* Mark an element for the one shared custom tooltip. Never a native
 		 * title= (that bypasses theme styling); the delegated listeners below
@@ -368,6 +371,9 @@
 					for (var j = 0; j < m.addedNodes.length; j++) migrateTree(m.addedNodes[j]);
 				}
 			}
+			/* A table re-render replaces the hovered row without a mouseout, which
+			 * would leave its tip stuck on screen; one property read per batch. */
+			if (tipShownFor && !tipShownFor.isConnected) hideTip();
 		}).observe(document.documentElement, {
 			subtree: true, childList: true, attributes: true, attributeFilter: ["title"]
 		});
@@ -417,7 +423,12 @@
 
 	function cookieVariant() {
 		var m = document.cookie.match(/(?:^|;\s*)qb_theme=([^;]*)/);
-		var theme = m ? decodeURIComponent(m[1]) : "";
+		var theme = "";
+		if (m) {
+			/* A malformed percent-escape throws URIError and would stop the whole
+			 * skin from loading; an unreadable value is the same as no cookie. */
+			try { theme = decodeURIComponent(m[1]); } catch (e) { theme = ""; }
+		}
 		/* qb_theme maps 1:1 to a variant; an unknown/missing value is spectre. */
 		return VARIANTS.indexOf(theme) !== -1 ? theme : "spectre";
 	}
@@ -559,17 +570,15 @@
 		if (typeof themeOnLangLoaded === "function") themeOnLangLoaded.call(this);
 		if (document.getElementById("qb.variant")) return;
 		var current = storedOverride();
-		var opts = "";
-		["auto", "spectre", "smoked", "reel", "defaulted"].forEach(function (val) {
-			opts += '<option value="' + val + '"' + (current === val ? " selected" : "") +
-				">" + (theUILang[VARIANT_LABELS[val]] || VARIANT_LABEL_FALLBACK[val]) + "</option>";
+		var opts = ["auto", "spectre", "smoked", "reel", "defaulted"].map(function (val) {
+			return $("<option>").val(val).text(theUILang[VARIANT_LABELS[val]] || VARIANT_LABEL_FALLBACK[val]).prop("selected", current === val);
 		});
 		$($$("webui.theme")).closest("div").after(
 			$("<div>").addClass("col-6 col-md-3").append(
 				$("<label>").attr({ for: "qb.variant" }).text(theUILang.qbAppearance + ": ")
 			),
 			$("<div>").addClass("col-6 col-md-3").append(
-				$("<select>").attr({ id: "qb.variant" }).html(opts).on("change", function () {
+				$("<select>").attr({ id: "qb.variant" }).append(opts).on("change", function () {
 					cqb.setVariant(this.value);
 				})
 			)
