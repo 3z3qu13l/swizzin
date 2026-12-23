@@ -74,9 +74,9 @@ _install() {
         echo_error "Dependencies failed to install"
         exit 1
     }
-    # the Sonarr and Radarr API keys and the login go in there, and Bazarr writes with umask 0002: the master's only,
-    # before the first file is written
-    if ! _as_user "$user" mkdir -p /opt/bazarr/data/config/ || ! _as_user "$user" chmod 700 /opt/bazarr/data/config; then
+    # the Sonarr and Radarr API keys and the login go in config, the notification addresses and their tokens in db, and
+    # Bazarr writes with umask 0002: the master's only, before the first file is written
+    if ! _as_user "$user" mkdir -p /opt/bazarr/data/config/ || ! _as_user "$user" chmod 700 /opt/bazarr/data /opt/bazarr/data/config; then
         echo_error "Could not create /opt/bazarr/data/config as ${user}"
         exit 1
     fi
