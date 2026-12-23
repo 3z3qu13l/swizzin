@@ -75,9 +75,11 @@
 		}
 		if (typeof theWebUI === "undefined" || !theWebUI) return;
 		/* Open the add dialog first: its beforeShow clears #torrent_file, so
-		 * the files must be injected afterwards. show() is idempotent. */
+		 * the files must be injected afterwards. It also resets the label and the
+		 * options, so a dialog already open is only brought to the front. */
 		if (typeof theDialogManager !== "undefined" && theDialogManager && typeof theDialogManager.show === "function") {
-			theDialogManager.show("tadd");
+			if (theDialogManager.visible.indexOf("tadd") >= 0) theDialogManager.bringToTop("tadd");
+			else theDialogManager.show("tadd");
 		} else if (typeof theWebUI.showAdd === "function") {
 			theWebUI.showAdd();
 		}
@@ -413,13 +415,17 @@
 		palInput.addEventListener("input", function () { buildPalette(palInput.value); });
 		palInput.addEventListener("keydown", paletteKeydown);
 		palEl.addEventListener("mousedown", function (e) { if (e.target === palEl) closePalette(); });
+		/* A click beside the field must not take the focus, and so Esc, out of it. */
+		panel.addEventListener("mousedown", function (e) { if (e.target !== palInput) e.preventDefault(); });
 	}
 
 	function paletteKeydown(e) {
 		if (e.key === "ArrowDown") { e.preventDefault(); setActive(palActive + 1); }
 		else if (e.key === "ArrowUp") { e.preventDefault(); setActive(palActive - 1); }
 		else if (e.key === "Enter") { e.preventDefault(); runActive(); }
-		else if (e.key === "Escape") { e.preventDefault(); closePalette(); }
+		/* stopPropagation: ruTorrent's document Esc handler would also clear the
+		 * search or close the dialog behind. */
+		else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePalette(); }
 	}
 
 	function openPalette() {
