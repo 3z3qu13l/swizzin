@@ -7,8 +7,8 @@ swizdash_dir="/opt/swizdash"
 # A new swizdash release is installed by updating both here (box update, then box upgrade swizdash).
 # box upgrade swizdash skips everything while the pin is unchanged: a change to its unit, sudo rule or nginx conf
 # needs a new pin, or a scripts/update/swizdash.sh that applies it.
-swizdash_version="0.1.33"
-swizdash_sha256="08fedac174bee56d8c2de52efdfb5dcd1c1dab5ef8dd8df8f6ef4706ebfe09c4"
+swizdash_version="0.1.34"
+swizdash_sha256="a05553853526947df6e84c0285e6d2434f01f15a8fb03a8d74a17294c994471b"
 swizdash_release="https://github.com/3z3qu13l/swizzin-dashboard/releases/download/v${swizdash_version}/swizdash.tar.gz"
 
 #shellcheck source=sources/functions/npm
