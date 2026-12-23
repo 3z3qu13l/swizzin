@@ -16,6 +16,8 @@
 
 #shellcheck source=sources/globals.sh
 . /etc/swizzin/sources/globals.sh
+# nginx (www-data) and the users read what the scripts create: under a hardened umask (077) sites answer 500
+umask 022
 # _box_lock_holder <lock>: "pid <n>, box <command>" of the box that holds the lock, from /proc/locks; never its other
 # arguments, which can hold a password
 # shellcheck disable=SC2329 # called by the bash -c that waits for the lock, below

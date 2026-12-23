@@ -35,6 +35,9 @@ if [[ ! $arch =~ ^(amd64|arm64)$ ]]; then
     exit 1
 fi
 
+# nginx (www-data) and the users read what the scripts create: under a hardened umask (077) sites answer 500
+umask 022
+
 export log=/root/logs/swizzin.log
 mkdir -p /root/logs
 touch "$log"
