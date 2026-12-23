@@ -16,8 +16,6 @@ What "fresh install that succeeds" tests do not see. Drawn from the checklists o
 
 ## 1. Starting state of the server
 
-Set the test server up with the default umask (022), unless the umask is what you test: a setup run under `umask 077` created `/etc/nginx` and `/etc/htpasswd.d` readable by root only, and nginx answered 500.
-
 - [ ] **Old server updated** (installed with an earlier release of the fork, then `box update`), not only a fresh install. No server predates 2026-12-01: a state only an older version produced needs no test. Typical leftover: uninstalled packages in "rc" state. [deb_to_tarball]
 - [ ] **At least two users**, one of them not the master. Check that the other user was not restarted or reconfigured for no reason. [update_repair_blocks]
 - [ ] **`box update` run twice in a row**: the second pass changes nothing and shows no warning. [vendored_plugin_migration, acl_migration]
