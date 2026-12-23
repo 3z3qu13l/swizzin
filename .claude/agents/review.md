@@ -42,8 +42,9 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 
 ## CI and tests
 
-- `lint` runs `pre-commit` on every file of the repository, on each PR and push to master (`.pre-commit-config.yaml`, `.shellcheckrc`, `ruff.toml`): `shellcheck` at every severity (info and style notes and the optional checks of `.shellcheckrc` included), `shfmt`, `ruff check` on Python, and `check-executables-have-shebangs`.
+- `lint` runs `pre-commit` on every file of the repository, on each PR and push to master (`.pre-commit-config.yaml`, `.shellcheckrc`, `ruff.toml`): `shellcheck` at every severity (info and style notes and the optional checks of `.shellcheckrc` included), `shfmt`, `ruff check` and `ruff format` on Python, `mypy` on `sources/python` and `tests/python`, and `check-executables-have-shebangs`.
 - Its `python` job runs `python3 -m unittest discover -s tests/python` on Python 3.11 and the latest, over the whole tree: the tests of the modules in `sources/python`.
+- Its `php` job runs `php -l` on every tracked `*.php` file.
 - `check-permissions` runs on every push, over the whole tree: every file and folder under `scripts/` at 755, every file under `sources/` at 644 and its folders at 755. Commits made from Windows record new files as 644: check `git ls-files -s` for new scripts, fixed with `git update-index --chmod=+x <file>`. A new file under `scripts/` also needs a shebang (`#!/bin/bash`).
 - Manual tests run on one Debian 13 VM, from a fresh install that succeeds. Debian 12, Ubuntu and arm64 are rarely tested. Your review is worth most on what that VM does not see:
   - failure paths;
@@ -95,9 +96,9 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 
 ## Multi-user access: checklist
 
-Run it on every diff that touches a login, a password, an owner, nginx auth, `box adduser|deluser|chpasswd`, sudoers or a test that logs in. Issues #306 and #308 passed earlier reviews and were found by chance.
+Run it on every diff that touches a login, a password, an owner, nginx auth, `box adduser|deluser|chpasswd`, sudoers or a test that logs in.
 
-1. **Name the app's model** from its install script, read in full: one instance per user, one instance with an account per user, or master only (#311 made every app master only that was not one of the first two: there is no owner chosen at install any more, and a new one needs a reason). Every later check uses that identity.
+1. **Name the app's model** from its install script, read in full: one instance per user, one instance with an account per user, or master only (the default; an owner chosen at install needs a reason). Every later check uses that identity.
 2. **Same identity everywhere.** For that identity, list where it is used and check they all agree:
    - the nginx file (`htpasswd.<who>` or `/etc/htpasswd`, which holds every user);
    - the app's own login;
@@ -105,8 +106,8 @@ Run it on every diff that touches a login, a password, an owner, nginx auth, `bo
    - the login `box test` uses (`check_nginx` takes a user: the master is only the default);
    - `box adduser`/`deluser`;
    - `box remove nginx` (the login the app falls back on).
-   One of them on another user than the others is the #306 bug.
-3. **Shared account tied to a role that can move.** An admin account tied to a role that another user can be given may be changed only by a step that proves the old password, as calibre-web's `admin` is. Every non-master user may run `sudo box chpasswd <self>` with a password of their choice (`_write_user_sudoers` in `sources/functions/users`). This is the #308 bug.
+   One of them on another user than the others is a finding.
+3. **Shared account tied to a role that can move.** An admin account tied to a role that another user can be given may be changed only by a step that proves the old password, as calibre-web's `admin` is. Every non-master user may run `sudo box chpasswd <self>` with a password of their choice (`_write_user_sudoers` in `sources/functions/users`).
 4. **Single instance behind `/etc/htpasswd`.** Every swizzin user passes that file. The app must then have a login of its own limited to the right account, or hold nothing personal.
 5. **A user an app serves must be a swizzin user** (`/root/.swizzin/users/<user>.info` exists, or `/root/.master.info` names them). Otherwise nginx has no password file for them, and the app gets no login.
 6. **Per-user instances.** A user must never reach another user's instance: check the nginx routing by `$remote_user`, the sockets, and the ports on 127.0.0.1 with the app's own login.
@@ -115,7 +116,7 @@ The report then carries a table built from the source: app → model → nginx f
 
 ## A login added or changed: checklist
 
-The VM tests of December 2026 found these after the reviews had passed:
+Reading the diff alone tends to miss these:
 
 - **Local trust left on**: the app's own setting that lets local addresses in without a password (NZBGet `AuthorizedIP=127.0.0.1`, the *arr `AuthenticationRequired` set to `DisabledForLocalAddresses`). Any local account then skips the new login.
 - **Callers that cannot log in**: a systemd `ExecStop`/`ExecReload` that runs the app's client, `box test` expecting 200, a health check, another app's client settings.

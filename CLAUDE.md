@@ -2,7 +2,7 @@
 
 ## Review
 
-In this repository the review agent is the **`review`** subagent (`.claude/agents/review.md`), not the built-in `/review` command. It replaces any other review agent named by the global instructions (review requested, before any PR).
+In this repository the review agent is the **`review`** subagent (`.claude/agents/review.md`). Use it when a review is requested and before any PR, in place of any other reviewer (the `code-review` skills, the `code-critic` agent).
 
 ## Pull requests
 

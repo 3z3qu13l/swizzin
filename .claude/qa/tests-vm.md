@@ -9,15 +9,14 @@ What "fresh install that succeeds" tests do not see. Drawn from the checklists o
 | an app `install` / `upgrade` script | 1, 2, 3, 6 |
 | an `update` script (migration, repair) | 1, 3, 6 |
 | permissions, ACLs, sudoers, user folders | 1, 4, 6 |
-| passwords, accounts | 3, 4 |
 | an app's login (added or changed) | 4, 6 |
 | nginx, listen address, proxy | 5, 6, 7 |
-| a login, `box adduser`, `deluser` or `chpasswd` | 4, 7 |
+| passwords, accounts, a login, `box adduser`, `deluser` or `chpasswd` | 3, 4, 7 |
 | apt sources, keys, OS versions | 2, 3, 6 |
 
 ## 1. Starting state of the server
 
-Set the test server up with the default umask (022), unless the umask is what you test: a setup run under `umask 077` created `/etc/nginx` and `/etc/htpasswd.d` readable by root only, and nginx answered 500 (tracked in #230).
+Set the test server up with the default umask (022), unless the umask is what you test: a setup run under `umask 077` created `/etc/nginx` and `/etc/htpasswd.d` readable by root only, and nginx answered 500.
 
 - [ ] **Old server updated** (installed with an earlier release of the fork, then `box update`), not only a fresh install. No server predates 2026-12-01: a state only an older version produced needs no test. Typical leftover: uninstalled packages in "rc" state. [deb_to_tarball]
 - [ ] **At least two users**, one of them not the master. Check that the other user was not restarted or reconfigured for no reason. [update_repair_blocks]
@@ -66,7 +65,7 @@ Set the test server up with the default umask (022), unless the umask is what yo
   - [ ] no ACL entry for the UID of a deleted user [named_acl_grant, php_pool_split]
 - [ ] **`box remove nginx` afterwards**: apps moved to `127.0.0.1` become reachable again. [config_rewrite, loopback_bind_migration, web_terminal_restart]
 - [ ] **`box install nginx` again**: nothing a removed app left in `/srv` is served without the site password (`curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1/<app>/`), and apps on their own HTTPS port keep it. [config_rewrite, served_root_leftovers]
-- [ ] **App given a login**: as another local account, `curl` the app's local port without credentials → 401 for every user's instance (an app with a login form: on its API path, `/` redirects to the login page); `systemctl stop` of its unit leaves nothing in `systemctl --failed`; `box test` passes. [app_login_rollout, loopback_trust_multiuser, first_run_wizard]
+- [ ] **App given a login**: as another local account, `curl` the app's local port without credentials → connection refused on a port only its owner reaches (a `dport` rule in `nft list table inet swizzin_local`), for every user's instance; 401 on any other port (an app with a login form: on its API path, `/` redirects to the login page); `systemctl stop` of its unit leaves nothing in `systemctl --failed`; `box test` passes. [app_login_rollout, loopback_trust_multiuser, first_run_wizard]
 - [ ] **Change started from the web terminal** (port 4200): the session is not cut off halfway. [web_terminal_restart]
 
 ## 7. Who can reach what
@@ -79,7 +78,7 @@ Run with the master and two other users (`box adduser`), on each app the change 
   - [ ] the user's new password works everywhere that user logs in, and the old one is refused;
   - [ ] `box chpasswd <master>` leaves another user's apps alone, and the reverse;
   - [ ] as another user, `sudo box chpasswd <that user> <new>` changes no shared or admin account that is not theirs.
-- [ ] **Per-user instances**: as one other user, the URL or port of the second one's instance answers 401 or 403, never their data.
+- [ ] **Per-user instances**: as one other user, the URL of the second one's instance answers 401 or 403, and its local port refuses the connection: never their data.
 
 ## Checks at the end of each test
 
