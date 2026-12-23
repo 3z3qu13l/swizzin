@@ -32,7 +32,8 @@
 	 * element itself hides (display:none, e.g. a stashed priority picker), or one
 	 * already enhanced. An ancestor being hidden (a closed dialog, the chunks
 	 * container) does NOT disqualify it -- the trigger simply inherits that
-	 * hidden state until the surface shows. */
+	 * hidden state until the surface shows. Nor does the hidden attribute, which
+	 * the core sets on a select it shows later: the trigger follows it. */
 	function shouldSkip(select) {
 		if (!select || select.tagName !== "SELECT") return true;
 		if (select.multiple) return true;
@@ -40,7 +41,7 @@
 		var cs = window.getComputedStyle(select);
 		/* `display`/`visibility` here resolve to the select's OWN value, not an
 		 * ancestor's, so this catches a self-hidden select and nothing else. */
-		if (cs.display === "none" || cs.visibility === "hidden") return true;
+		if (!select.hidden && (cs.display === "none" || cs.visibility === "hidden")) return true;
 		return false;
 	}
 
@@ -100,6 +101,11 @@
 		if (shouldSkip(select)) return;
 		select.setAttribute("data-cqb-enhanced", "1");
 		select.classList.add("cqb-native");
+		/* Out of the Tab order and unseen by screen readers: the trigger stands for
+		 * it. A click on its label, or core focusing it, goes to the trigger. */
+		select.tabIndex = -1;
+		select.setAttribute("aria-hidden", "true");
+		select.addEventListener("focus", function () { trigger.focus(); });
 
 		/* ruTorrent's language picker lists each language in its own native name,
 		 * so enrich it with English (+ active-UI) search terms. */

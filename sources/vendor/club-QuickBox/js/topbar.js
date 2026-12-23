@@ -79,7 +79,10 @@
 		if (!node) return;
 		var a = (node.matches && node.matches("a")) ? node : node.querySelector("a");
 		var host = a || node;
-		var txt = host.getAttribute("title") || label(host.id) || "";
+		/* The global tooltip migrator has usually moved the core title= already. */
+		var core = host.getAttribute("title") || host.getAttribute("data-cqb-tip");
+		var own = label(host.id);
+		var txt = (cqb.hasCatalog ? own || core : core || own) || "";
 		if (txt) cqb.tooltip(host, txt.replace(/\.\.\.$/, "").trim());
 	}
 
@@ -150,7 +153,7 @@
 
 	/* ============================================================
 	 * Search field -- one bordered box, leading glyph, hint chip. The GO
-	 * action stays wired but hidden; Enter submits the engine search. The
+	 * action stays wired but hidden; the core runs the engine search on Enter. The
 	 * Ctrl K chip advertises the global command palette; this module does not
 	 * bind Ctrl K itself so a single handler owns the shortcut.
 	 * ============================================================ */
@@ -174,15 +177,19 @@
 	kbd.textContent = (navigator.platform && /mac/i.test(navigator.platform)) ? "⌘K" : "Ctrl K";
 	search.appendChild(kbd);
 	if (go) mark(go);
-	if (query) {
-		query.addEventListener("keydown", function (e) {
-			if (e.key === "Enter") {
-				e.preventDefault();
-				if (go) go.click();
-				else if (window.theSearchEngines) theSearchEngines.run();
-			}
-		});
+	/* extsearch puts its category list next to the core GO button and sends the
+	 * value it holds with every tracker search, so it must stay in the page. It can
+	 * arrive after this module (see the observer below). */
+	function placeCategory() {
+		var cat = byId("exscat"), name = theUILang.excat;
+		if (!cat || cat.parentNode === search) return;
+		search.insertBefore(cat, kbd);
+		if (!name) return;
+		cqb.tooltip(cat, name);
+		/* The list, and the trigger js/select.js may have put beside it already. */
+		cat.querySelectorAll("select, .cqb-select-trigger").forEach(function (c) { c.setAttribute("aria-label", name); });
 	}
+	placeCategory();
 
 	/* ============================================================
 	 * Speed widget -- live down/up rates + a 60s sparkline.
@@ -281,8 +288,6 @@
 			sampleSpeed();
 			return r;
 		};
-	} else {
-		window.setInterval(sampleSpeed, 2500);
 	}
 	sampleSpeed();
 
@@ -346,7 +351,14 @@
 	 * ============================================================ */
 	var settings = byId("mnu_settings");
 	var help = byId("mnu_help");
-	if (settings) { mark(settings); decorate(settings); }
+	if (settings) {
+		mark(settings);
+		decorate(settings);
+		/* The core blurs this link on any focus, which would leave no opener to give
+		 * the keyboard focus back to when Settings closes. After a mouse click it
+		 * still blurs: a focused link makes ruTorrent ignore Del and Ctrl+A. */
+		settings.onfocus = function () { if (!this.matches(":focus-visible")) this.blur(); };
+	}
 	if (help) { mark(help); decorate(help); }
 	rc.textContent = "";
 	rc.appendChild(search);
@@ -419,6 +431,7 @@
 			for (var i = 0; i < m.addedNodes.length; i++) {
 				var n = m.addedNodes[i];
 				if (n.nodeType !== 1) continue;
+				if (n.id === "exscat") placeCategory();
 				if (n.matches && (n.matches("a.nav-link") || n.matches(".btn-group") || n.id === "autodl-tb")) touched = true;
 				else if (n.querySelector && n.querySelector("a.nav-link, .btn-group")) touched = true;
 			}
