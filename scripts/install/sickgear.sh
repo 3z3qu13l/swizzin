@@ -40,6 +40,7 @@ After=syslog.target network.target
 User=${user}
 Group=${user}
 NoNewPrivileges=yes
+$(unit_hide_keys "$user")
 ExecStart=/opt/.venv/sickgear/bin/python /opt/sickgear/sickgear.py -q --nolaunch --datadir=/opt/sickgear
 Restart=on-failure
 RestartSec=10

@@ -81,6 +81,7 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
+# keys-visible: its own account, no user's keys are open to it
 ExecStart=/opt/.venv/tautulli/bin/python3 /opt/tautulli/Tautulli.py --quiet --daemon --nolaunch --config /opt/tautulli/config.ini --datadir /opt/tautulli
 GuessMainPID=no
 Type=forking

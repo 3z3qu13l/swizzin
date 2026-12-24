@@ -27,6 +27,7 @@ Description=Ombi - PMS Requests System
 After=network-online.target
 
 [Service]
+# keys-visible: its own account, no user's keys are open to it
 User=ombi
 Group=ombi
 NoNewPrivileges=yes

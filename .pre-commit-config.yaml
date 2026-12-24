@@ -31,3 +31,11 @@ repos:
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
     hooks:
       - id: check-executables-have-shebangs
+  - repo: local
+    hooks:
+      - id: check-units
+        name: services keep away from the users' keys
+        language: python
+        entry: python .github/scripts/check_units.py
+        files: ^(scripts/|sources/|setup\.sh$|\.github/scripts/check_units\.py$)
+        pass_filenames: false

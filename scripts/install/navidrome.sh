@@ -34,6 +34,7 @@ _systemd() {
 		# See https://www.freedesktop.org/software/systemd/man/systemd.exec.html
 		DevicePolicy=closed
 		NoNewPrivileges=yes
+		$(unit_hide_keys "$user")
 		PrivateTmp=yes
 		PrivateUsers=yes
 		ProtectControlGroups=yes

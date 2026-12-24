@@ -14,11 +14,10 @@ function fbq_installed_version() {
 }
 
 # fbq_unit_private <user>: prints the unit settings that keep the user's keys and the other services' /tmp away from
-# FileBrowser Quantum, which serves their whole home. Both folders are made first: a missing one is not
-# hidden, and FileBrowser Quantum could create ~/.ssh with an authorized_keys of its own, or read keys made later
+# FileBrowser Quantum, which serves their whole home
 function fbq_unit_private() {
-    printf '%s\n' "PrivateTmp=yes" "ExecStartPre=-/usr/bin/mkdir -p -m 700 /home/${1}/.ssh /home/${1}/.gnupg" \
-        "InaccessiblePaths=-/home/${1}/.ssh -/home/${1}/.gnupg"
+    echo "PrivateTmp=yes"
+    unit_hide_keys "$1"
 }
 
 # fbq_url: prints FileBrowser Quantum's local address, its base URL included, ending with a slash; fails when config.yaml,

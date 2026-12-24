@@ -75,6 +75,8 @@ RSCONF
     sed -i "s/=rslsync/=${MASTER}/g" /etc/systemd/system/resilio-sync.service
     sed -i "s/rslsync:rslsync/${MASTER}:${MASTER}/g" /etc/systemd/system/resilio-sync.service
     sed -i '/^\[Service\]$/a NoNewPrivileges=yes' /etc/systemd/system/resilio-sync.service
+    # not its ExecStartPre=: the package's unit runs those as root (PermissionsStartOnly), which never writes in a home
+    sed -i "/^\[Service\]$/a $(unit_hide_keys "$MASTER" | grep '^InaccessiblePaths=')" /etc/systemd/system/resilio-sync.service
     systemctl daemon-reload
     # without a login, whoever opens the web UI first takes the instance
     btsync_set_login "$MASTER" "$pass" || {

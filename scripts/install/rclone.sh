@@ -94,6 +94,7 @@ Description=rclonemount
 After=network.target
 
 [Service]
+# keys-visible: a unit with hidden paths keeps its mount to itself, nobody would see the drive
 Type=simple
 User=%i
 Group=%i

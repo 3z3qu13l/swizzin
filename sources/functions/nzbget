@@ -44,6 +44,7 @@ After=network.target
 User=%i
 Group=%i
 NoNewPrivileges=yes
+$(unit_hide_keys %i)
 Type=forking
 ExecStart=/bin/sh -c "/home/%i/nzbget/nzbget -D"
 # no -Q/-O: those log in to the daemon as a client and fail with its random login; SIGTERM shuts it down cleanly

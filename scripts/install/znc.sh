@@ -41,6 +41,7 @@ Description=ZNC, an advanced IRC bouncer
 After=network-online.target
      
 [Service]
+# keys-visible: its own account, no user's keys are open to it
 ExecStart=/usr/bin/znc -f
 User=znc
 NoNewPrivileges=yes

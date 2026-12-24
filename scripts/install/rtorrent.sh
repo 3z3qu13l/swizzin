@@ -85,6 +85,7 @@ $(rtorrent_unit_startlimit)
 Type=forking
 User=%i
 NoNewPrivileges=yes
+$(unit_hide_keys %i)
 ExecStartPre=-/bin/rm -f /home/%i/.sessions/rtorrent.lock
 ExecStart=/usr/bin/screen -d -m -fa -S rtorrent /usr/bin/rtorrent
 ExecStop=$(rtorrent_execstop)

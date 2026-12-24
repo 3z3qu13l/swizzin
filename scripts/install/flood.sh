@@ -12,6 +12,7 @@ After=network.target
 ExecStart=/usr/bin/node ${flood_js} -p \${FLOOD_PORT} -d /home/%i/.config/flood --allowedpath=/home/%i
 User=%i
 NoNewPrivileges=yes
+$(unit_hide_keys %i)
 Restart=on-failure
 RestartSec=10
 

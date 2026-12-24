@@ -28,6 +28,7 @@ before=$(nginx_sum root /etc/systemd/system/shellinabox.service.d/swizzin-nginx.
 mkdir -p /etc/systemd/system/shellinabox.service.d
 cat > /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf << 'SIAB'
 [Service]
+# keys-visible: a login shell, which opens the user's whole home
 ExecStart=
 ExecStart=/usr/bin/shellinaboxd -q --background=/var/run/shellinaboxd.pid -c /var/lib/shellinabox -p 4200 -u shellinabox -g shellinabox $SHELLINABOX_ARGS --localhost-only --disable-ssl
 SIAB

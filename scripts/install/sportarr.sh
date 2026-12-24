@@ -65,6 +65,7 @@ cat > /etc/systemd/system/sportarr.service <<- SERV
 	RestartSec=5
 	TimeoutStopSec=20
 	NoNewPrivileges=yes
+	$(unit_hide_keys "$user")
 	PrivateTmp=yes
 	ProtectSystem=full
 	ProtectKernelTunables=yes

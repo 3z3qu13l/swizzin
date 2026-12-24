@@ -313,6 +313,7 @@ Type=exec
 User=%i
 Group=%i
 NoNewPrivileges=yes
+$(unit_hide_keys %i)
 ExecStart=/usr/bin/qbittorrent-nox
 Restart=on-failure
 RestartSec=10

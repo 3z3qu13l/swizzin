@@ -175,6 +175,7 @@ Requires=swizdash.socket
 After=swizdash.socket network.target
 
 [Service]
+# keys-visible: its own account, no user's keys are open to it
 User=swizdash
 Group=swizdash
 WorkingDirectory=${swizdash_dir}

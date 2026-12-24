@@ -146,6 +146,7 @@ _systemd_calibreweb() {
 Description=calibreweb
 
 [Service]
+# keys-visible: its own account, no user's keys are open to it
 User=$clbWebUser
 NoNewPrivileges=yes
 Type=simple
