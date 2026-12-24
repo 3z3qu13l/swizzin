@@ -26,6 +26,14 @@ _as_user "$user" tee "$confdir/config.yaml" > /dev/null <<- YAML
 	  sources:
 	    - path: /home/${user}
 	      name: Home
+	      config:
+	        rules:
+	          # not indexed nor searched, still open to browse
+	          - folderPath: /.cache
+	            viewable: true
+	          # closed to it by fbq_unit_private: not shown, and no error at each scan
+	          - folderPath: /.ssh
+	          - folderPath: /.gnupg
 	  database:
 	    path: ${confdir}/filebrowser.sqlite
 	  cacheDir: ${confdir}/cache
@@ -52,6 +60,7 @@ cat > /etc/systemd/system/filebrowserquantum.service <<- SERV
 	User=${user}
 	Group=${user}
 	NoNewPrivileges=yes
+	$(fbq_unit_private "$user")
 	UMask=002
 	WorkingDirectory=${confdir}
 	ExecStart=${fbq_bin} -c ${confdir}/config.yaml

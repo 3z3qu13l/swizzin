@@ -13,6 +13,14 @@ function fbq_installed_version() {
     cat "${fbq_dir}/.swizzin-version" 2> /dev/null
 }
 
+# fbq_unit_private <user>: prints the unit settings that keep the user's keys and the other services' /tmp away from
+# FileBrowser Quantum, which serves their whole home. Both folders are made first: a missing one is not
+# hidden, and FileBrowser Quantum could create ~/.ssh with an authorized_keys of its own, or read keys made later
+function fbq_unit_private() {
+    printf '%s\n' "PrivateTmp=yes" "ExecStartPre=-/usr/bin/mkdir -p -m 700 /home/${1}/.ssh /home/${1}/.gnupg" \
+        "InaccessiblePaths=-/home/${1}/.ssh -/home/${1}/.gnupg"
+}
+
 # fbq_url: prints FileBrowser Quantum's local address, its base URL included, ending with a slash; fails when config.yaml,
 # read as the master, who owns it, has no valid port
 function fbq_url() {
