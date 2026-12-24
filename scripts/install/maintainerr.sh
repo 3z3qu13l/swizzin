@@ -60,6 +60,7 @@ cat > "$maintainerr_unit" <<- SERV
 	RestartSec=5
 	TimeoutStopSec=20
 	NoNewPrivileges=yes
+	$(unit_hide_keys "$user")
 	PrivateTmp=yes
 	ProtectSystem=strict
 	ProtectHome=read-only

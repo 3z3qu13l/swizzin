@@ -62,6 +62,7 @@ After=network-online.target
 Type=forking
 User=${master}
 NoNewPrivileges=yes
+$(unit_hide_keys "$master")
 ExecStart=/opt/.venv/mylar/bin/python3 /opt/mylar/Mylar.py --datadir /home/${master}/.config/mylar/ -v --daemon  --nolaunch --quiet
 WorkingDirectory=/opt/mylar
 GuessMainPID=no

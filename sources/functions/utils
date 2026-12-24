@@ -478,6 +478,16 @@ function git_reset_to_release() {
     echo_log_only "${1} is at the release ${tag} of $2"
 }
 
+# unit_hide_keys <user>: prints the [Service] lines that keep the user's SSH and GPG keys away from a service running as
+# them; %i in a unit template. Both folders are made first: a missing one is not hidden, and the service could then
+# create ~/.ssh with an authorized_keys of its own, or read keys made later. For a named user they are also made here, as
+# the unit cannot under ProtectHome=read-only. .github/scripts/check_units.py asks for it
+function unit_hide_keys() {
+    [[ $1 == %i ]] || _as_user "$1" mkdir -p -m 700 "/home/${1}/.ssh" "/home/${1}/.gnupg" >> "$log" 2>&1
+    printf '%s\n' "ExecStartPre=-/usr/bin/mkdir -p -m 700 /home/${1}/.ssh /home/${1}/.gnupg" \
+        "InaccessiblePaths=-/home/${1}/.ssh -/home/${1}/.gnupg"
+}
+
 # remove_unit <unit>...: stops and disables each service, clears its failed state, deletes
 # /etc/systemd/system/<unit>.service, a drop-in left by firststart_offline and the one of update/nonewprivileges.sh,
 # then reloads systemd once

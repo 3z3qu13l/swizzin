@@ -50,6 +50,7 @@ Description=The Lounge IRC client
 After=znc.service
 
 [Service]
+# keys-visible: its own account, no user's keys are open to it
 Type=simple
 ExecStart=/usr/local/bin/thelounge start
 User=lounge

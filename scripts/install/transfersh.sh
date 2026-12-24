@@ -55,6 +55,7 @@ cat > /etc/systemd/system/transfersh.service <<- SERV
 	Restart=always
 	RestartSec=2
 	NoNewPrivileges=yes
+	$(unit_hide_keys "$user")
 	PrivateTmp=yes
 	ProtectSystem=strict
 	ProtectHome=read-only

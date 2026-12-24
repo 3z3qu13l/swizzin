@@ -21,6 +21,7 @@ Type=exec
 User=%i
 Group=%i
 NoNewPrivileges=yes
+$(unit_hide_keys %i)
 ExecStart=/usr/bin/qui serve --config-dir=/home/%i/.config/qui/
 Restart=on-failure
 RestartSec=10

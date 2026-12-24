@@ -27,6 +27,7 @@ After=network.target
 [Service]
 User=%i
 NoNewPrivileges=yes
+$(unit_hide_keys %i)
 ExecStart=/usr/bin/syncthing serve --no-browser --no-restart
 Restart=on-failure
 SuccessExitStatus=3 4

@@ -44,6 +44,7 @@ Description=An account management system for Jellyfin.
 Wants=network-online.target
 After=network-online.target
 [Service]
+# keys-visible: its own account, no user's keys are open to it
 ExecStart=$(jfago_exec)
 User=jfago
 NoNewPrivileges=yes

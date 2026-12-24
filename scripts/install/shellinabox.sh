@@ -25,6 +25,7 @@ Description=Shell in a Box service
 After=sshd.service
 
 [Service]
+# keys-visible: a login shell, which opens the user's whole home
 User=root
 Type=forking
 EnvironmentFile=/etc/default/shellinabox

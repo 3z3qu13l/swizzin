@@ -54,6 +54,7 @@ cat > "$seerr_unit" <<- SERV
 	RestartSec=5
 	TimeoutStopSec=20
 	NoNewPrivileges=yes
+	$(unit_hide_keys "$user")
 	PrivateTmp=yes
 	ProtectSystem=strict
 	ProtectHome=read-only
@@ -107,6 +108,7 @@ cat > /etc/systemd/system/seerr-setup.service <<- SETUP
 	ConditionPathExists=/install/.nginx.lock
 
 	[Service]
+	# keys-visible: root runs swizzin's own functions
 	Type=oneshot
 	NoNewPrivileges=yes
 	# with box's functions, as box runs its scripts; their colours need a terminal type

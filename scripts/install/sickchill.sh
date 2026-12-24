@@ -46,6 +46,7 @@ GuessMainPID=no
 User=${user}
 Group=${user}
 NoNewPrivileges=yes
+$(unit_hide_keys "$user")
 ExecStart=/opt/.venv/sickchill/bin/python3 /opt/sickchill/SickChill.py -q --daemon --nolaunch --datadir=/opt/sickchill
 # always: with no main PID (GuessMainPID=no), systemd sees a crash as a clean exit, which on-failure ignores
 Restart=always

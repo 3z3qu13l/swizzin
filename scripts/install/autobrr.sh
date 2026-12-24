@@ -21,6 +21,7 @@ Type=exec
 User=%i
 Group=%i
 NoNewPrivileges=yes
+$(unit_hide_keys %i)
 ExecStart=/usr/bin/autobrr --config=/home/%i/.config/autobrr/
 Restart=on-failure
 RestartSec=10

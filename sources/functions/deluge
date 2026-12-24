@@ -557,6 +557,7 @@ After=network.target
 Type=simple
 User=%i
 NoNewPrivileges=yes
+$(unit_hide_keys %i)
 ExecStart=${deluged_bin} -d
 Restart=on-failure
 TimeoutStopSec=300
@@ -575,6 +576,7 @@ After=network.target
 Type=simple
 User=%i
 NoNewPrivileges=yes
+$(unit_hide_keys %i)
 ExecStart=${deluge_web_bin} -d
 TimeoutStopSec=300
 Restart=on-failure

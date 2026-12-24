@@ -52,6 +52,7 @@ cat > "$decluttarr_unit" <<- SERV
 	Restart=on-failure
 	RestartSec=10
 	NoNewPrivileges=yes
+	$(unit_hide_keys "$user")
 	PrivateTmp=yes
 	PrivateDevices=yes
 	ProtectSystem=strict

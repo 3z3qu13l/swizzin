@@ -175,6 +175,7 @@ cat > "$dispatcharr_unit" <<- SERV
 	RestartSec=5
 	TimeoutStopSec=30
 	NoNewPrivileges=yes
+	$(unit_hide_keys "$user")
 	PrivateTmp=yes
 	ProtectSystem=strict
 	ProtectHome=read-only

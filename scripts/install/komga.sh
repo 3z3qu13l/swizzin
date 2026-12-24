@@ -36,6 +36,7 @@ cat > /etc/systemd/system/komga.service <<- SERV
 	User=${user}
 	Group=${user}
 	NoNewPrivileges=yes
+	$(unit_hide_keys "$user")
 	Environment=KOMGA_CONFIGDIR=${config}
 	WorkingDirectory=${config}
 	ExecStart=$(komga_java) -jar ${komga_dir}/komga.jar
