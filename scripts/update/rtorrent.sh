@@ -6,6 +6,20 @@ readarray -t users < <(_get_user_list)
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
 
+# a unit written before unit_hide_keys: a drop-in adds it, applied at rTorrent's next start (no restart for it, it
+# would stop the downloads). ruTorrent's file manager runs its commands through rTorrent: this closes the folders to it too. Skipped
+# when the unit or a drop-in names them. 10-: read before the override.conf of systemctl edit
+unit=/etc/systemd/system/rtorrent@.service
+if [[ -f $unit ]] && ! grep -qs '^\s*InaccessiblePaths\s*=.*/\.ssh' "$unit" "${unit}.d"/*.conf; then
+    if mkdir -p "${unit}.d" && { echo '[Service]' && unit_hide_keys %i; } > "${unit}.d/10-swizzin-keys.conf"; then
+        systemctl daemon-reload
+        echo_info "From its next start, rTorrent and the scripts it runs can no longer use the user's SSH and GPG keys. To allow a script that needs them (rsync, scp): systemctl edit rtorrent@, add [Service] and an empty InaccessiblePaths= line"
+    else
+        rm -f "${unit}.d/10-swizzin-keys.conf"
+        echo_warn "Could not write ${unit}.d/10-swizzin-keys.conf: rTorrent can still open ~/.ssh and ~/.gnupg"
+    fi
+fi
+
 for u in "${users[@]}"; do
     restart=0
     if [[ -f /home/${u}/.rtorrent.rc ]]; then
