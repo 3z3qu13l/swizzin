@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- FileBrowser Quantum, which serves the master's whole home, can no longer open `~/.ssh` and `~/.gnupg`: someone who got into its session, or a flaw in it, could read the keys there or add one to `authorized_keys` and log in over SSH. The service makes both folders, empty, when they are missing, as it could otherwise create them itself. It also gets a `/tmp` of its own. This blocks direct access only: the rest of the home stays open to it, `~/.profile` and `~/.bashrc` included, which run at the next login. Existing servers: `box update` adds it, then `systemctl restart filebrowserquantum` applies it.
+
+### Changed
+- New installs of FileBrowser Quantum leave `~/.cache` out of the index and the search; the folder can still be browsed. They also no longer show `~/.ssh` and `~/.gnupg`, which it cannot open. Existing servers: in `~/.config/filebrowserquantum/config.yaml`, add these lines under `name: Home`, `config:` lined up with `name:`, then `systemctl restart filebrowserquantum`:
+  ```yaml
+        config:
+          rules:
+            - folderPath: /.cache
+              viewable: true
+            - folderPath: /.ssh
+            - folderPath: /.gnupg
+  ```
+
 ## [4.1.0] (Dec 24 2026)
 
 ### Added

@@ -5,6 +5,7 @@
 . /etc/swizzin/sources/functions/utils
 
 user=$(_get_master_username)
+rm_if_exists /etc/systemd/system/filebrowserquantum.service.d/10-swizzin-private.conf
 remove_unit filebrowserquantum
 rm_if_exists /opt/filebrowserquantum /opt/filebrowserquantum.old /opt/filebrowserquantum.new
 # its users, shares and settings stay unless the master asks; FILEBROWSERQUANTUM_PURGE=yes answers without a question
