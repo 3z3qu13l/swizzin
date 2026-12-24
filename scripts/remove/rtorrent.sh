@@ -34,7 +34,7 @@ echo_progress_done
 for u in "${users[@]}"; do
     sed -i "\|^a+ /run/${u} |d" "$(_user_tmpfiles "$u")" 2> /dev/null
 done
-rm -f /etc/systemd/system/rtorrent@.service /etc/systemd/system/rtorrent@.service.d/swizzin-nnp.conf
+rm -f /etc/systemd/system/rtorrent@.service /etc/systemd/system/rtorrent@.service.d/{swizzin-nnp,10-swizzin-keys}.conf
 rmdir /etc/systemd/system/rtorrent@.service.d 2> /dev/null
 systemctl daemon-reload
 rm /install/.rtorrent.lock
