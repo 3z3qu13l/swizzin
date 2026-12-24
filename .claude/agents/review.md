@@ -136,6 +136,19 @@ The VM starts from a fresh install, so it misses these states. Walk through each
 - **Setup or install run again**: `setup.sh` or `box install` on a server that already has nginx, the app, or its users. No question or step may assume a fresh server.
 - **Files edited by hand**: a migration that matches an exact line must leave a changed line alone and say so, never overwrite it.
 
+## What a service can reach: checklist
+
+A protection that was never there does not show in a diff. Run this on every diff that touches an app's install, unit or login, reading the app's whole unit and scripts, not only the changed lines:
+
+1. **As whom it runs**, and what that account opens: the user's whole home, their keys, other apps' configs and API keys, `/tmp`, sudo.
+2. **What a stolen session or a flaw in it gives**: a page that browses files, runs commands or picks a folder reaches all of point 1. Follow the commands to the process that runs them: ruTorrent's file manager runs its own through rTorrent.
+3. **Which protections of `.claude/rules/scripts.md` it lacks**, compared with the best protected app of the same kind. An absent one is a finding, even when the diff did not remove it.
+4. **Who else lacks it**: every app of the catalog, package units an install edits (Resilio Sync) and servers already installed included. `check_units.py` only checks `~/.ssh` and `~/.gnupg`, in the units swizzin writes.
+
+A gap left for later goes in the report under its own heading, with every app it concerns, for the maintainer to decide: a line lost in the text gets forgotten. Never open an issue for it: the repository is public, and the hole is still open.
+
+**In an audit** (no diff), take the rules one by one, not the apps: for each rule of the "Privileges" section, a table of every app the rule can apply to, with yes, no or the reason it does not apply. An audit that names one app for a gap without that table is not finished.
+
 ## Repository rules: checklist
 
 `.claude/rules/scripts.md` lists the rules that bugs in this repository taught: privileges, shared state and races, installs and upgrades, turning on a protection, dead code and duplication, tests. Read it in full on every review and check the diff against each rule. For each rule the diff touches, also grep the catalog for other apps that break it, and list them in the report ("same pattern elsewhere"), even when the diff does not touch them. A diff that fixes one occurrence and leaves the others without a reason is a finding.
