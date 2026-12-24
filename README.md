@@ -2,7 +2,7 @@
 
 [![Release](https://img.shields.io/github/v/release/3z3qu13l/swizzin)](https://github.com/3z3qu13l/swizzin/releases/latest) ![GitHub](https://img.shields.io/github/license/3z3qu13l/swizzin) ![GitHub commit activity](https://img.shields.io/github/commit-activity/m/3z3qu13l/swizzin) ![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/3z3qu13l/swizzin)
 
-# 4.0.0
+# 4.1.0
 
 [release notes](https://github.com/3z3qu13l/swizzin/releases/latest) \| [changelog](CHANGELOG.md) \| [app catalog](https://github.com/3z3qu13l/swizzin/wiki/App-catalog) \| [upstream docs](https://swizzin.ltd/getting-started)
 
@@ -10,7 +10,7 @@ For this fork, report bugs and ask for apps or features in its [GitHub issues](h
 
 ## About this fork
 
-This is [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), a fork of [swizzin/swizzin](https://github.com/swizzin/swizzin) 3.15.0. Changes are made and reviewed here, nothing is pushed upstream. Version 4.0.0 is its first release; the [release notes](https://github.com/3z3qu13l/swizzin/releases/tag/v4.0.0) sum it up and the [changelog](CHANGELOG.md) has every detail. Compared to upstream:
+This is [3z3qu13l/swizzin](https://github.com/3z3qu13l/swizzin), a fork of [swizzin/swizzin](https://github.com/swizzin/swizzin) 3.15.0. Changes are made and reviewed here, nothing is pushed upstream. The [4.0.0 release notes](https://github.com/3z3qu13l/swizzin/releases/tag/v4.0.0) sum up what its first release changed, the [latest ones](https://github.com/3z3qu13l/swizzin/releases/latest) what came since, and the [changelog](CHANGELOG.md) has every detail. Compared to upstream:
 
 -   **swizdash replaces the swizzin panel**: a web dashboard from [3z3qu13l/swizzin-dashboard](https://github.com/3z3qu13l/swizzin-dashboard) where every user logs in with their own password (see [swizdash, the web dashboard](#swizdash-the-web-dashboard)).
 -   **Security**: apps that let the first visitor create the admin, or answered without a login, get the master's login at install, and `box chpasswd` keeps it in sync. Other local accounts can no longer use another user's apps on 127.0.0.1, see passwords in the process list, or make root write through a link in their home.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [4.1.0] (Dec 24 2026)
 
 ### Added
 - `box test letsencrypt` checks the certificates `box install letsencrypt` put in `/etc/nginx/ssl`: each is there, valid at least 21 more days (acme.sh renews it well before) and renewed by acme.sh, acme.sh's cron job exists, and port 443 serves the certificate the main site's nginx config names, which fails when a renewal was not followed by an nginx reload. Without a certificate it warns that there is nothing to check. It ran the generic test, which always failed: Let's Encrypt has no service, port or page. It still runs only when named, having no lock.
