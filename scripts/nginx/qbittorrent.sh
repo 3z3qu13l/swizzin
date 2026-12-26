@@ -17,11 +17,7 @@ for user in "${users[@]}"; do
         echo_warn "qBittorrent of ${user} has no valid WebUI port, it is not added to nginx"
         continue
     fi
-    cat > "$(_user_nginx_conf "$user" qbittorrent)" << QBTUC
-upstream ${user}.qbittorrent {
-  server 127.0.0.1:${port};
-}
-QBTUC
+    nginx_user_upstream "$user" qbittorrent "$port"
     if [[ $(qbittorrent_webui_setting "$user" Address) == "*" ]]; then
         nginx_rewrite_stopped "qbittorrent@${user}" "$user" "/home/${user}/.config/qBittorrent/qBittorrent.conf" "Could not move qBittorrent of ${user} to 127.0.0.1, it may still answer on its own port" \
             sed -e 's|WebUI\\Address=.*|WebUI\\Address=127.0.0.1|g' -e '/^\[WebUI\]/,/^\[/ s|^Address=.*|Address=127.0.0.1|'

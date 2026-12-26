@@ -19,6 +19,8 @@ check_login_limit "Emby" emby/Users/AuthenticateByName{,/,.json} emby/mediabrows
 # (scripts/nginx/emby.sh). A request from this server goes through lo, which both let in: the rule and the settings
 # are read instead
 if [[ -f /install/.nginx.lock ]]; then
+    # their accounts could try the master's password there, where nginx's limit does not apply
+    check_local_guard "Emby" 8096 || BAD=true
     if ! nft list table inet swizzin_local 2> /dev/null | grep -qE '^\s*iifname != "lo" tcp dport .*\b8096\b.* reject'; then
         echo_warn "Other machines reach Emby on port 8096, over plain HTTP: no firewall rule refuses them (box update writes it; journalctl -u swizzin-local-guard)"
         BAD=true

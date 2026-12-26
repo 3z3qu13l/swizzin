@@ -17,6 +17,11 @@
 - The password of a ruTorrent share link can no longer be tried without limit: nginx refuses an address after 10 tries, then lets one through every 6 seconds. Downloads are not slowed down. `box update` applies it.
 - acme.sh, which root runs to renew the certificates, now gets its security fixes: `box update` brings it to the version swizzin pins, where a server kept for good the one of its first `box install letsencrypt`. A newer one you installed yourself stays.
 - The passwords of Komga, Gotify, Ombi, jfa-go, Seerr, calibre-web's OPDS, Uptime Kuma's `/metrics` and FileBrowser Quantum's shares can no longer be tried without limit from the Internet. Most of these accounts have the master's password, which also opens SSH. Gotify, Ombi, jfa-go, Seerr and Uptime Kuma: 10 tries, then one every 6 seconds. Komga, calibre-web and the shares: 20 wrong passwords in 10 minutes ban the address from the web ports for 1 hour, never from SSH. A phone app or an OPDS reader that kept an old password can get your own address banned: correct it, then `fail2ban-client set swizzin-refused unbanip <address>`. Existing servers: `box update` for the ban, `box upgrade nginx` for the limits.
+- WireGuard: a user can no longer reach the device of another one through the VPN. Each device is at an address anyone can work out, and its shared files or remote desktop were open to every user of the VPN and every account of the server. Existing servers: `box remove wireguard` (answer no: the keys stay), then `box install wireguard`; the users keep their config file. A second device you added by hand to a tunnel must be added again, and a port of the server you forward to a device needs its own rule again, placed before the new ones.
+- Another user of the server can no longer try the master's password without limit on the local ports of Gotify, Ombi, Komga, calibre-web, FileBrowser Quantum, Uptime Kuma, Netronome, shinkro, Requestrr, Emby and Jellyfin, where the limits of nginx do not apply, nor through ruTorrent's RSS feeds. `box update` applies it. A script or an app another user runs that calls one of them on `127.0.0.1` (a Gotify notification) must use its web address instead, `https://<server>/gotify/`. The master's apps and the other services of the server (Plex or Tautulli, which call shinkro) are not concerned.
+- A user can no longer have nginx connect to another app or another user's port by writing it as the port of their own autobrr, qui, qBittorrent, Deluge or Transmission: nginx may connect to the ports closed to their account. Such an instance has no web address until its port is its own, and `box upgrade nginx` says so.
+- The local ports of Webmin and Shell In A Box stay protected while they are stopped: an account that took the port then could show a false login page behind your site. `box update` applies it.
+- ruTorrent's ratiocolor plugin is installed at a version that was checked, no longer the latest one of the day: a change of its author's account would have run a script in every user's browser. The installs until today have that same version. A plugin whose download is cut is no longer left half installed.
 
 ### Changed
 - Organizr's install no longer makes a fail2ban jail: it read a file Organizr no longer writes, so it never banned anyone. Only who gives the master's site password reaches Organizr, and wrong ones are banned there.
@@ -86,6 +91,7 @@
 - `box remove jfago` works when an apt repository of the server is broken, and can be run again.
 - `box test decluttarr` fails when Decluttarr stops and starts again without working: it passed three times out of four.
 - Seerr's timer waits for a running `box` command before it changes nginx's config.
+- Prowlarr behind nginx: a Sonarr or Radarr on another machine can download what it finds, no longer only search. Existing servers: `box upgrade nginx`.
 
 ## [4.1.0] (Dec 24 2026)
 

@@ -1070,21 +1070,37 @@ RUFMC
 
 # The ratiocolor plugin, set to colour the ratio's text rather than its cell
 function rutorrent_ratiocolor_install() {
-    git clone --depth 1 https://github.com/Gyran/rutorrent-ratiocolor /srv/rutorrent/plugins/ratiocolor >> "$log" 2>&1 || {
-        echo_error "Could not download ratiocolor (see $log). To retry: box rtx install-plugin ratiocolor"
-        return 1
-    }
-    sed -i "s/changeWhat = \"cell-background\";/changeWhat = \"font\";/g" /srv/rutorrent/plugins/ratiocolor/init.js
+    _rutorrent_plugin_clone ratiocolor https://github.com/Gyran/rutorrent-ratiocolor 3ab4962be86d17fb83649b6db44767796ee377de && return 0
+    echo_error "Could not install ratiocolor (see $log). To retry: box rtx install-plugin ratiocolor"
+    return 1
+}
+
+# _rutorrent_plugin_clone <plugin> <repository> <commit>: puts the plugin in ruTorrent at that commit, whose files a change
+# upstream cannot alter, with swizzin's edits (_rutorrent_plugin_edit). Prepared aside: a clone that is cut, or stays on
+# another commit, is never served
+function _rutorrent_plugin_clone() {
+    local tmp rc=1
+    tmp=$(mktemp -d -p /srv) || return 1
+    if git clone -q "$2" "$tmp/p" >> "$log" 2>&1 && git -C "$tmp/p" checkout -q "$3" >> "$log" 2>&1 &&
+        _rutorrent_plugin_edit "$1" "$tmp/p" && _rutorrent_plugin_swap "$1" "$tmp/p"; then
+        rc=0
+    fi
+    rm -rf "$tmp"
+    return "$rc"
+}
+
+# _rutorrent_plugin_edit <plugin> <folder>
+function _rutorrent_plugin_edit() {
+    if [[ $1 == ratiocolor ]]; then
+        sed -i 's/changeWhat = "cell-background";/changeWhat = "font";/g' "$2/init.js"
+    else
+        rutorrent_fm_escape "$1" "$2"
+    fi
 }
 
 # The file manager, at the commit its share and media plugins (box rtx) were tested with: they use its classes
 function rutorrent_fm_clone() {
-    git clone -q https://github.com/nelu/rutorrent-filemanager /srv/rutorrent/plugins/filemanager >> "$log" 2>&1 &&
-        git -C /srv/rutorrent/plugins/filemanager checkout -q b88cf1faad2a10203ca916cab2004e50beabdbc8 >> "$log" 2>&1 || return 1
-    rutorrent_fm_escape filemanager && return 0
-    echo_warn "Could not patch the file manager (see $log): it is not installed"
-    rm -rf /srv/rutorrent/plugins/filemanager
-    return 1
+    _rutorrent_plugin_clone filemanager https://github.com/nelu/rutorrent-filemanager b88cf1faad2a10203ca916cab2004e50beabdbc8
 }
 
 # rutorrent_fm_escape <plugin> [<folder>]: applies swizzin's patch of filemanager or filemanager-media in its folder
@@ -1244,18 +1260,10 @@ function rutorrent_fm_share_needed() {
 # The file manager's media plugin. It plays a file as view.php/<path> under /rutorrent (rutorrent_nginx_media),
 # behind its login: the public stream.php earlier versions were linked as is removed
 function rutorrent_fm_media_install() {
-    local tmp rc=0
-    tmp=$(mktemp -d -p /srv) || return 1
-    if git clone -q https://github.com/nelu/rutorrent-filemanager-media.git "$tmp/p" >> "$log" 2>&1 &&
-        git -C "$tmp/p" checkout -q cddfd9d4c37a8610ee468e3253dad2b8e7359af4 >> "$log" 2>&1 &&
-        rutorrent_fm_escape filemanager-media "$tmp/p"; then
-        _rutorrent_plugin_swap filemanager-media "$tmp/p" || rc=1
-    else
+    _rutorrent_plugin_clone filemanager-media https://github.com/nelu/rutorrent-filemanager-media.git cddfd9d4c37a8610ee468e3253dad2b8e7359af4 || {
         echo_warn "Could not download or patch filemanager-media (see $log)"
-        rc=1
-    fi
-    rm -rf "$tmp"
-    ((rc == 0)) || return 1
+        return 1
+    }
     rm -f /srv/fancyindex/stream.php
 }
 

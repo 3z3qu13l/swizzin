@@ -91,6 +91,32 @@ function _undo_wg() {
     ((${#wg_added[@]})) && apt_remove "${wg_added[@]}"
 }
 
+# _wg_hooks <uid>: prints the PostUp and PostDown lines of wg<uid>. The tunnel goes out to the Internet, never into another
+# one (wg+, the admin's own included), but the one the server itself goes out through, and nothing opens a connection
+# into it, a tunnel without these rules included: the users' devices are at addresses anyone can work out. For the same
+# reason only the user, and the system's accounts, open one to their device from this server
+function _wg_hooks() {
+    local tunnel=wg$1 hook add first range out
+    for hook in PostUp PostDown; do
+        add=-A first=-I
+        [[ $hook == PostDown ]] && add=-D first=-D
+        echo "$hook = iptables $first FORWARD -o $tunnel -m conntrack --ctstate NEW -j DROP"
+        echo "$hook = iptables $first FORWARD -i $tunnel -o wg+ -j DROP"
+        # above the two others: a second device the admin added to the tunnel, and that way out
+        for out in "$tunnel" "$wgiface"; do
+            [[ $out != wg* ]] || echo "$hook = iptables $first FORWARD -i $tunnel -o $out -j ACCEPT"
+        done
+        for range in "1000-$(($1 - 1))" "$(($1 + 1))-4294967294"; do
+            # wg1000: no account below it
+            [[ $range == 1000-999 ]] || echo "$hook = iptables $first OUTPUT -o $tunnel -m conntrack --ctstate NEW -m owner --uid-owner $range -j REJECT"
+        done
+        echo "$hook = iptables $add FORWARD -i $tunnel -j ACCEPT"
+        echo "$hook = iptables $add FORWARD -i $tunnel -o $wgiface -m state --state RELATED,ESTABLISHED -j ACCEPT"
+        echo "$hook = iptables $add FORWARD -i $wgiface -o $tunnel -m state --state RELATED,ESTABLISHED -j ACCEPT"
+        echo "$hook = iptables -t nat $add POSTROUTING -o $wgiface -s ${subnet}0/24 -j SNAT --to-source $ip"
+    done
+}
+
 function _mkconf_wg() {
     local uid port subnet
     uid=$(id -u "$u")
@@ -135,8 +161,7 @@ function _mkconf_wg() {
 [Interface]
 Address = ${subnet}1
 SaveConfig = true
-PostUp = iptables -A FORWARD -i wg$(id -u "$u") -j ACCEPT; iptables -A FORWARD -i wg$(id -u "$u") -o $wgiface -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -A FORWARD -i $wgiface -o wg$(id -u "$u") -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -t nat -A POSTROUTING -o $wgiface -s ${subnet}0/24 -j SNAT --to-source $ip
-PostDown = iptables -D FORWARD -i wg$(id -u "$u") -j ACCEPT; iptables -D FORWARD -i wg$(id -u "$u") -o $wgiface -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -D FORWARD -i $wgiface -o wg$(id -u "$u") -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -t nat -D POSTROUTING -o $wgiface -s ${subnet}0/24 -j SNAT --to-source $ip
+$(_wg_hooks "$uid")
 ListenPort = $port
 PrivateKey = $serverpriv
 

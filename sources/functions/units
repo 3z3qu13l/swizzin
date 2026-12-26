@@ -12,6 +12,8 @@ function app_units() {
         emby) echo emby-server ;;
         plex) echo plexmediaserver ;;
         quassel) echo quasselcore ;;
+        # the name of its nginx conf
+        shell) echo shellinabox ;;
         tailscale) echo tailscaled ;;
         wireguard) echo wg-quick@ ;;
         x2go) echo x2goserver ;;
