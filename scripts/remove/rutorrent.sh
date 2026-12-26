@@ -28,6 +28,8 @@ rutorrent_remove_account
 rtorrent_socket_acl_sync
 rutorrent_geoip_remove
 rm -rf /srv/rutorrent
+# the public pages of its file manager's plugins
+rm -f /srv/fancyindex/share.php /srv/fancyindex/stream.php
 
 # the download listing: only ruTorrent's nginx script writes it
 served=$(_served_rel /etc/nginx/apps/rindex.conf torrents/rtorrent)

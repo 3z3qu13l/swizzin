@@ -7,6 +7,8 @@
 
 # root's only: the users' profiles (settings, share links) box remove kept for the next install
 rutorrent_kept=/root/rutorrent-profiles.kept
+# the settings of the share plugin, kept with them when it was installed: the next install puts it back with them
+rutorrent_kept_share_conf=/install/.rutorrent.share.conf.php
 # the Referer nginx gives ruTorrent's PHP (rutorrent_nginx_referer)
 rutorrent_referer_map=/etc/nginx/conf.d/swizzin.rutorrent-referer.conf
 # shellcheck disable=SC2016 # nginx's variable, written as it is
@@ -40,10 +42,18 @@ function rutorrent_install() {
         rm -rf /srv/rutorrent/plugins/extratio
         rm -rf /srv/rutorrent/plugins/rpc
         rm -rf /srv/rutorrent/conf/config.php
+        # the admin deleted the kept settings: nothing of them comes back
+        [[ -d $rutorrent_kept ]] || rm -f "$rutorrent_kept_share_conf"
         # root's and closed until rutorrent_perms, which a share/users that is not sticky calls for
         if [[ -d $rutorrent_kept ]]; then
             rm -rf /srv/rutorrent/share/users
-            mv "$rutorrent_kept" /srv/rutorrent/share/users && echo_info "ruTorrent uses the users' kept settings and share links again"
+            if mv "$rutorrent_kept" /srv/rutorrent/share/users; then
+                echo_info "ruTorrent uses the users' kept settings again"
+                # kept before swizzin kept the plugin's settings, or the admin removed the plugin
+                if [[ -f /install/.rutorrent.share.key && ! -f $rutorrent_kept_share_conf ]]; then
+                    echo_info "Their share links open again once their plugin is installed: box rtx install-plugin filemanager-share"
+                fi
+            fi
         fi
         echo_progress_done "ruTorrent cloned"
     fi
@@ -455,7 +465,8 @@ function _rutorrent_nosymfollow_on() {
 }
 
 # rutorrent_keep_profiles: asks whether box remove deletes the users' ruTorrent settings and share links (RUTORRENT_PURGE).
-# Kept, share/users moves to $rutorrent_kept and the share key stays, so the next install opens the old links again.
+# Kept, share/users moves to $rutorrent_kept, the share key stays and so do the share plugin's settings
+# ($rutorrent_kept_share_conf) when it is installed, so the next install opens the old links again.
 # What the rutorrent account owned there becomes the profile's user's (root's when that user is gone), without its
 # entries, as that account and its uid go. Call it with share/users unmounted, before rutorrent_remove_account. Fails,
 # share/users left where it is, when it cannot be moved: the caller must not delete /srv/rutorrent then
@@ -463,7 +474,7 @@ function rutorrent_keep_profiles() {
     local d=/srv/rutorrent/share/users p u
     if ask_purge rutorrent "Delete the users' ruTorrent settings and share links in ${d}?"; then
         rm -rf "$rutorrent_kept"
-        rm -f /install/.rutorrent.share.key
+        rm -f /install/.rutorrent.share.key "$rutorrent_kept_share_conf"
         return 0
     fi
     [[ -d $d && ! -L $d ]] || return 0
@@ -489,9 +500,13 @@ function rutorrent_keep_profiles() {
             find "$rutorrent_kept" -type d -exec setfacl -P -x d:u:rutorrent {} +
         } 2>> "$log"
     fi
+    if [[ -f /srv/rutorrent/plugins/filemanager-share/conf.php ]] && ! cp -p /srv/rutorrent/plugins/filemanager-share/conf.php "$rutorrent_kept_share_conf" 2>> "$log"; then
+        rm -f "$rutorrent_kept_share_conf"
+        echo_warn "Could not keep the settings of the share plugin: the next install will not put it back"
+    fi
     # its group goes with the rutorrent account: a group created later could get its number
     [[ -f /install/.rutorrent.share.key ]] && chgrp root /install/.rutorrent.share.key
-    echo_info "The users' ruTorrent settings and share links stay in ${rutorrent_kept} (root only): a new install uses them again"
+    echo_info "The users' ruTorrent settings and share links stay in ${rutorrent_kept} (root only): a new install uses them again, and puts the share plugin back if it was installed"
 }
 
 # Before /srv/rutorrent is removed: rm would empty the profiles through the mount and fail on its point.
@@ -1116,27 +1131,12 @@ GEO
     systemctl enable -q --now swizzin-rutorrent-geoip.timer
     systemctl start swizzin-rutorrent-geoip.service ||
         echo_warn "Could not download DB-IP's database: ruTorrent shows no countries until the next try, within a day"
-    rutorrent_geoip_dbip_install
+    _rutorrent_vendor_plugin geoip-dbip
 }
 
 # True when ruTorrent's geoip plugin is installed and reads swizzin's database, not one the admin set up
 function rutorrent_geoip_wanted() {
     grep -qF "'$RUTORRENT_GEOIP_DB'" /srv/rutorrent/plugins/geoip/conf.php 2> /dev/null
-}
-
-# The geoip-dbip plugin, swizzin's own (sources/vendor/README.md)
-function rutorrent_geoip_dbip_install() {
-    local tmp rc=0
-    tmp=$(mktemp -d -p /srv) || return 1
-    # box update makes sources/ readable by root only
-    if cp -r /etc/swizzin/sources/vendor/geoip-dbip "$tmp/p" && chmod -R u=rwX,go=rX "$tmp/p"; then
-        _rutorrent_plugin_swap geoip-dbip "$tmp/p" || rc=1
-    else
-        echo_error "Could not install geoip-dbip"
-        rc=1
-    fi
-    rm -rf "$tmp"
-    return "$rc"
 }
 
 # Undoes rutorrent_geoip_setup: box remove rutorrent, and box rtx when the geoip plugin is removed
@@ -1168,32 +1168,46 @@ function _rutorrent_plugin_swap() {
     mv "$2" "$d"
 }
 
-# The file manager's share plugin, swizzin's corrected copy (sources/vendor/README.md), and its public link. The
-# conf.php of an installed one stays: an admin may have set its limits
-function rutorrent_fm_share_install() {
-    local tmp rc=0 conf=/srv/rutorrent/plugins/filemanager-share/conf.php
+# _rutorrent_vendor_plugin <plugin> [<conf.php>]: installs swizzin's copy of a plugin (sources/vendor/README.md) in place
+# of the installed one, with this conf.php instead of the copy's when that file exists
+function _rutorrent_vendor_plugin() {
+    local tmp rc=0
     tmp=$(mktemp -d -p /srv) || return 1
     # box update makes sources/ readable by root only
-    if cp -r /etc/swizzin/sources/vendor/filemanager-share "$tmp/p" && chmod -R u=rwX,go=rX "$tmp/p" &&
-        { [[ ! -f $conf ]] || cp -p "$conf" "$tmp/p/conf.php"; }; then
-        _rutorrent_plugin_swap filemanager-share "$tmp/p" || rc=1
+    if cp -r "/etc/swizzin/sources/vendor/$1" "$tmp/p" && chmod -R u=rwX,go=rX "$tmp/p" &&
+        { [[ ! -f $2 ]] || cp -p "$2" "$tmp/p/conf.php"; }; then
+        _rutorrent_plugin_swap "$1" "$tmp/p" || rc=1
     else
-        echo_error "Could not install filemanager-share"
+        echo_error "Could not install $1"
         rc=1
     fi
     rm -rf "$tmp"
-    ((rc == 0)) || return 1
+    return "$rc"
+}
+
+# The file manager's share plugin, swizzin's corrected copy, and its public link. The conf.php of an installed one
+# stays, or the one box remove rutorrent kept is used again: an admin may have set its limits
+function rutorrent_fm_share_install() {
+    local conf=/srv/rutorrent/plugins/filemanager-share/conf.php
+    [[ -f $conf ]] || conf=$rutorrent_kept_share_conf
+    _rutorrent_vendor_plugin filemanager-share "$conf" || return 1
+    rm -f "$rutorrent_kept_share_conf"
     rutorrent_fm_share_link
 }
 
-# Its key and public link as installed. Silent: run at each box update, where ruTorrent may have moved to its
-# own account
+# Its key and public link as installed. Silent unless one fails: run at each box update, where ruTorrent may have moved
+# to its own account
 function rutorrent_fm_share_link() {
-    rutorrent_fm_share_key
+    if ! rutorrent_fm_share_key; then
+        echo_warn "Could not write the key of ruTorrent's share links, they will not open"
+        return 1
+    fi
     [[ -d /srv/fancyindex ]] || return 0
     [[ $(readlink /srv/fancyindex/share.php) == /srv/rutorrent/plugins/filemanager-share/share.php ]] ||
-        ln -sfn /srv/rutorrent/plugins/filemanager-share/share.php /srv/fancyindex/share.php >> "$log" 2>&1 ||
+        ln -sfn /srv/rutorrent/plugins/filemanager-share/share.php /srv/fancyindex/share.php >> "$log" 2>&1 || {
         echo_warn "Could not link /srv/fancyindex/share.php, share links will not open"
+        return 1
+    }
 }
 
 # The key of the share links, readable by ruTorrent's PHP account only: in /srv/rutorrent, rutorrent_perms
@@ -1203,7 +1217,7 @@ function rutorrent_fm_share_key() {
     if [[ ! -s $k ]]; then
         (umask 077 && tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 > "$k")
     fi
-    chown root:"$(rutorrent_web_account)" "$k" && chmod 0640 "$k"
+    [[ -s $k ]] && chown root:"$(rutorrent_web_account)" "$k" && chmod 0640 "$k"
 }
 
 # True when the installed share plugin is not swizzin's copy. Its conf.php, which an admin may tune, is left out
@@ -1259,7 +1273,7 @@ function _rutorrent_nginx_referer_edit() {
 
 function _rutorrent_referer_map_conf() {
     cat << 'EOF'
-# Written by swizzin: the Referer ruTorrent's PHP gets, the site itself for a request without Origin or Referer
+# Written by swizzin, again by box update: the Referer ruTorrent's PHP gets, the site itself for a request without Origin or Referer
 map "$http_origin$http_referer" $swizzin_rt_referer {
   "" "https://$host/";
   default $http_referer;
@@ -1342,7 +1356,7 @@ $(rutorrent_nginx_deny)
   }
 }
 RUM
-        } > /etc/nginx/apps/rutorrent.conf
+        } | nginx_app_conf /etc/nginx/apps/rutorrent.conf ruTorrent || return 1
     fi
 
     if _download_listing_conf rindex rtorrent.downloads torrents/rtorrent; then
