@@ -251,6 +251,19 @@ GZIP
     fi
 }
 
+# f2b_jail_remove <jail file> [<filter file>]: deletes a fail2ban jail and its filter, then reloads fail2ban, which no
+# longer starts once the log file a jail reads is gone. Starts it when it had failed, maybe on that jail
+function f2b_jail_remove() {
+    [[ -f $1 ]] || return 0
+    rm -f "$@"
+    if systemctl -q is-active fail2ban; then
+        fail2ban-client reload >> "$log" 2>&1 || echo_warn "fail2ban did not reload its config, see $log"
+    elif systemctl -q is-failed fail2ban; then
+        systemctl reset-failed fail2ban
+        systemctl start fail2ban >> "$log" 2>&1 || echo_warn "fail2ban does not start (journalctl -u fail2ban): nothing bans addresses that guess passwords"
+    fi
+}
+
 # root_own_tree <dir>: gives a tree a user built back to root:root, files 644/755, the folder 755. The user loses
 # access to the top folder first, so no new process can reach the tree while root walks it, and find never follows
 # links, whichever coreutils the server has (Rust ones on Ubuntu 26.04), where chown -R and chmod -R depend on their

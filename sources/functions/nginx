@@ -68,14 +68,9 @@ function nginx_login_zone() {
     printf '%s\n' "$zone" > "$nginx_login_zone_conf"
 }
 
-# nginx_f2b_jail_remove: deletes that jail, which would stop fail2ban starting once nginx's log is gone, and reloads
-# fail2ban when it runs
+# nginx_f2b_jail_remove: deletes that jail, whose log goes with nginx (f2b_jail_remove, of sources/functions/utils)
 function nginx_f2b_jail_remove() {
-    [[ -f $nginx_f2b_jail ]] || return 0
-    rm -f "$nginx_f2b_jail"
-    if systemctl -q is-active fail2ban; then
-        fail2ban-client reload >> "$log" 2>&1 || echo_warn "fail2ban did not reload its config, see $log"
-    fi
+    f2b_jail_remove "$nginx_f2b_jail"
 }
 
 # nginx_unit_restart: lets systemd start nginx again after a crash (Debian's unit has no Restart=), at most 5 times in a minute.

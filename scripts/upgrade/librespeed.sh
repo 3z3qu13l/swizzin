@@ -20,4 +20,7 @@ if [[ $(librespeed_installed_version) == "${version#v}" ]]; then
     exit 0
 fi
 librespeed_install_release "$version"
+#shellcheck source=sources/functions/php
+. /etc/swizzin/sources/functions/php
+reload_php_opcache >> "$log" 2>&1
 echo_success "LibreSpeed upgraded to ${version}"

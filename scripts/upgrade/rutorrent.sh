@@ -101,5 +101,9 @@ fi
 
 bash /etc/swizzin/scripts/nginx/rutorrent.sh
 systemctl reload nginx
+# the opcache would keep serving the old release's files, mixed with the new ones, for minutes
+#shellcheck source=sources/functions/php
+. /etc/swizzin/sources/functions/php
+reload_php_opcache >> "$log" 2>&1
 ((rc == 0)) && echo_success "ruTorrent and its nginx config are up to date"
 exit "$rc"
