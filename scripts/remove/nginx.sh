@@ -138,10 +138,9 @@ master=$(_get_master_username)
 declare -A nginx_only=([dispatcharr]=Dispatcharr [maintainerr]=Maintainerr [netdata]=Netdata [seerr]=Seerr
     [swizdash]=swizdash [transfersh]=transfer.sh)
 # those whose block is still below
-not_moved=(transmission deluge nzbget filebrowserquantum kavita komga navidrome ombi jackett tautulli requestrr
-    btsync listenarr superstation uptimekuma notifiarr sportarr jfago sonarr radarr lidarr prowlarr bazarr calibrecs medusa
-    sickchill sickgear mylar nzbhydra sabnzbd calibreweb lounge autobrr netronome qui shinkro jellyfin emby webmin syncthing
-    flood)
+not_moved=(nzbget filebrowserquantum kavita komga navidrome ombi jackett tautulli requestrr listenarr superstation
+    uptimekuma notifiarr sportarr jfago sonarr radarr lidarr prowlarr bazarr calibrecs medusa sickchill sickgear
+    mylar nzbhydra sabnzbd calibreweb lounge jellyfin emby webmin syncthing)
 # each of the others puts itself back on its own port, once it has a login, with its <app>_off_nginx in sources/functions,
 # in a subshell: none stops the others
 for app in $(_get_installed_apps); do
@@ -154,40 +153,6 @@ for app in $(_get_installed_apps); do
     # shellcheck source=/dev/null # found by its content
     (. "$helper" && "${app}_off_nginx") || echo_warn "${app} may not be back on its own port (see $log)"
 done
-
-# Without nginx, Transmission's own port is the only way in again
-if [[ -f /install/.transmission.lock ]]; then
-    #shellcheck source=sources/functions/transmission
-    . /etc/swizzin/sources/functions/transmission
-    for u in $(_get_user_list); do
-        [[ -f /home/${u}/.config/transmission-daemon/settings.json ]] || continue
-        transmission_rpc_is_local "$u" || continue
-        p=$(_as_user "$u" jq -r '(.["rpc-port"] // .rpc_port) | numbers' "/home/${u}/.config/transmission-daemon/settings.json")
-        if ! transmission_has_login "$u"; then
-            _stays_closed "Transmission of $u" "$p"
-        elif while_stopped "transmission@$u" transmission_rpc_local "$u" 0.0.0.0; then
-            _now_open "Transmission of $u" "http://<your server>:${p}/transmission/web/"
-        else
-            echo_warn "Transmission of $u still only listens on 127.0.0.1 (see $log)"
-        fi
-    done
-fi
-
-# Same for Deluge's web interface, back to its install defaults without nginx
-if [[ -f /install/.deluge.lock ]]; then
-    #shellcheck source=sources/functions/deluge
-    . /etc/swizzin/sources/functions/deluge
-    for u in $(_get_user_list); do
-        [[ -f /home/${u}/.config/deluge/web.conf ]] || continue
-        [[ $(deluge_web_interface "$u") == 127.0.0.1 ]] || continue
-        p=$(_as_user "$u" grep -m1 -oP '"port":\s*\K[0-9]+' "/home/${u}/.config/deluge/web.conf")
-        if while_stopped "deluge-web@$u" deluge_web_listen "$u" 0.0.0.0 true; then
-            echo_warn "Deluge web interface of $u is now on https://<your server>:${p}, open to the network with a self-signed certificate and its own password"
-        else
-            echo_warn "Deluge web interface of $u still only listens on 127.0.0.1 (see $log)"
-        fi
-    done
-fi
 
 # NZBGet back on its own port, open to the network, HTTPS too, as installed without nginx: it has its own password
 if [[ -f /install/.nzbget.lock ]]; then
@@ -295,17 +260,6 @@ if [[ -f /install/.requestrr.lock ]]; then
             -e 's|^Environment=REQUESTRR_BASE_URL=.*|Environment=REQUESTRR_BASE_URL=/|'
     else
         _stays_closed Requestrr "$(requestrr_port)"
-    fi
-fi
-
-# Resilio Sync's web UI back on the server's address, port 8888, with its self-signed certificate and its own login
-if [[ -f /install/.btsync.lock ]]; then
-    #shellcheck source=sources/functions/btsync
-    . /etc/swizzin/sources/functions/btsync
-    if btsync_set_listen "$(btsync_public_ip):${btsync_port}"; then
-        echo_warn "Resilio Sync is now on https://<your server>:${btsync_port}/gui/ with a self-signed certificate: accept the browser warning"
-    else
-        echo_warn "Could not move Resilio Sync's web UI off 127.0.0.1 (see $log): set webui.listen in $btsync_conf, then restart resilio-sync"
     fi
 fi
 
@@ -492,21 +446,6 @@ if [[ -f /install/.lounge.lock ]] && _as_user lounge grep -qs 'host: "127.0.0.1"
         sed -e 's/host: "127\.0\.0\.1",/host: undefined,/' -e 's/reverseProxy: true,/reverseProxy: false,/'
 fi
 
-# Each user's autobrr and qui, and the master's Netronome and shinkro, have had their login since their install
-for app in autobrr netronome qui shinkro; do
-    [[ -f /install/.${app}.lock ]] || continue
-    name=$app key=host portkey=port path=/${app}/
-    [[ $app == netronome ]] && name=Netronome
-    [[ $app == shinkro ]] && key=Host portkey=Port
-    [[ $app == autobrr ]] && path=/
-    peruser_open_filter "$app"
-    for u in $(_get_user_list); do
-        conf=/home/${u}/.config/${app}/config.toml
-        _as_user "$u" grep -qsx "${key} = \"127.0.0.1\"" "$conf" || continue
-        _reopen "$name of $u" "http://<your server>:$(_user_conf_port "$u" "$conf" "$portkey")${path}" "${app}@${u}" "$u" "$conf" "${peruser_open[@]}"
-    done
-done
-
 # Jellyfin at the same path on its own HTTPS port, once its first-run wizard is done: whoever finishes it is admin.
 # nginx's 127.0.0.1 is no longer one of its known proxies
 if [[ -f /install/.jellyfin.lock ]] && grep -q '<string>127\.0\.0\.1</string>' /etc/jellyfin/network.xml; then
@@ -560,13 +499,5 @@ if [[ -f /install/.syncthing.lock ]]; then
     fi
 fi
 
-# Flood back at the root of its own port, once each user made their account: the first visitor creates it
-if [[ -f /install/.flood.lock ]]; then
-    #shellcheck source=sources/functions/flood
-    . /etc/swizzin/sources/functions/flood
-    # shellcheck disable=SC2119 # its arguments are optional, none needed here
-    flood_listen_no_nginx
-fi
 unset masterpass
-
 rm /install/.nginx.lock
