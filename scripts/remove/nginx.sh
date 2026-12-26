@@ -105,7 +105,6 @@ rmdir --ignore-fail-on-non-empty /srv/fancyindex 2> /dev/null
 # box install nginx serves to anyone without a password
 #shellcheck source=sources/functions/organizr
 . /etc/swizzin/sources/functions/organizr
-organizr_f2b_remove
 if [[ -d /srv/organizr || -d /srv/organizr_db ]]; then
     # a folder of its own each time: an earlier copy may still be there. mktemp makes it root's only
     organizr_saved=$(mktemp -d "/root/organizr-saved-$(date +%Y%m%d)-XXXXXX") || organizr_saved=
@@ -124,15 +123,13 @@ if [[ -d /srv/organizr || -d /srv/organizr_db ]]; then
         echo_warn "Organizr was removed with nginx: its files, settings and database included, are in ${organizr_saved} (delete it if you do not need them)"
     fi
 fi
-php_app_pool_remove organizr
-rm_if_exists "/install/.organizr.lock"
+organizr_teardown
 
-# LibreSpeed needs nginx and goes with it, as ruTorrent does: it keeps no data. .new and .old are left by an interrupted
-# upgrade
+# LibreSpeed needs nginx and goes with it, as ruTorrent does: it keeps no data
 if [[ -f /install/.librespeed.lock ]]; then
-    rm -rf /srv/librespeed /srv/librespeed.new /srv/librespeed.old
-    rm -f /install/.librespeed.lock
-    php_app_pool_remove librespeed
+    #shellcheck source=sources/functions/librespeed
+    . /etc/swizzin/sources/functions/librespeed
+    librespeed_teardown
     echo_warn "LibreSpeed needs nginx and was removed with it: run box install librespeed after box install nginx to get it back"
 fi
 
@@ -141,7 +138,7 @@ master=$(_get_master_username)
 declare -A nginx_only=([dispatcharr]=Dispatcharr [maintainerr]=Maintainerr [netdata]=Netdata [seerr]=Seerr
     [swizdash]=swizdash [transfersh]=transfer.sh)
 # those whose block is still below
-not_moved=(transmission deluge nzbget shellinabox filebrowserquantum kavita komga navidrome ombi jackett tautulli requestrr
+not_moved=(transmission deluge nzbget filebrowserquantum kavita komga navidrome ombi jackett tautulli requestrr
     btsync listenarr superstation uptimekuma notifiarr sportarr jfago sonarr radarr lidarr prowlarr bazarr calibrecs medusa
     sickchill sickgear mylar nzbhydra sabnzbd calibreweb lounge autobrr netronome qui shinkro jellyfin emby webmin syncthing
     flood)
@@ -209,18 +206,6 @@ if [[ -f /install/.nzbget.lock ]]; then
         _reopen "NZBGet of $u" "http://<your server>:$(_as_user "$u" sed -n 's/^ControlPort=\([0-9]*\)$/\1/p' "$conf")" "nzbget@$u" "$u" "$conf" \
             sed -e 's/^ControlIP=127\.0\.0\.1$/ControlIP=0.0.0.0/' -e 's/^SecureControl=no$/SecureControl=yes/'
     done
-fi
-
-# Shell in a Box back to its package settings without nginx
-if [[ -f /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf ]]; then
-    rm -f /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf
-    systemctl daemon-reload
-    if systemctl -q is-active shellinabox; then systemctl restart shellinabox; fi
-    if grep -q '^SHELLINABOX_ARGS=".*--localhost-only' /etc/default/shellinabox 2> /dev/null; then
-        echo_warn "Shell in a Box now only answers this server, on 127.0.0.1:4200"
-    else
-        echo_warn "Shell in a Box is now on port 4200, open to the network: its login prompt no longer has the site password in front"
-    fi
 fi
 
 # FileBrowser Quantum back on its own port at the root, open to the network, unless its login was turned off (noauth)

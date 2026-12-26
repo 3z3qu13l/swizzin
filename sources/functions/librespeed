@@ -54,7 +54,9 @@ function librespeed_download_latest() {
 # librespeed_teardown: removes LibreSpeed, for box remove librespeed and box remove nginx: its files, those of an upgrade that
 # was killed, its nginx conf, its PHP pool and account, its lock
 function librespeed_teardown() {
-    rm -rf "$librespeed_dir" /srv/.librespeed.??????
+    # .new and .old are left by an interrupted upgrade
+    remove_release "$librespeed_dir"
+    rm -rf /srv/.librespeed.??????
     nginx_app_remove librespeed
     php_app_pool_remove librespeed
     rm -f /install/.librespeed.lock
