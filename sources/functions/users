@@ -494,6 +494,19 @@ function _as_user() {
 }
 export -f _as_user
 
+# _limit_user_commands: from here on, in this script and those it starts, ends what runs as an account (runuser, setpriv)
+# after 60 seconds, or $user_limit where it takes longer: a user could hold root up for good, and box's lock, with a FIFO
+# in place of their file or by stopping their own process. timeout runs as root, out of their reach, and what it ends has
+# a PID namespace of its own: none of its processes stays behind, which would hold the output root reads. Call it in a
+# subshell: box upgrade builds apps as their account, for minutes
+function _limit_user_commands() {
+    # shellcheck disable=SC2329 # called by the functions and scripts that follow, in place of the program
+    runuser() { timeout -k 5 "${user_limit:-60}" unshare --pid --fork --kill-child runuser "$@"; }
+    # shellcheck disable=SC2329 # the same
+    setpriv() { timeout -k 5 "${user_limit:-60}" unshare --pid --fork --kill-child setpriv "$@"; }
+    export -f runuser setpriv
+}
+
 # _user_conf_port <user> <file> <key>: prints the number of the first `<key> = N` line of a user's TOML config, read as
 # that user, its [database] section left out (a PostgreSQL server's port). Fails unless it is a port number: the user
 # writes the file, and the value goes into nginx or a curl call
@@ -526,7 +539,8 @@ export -f _test_as
 # remove the entries, or -nx to remove them and keep the mask. Prints the first entry of another owner and
 # the first error
 function _acl_tree() {
-    local u=$1 r=$2 op=${5:--m} mp prune=()
+    # millions of files on a slow disk (_limit_user_commands)
+    local u=$1 r=$2 op=${5:--m} mp prune=() user_limit=3600
     while read -r mp; do
         if [[ $mp == "$r/"* ]]; then prune+=(-path "$mp" -prune -o); fi
     done < <(findmnt -rno TARGET)

@@ -8,6 +8,9 @@
 #shellcheck source=sources/functions/python
 . /etc/swizzin/sources/functions/python
 
+# pip downloads and builds: longer than _limit_user_commands lets a user's command run
+# shellcheck disable=SC2034 # read by the runuser it exports
+user_limit=3600
 broken=()
 for app in bazarr calibreweb mylar sabnzbd sickchill sickgear; do
     # not when the admin runs the app on a Python of their own
