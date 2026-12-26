@@ -72,6 +72,10 @@
 - `box upgrade mylar` keeps the last copy of `config.ini` and `mylar.db` next to them (`.bak`). Delete the older `~/.config/mylar/swizzin-backup-*` folders: they hold the password.
 
 ### Fixed
+- **Nextcloud updates itself again from its administration page (Administration settings > Overview).** Its code belonged to root, and that page refused to start: its security updates never came. Existing servers: `box update`, then update Nextcloud there.
+- `box upgrade nginx`, cut by a lost connection or a full disk, no longer loses the main site and its host name: the former site is put back.
+- `box update` no longer cuts the install of calibre-web's Python packages after 60 seconds, which could stop it from starting.
+- An apt install that fails no longer leaves nftables, or another service it installs, unable to start.
 - **SABnzbd: `box upgrade nginx`, `box install nginx`, `box remove nginx`, or a reinstall replaced the address of all its news servers with 127.0.0.1 or 0.0.0.0, and nothing downloaded any more.** Check Config > Servers in SABnzbd: type each address again, the rest is kept. `~/.config/sabnzbd/sabnzbd.ini.<version>.bak`, left by `box upgrade sabnzbd`, may still have them.
 - A download through ruTorrent no longer fills the system disk with a temporary file of up to 1 GB. ruTorrent's logs are rotated.
 - `box upgrade nzbget`, `box upgrade rutorrent` and `box upgrade rclone` put the former version back when the new one does not work.
