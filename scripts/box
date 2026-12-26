@@ -1453,7 +1453,8 @@ function _status() {
     echo_success "No problem found"
 }
 
-# _run_tests [<app>...]: box test of the given apps, or of every installed one
+# _run_tests [<app>...]: tests these apps, or every installed one. Ends box with an error when a test fails; fails when
+# there is nothing to test
 _run_tests() {
     if [[ -n $1 ]]; then
         list=("$@")
@@ -1466,6 +1467,10 @@ _run_tests() {
         while read -r item; do
             [[ -f /etc/swizzin/scripts/tests/$item.sh || -f /etc/swizzin/scripts/install/$item.sh ]] && list+=("$item")
         done < <(_get_installed_apps)
+        if ((${#list[@]} == 0)); then
+            echo_warn "No package is installed: nothing was tested"
+            return 1
+        fi
         echo_info "Tests to run: ${list[*]}"
     fi
 
@@ -1631,7 +1636,7 @@ case "$1" in
         exit 0
         ;;
     "test")
-        _run_tests "${@:2}"
+        _run_tests "${@:2}" || exit 1
         exit 0 # No need to double-run tests
         ;;
     *)
