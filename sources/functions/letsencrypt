@@ -99,11 +99,11 @@ function _le_webroot_edit() {
 }
 
 # le_webroot_answers <host>: true when nginx serves $le_webroot for that name: not when the admin gave it a server block of its
-# own on port 80
+# own on port 80, whatever that one answers
 function le_webroot_answers() {
     local path=.well-known/acme-challenge/swizzin rc=0
     mkdir -p "$le_webroot/${path%/*}" && echo swizzin > "$le_webroot/$path" || return 1
-    wait_http --status 200 "http://127.0.0.1/$path" 5 -H "Host: $1" || rc=1
+    [[ $(curl -q -s --max-time 10 -H "Host: $1" "http://127.0.0.1/$path") == swizzin ]] || rc=1
     rm -f "${le_webroot:?}/$path"
     return "$rc"
 }
@@ -198,19 +198,24 @@ function _le_main_cert() {
     return 1
 }
 
-# le_vsftpd_hook: has vsftpd use the main site's certificate, in place of the self-signed one or of the one of an older host
-# name, never of the admin's own, and restart after each renewal
+# le_vsftpd_hook [main]: has vsftpd use the main site's certificate, and restart after each renewal, in place of the self-signed
+# one. One of nginx's for another name may be the admin's choice for FTP: only replaced when the main site just changed (main),
+# or once it is missing or expired. Never any other
 function le_vsftpd_hook() {
-    local host conf hook ssl before
+    local host conf hook ssl used
     _le_main_cert vsftpd || return 0
-    echo_progress_start "Installing certificate into vsftpd"
     ssl=/etc/nginx/ssl/$host
-    before=$(< /etc/vsftpd.conf)
-    sed -i -E -e "s#^rsa_cert_file=(/etc/ssl/certs/ssl-cert-snakeoil\.pem|/etc/nginx/ssl/.*)\$#rsa_cert_file=$ssl/fullchain.pem#" \
-        -e "s#^rsa_private_key_file=(/etc/ssl/private/ssl-cert-snakeoil\.key|/etc/nginx/ssl/.*)\$#rsa_private_key_file=$ssl/key.pem#" /etc/vsftpd.conf
-    [[ $(< /etc/vsftpd.conf) == "$before" ]] || systemctl try-restart vsftpd
+    used=$(sed -n 's/^rsa_cert_file=//p' /etc/vsftpd.conf | tail -n 1)
+    if [[ $used == /etc/ssl/certs/ssl-cert-snakeoil.pem ]] || { [[ $used == /etc/nginx/ssl/* && $used != "$ssl"/* ]] &&
+        { [[ $1 == main ]] || ! openssl x509 -checkend 0 -noout -in "$used" > /dev/null 2>&1; }; }; then
+        echo_progress_start "Installing certificate into vsftpd"
+        sed -i -e "s#^rsa_cert_file=.*#rsa_cert_file=$ssl/fullchain.pem#" -e "s#^rsa_private_key_file=.*#rsa_private_key_file=$ssl/key.pem#" /etc/vsftpd.conf
+        systemctl try-restart vsftpd
+        echo_progress_done
+    elif [[ $used != "$ssl"/* ]]; then
+        return 0
+    fi
     [[ $hook == *vsftpd* ]] || le_set_posthook "$conf" "systemctl restart vsftpd${hook:+; $hook}"
-    echo_progress_done
 }
 
 # le_znc_hook: copies the main site's certificate into ZNC's znc.pem now, and puts that copy first in the

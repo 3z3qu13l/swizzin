@@ -57,6 +57,17 @@ check "nothing to do the next time" " systemctl restart vsftpd" "$restarted $(le
 main_site new.example.com
 le_vsftpd_hook >/dev/null
 check "a new host name's certificate replaces it" 2 "$(grep -c '=/etc/nginx/ssl/new.example.com/' "$conf")"
+# a valid one of another name, which the admin may have chosen for FTP
+mkdir -p /etc/nginx/ssl/ftp.example.com
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=ftp.example.com -keyout /etc/nginx/ssl/ftp.example.com/key.pem \
+    -out /etc/nginx/ssl/ftp.example.com/fullchain.pem 2>/dev/null
+ftp_conf='rsa_cert_file=/etc/nginx/ssl/ftp.example.com/fullchain.pem
+rsa_private_key_file=/etc/nginx/ssl/ftp.example.com/key.pem'
+echo "$ftp_conf" >"$conf"
+le_vsftpd_hook >/dev/null
+check "another name's stays at box update" "$ftp_conf" "$(cat "$conf")"
+le_vsftpd_hook main >/dev/null
+check "not when the main site changes" 2 "$(grep -c '=/etc/nginx/ssl/new.example.com/' "$conf")"
 kept_conf='rsa_cert_file=/etc/ssl/own.pem
 rsa_private_key_file=/etc/ssl/own.key'
 echo "$kept_conf" >"$conf"
@@ -81,8 +92,8 @@ check "in the port 80 block, above the redirect" "listen 80 default_server; root
 # acme.sh --nginx adds its own, a prefix location, to that block: nginx refuses two of them
 check "as a regex location" 1 "$(grep -cF 'location ~ ^/\.well-known/acme-challenge/ {' "$site")"
 served=
-curl() { if [[ -n $served && -f $le_webroot/.well-known/acme-challenge/swizzin ]]; then echo 200; else echo 301; fi; }
-sleep() { SECONDS=$((SECONDS + $1)); }
+# the admin's own block answers any path with its page
+curl() { if [[ -n $served ]]; then cat "$le_webroot/.well-known/acme-challenge/swizzin"; else echo "<html>a page</html>"; fi; }
 check_rc "a name the admin's own server block answers for" 1 le_webroot_answers other.example.com
 served=1
 check_rc "one the main site answers for" 0 le_webroot_answers other.example.com

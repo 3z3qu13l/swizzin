@@ -206,6 +206,8 @@ else
     method=(--nginx)
 fi
 /root/.acme.sh/acme.sh --force --issue "${method[@]}" -d "${hostname}" >> "$log" 2>&1 || {
+    [[ ${method[0]} != --nginx || $main == yes ]] ||
+        echo_warn "nginx has no site of its own for ${hostname} on port 80, and the main site could not answer for it: add one, or use Cloudflare's DNS"
     echo_error "Certificate could not be issued. Please check your info and try again, see $log"
     exit 1
 }
@@ -243,7 +245,7 @@ fi
 
 # Add LE certs to VSFTPD, if installed.
 if [[ -f /install/.vsftpd.lock ]]; then
-    le_vsftpd_hook
+    le_vsftpd_hook "${main/yes/main}"
     systemctl restart vsftpd
 fi
 
