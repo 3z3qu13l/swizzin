@@ -7,7 +7,8 @@
 . /etc/swizzin/sources/functions/gotify
 
 user=$(_get_master_username)
-port=$(port 10001 32001)
+# the port of the settings box remove kept, if any
+port=$(port_again "$(_gotify_port)" 10001 32001)
 confdir=$(_gotify_dir)
 
 apt_install unzip sqlite3
@@ -78,21 +79,11 @@ SERV
 systemctl daemon-reload
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for Gotify"
-    bash /etc/swizzin/scripts/nginx/gotify.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup gotify Gotify
 
 systemctl enable -q --now gotify >> "$log" 2>&1
 app_must_start Gotify gotify _gotify_answers
 touch /install/.gotify.lock
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_success "Gotify installed, on /gotify/"
-else
-    echo_success "Gotify installed, on port ${port}"
-    echo_warn_open Gotify "http://<your server>:${port}"
-fi
+app_installed_at Gotify /gotify/ "$port"
 echo_info "Log in with your swizzin credentials. Apps and scripts send messages with an application token made in Gotify"

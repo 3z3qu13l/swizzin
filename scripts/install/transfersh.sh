@@ -10,6 +10,8 @@ fi
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/transfersh
 . /etc/swizzin/sources/functions/transfersh
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 user=$(_get_master_username)
 port=$(port 10001 32001)
@@ -63,10 +65,7 @@ SERV
 systemctl daemon-reload
 echo_progress_done
 
-echo_progress_start "Configuring nginx for transfer.sh"
-bash /etc/swizzin/scripts/nginx/transfersh.sh || exit 1
-systemctl reload nginx
-echo_progress_done
+nginx_app_setup transfersh transfer.sh
 
 systemctl enable -q --now transfersh >> "$log" 2>&1
 app_must_start transfer.sh transfersh _transfersh_wait

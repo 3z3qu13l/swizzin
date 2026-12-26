@@ -18,39 +18,20 @@ function _transfersh_wait() {
 # Downloads the latest transfer.sh release, checked against its published sha256, and swaps it in place of
 # /opt/transfersh (release_swap). A release that does not start goes back to the previous one. Exits on failure
 function transfersh_download_latest() {
-    local arch version url dir=${transfersh_bin%/*} user
-    case "$(_os_arch)" in
-        amd64) arch=amd64 ;;
-        arm64) arch=arm64-v8a ;;
-        *)
-            echo_error "$(_os_arch) is not supported by transfer.sh"
-            exit 1
-            ;;
-    esac
-    version=$(github_latest_version dutchcoders/transfer.sh)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest transfer.sh release"
-        exit 1
-    fi
-    url="https://github.com/dutchcoders/transfer.sh/releases/download/${version}/transfersh-${version}-linux-${arch}"
-
-    echo_progress_start "Downloading transfer.sh ${version}"
-    rm -rf "${dir}.new"
-    mkdir -p "${dir}.new"
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "${dir}.new/${transfersh_bin##*/}" >> "$log" 2>&1 ||
-        ! release_sum_ok "${dir}.new/${transfersh_bin##*/}" "$url" "${url##*/}.sha256sum"; then
-        rm -rf "${dir}.new"
-        echo_error "Could not download transfer.sh"
-        exit 1
-    fi
-    chmod 755 "${dir}.new/${transfersh_bin##*/}"
-    echo "$version" > "${dir}.new/.swizzin-version"
-    echo_progress_done
+    local version asset user dir=${transfersh_bin%/*} new=${transfersh_bin%/*}.new
+    version=$(github_latest_or_exit transfer.sh dutchcoders/transfer.sh) || exit 1
+    asset=transfersh-${version}-linux-$(_os_arch_as amd64 arm64-v8a)
+    rm -rf "$new"
+    tmp_cleanup_add "$new"
+    mkdir -p "$new"
+    release_fetch "transfer.sh ${version}" "https://github.com/dutchcoders/transfer.sh/releases/download/${version}/${asset}" \
+        "$new/${transfersh_bin##*/}" "${asset}.sha256sum"
+    chmod 755 "$new/${transfersh_bin##*/}"
+    echo "$version" > "$new/.swizzin-version"
 
     user=$(_get_master_username)
     # transfer.sh keeps no data a release migrates: the marker of its folder stands in for it, so that a release that
     # does not start still goes back to the previous one
-    release_swap transfer.sh transfersh "$dir" "$version" "$(cat "$dir/.swizzin-version" 2> /dev/null)" _transfersh_wait \
+    release_swap transfer.sh transfersh "$dir" "$version" "$(release_installed_version "$dir")" _transfersh_wait \
         "$user" "/home/${user}/transfersh" .swizzin-transfersh
 }
