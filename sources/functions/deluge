@@ -556,7 +556,7 @@ After=network.target
 [Service]
 Type=simple
 User=%i
-NoNewPrivileges=yes
+$(unit_sandbox full)
 $(unit_hide_keys %i)
 ExecStart=${deluged_bin} -d
 Restart=on-failure
@@ -575,7 +575,7 @@ After=network.target
 [Service]
 Type=simple
 User=%i
-NoNewPrivileges=yes
+$(unit_sandbox full)
 $(unit_hide_keys %i)
 ExecStart=${deluge_web_bin} -d
 TimeoutStopSec=300

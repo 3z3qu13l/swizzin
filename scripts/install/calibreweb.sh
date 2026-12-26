@@ -157,7 +157,7 @@ Description=calibreweb
 [Service]
 # keys-visible: its own account, no user's keys are open to it
 User=$clbWebUser
-NoNewPrivileges=yes
+$(unit_sandbox full)
 Type=simple
 ExecStart=/opt/.venv/calibreweb/bin/python3 $calibrewebdir/cps.py${listen}
 WorkingDirectory=$calibrewebdir

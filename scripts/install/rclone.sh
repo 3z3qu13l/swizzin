@@ -95,6 +95,7 @@ After=network.target
 
 [Service]
 # keys-visible: a unit with hidden paths keeps its mount to itself, nobody would see the drive
+# no-sandbox: the same
 Type=simple
 User=%i
 Group=%i

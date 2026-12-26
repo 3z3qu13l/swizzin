@@ -11,6 +11,7 @@
 {
     peruser_ports=(10000 12000 Port)
     peruser_exec="/usr/bin/shinkro --config=/home/%i/.config/shinkro/"
+    peruser_writes=(/home/%i/.config/shinkro)
     peruser_path=/shinkro/
 }
 

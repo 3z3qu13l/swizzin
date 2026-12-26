@@ -30,7 +30,7 @@ After=network-online.target
 # keys-visible: its own account, no user's keys are open to it
 User=ombi
 Group=ombi
-NoNewPrivileges=yes
+$(unit_sandbox /etc/Ombi -/opt/Ombi/ClientApp/dist/browser/index.html)
 WorkingDirectory=/opt/Ombi/
 ExecStart=/opt/Ombi/Ombi --storage /etc/Ombi/
 Type=simple

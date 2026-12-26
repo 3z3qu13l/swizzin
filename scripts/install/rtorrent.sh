@@ -84,6 +84,7 @@ $(rtorrent_unit_startlimit)
 [Service]
 Type=forking
 User=%i
+# no-sandbox: ruTorrent reads in /tmp what the commands it runs through rTorrent leave there
 NoNewPrivileges=yes
 $(unit_hide_keys %i)
 ExecStartPre=-/bin/rm -f /home/%i/.sessions/rtorrent.lock

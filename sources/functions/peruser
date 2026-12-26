@@ -3,7 +3,8 @@
 # free port, behind nginx when it is there. Their upgrade and removal are in sources/functions/utils. The install script
 # of the app sets, before it calls peruser_install or peruser_adduser:
 #   peruser_ports=(<low> <high> <port key of config.toml> [<its section>]), peruser_exec=<ExecStart>,
-#   peruser_path=<path of its page without nginx>, peruser_unit_extra=<more [Service] lines>
+#   peruser_path=<path of its page without nginx>, peruser_unit_extra=<more [Service] lines>,
+#   peruser_writes=(<folder>...): the only folders the app writes in (unit_sandbox), left out for one that writes elsewhere
 #   _peruser_conf: prints a new config.toml from $user, $host and $port
 #   _peruser_account create|change <user>: makes the user's account, or changes its password, given on stdin
 #   _peruser_password_ok <user> <password>: optional, refuses with a message a password the app cannot take
@@ -27,7 +28,7 @@ After=syslog.target network-online.target
 Type=exec
 User=%i
 Group=%i
-NoNewPrivileges=yes
+$(unit_sandbox "${peruser_writes[@]:-full}")
 $(unit_hide_keys %i)
 ExecStart=${peruser_exec}
 ${peruser_unit_extra:+$peruser_unit_extra

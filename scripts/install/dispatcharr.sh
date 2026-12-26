@@ -174,17 +174,8 @@ cat > "$dispatcharr_unit" <<- SERV
 	Restart=on-failure
 	RestartSec=5
 	TimeoutStopSec=30
-	NoNewPrivileges=yes
+	$(unit_sandbox "${datadir}")
 	$(unit_hide_keys "$user")
-	PrivateTmp=yes
-	ProtectSystem=strict
-	ProtectHome=read-only
-	ReadWritePaths=${datadir}
-	ProtectKernelTunables=yes
-	ProtectKernelModules=yes
-	ProtectControlGroups=yes
-	RestrictSUIDSGID=yes
-	LockPersonality=yes
 
 	[Install]
 	WantedBy=multi-user.target

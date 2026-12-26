@@ -11,6 +11,7 @@
 {
     peruser_ports=(10000 10200 port server)
     peruser_exec="/usr/bin/netronome --config=/home/%i/.config/netronome/config.toml serve"
+    peruser_writes=(/home/%i/.config/netronome)
     peruser_unit_extra=$'AmbientCapabilities=CAP_NET_RAW\nCapabilityBoundingSet=CAP_NET_RAW'
     peruser_path=/netronome
 }

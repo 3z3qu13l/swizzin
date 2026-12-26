@@ -30,7 +30,7 @@ After=network.target
 Type=simple
 User=$master
 Group=$master
-NoNewPrivileges=yes
+$(unit_sandbox full)
 $(unit_hide_keys "$master")
 ExecStart=/usr/bin/calibre-server --max-opds-items=30 --max-opds-ungrouped-items=100 --port 8089 --enable-auth --userdb=$(calibrecs_userdb "$master") "$CALIBRE_LIBRARY_PATH"
 Restart=on-failure

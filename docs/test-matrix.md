@@ -24,6 +24,7 @@ Run the server with **two users**: the master and a second one added with `box a
 - [ ] The command ends with SUCCESS and `echo $?` prints `0`.
 - [ ] `/install/.<app>.lock` exists.
 - [ ] The service is active: `systemctl status <service>` (the unit name is in the matrix notes when it differs from the app).
+- [ ] A service swizzin writes the unit of: `systemctl show -p ProtectSystem,PrivateTmp <unit>` gives `strict` or `full`, and `yes` (not rclone, rTorrent nor Shell In A Box). `strict`: the app still saves its settings; `full`: it still writes in a folder on another disk (`/mnt/...`).
 - [ ] The web page opens (Web column) and asks for a login. The master's name and password work.
 - [ ] The app's main feature works once (add a torrent, scan a library, search an indexer…).
 - [ ] No password shows in `/root/logs/swizzin.log` or in `ps aux` while it runs.

@@ -73,7 +73,7 @@ After=network.target
 SyslogIdentifier=jackett.%i
 Type=simple
 User=%i
-NoNewPrivileges=yes
+$(unit_sandbox full)
 $(unit_hide_keys %i)
 WorkingDirectory=/home/%i/Jackett
 ExecStart=/bin/sh -c "/home/%i/Jackett/jackett_launcher.sh"

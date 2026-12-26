@@ -207,7 +207,7 @@ After=syslog.target network.target
 WorkingDirectory=/opt/bazarr
 User=${user}
 Group=${user}
-NoNewPrivileges=yes
+$(unit_sandbox full)
 $(unit_hide_keys "$user")
 UMask=0002
 Restart=on-failure
