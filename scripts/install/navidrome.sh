@@ -65,16 +65,10 @@ _systemd() {
 } 2>> "${log}"
 
 _nginx() {
-    if [[ -f /install/.nginx.lock ]]; then
-        echo_progress_start "Configuring nginx for navidrome"
-        navidrome_publish &>> "${log}" || {
-            echo_error "nginx refused Navidrome's config, see $log"
-            exit 1
-        }
-        echo_progress_done "Nginx configured for navidrome"
+    if nginx_app_setup navidrome Navidrome; then
         echo_info "navidrome is now running on /navidrome"
     else
-        navidrome_publish
+        nginx_rewrite_stopped navidrome "$user" "$(navidrome_dir)/navidrome.toml" "Could not open Navidrome on its port, it stays on 127.0.0.1" "${navidrome_open[@]}"
         echo_info "navidrome is now running on port ${http_port}"
     fi
 }
@@ -107,7 +101,7 @@ _navidromeconfig() {
 }
 
 _navidromedirectories
-_navidrome_download_latest
+navidrome_download_latest
 _navidromeconfig
 _ffmpegrequired
 _systemd
@@ -115,7 +109,7 @@ _systemd
 # on 127.0.0.1, and closed to the other local accounts, until the master is its admin
 firststart_guard navidrome "$http_port"
 systemctl enable -q --now navidrome.service &>> "${log}"
-navidrome_create_admin || install_no_login navidrome Navidrome navidrome
+navidrome_create_admin || install_no_login navidrome Navidrome
 firststart_drop navidrome
 systemctl daemon-reload
 _nginx

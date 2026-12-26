@@ -16,4 +16,11 @@ else
 fi
 check_nginx --open "navidrome" || BAD=true
 
+check_login_limit "Navidrome" navidrome/auth/login || BAD=true
+
+# it counts the tries by the address nginx sends, which another account could make up on its port
+if [[ -n $url ]]; then
+    check_login_guard "Navidrome" "$(_user_conf_port "$(_get_master_username)" "$(navidrome_dir)/navidrome.toml" Port)" || BAD=true
+fi
+
 evaluate_bad "navidrome"
