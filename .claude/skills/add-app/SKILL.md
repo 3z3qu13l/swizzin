@@ -69,14 +69,14 @@ Security rules for every app:
 
 - Refuse an empty password before creating the admin: `_get_user_password` prints nothing when the master's info file is missing.
 - Root never writes in the master's home with `cat >`, `sed -i`, `mkdir`, `chmod` or `chown`, and never runs the app's CLI there: a planted link would point it at a system file. Do it as the master with `_as_user` (`sources/functions/users`): `_as_user "$user" mkdir -p "$dir"`, `_as_user "$user" tee "$file" > /dev/null` (without the redirect, tee prints what it writes, passwords included); edit a file with `_rewrite_file "$user" "$file" sed ...`.
-- Downloads and builds run as root go in a `mktemp` file or folder (a fixed `/tmp` name can be created first by a local user), registered with `tmp_cleanup_add` (`sources/functions/utils`) so that a failed run removes it too.
+- Downloads and builds run as root go in a `mktemp` file or folder (a fixed `/tmp` name can be created first by a local user), registered with `tmp_cleanup_add` (`sources/functions/tmp`) so that a failed run removes it too.
 - Never put a password on a command line, which every local user can read. Pass it on stdin; if the app's CLI only takes arguments, write a hash to its database instead.
 - A value read from a file a user can edit (port, host, path) is checked before root uses it: for a port, `_user_conf_port` (TOML configs) or `_valid_port` on the value you read. Never `source` (`.`) such a file, and never put its value in `[[ … -lt … ]]`, `(( ))`, `$(( ))` or an array index: bash evaluates those as code, so `x[$(cmd)]` runs `cmd` as root.
 - Create a folder in a home as its user from the start (`_as_user "$user" mkdir -p`), never as root then `chown`: `_rewrite_file` writes a temporary file next to the original, which needs a folder the user can write.
 - Output that can echo a secret (mysql echoes the failed statement, `curl -v`, an app's CLI) goes to `/dev/null` or through a filter, never into `$log`.
 - A per-user setup (the install run by `box adduser` for one user) exits non-zero when any step fails, so `box adduser` does not start an instance left on its defaults.
 - An upgrade that swaps code or migrates a database backs up the database first, keeps the old version until the new one answers, and puts both back if it does not.
-- A downloaded release file is checked before use: `release_sum_ok` (`sources/functions/utils`) when its release publishes a sums file, a sha256 in the code for a pinned version. Say in the PR when the upstream publishes none.
+- A downloaded release file is checked before use: `release_sum_ok` (`sources/functions/releases`) when its release publishes a sums file, a sha256 in the code for a pinned version. Say in the PR when the upstream publishes none.
 - A wait for the app (its port, a file it writes) has a limit, `timeout <seconds> bash -c '…'` or a try count, then an error: an app that never starts must not hang `box install`.
 
 Giving an app a login (also when a fix adds one to an existing app), check what else talks to it:

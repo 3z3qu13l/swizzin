@@ -1,5 +1,5 @@
 #!/bin/bash
-# release_swap (sources/functions/utils): the new release in place, or the old one back with its data and venv
+# release_swap (sources/functions/releases): the new release in place, or the old one back with its data and venv
 # shellcheck disable=SC2329 # the commands it stands in for are called by the functions tested
 
 # shellcheck source=tests/bash/lib.sh
