@@ -16,6 +16,8 @@ if [[ -f /install/.nginx.lock ]]; then
         BAD=true
     }
     check_login_limit "Superstation" ":$(nginx_conf_port "$superstation_nginx_conf")/api/login" || BAD=true
+    # its limit on tries counts the address nginx sends, which another account could make up on its port
+    check_login_guard "Superstation" "$(superstation_port)" || BAD=true
     if [[ $(curl -sk --path-as-is --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "https://127.0.0.1:$(nginx_conf_port "$superstation_nginx_conf")//x/api/login") != 400 ]]; then
         echo_warn "nginx passes on Superstation's login written as //x/api/login, which it does not limit: run box upgrade nginx"
         BAD=true
