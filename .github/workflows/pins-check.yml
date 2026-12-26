@@ -18,6 +18,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # named: with pipefail then, so that a gh that fails ends the job, never makes a second issue
+        shell: bash
         run: |
           findings=$(python3 .github/scripts/pins_check.py)
           title="Pinned versions behind upstream"

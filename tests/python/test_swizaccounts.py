@@ -43,10 +43,11 @@ class AccountsTest(unittest.TestCase):
         self.assertEqual(self.run_main(["qui", path]), "user1\n")
 
     def test_opened_read_only(self) -> None:
-        path = self.database("user", ["user1"])
-        before = Path(path).read_bytes()
-        self.run_main(["qui", path])
-        self.assertEqual(Path(path).read_bytes(), before)
+        # opened for writing, SQLite would make the missing file
+        path = Path(self.dir.name) / "missing.db"
+        with self.assertRaises(SystemExit):
+            swizaccounts.main(["qui", str(path)])
+        self.assertFalse(path.exists())
 
     def test_missing_database_or_table(self) -> None:
         with self.assertRaises(SystemExit) as raised:
