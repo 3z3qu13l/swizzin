@@ -38,8 +38,9 @@ nginx_app_conf /etc/nginx/apps/jellyfin.conf "Jellyfin" <<- NGINXCONF || exit 1
 		proxy_buffering                         off;
 		auth_basic                              off;
 		#
-		# Jellyfin's own login, which locks no account by default
-		location ~* ^/jellyfin/users/authenticatebyname\$ {
+		# Jellyfin's own login, which locks no account by default, and password reset. It also takes them with a trailing
+		# slash, and after /emby or /mediabrowser
+		location ~* ^/jellyfin/(.*/)?users/(authenticatebyname|[^/]+/authenticate|forgotpassword) {
 			limit_req zone=swizzin_login burst=10 nodelay;
 			limit_req_status 429;
 			proxy_pass https://127.0.0.1:8920;

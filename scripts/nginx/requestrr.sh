@@ -27,8 +27,8 @@ nginx_app_conf /etc/nginx/apps/requestrr.conf "Requestrr" <<- NGX || exit 1
 	    proxy_set_header X-Forwarded-Proto \$scheme;
 	    auth_basic off;
 
-	    # its login, which nothing else slows down
-	    location ~* ^/requestrr/api/auth/login\$ {
+	    # its login, which nothing else slows down. It also takes it with a trailing slash
+	    location ~* ^/requestrr/api/auth/login {
 	        limit_req zone=swizzin_login burst=10 nodelay;
 	        limit_req_status 429;
 	        proxy_pass http://127.0.0.1:${port};
