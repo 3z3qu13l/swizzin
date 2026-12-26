@@ -1,35 +1,30 @@
 #!/bin/bash
-# NZBGet: download its installer (checked), write its per-user service, each user's random login and read it back
+# NZBGet, run by the master: its installer (checked), its service, its random login, the swap with a new release and the way
+# back, its address without nginx
 
-# _download: downloads the installer of NZBGet's latest GitHub release to $nzbget_installer, in a new folder $nzbget_dir
-# that only root can write, and checks it against the sha256 GitHub gives for it. Exits when either fails
-function _download() {
-    local url
-    echo_progress_start "Downloading install script"
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
+# nzbget_unpack <user> <folder>: downloads the installer of NZBGet's latest GitHub release, checks it against the sha256
+# GitHub gives for it, and runs it as the user: NZBGet goes in this folder of their home, over the one there, whose
+# nzbget.conf it keeps. Exits when the download or the check fails, fails when the installer does
+function nzbget_unpack() {
+    local url dir installer
     # the -debug installer, built with debug symbols, is left out
     url=$(github_release_asset nzbgetcom/nzbget '/nzbget-[0-9][0-9.]*-bin-linux\.run$') || {
         echo_error "Could not find the installer of NZBGet's latest release (GitHub's API unreachable or rate-limited: try again later)"
         exit 1
     }
-    # not a fixed name in /tmp: any user could plant a file there that the other users would run
-    nzbget_dir=$(mktemp -d) || exit 1
-    chmod 755 "$nzbget_dir"
-    nzbget_installer=$nzbget_dir/${url##*/}
+    # not a fixed name in /tmp: any user could plant a file there that this one would run
+    dir=$(mktemp -d) || exit 1
+    tmp_cleanup_add "$dir"
+    chmod 755 "$dir"
+    installer=$dir/${url##*/}
+    release_fetch "the NZBGet installer" "$url" "$installer" digest
+    # the user runs it, whatever root's umask
+    chmod 644 "$installer"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$nzbget_installer" "$url" >> "$log" 2>&1; then
-        rm -rf "$nzbget_dir"
-        echo_error "Failed to download the nzbget installer"
-        exit 1
-    fi
-    if ! release_digest_ok "$nzbget_installer" "$url"; then
-        rm -rf "$nzbget_dir"
-        echo_error "The nzbget installer could not be checked: not run"
-        exit 1
-    fi
-    echo_log_only "NZBGet installer ${url}, its sha256 matches GitHub's"
-    # every user runs it, whatever root's umask
-    chmod 644 "$nzbget_installer"
-    echo_progress_done
+    _as_user "$1" sh "$installer" --destdir "$2" >> "$log" 2>&1
 }
 
 function _service() {
@@ -83,4 +78,101 @@ function nzbget_password() {
     p=${p#ControlPassword=}
     [[ -n $p ]] || return 1
     printf '%s' "$p"
+}
+
+# _nzbget_answers <user>: waits up to 2 minutes for the user's NZBGet to answer where its nzbget.conf has it listen
+function _nzbget_answers() {
+    local conf=/home/$1/nzbget/nzbget.conf ip port
+    ip=$(_as_user "$1" sed -n 's/^ControlIP=//p' "$conf" | head -1)
+    port=$(_user_conf_port "$1" "$conf" ControlPort) || return 1
+    wait_http "$(local_url http "$ip" "$port")/" 120 && systemctl -q is-active "nzbget@$1"
+}
+
+# nzbget_version <user> <folder>: prints the version of the NZBGet in that folder, which must be the user's: run as them
+function nzbget_version() {
+    _as_user "$1" "$2/nzbget" --version 2>> "$log" | cut -d: -f2 | tr -d ' '
+}
+
+# _nzbget_save <user>: as the user, copies to ~/nzbget.old what the release of ~/nzbget.new replaces in ~/nzbget, with
+# nzbget.conf and the queue, which the new release may write in a format of its own
+function _nzbget_save() {
+    # shellcheck disable=SC2016 # expanded by the user's sh
+    _as_user "$1" sh -c '
+        cd "/home/$1" && rm -rf nzbget.old && mkdir -m 700 nzbget.old || exit 1
+        for f in nzbget.new/* nzbget/downloads/queue; do
+            f=${f#*/}
+            [ ! -e "nzbget/$f" ] || (cd nzbget && cp -a --parents "$f" ../nzbget.old/) || exit 1
+        done' sh "$1" >> "$log" 2>&1
+}
+
+# _nzbget_put <user>: as the user, copies the release of ~/nzbget.new over ~/nzbget, whose config and added scripts stay
+function _nzbget_put() {
+    # shellcheck disable=SC2016 # expanded by the user's sh
+    _as_user "$1" sh -c 'cd "/home/$1" && rm -f nzbget.new/nzbget.conf && cp -a --remove-destination nzbget.new/. nzbget/' \
+        sh "$1" >> "$log" 2>&1
+}
+
+# _nzbget_put_back <user>: as the user, puts back what _nzbget_save copied to ~/nzbget.old. By renames: a full disk or
+# quota may be why
+function _nzbget_put_back() {
+    # shellcheck disable=SC2016 # expanded by the user's sh
+    _as_user "$1" sh -c '
+        cd "/home/$1/nzbget.old" || exit 1
+        for f in *; do
+            [ "$f" != downloads ] || f=downloads/queue
+            rm -rf "../nzbget/$f" && mv "$f" "../nzbget/$f" || exit 1
+        done' sh "$1" >> "$log" 2>&1
+}
+
+# nzbget_swap <user> <version>: puts the release unpacked in the user's ~/nzbget.new in ~/nzbget, NZBGet, if it runs,
+# stopped for the swap only. Not release_swap: root never moves folders of a home. When the new release does not answer,
+# the last one is put back with its config and queue. Exits on failure
+function nzbget_swap() {
+    local user=$1 version=$2 unit=nzbget@$1 active='' why=''
+    # a lost SSH session or a Ctrl-C would leave NZBGet stopped, between two versions
+    trap '' INT HUP TERM
+    systemctl -q is-active "$unit" && active=1 && systemctl stop "$unit"
+    if ! _nzbget_save "$user"; then
+        rm_as_user "$user" "/home/$user/nzbget.old" "/home/$user/nzbget.new"
+        [[ -z $active ]] || systemctl start "$unit"
+        echo_error "Could not copy the current NZBGet aside (full disk or quota? see $log), nothing changed"
+        exit 1
+    fi
+    if ! _nzbget_put "$user"; then
+        why="could not be put in place (full disk or quota? see $log)"
+    elif [[ -n $active ]]; then
+        systemctl reset-failed "$unit" 2> /dev/null
+        systemctl start "$unit"
+        _nzbget_answers "$user" || why="did not start (journalctl -u ${unit})"
+    fi
+    if [[ -n $why ]]; then
+        systemctl stop "$unit"
+        if ! _nzbget_put_back "$user"; then
+            echo_error "NZBGet ${version} ${why}, and the previous version could not be put back: as ${user}, move what is left in /home/${user}/nzbget.old over /home/${user}/nzbget, then systemctl start ${unit}"
+            exit 1
+        fi
+        # a crash loop of the new release hits the unit's start limit, which would refuse this start
+        systemctl reset-failed "$unit" 2> /dev/null
+        [[ -z $active ]] || systemctl start "$unit"
+    fi
+    rm_as_user "$user" "/home/$user/nzbget.old" "/home/$user/nzbget.new"
+    trap - INT HUP TERM
+    [[ -n $why ]] || return 0
+    echo_error "NZBGet ${version} ${why}: the previous version is back, with its config and queue"
+    exit 1
+}
+
+# nzbget_off_nginx: box remove nginx: back on its own port, open to the network, HTTPS too, as installed without nginx: it
+# has its own password
+function nzbget_off_nginx() {
+    local user conf pass
+    user=$(_get_master_username)
+    conf=/home/${user}/nzbget/nzbget.conf
+    _as_user "$user" grep -qsx 'ControlIP=127.0.0.1' "$conf" || return 0
+    if ! pass=$(nzbget_password "$user") || [[ $pass == tegbzn6789 ]]; then
+        echo_warn "NZBGet has no password of its own, so it stays on 127.0.0.1: set ControlPassword in ${conf}, then ControlIP to 0.0.0.0"
+        return 0
+    fi
+    _reopen NZBGet "http://<your server>:$(_user_conf_port "$user" "$conf" ControlPort)" "nzbget@$user" "$user" "$conf" \
+        sed -e 's/^ControlIP=127\.0\.0\.1$/ControlIP=0.0.0.0/' -e 's/^SecureControl=no$/SecureControl=yes/'
 }

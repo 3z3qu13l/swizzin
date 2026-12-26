@@ -1,43 +1,27 @@
 #!/bin/bash
-# shellcheck source=sources/functions/users
-. /etc/swizzin/sources/functions/users
+# NZBGet upgrader: the latest release, unpacked next to the running one
+# no-rollback: nzbget_swap puts the last release back when the new one does not answer, as the master, who owns the folder
+
 # shellcheck source=sources/functions/nzbget
 . /etc/swizzin/sources/functions/nzbget
-# shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
 
-if [[ ! -f /install/.nzbget.lock ]]; then
-    echo_error "NZBGet doesn't appear to be installed!"
-    exit 1
-fi
 master=$(_get_master_username)
-latest=$(github_latest_version nzbgetcom/nzbget) || {
-    echo_error "Failed to query GitHub for the latest NZBGet version"
-    exit 1
-}
+latest=$(github_latest_or_exit NZBGet nzbgetcom/nzbget) || exit 1
 latest=${latest#v}
-current=$(cd / && runuser -u "$master" -- "/home/$master/nzbget/nzbget" --version | cut -d: -f2 | tr -d ' ')
-if [[ -n $current ]] && dpkg --compare-versions "$current" ge "$latest"; then
+current=$(nzbget_version "$master" "/home/$master/nzbget")
+# nzbget.old: left by an upgrade that was cut, installed again
+if [[ -n $current && ! -d /home/$master/nzbget.old ]] && dpkg --compare-versions "$current" ge "$latest"; then
     echo_info "NZBGet ${current} is the latest version"
     exit 0
 fi
-echo_progress_start "Upgrading nzbget to ${latest}"
 
-tmp_exec
-
-_download
-
-# the installer keeps an existing nzbget.conf
-if ! (cd / && runuser -u "$master" -- sh "$nzbget_installer" --destdir "/home/$master/nzbget") >> "$log" 2>&1; then
-    echo_warn "The nzbget installer failed, see $log"
-    failed=1
+rm_as_user "$master" "/home/$master/nzbget.new"
+if ! nzbget_unpack "$master" "/home/$master/nzbget.new" || [[ -z $(nzbget_version "$master" "/home/$master/nzbget.new") ]]; then
+    rm_as_user "$master" "/home/$master/nzbget.new"
+    echo_error "The NZBGet installer failed (see $log), the current version stays"
+    exit 1
 fi
-mapfile -t running < <(units_running "nzbget@${master}")
-restart_checked NZBGet "${running[@]}" || failed=1
-
-echo_progress_start "Cleaning up"
-rm -rf "$nzbget_dir"
-
+echo_progress_start "Upgrading NZBGet to ${latest}"
+nzbget_swap "$master" "$latest"
 echo_progress_done
-[[ -n $failed ]] && exit 1
 echo_success "NZBGet upgraded to ${latest}"

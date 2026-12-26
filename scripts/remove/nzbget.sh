@@ -3,34 +3,26 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-mapfile -t users < <(_get_user_list)
+user=$(_get_master_username)
+dir=/home/$user/nzbget
 # its settings, queue and history stay unless the master asks; NZBGET_PURGE=yes answers without a question. The
 # downloads stay either way
 purge=
-ask_purge nzbget "Delete NZBGet's settings, queue and history in ~/nzbget?" && purge=1
+ask_purge nzbget "Delete NZBGet's settings, queue and history in ${dir}?" && purge=1
 
-for u in "${users[@]}"; do
-    systemctl stop -q nzbget@"$u"
-    systemctl disable -q nzbget@"$u"
-    rm -f "/etc/nginx/conf.d/$u.nzbget.conf"
-    if [[ -z $purge ]]; then
-        [[ -d /home/$u/nzbget ]] && echo_info "NZBGet of $u stays in /home/$u/nzbget, its settings and downloads included: a new install uses them again"
-        continue
-    fi
-    # NZBGet keeps its downloads in ~/nzbget/downloads: removing the program must not take them with it.
-    # Only finished, unfinished and queued nzb files count, its log is written there too
-    d=/home/$u/nzbget/downloads
-    if [[ -n $(find "$d/completed" "$d/intermediate" "$d/nzb" -type f -print -quit 2> /dev/null) ]]; then
-        # as the user: a root rm given these paths would follow ~/nzbget if the user swapped it for a link meanwhile
-        (cd / && runuser -u "$u" -- find "/home/$u/nzbget" -mindepth 1 -maxdepth 1 ! -name downloads -exec rm -rf {} +)
-        echo_info "The NZBGet downloads of $u are kept in /home/$u/nzbget/downloads"
-    else
-        rm_as_user "$u" "/home/$u/nzbget"
-    fi
-done
+remove_unit "nzbget@$user"
+rm_as_user "$user" "$dir.new" "$dir.old"
+if [[ -z $purge ]]; then
+    echo_info "NZBGet stays in ${dir}, its settings and downloads included: a new install uses them again"
+# NZBGet keeps its downloads in ~/nzbget/downloads: removing the program must not take them with it.
+# Only finished, unfinished and queued nzb files count, its log is written there too
+elif [[ -n $(find "$dir/downloads/"{completed,intermediate,nzb} -type f -print -quit 2> /dev/null) ]]; then
+    # as the user: a root rm given these paths would follow ~/nzbget if the user swapped it for a link meanwhile
+    _as_user "$user" find "$dir" -mindepth 1 -maxdepth 1 ! -name downloads -exec rm -rf {} +
+    echo_info "The NZBGet downloads of ${user} are kept in ${dir}/downloads"
+else
+    rm_as_user "$user" "$dir"
+fi
 
-rm /etc/systemd/system/nzbget@.service
-systemctl daemon-reload
-rm -f /etc/nginx/apps/nzbget.conf /etc/nginx/conf.d/0-nzbget-auth.conf
-nginx_reload
-rm /install/.nzbget.lock
+nginx_app_remove nzbget /etc/nginx/apps/nzbget.conf /etc/nginx/conf.d/0-nzbget-auth.conf
+rm -f /install/.nzbget.lock
