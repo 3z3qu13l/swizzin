@@ -5,7 +5,7 @@
 
 # run all functions, if one fails, mark as bad
 check_service "nzbhydra" || BAD="true"
-check_port "nzbhydra" || BAD="true"
+check_port 5076 || BAD="true"
 # its own basic login: other local accounts must not get in without it. At its urlBase: /nzbhydra/ behind nginx, and
 # still after box remove nginx
 #shellcheck source=sources/functions/nzbhydra

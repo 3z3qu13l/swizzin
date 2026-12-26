@@ -9,16 +9,8 @@
 #   under the GPL along with build & install instructions.
 #
 
-case "$(_os_arch)" in
-    amd64 | arm64) ;;
-    *)
-        echo_error "nzbhydra is only available for amd64 and arm64"
-        exit 1
-        ;;
-esac
-
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/nzbhydra
 . /etc/swizzin/sources/functions/nzbhydra
 
@@ -26,21 +18,14 @@ username=$(_get_master_username)
 
 apt_install unzip default-jre-headless
 
-latest=$(github_release_asset theotherp/nzbhydra2 "linux.*$(_os_arch)|$(_os_arch).*linux")
-if [[ -z $latest ]]; then
-    echo_error "Could not find the latest NZBHydra release"
-    exit 1
-fi
-latestversion=$(echo "$latest" | grep -oP 'v\d+\.\d+\.\d+')
-echo_progress_start "Installing NZBHydra ${latestversion}"
-nzbhydra_fetch "$latest" "$latestversion" "$username" || exit 1
+nzbhydra_latest
+nzbhydra_fetch "$username"
 # a folder left by an install that failed is replaced, its service stopped if it started
 systemctl stop -q nzbhydra 2> /dev/null
 if ! rm -rf /opt/nzbhydra2 || ! mv /opt/nzbhydra2.new /opt/nzbhydra2; then
     echo_error "Could not put NZBHydra in /opt/nzbhydra2, see ${log}"
     exit 1
 fi
-echo_progress_done
 
 _as_user "${username}" mkdir -p "/home/${username}/.config/nzbhydra2" || {
     echo_error "Could not create NZBHydra2's config folder for ${username}"
@@ -89,15 +74,9 @@ if ! nzbhydra_set_login "$username" "$(_get_user_password "$username")"; then
 fi
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx"
-    sleep 15
-    bash /etc/swizzin/scripts/nginx/nzbhydra.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done "Nginx configured"
-else
-    echo_info "Nzbhydra will run on port 5076"
-fi
+# its nginx config stops it again: not in the middle of a start
+_nzbhydra_answers
+nginx_app_setup nzbhydra NZBHydra || echo_warn_open NZBHydra "http://<your server>:5076"
 firststart_online nzbhydra
 app_must_start NZBHydra nzbhydra _nzbhydra_answers
 

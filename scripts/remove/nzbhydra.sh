@@ -1,17 +1,9 @@
 #!/bin/bash
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nzbhydra
+. /etc/swizzin/sources/functions/nzbhydra
+
 user=$(_get_master_username)
-remove_unit nzbhydra
-
-rm_if_exists /opt/nzbhydra2 /opt/nzbhydra2.new /opt/nzbhydra2.old
-# its indexers, history and settings stay unless the master asks; NZBHYDRA_PURGE=yes answers without a question
-if ask_purge nzbhydra "Delete NZBHydra's indexers, history and settings in /home/${user}/.config/nzbhydra2?"; then
-    rm_as_user "$user" "/home/${user}/.config/nzbhydra2"
-else
-    echo_info "NZBHydra's data stays in /home/${user}/.config/nzbhydra2: a new install uses it again, with the master as its only login"
-fi
-
-rm -f /etc/nginx/apps/nzbhydra.conf
-rm /install/.nzbhydra.lock
-nginx_reload
+data=/home/${user}/.config/nzbhydra2
+# NZBHYDRA_PURGE=yes answers without a question
+remove_app nzbhydra NZBHydra "indexers, history and settings" "$data" "$user" /opt/nzbhydra2
+[[ ! -d $data ]] || echo_info "That new install makes the master its only login"
