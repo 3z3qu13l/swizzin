@@ -15,8 +15,12 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 #
+# settings-kept: box remove deletes config.json, and what it keeps, the folder list in ~/.config/resilio-sync, is not written here
+
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/btsync
 . /etc/swizzin/sources/functions/btsync
 MASTER=$(_get_master_username)
@@ -26,7 +30,7 @@ if [[ -z $pass ]]; then
     echo_error "No password found for ${MASTER}: Resilio Sync's web UI would have no login"
     exit 1
 fi
-BTSYNCIP=$(btsync_public_ip)
+BTSYNCIP=$(server_ip)
 
 function _installBTSync1() {
     apt_repo_add btsync "Resilio Sync" https://linux-packages.resilio.com/resilio-sync/key.asc /usr/share/keyrings/btsync-archive-keyring.gpg \
@@ -110,11 +114,7 @@ echo_progress_start "Starting btsync"
 _installBTSync6
 echo_progress_done "Started"
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx"
-    bash /etc/swizzin/scripts/nginx/btsync.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done "Nginx configured"
+if nginx_app_setup btsync "Resilio Sync"; then
     echo_info "Resilio Sync's web UI is on https://<your server>:${btsync_port}/gui/, with the login of ${MASTER}"
 else
     echo_info "Resilio Sync's web UI is on https://${BTSYNCIP}:${btsync_port}/gui/ (a self-signed certificate: accept the browser warning), with the login of ${MASTER}"

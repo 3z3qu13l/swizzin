@@ -22,20 +22,15 @@
 MASTER=$(_get_master_username)
 
 function _removeBTSync() {
-    systemctl stop -q resilio-sync
+    remove_unit resilio-sync
     apt_remove --purge 'resilio-sync*'
     deluser rslsync >> "${log}" 2>&1
     delgroup rslsync >> "${log}" 2>&1
     if [[ -d /home/rslsync ]]; then
         rm -rf /home/rslsync
     fi
-    rm -rf /etc/systemd/system/resilio-sync.service
-    systemctl daemon-reload
-    rm -f /etc/apt/sources.list.d/btsync.list /etc/apt/preferences.d/swizzin-btsync /usr/share/keyrings/btsync-archive-keyring.gpg
-    if [[ -f $btsync_nginx_conf ]]; then
-        rm -f "$btsync_nginx_conf"
-        nginx_reload
-    fi
+    apt_repo_remove btsync /usr/share/keyrings/btsync-archive-keyring.gpg /etc/apt/sources.list.d/btsync.list
+    nginx_app_remove btsync "$btsync_nginx_conf"
     # the folder list and settings stay unless the master asks; BTSYNC_PURGE=yes answers without a question
     if ask_purge btsync "Delete Resilio Sync's folder list and settings in /home/${MASTER}/.config/resilio-sync?"; then
         rm_as_user "$MASTER" "/home/${MASTER}/.config/resilio-sync"

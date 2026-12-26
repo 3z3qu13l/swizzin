@@ -15,8 +15,6 @@
 #
 #################################################################################
 
-IP=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
-
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 # the package starts the core unconfigured on 0.0.0.0, where the first client to connect creates its admin
@@ -39,6 +37,6 @@ app_must_start "The quassel core" quasselcore unit_stays_up quasselcore
 echo_progress_done
 
 echo_success "Quassel installed"
-echo_info "Please install quassel-client on your personal computer and connect to the core at ${IP}:4242 as ${user}, with your password"
+echo_info "Please install quassel-client on your personal computer and connect to the core at $(server_ip):4242 as ${user}, with your password"
 
 touch /install/.quassel.lock
