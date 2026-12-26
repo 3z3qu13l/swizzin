@@ -6,7 +6,7 @@ Local copies of third-party web assets, kept in case their GitHub repository bec
 
 | Folder | Source | Version | License |
 |---|---|---|---|
-| `club-QuickBox/` | https://github.com/3z3qu13l/club-QuickBox (swizzin's fork of QuickBox/club-QuickBox), branch `main` | commit `596d18c2a0f7b04ae39d9e97d44df306d750c7b6` (2026-12-23), theme 2.7.3 with the fork's fixes | Unlicense |
+| `club-QuickBox/` | https://github.com/3z3qu13l/club-QuickBox (swizzin's fork of QuickBox/club-QuickBox), branch `main` | commit `63fb70f6bc147014e8cfd991dcab378124dc4985` (2026-12-26), theme 2.7.3 with the fork's fixes | Unlicense |
 
 `club-QuickBox/` holds the runtime files only (the repository's `bin/`, `docs/`, `.github/`, `changelogs/`, README and TRANSLATING are left out).
 
