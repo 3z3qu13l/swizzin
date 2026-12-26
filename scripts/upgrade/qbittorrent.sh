@@ -1,11 +1,7 @@
 #!/bin/bash
 # qBittorrent Installer for swizzin
 # Author: liara
-
-if [[ ! -f /install/.qbittorrent.lock ]]; then
-    echo_error "qBittorrent doesn't appear to be installed. What do you hope to accomplish by running this script?"
-    exit 1
-fi
+# no-rollback: the installed release is replaced only once the new one is built or downloaded, an instance that does not stay up is named, and QBITTORRENT_VERSION=<version> box upgrade qbittorrent puts an older one back
 
 # Source the required functions
 #shellcheck source=sources/functions/qbittorrent
@@ -40,22 +36,7 @@ case ${QBITTORRENT_VERSION} in
         check_shared_libtorrent_rasterbar qbittorrent
         ;;
     *)
-        qbittorrent_version_info
-        libtorrent_record_repo_packages qbittorrent
-        install_fpm
-        check_swap_on
-        build_prepare qBittorrent 2048
-
-        if ! skip_libtorrent_qbittorrent; then
-            echo_progress_start "Building libtorrent-rasterbar"
-            build_libtorrent_qbittorrent
-            echo_progress_done
-        fi
-        echo_progress_start "Building qBittorrent"
-        build_qbittorrent
-        cleanup_repo_libtorrent
-        echo_progress_done
-        check_swap_off
+        qbittorrent_build
         ;;
 esac
 # restarted below: also those a user started during the build

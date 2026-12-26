@@ -1,5 +1,6 @@
 #!/bin/bash
-# qBittorrent: version menu, Qt, libtorrent and qBittorrent builds, its service, per-user config and password
+# qBittorrent: version menu, Qt, libtorrent and qBittorrent builds, its service, per-user config and password, its web
+# interface back on its own port without nginx
 
 # The qBittorrent releases swizzin builds, with the sha256 of their GitHub source archive: root builds and installs
 # them, so a new release reaches a server only once it is added here (CONTRIBUTING, "Updating pinned build sources")
@@ -147,15 +148,11 @@ function _qbittorrent_crossbuild() {
         echo_error "There is no ${pkg} ${version} package for ${key}. Setup will not proceed"
         exit 1
     fi
-    echo_progress_start "Installing ${pkg} ${version}"
     deb=$(mktemp) || exit 1
     tmp_cleanup_add "$deb"
+    release_fetch "${pkg} ${version}" "https://github.com/${repo}/releases/download/${version}/$(_os_distro)-$(_os_codename)-${asset}-$(_os_arch).deb" "$deb" "${sums[$key]}"
+    echo_progress_start "Installing ${pkg} ${version}"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! wget --timeout=30 --tries=3 -O "$deb" "https://github.com/${repo}/releases/download/${version}/$(_os_distro)-$(_os_codename)-${asset}-$(_os_arch).deb" >> "$log" 2>&1 ||
-        ! sha256sum -c --status <<< "${sums[$key]}  $deb"; then
-        echo_error "${pkg} ${version} could not be downloaded from GitHub, or does not match its sha256. Setup will not proceed"
-        exit 1
-    fi
     dpkg -i "$deb" >> "$log" 2>&1 || {
         echo_error "Something went wrong when installing ${pkg}. Setup will not proceed"
         exit 1
@@ -211,17 +208,10 @@ function build_libtorrent_qbittorrent() {
     sed -i "s|$libtorrent_tmp/dist||g" "$libtorrent_tmp/dist/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc"
     sed -i 's|-ltorrent-rasterbar|-l:libtorrent-rasterbar.a|g' "$libtorrent_tmp/dist/usr/local/lib/pkgconfig/libtorrent-rasterbar.pc"
     tag=" static with ${stdcver} O3"
-    mkdir -p /root/dist
-    fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rasterbar_VERSION.deb -s dir -t deb -n libtorrent-rasterbar --version "${VERSION}" --description "Libtorrent rasterbar compiled by swizzin$tag" >> "${log}" 2>&1 || {
-        echo_error "Error packaging libtorrent-rasterbar, check $log"
-        exit 1
-    }
+    build_deb libtorrent-rasterbar "$VERSION" "$libtorrent_tmp/dist" "Libtorrent rasterbar compiled by swizzin$tag"
     cd /tmp || exit 1
     rm -rf "$libtorrent_tmp"
-    dpkg -i "/root/dist/libtorrent-rasterbar_${VERSION}.deb" >> "${log}" 2>&1 || {
-        echo_error "Libtorrent could not be installed. Setup will not proceed"
-        exit 1
-    }
+    install_deb libtorrent-rasterbar "$VERSION"
 }
 
 function build_qbittorrent() {
@@ -236,11 +226,9 @@ function build_qbittorrent() {
         exit 1
     }
     tmp_cleanup_add "$qbittorrent_tmp"
-    if ! wget --timeout=30 --tries=3 -O "$qbittorrent_tmp/release.tar.gz" "https://github.com/qbittorrent/qBittorrent/archive/release-${VERSION}.tar.gz" >> "${log}" 2>&1 ||
-        ! sha256sum -c --status <<< "${qbittorrent_sha256[$VERSION]}  $qbittorrent_tmp/release.tar.gz"; then
-        echo_error "qBittorrent ${VERSION} could not be downloaded, or does not match its sha256. Setup will not proceed"
-        exit 1
-    fi
+    release_fetch "qBittorrent ${VERSION}" "https://github.com/qbittorrent/qBittorrent/archive/release-${VERSION}.tar.gz" \
+        "$qbittorrent_tmp/release.tar.gz" "${qbittorrent_sha256[$VERSION]}"
+    echo_progress_start "Building qBittorrent"
     tar -xvf "$qbittorrent_tmp/release.tar.gz" -C "$qbittorrent_tmp/src" --strip-components=1 --no-same-owner >> "$log" 2>&1
     rm -f "$qbittorrent_tmp/release.tar.gz"
 
@@ -284,19 +272,30 @@ function build_qbittorrent() {
         echo_warn "Could not add qbittorrent-cli (qbt) ${qbt_cli_version} to the package, qBittorrent is built without it (see $log)"
     fi
     rm -f qbtcli.tar.gz >> "${log}" 2>&1
-    mkdir -p /root/dist
-    fpm -f -C "$qbittorrent_tmp/dist" -p /root/dist/qbittorrent-nox_VERSION.deb -s dir -t deb -n qbittorrent-nox --version "${VERSION}" --description "qbittorrent-nox compiled by swizzin$tag" >> "${log}" 2>&1 || {
-        echo_error "Error packaging qBittorrent, check $log"
-        exit 1
-    }
-    dpkg -i "/root/dist/qbittorrent-nox_${VERSION}.deb" >> "${log}" 2>&1 || {
-        echo_error "qBittorrent could not be installed. Setup will not proceed"
-        exit 1
-    }
-    apt-mark hold qbittorrent-nox >> "${log}" 2>&1
+    build_deb qbittorrent-nox "$VERSION" "$qbittorrent_tmp/dist" "qbittorrent-nox compiled by swizzin$tag"
+    install_deb qbittorrent-nox "$VERSION" hold
     cd /tmp || exit 1
     rm -rf "$qbittorrent_tmp"
     tmp_exec_restore
+    echo_progress_done "qBittorrent installed"
+}
+
+# qbittorrent_build: builds and installs qBittorrent $QBITTORRENT_VERSION, and its libtorrent unless the installed build is
+# kept. Exits on a failure. Needs sources/functions/libtorrent and fpm
+function qbittorrent_build() {
+    qbittorrent_version_info
+    libtorrent_record_repo_packages qbittorrent
+    install_fpm
+    check_swap_on
+    build_prepare qBittorrent 2048
+    if ! skip_libtorrent_qbittorrent; then
+        echo_progress_start "Building libtorrent-rasterbar"
+        build_libtorrent_qbittorrent
+        echo_progress_done "Libtorrent-rasterbar installed"
+    fi
+    build_qbittorrent
+    cleanup_repo_libtorrent
+    check_swap_off
 }
 
 function qbittorrent_service() {
@@ -401,12 +400,14 @@ function qbittorrent_chpasswd() {
     local hash
     hash=$(printf %s "$2" | swizpy swizlogin qbittorrent 2>> "$log")
     # the hash through the environment, out of the process list; 5.3 keeps it as Password_PBKDF2 in [WebUI]
+    # it fails when the file has no password to change
     # shellcheck disable=SC2015,SC2016 # it warns when either fails; the $ are awk's
     [[ -n $hash ]] && QBT_HASH="\"@ByteArray($hash)\"" while_stopped "qbittorrent@$1" _rewrite_file "$1" "/home/$1/.config/qBittorrent/qBittorrent.conf" awk '
         /^\[/ {s = $0}
-        index($0, "WebUI\\Password") == 1 {print "WebUI\\Password_PBKDF2=" ENVIRON["QBT_HASH"]; next}
-        s == "[WebUI]" && /^Password_PBKDF2=/ {print "Password_PBKDF2=" ENVIRON["QBT_HASH"]; next}
-        {print}' ||
+        index($0, "WebUI\\Password") == 1 {print "WebUI\\Password_PBKDF2=" ENVIRON["QBT_HASH"]; n++; next}
+        s == "[WebUI]" && /^Password_PBKDF2=/ {print "Password_PBKDF2=" ENVIRON["QBT_HASH"]; n++; next}
+        {print}
+        END {exit !n}' ||
         echo_warn "Could not change the qBittorrent password of $1 (see $log)"
 }
 
