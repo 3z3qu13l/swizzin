@@ -754,19 +754,24 @@ function peruser_down() {
     echo_warn "${app} did not start for $* (journalctl -u ${app}@$1), it works for the others"
 }
 
-# peruser_answers <app> [<user>...]: once an install has started <app>@<user> for each of them, waits up to 2 minutes for
-# it to answer where its ~/.config/<app>/config.toml has it listen. Names those that do not, and fails, as peruser_down
+# user_app_answers <app> <user>: once <app>@<user> has started, waits up to 2 minutes for it to answer where its
+# ~/.config/<app>/config.toml has it listen
+function user_app_answers() {
+    local file=/home/$2/.config/$1/config.toml host port
+    # as _user_conf_port: not the host of a PostgreSQL server
+    host=$(_as_user "$2" timeout 5 sed -nE '/^\[database\]/,/^\[/d; s/^[Hh]ost[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$file" 2> /dev/null | head -1)
+    port=$(_user_conf_port "$2" "$file" '[Pp]ort') && wait_http "$(local_url http "$host" "$port")" 120
+}
+
+# peruser_answers <app> [<user>...]: at the end of an install that started <app>@<user> for each of them, names those that
+# do not answer (user_app_answers), and fails, as peruser_down
 function peruser_answers() {
-    local app=$1 user file host port down=() users
+    local app=$1 user down=()
     shift
-    users=$*
     for user in "$@"; do
-        file=/home/$user/.config/$app/config.toml
-        # as _user_conf_port: not the host of a PostgreSQL server
-        host=$(_as_user "$user" timeout 5 sed -nE '/^\[database\]/,/^\[/d; s/^[Hh]ost[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$file" 2> /dev/null | head -1)
-        { port=$(_user_conf_port "$user" "$file" '[Pp]ort') && wait_http "$(local_url http "$host" "$port")" 120; } || down+=("$user")
+        user_app_answers "$app" "$user" || down+=("$user")
     done
-    peruser_down "$app" "$users" "${down[@]}"
+    peruser_down "$app" "$*" "${down[@]}"
 }
 
 # _app_has_account <app> <user>: true when the user's database of the app (autobrr, netronome, qui) holds an account:

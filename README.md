@@ -37,7 +37,7 @@ git clone https://github.com/3z3qu13l/swizzin.git /etc/swizzin
 bash /etc/swizzin/setup.sh && . ~/.bashrc
 ```
 
-`setup.sh` keeps the clone, and `box update` follows this fork. After a failure, run it again: it keeps the master it already created, with its password, and refuses another master name (add other users with `box adduser <name>`). Do not add `--local`: it would turn off `box update`. The one-line `s5n.sh` installer of upstream's docs installs upstream swizzin, not this fork.
+`setup.sh` keeps the clone, and `box update` follows this fork. After a failure, run it again: it keeps the master it already created, with its password, and refuses another master name (add other users with `box adduser <name>`). It exits with an error when an app is not installed, or when the `--post-command` fails. Do not add `--local`: it would turn off `box update`. The one-line `s5n.sh` installer of upstream's docs installs upstream swizzin, not this fork.
 
 ### Make sure you are root
 
@@ -130,6 +130,7 @@ Box functions:
     -   Usage: `box remove sonarr radarr`
 -   adduser - adds a new user. Define a single user with the command.
     -   Usage: `box adduser freeloadingfriend`
+    -   When an app or the disk quota could not be set up, or the command was cut, it exits with an error: run it again, it does only what is missing.
     -   Without a terminal, give the password in the environment: `BOX_PASSWORD=<password> box adduser freeloadingfriend`. A password given as a third argument still works, but every account on the server can read it in the process list while the command runs.
 -   deluser - deletes the specified user. Define a single user with the command.
     -   Usage: `box deluser exgirlfriend`

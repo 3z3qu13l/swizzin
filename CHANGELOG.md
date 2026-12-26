@@ -16,6 +16,7 @@
 - When nginx refused the config of an app being installed (a location of the same name already in your site, for example), the install announced a success, and the app could stay open to the network without the site password. The app now goes to 127.0.0.1 before its nginx config is written, and the install stops with an error. To check an existing server: `ss -ltnp` shows 127.0.0.1 for the ports of the apps behind nginx, 10000 for Webmin and 4200 for Shell In A Box included. If not, fix the nginx error, then `box upgrade nginx`.
 
 ### Changed
+- `box adduser` waits 15 seconds at its end, to check that the user's apps stay up.
 - New installs of FileBrowser Quantum leave `~/.cache` out of the index and the search; the folder can still be browsed. They also no longer show `~/.ssh` and `~/.gnupg`, which it cannot open. Existing servers: in `~/.config/filebrowserquantum/config.yaml`, add these lines under `name: Home`, `config:` lined up with `name:`, then `systemctl restart filebrowserquantum`:
   ```yaml
         config:
@@ -29,6 +30,10 @@
 - The club-QuickBox theme of ruTorrent no longer has each user's browser ask GitHub once a day for a newer version, nor shows that notice: `box update` keeps the theme up to date. Reload ruTorrent after `box update`.
 
 ### Fixed
+- `box adduser` can be run again after a failure or a lost connection, with no password to give: it sets up only what is missing (an app, the disk quota, the user's sudo rule). It answered that the user already exists, and only `box deluser`, which deletes their home, got out of it. It also exits with an error and names what is missing when an app or the quota could not be set up, where it announced a success. A user whose `box adduser` failed before this update still gets "User already exists": run `bash /usr/local/bin/swizzin/install/<app>.sh <user>` for each missing app, then `systemctl enable --now <app>@<user>`.
+- `box adduser` sets up autobrr and qui again: since the last update it stopped them each time, saying that they could not be set up for the master.
+- `setup.sh` exits with an error when an app could not be installed or when the `--post-command` failed: a script that ran it saw a success.
+- `box test` fails when no app is installed: it announced that all tests had passed.
 - `box update` keeps the `conf.php` of ruTorrent's share plugin (longest duration, mandatory password...) when it installs a new version of the plugin: it went back to swizzin's settings without a word.
 - Public downloads no longer stop ruTorrent for everyone. Each file sent by ruTorrent holds one of its PHP processes until it has all gone, and there were 5 for every user, API client and public share link together: one share link opened five times was enough. The public links have 10 processes of their own, and stop when the visitor leaves; the users share 30, which only run while needed. `box update` applies it.
 - A ruTorrent share link deleted while someone downloaded its file no longer comes back once the download ends.

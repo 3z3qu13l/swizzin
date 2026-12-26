@@ -229,6 +229,9 @@ function _cli() {
                         [[ -z $(app_units "$app") ]] ||
                             echo_info "Fix the cause and run box install ${app} again, or give it up: touch /install/.${app}.lock && box remove ${app}"
                     fi
+                else
+                    # set up for every user: a box adduser run again must not write their settings once more
+                    rm -f "$dbdir"/adduser/*/"$app"
                 fi
             else
                 echo_warn "Package $app not found"
@@ -467,7 +470,7 @@ function _help() {
     echo -e "               box upgrade --all upgrades every installed package except rtorrent, qbittorrent, deluge, nginx and syncthing" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "adduser"
-    echo -e "The adduser function requires a single user to be specified, this user will be created" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "The adduser function requires a single user to be specified, this user will be created. When it failed or was cut, run it again: it does only what is missing" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               Example: box adduser freeloadingfriend" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               Without a terminal: BOX_PASSWORD=<password> box adduser freeloadingfriend (a password given as an argument shows in the process list)" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
@@ -538,104 +541,127 @@ function _write_info() {
     (umask 077 && mkdir -p "${3%/*}" && : >> "$3" && chmod 600 "$3" && printf '%s\n' "$1:$2" > "$3")
 }
 
+# _adduser_app <app> <user>: sets up and starts a per-user app for a user who has none yet, or whose setup failed. Adds
+# its units to started
+function _adduser_app() {
+    local app=$1 unit units=()
+    # none for ruTorrent, which serves every user
+    for unit in $(app_units "$app"); do units+=("$(app_unit_for "$unit" "$2")"); done
+    # disabled too: a first try may have enabled them, and this one fail
+    ((${#units[@]})) && systemctl -q disable --now "${units[@]}" >> "$log" 2>&1
+    # a half-done setup started anyway could listen with no login
+    if ! "/usr/local/bin/swizzin/install/${app}.sh" "$2"; then
+        echo_warn "${app^} was not set up for $2 and is not started (see $log)"
+        return 1
+    fi
+    ((${#units[@]})) || return 0
+    if ! systemctl enable -q --now "${units[@]}"; then
+        echo_warn "${app^} did not start for $2 (journalctl -u ${units[0]})"
+        return 1
+    fi
+    started+=("${units[@]}")
+}
+
 function _adduser() {
     user=$2
     pass=${3:-$box_password}
+    # what is left to do for a user, one file each: "account" goes last. A box adduser that failed or was cut leaves
+    # some, and the next one does only these
+    local todo step app unit known="" pending="" existing="" started=() failed=()
+    #shellcheck source=sources/functions/utils
+    . /etc/swizzin/sources/functions/utils
+    #shellcheck source=sources/functions/units
+    . /etc/swizzin/sources/functions/units
 
     username_check
     info=$(_user_info_file "$user")
+    todo=$dbdir/adduser/$user
 
-    if [[ -f $info ]]; then
+    if [[ -f $info && -f $todo/account ]]; then
+        pending=true
+        echo_info "The setup of ${user} was not finished: doing what is missing"
+        # their apps already set up have the first password; setup.sh has none yet
+        [[ -n $SETUP_USER ]] || ! id -u "$user" > /dev/null 2>&1 || known=$(_get_user_password "$user")
+        [[ -z $known || -z $pass || $pass == "$known" ]] || echo_warn "${user} keeps the password of the first box adduser: box chpasswd ${user} changes it"
+    elif [[ -f $info ]] || [[ -z $SETUP_USER && $(_get_master_username 2> /dev/null) == "$user" ]]; then
         echo_error "User already exists within swizzin"
         exit 1
     fi
 
-    if [[ -z $SETUP_USER ]]; then #If this is not coming from setup.sh...
-        if [[ "$(_get_master_username 2> /dev/null)" = "$user" ]]; then
-            echo_error "User already exists within swizzin"
+    if id -u "${user}" > /dev/null 2>&1; then
+        existing=true
+        if [[ -z $pending ]]; then
+            echo_info "The user ${user} already appears to be present on this machine; however, it does not appear to be configured as a swizzin user.\nThe user will be added to swizzin."
+            if [[ "$UNATTEND" != 'true' ]] && ! _no_terminal; then
+                ask "Continue setting up user?" Y || exit 1
+            fi
+        fi
+    fi
+
+    if [[ -n $known ]]; then
+        pass=$known
+    else
+        password_check
+        if [[ $existing != "true" ]] && ! useradd "${user}" -m -s /bin/bash >> "$log" 2>&1; then
+            echo_error "Could not create the user ${user} (see $log)"
             exit 1
         fi
-    fi
-
-    if id -u "${user}" > /dev/null 2>&1; then
-        echo_info "The user ${user} already appears to be present on this machine; however, it does not appear to be configured as a swizzin user.\nThe user will be added to swizzin."
-        if [[ "$UNATTEND" != 'true' ]] && ! _no_terminal; then
-            ask "Continue setting up user?" Y || exit 1
+        # the password file only once the system has the password: it makes the user a swizzin user
+        if ! chpasswd <<< "${user}:${pass}" >> "$log" 2>&1; then
+            echo_error "Could not set the password of ${user} (see $log)"
+            exit 1
         fi
-
-        existing=true
-    fi
-
-    password_check
-
-    if [[ $existing != "true" ]] && ! useradd "${user}" -m -s /bin/bash >> "$log" 2>&1; then
-        echo_error "Could not create the user ${user} (see $log)"
-        exit 1
-    fi
-    # the password file only once the system has the password: it makes the user a swizzin user
-    if ! chpasswd <<< "${user}:${pass}" >> "$log" 2>&1; then
-        echo_error "Could not set the password of ${user} (see $log)"
-        exit 1
-    fi
-    if ! _write_info "$user" "$pass" "$info"; then
-        echo_error "Could not write $info"
-        exit 1
+        rm -rf "${todo:?}"
+        for step in account quota "${peruser_apps[@]}"; do
+            [[ $step == account || -f /install/.${step}.lock ]] || continue
+            swizdb set "adduser/${user}/${step}" "" && continue
+            rm -rf "${todo:?}"
+            echo_error "Could not write in ${todo%/*} (full disk?)"
+            exit 1
+        done
+        if ! _write_info "$user" "$pass" "$info"; then
+            echo_error "Could not write $info"
+            exit 1
+        fi
     fi
     mkdir -p /etc/htpasswd.d/
     _htpasswd_set /etc/htpasswd "$user" <<< "$pass" && _htpasswd_set /etc/htpasswd.d/htpasswd."${user}" "$user" <<< "$pass" || webfail=1
     _htpasswd_perms /etc/htpasswd /etc/htpasswd.d/htpasswd."${user}"
     if [[ -n $webfail ]]; then
-        # only the system account stays, which box adduser takes again
-        rm -f "$info" /etc/htpasswd.d/htpasswd."${user}"
-        _htpasswd_line /etc/htpasswd "$user"
         echo_error "Could not write the web login of ${user} (see $log): run box adduser ${user} again"
         exit 1
     fi
 
-    if [[ -f /install/.quota.lock ]]; then
-        # setdisk asks the size when it gets none: max sets no limit
-        if [[ -z $QUOTA_SIZE ]] && { [[ "$UNATTEND" == 'true' ]] || _no_terminal; }; then QUOTA_SIZE=max; fi
-        bash /etc/swizzin/scripts/setdisk "$user" "$QUOTA_SIZE"
+    if [[ -f $todo/quota && -f /install/.quota.lock ]]; then
+        # setdisk asks the size when it gets none: max sets no limit. Not after a quota that failed: it must be given again
+        if [[ -z $QUOTA_SIZE && -z $pending ]] && { [[ "$UNATTEND" == 'true' ]] || _no_terminal; }; then QUOTA_SIZE=max; fi
+        if bash /etc/swizzin/scripts/setdisk "$user" "$QUOTA_SIZE"; then
+            rm -f "$todo/quota"
+        else
+            echo_warn "${user} has no disk quota: give its size with QUOTA_SIZE=<size> box adduser ${user}"
+            failed+=(quota)
+        fi
     fi
 
     chmod 750 /home/"${user}"
 
     _home_acl "$user" >> "$log" 2>&1 || echo_warn "Could not set an ACL on /home/${user}, its web download listings will be refused"
     _home_private "$user" >> "$log" 2>&1
-    echo "D /var/run/${user} 0750 ${user} ${user} -" >> "$(_user_tmpfiles "$user")"
+    grep -qs '^D ' "$(_user_tmpfiles "$user")" || echo "D /var/run/${user} 0750 ${user} ${user} -" >> "$(_user_tmpfiles "$user")"
     systemd-tmpfiles "$(_user_tmpfiles "$user")" --create >> "$log" 2>&1
 
     for app in "${peruser_apps[@]}"; do
-        if [[ -f /install/.${app}.lock ]]; then
-            case $app in
-                deluge)
-                    if "/usr/local/bin/swizzin/install/${app}.sh" "${user}"; then
-                        systemctl enable -q {deluged,deluge-web}@"${user}"
-                        systemctl start {deluged,deluge-web}@"${user}"
-                    else
-                        echo_warn "Deluge was not set up for ${user} and is not started (see $log)"
-                    fi
-                    ;;
-                rutorrent | wireguard)
-                    # no <app>@user unit: ruTorrent serves every user, Wireguard starts its own interface
-                    "/usr/local/bin/swizzin/install/${app}.sh" "${user}" || echo_warn "${app^} was not set up for ${user} (see $log)"
-                    ;;
-                *)
-                    # a half-done setup started anyway could listen with no login
-                    if "/usr/local/bin/swizzin/install/${app}.sh" "${user}"; then
-                        systemctl enable -q "${app}"@"${user}"
-                        systemctl start "${app}"@"${user}"
-                    else
-                        echo_warn "${app^} was not set up for ${user} and is not started (see $log)"
-                    fi
-                    ;;
-            esac
-        fi
-
+        [[ -f $todo/$app && -f /install/.${app}.lock ]] || continue
+        if _adduser_app "$app" "$user"; then rm -f "$todo/$app"; else failed+=("$app"); fi
     done
-
-    #shellcheck source=sources/functions/utils
-    . /etc/swizzin/sources/functions/utils
+    for unit in $(units_stay_up "${started[@]}"); do
+        app=${unit%@*}
+        [[ $app == delug* ]] && app=deluge
+        [[ $app == wg-quick ]] && app=wireguard
+        echo_warn "${app^} does not stay up for ${user} (journalctl -u ${unit})"
+        [[ " ${failed[*]} " == *" $app "* ]] || failed+=("$app")
+        swizdb set "adduser/${user}/${app}" ""
+    done
 
     if [[ -n $SETUP_USER ]]; then
         usermod -a -G sudo "$user"
@@ -644,14 +670,22 @@ function _adduser() {
             exit 1
         fi
         rm "$info"
-    elif [[ -z $SETUP_USER ]]; then # Only for non-master users, therefore only if this is not coming from setup.sh
-        _write_user_sudoers "$user"
+    else # Only for non-master users, therefore only if this is not coming from setup.sh
+        _write_user_sudoers "$user" || failed+=("sudo rule")
     fi
 
     if [[ -f /install/.nginx.lock ]]; then
         systemctl reload nginx
     fi
 
+    if ((${#failed[@]})) && [[ -n $SETUP_USER ]]; then
+        # the master is there: setup.sh goes on
+        echo_warn "Not set up for ${user} (above): ${failed[*]}"
+    elif ((${#failed[@]})); then
+        echo_error "User $user created, but not everything is set up: $(printf '%s, ' "${failed[@]}" | sed 's/, $//'). Fix the cause above, then run box adduser $user again: it does only what is missing"
+        return 1
+    fi
+    rm -rf "${todo:?}"
     echo_success "User $user created"
 }
 
@@ -789,6 +823,7 @@ function _deluser() {
         rm -rf /home/"${user:?}"
     fi
     swizdb clear "www-acl/${user}" > /dev/null 2>&1
+    rm -rf "${dbdir:?}/adduser/${user:?}"
     rm "$(_user_info_file "$user")"
     # their ports, and their uid, which the next account may be given, leave the owner-only rules
     # shellcheck disable=SC2119 # its arguments are optional, none needed here
@@ -1418,7 +1453,8 @@ function _status() {
     echo_success "No problem found"
 }
 
-# _run_tests [<app>...]: box test of the given apps, or of every installed one
+# _run_tests [<app>...]: tests these apps, or every installed one. Ends box with an error when a test fails; fails when
+# there is nothing to test
 _run_tests() {
     if [[ -n $1 ]]; then
         list=("$@")
@@ -1431,6 +1467,10 @@ _run_tests() {
         while read -r item; do
             [[ -f /etc/swizzin/scripts/tests/$item.sh || -f /etc/swizzin/scripts/install/$item.sh ]] && list+=("$item")
         done < <(_get_installed_apps)
+        if ((${#list[@]} == 0)); then
+            echo_warn "No package is installed: nothing was tested"
+            return 1
+        fi
         echo_info "Tests to run: ${list[*]}"
     fi
 
@@ -1514,7 +1554,7 @@ case "$1" in
             echo_error "Too many arguments\nCorrect usage: box adduser <username> [<password>]"
             exit 1
         fi
-        _adduser "$@"
+        _adduser "$@" || box_rc=1
         ;;
     "deluser")
         if [[ -z $2 ]]; then
@@ -1596,7 +1636,7 @@ case "$1" in
         exit 0
         ;;
     "test")
-        _run_tests "${@:2}"
+        _run_tests "${@:2}" || exit 1
         exit 0 # No need to double-run tests
         ;;
     *)

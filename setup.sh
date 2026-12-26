@@ -457,6 +457,7 @@ _run_post() {
             echo_progress_done "Post-install commands finished"
         else
             echo_warn "Post-install commands failed"
+            return 1
         fi
     fi
 }
@@ -477,5 +478,6 @@ _check_results
 _prioritize_results
 _install
 _post
-_run_post
-_run_tests || exit 1
+_run_post || setup_failed=true
+_run_tests || setup_failed=true
+[[ $install_failed != true && $setup_failed != true ]] || exit 1
