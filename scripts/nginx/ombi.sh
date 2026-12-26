@@ -41,8 +41,9 @@ location ^~ /ombi/ {
 
     # its login, which nothing else slows down, in any case, with or without a slash, and after its base URL twice
     location ~* ^/ombi/(.*/)?api/v[^/]+/token/?$ {
-        limit_req zone=swizzin_login burst=10 nodelay;
-        limit_req_status 429;
+RAD
+    nginx_login_limit login
+    cat << 'RAD'
         proxy_pass http://127.0.0.1:3000;
     }
 }

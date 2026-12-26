@@ -40,8 +40,7 @@ nginx_app_conf /etc/nginx/apps/filebrowserquantum.conf "FileBrowser Quantum" <<-
 
 	    # setting up the second factor takes the password, without the limits of its login
 	    location ~* ^/filebrowserquantum/api/auth/otp/generate {
-	        limit_req zone=swizzin_login burst=10 nodelay;
-	        limit_req_status 429;
+	        $(nginx_login_limit login)
 	        proxy_pass http://127.0.0.1:${port};
 	    }
 	}

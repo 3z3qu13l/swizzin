@@ -44,7 +44,6 @@ nginx_app_conf /etc/nginx/apps/gotify.conf "Gotify" <<- NGX || exit 1
 	    proxy_buffering off;
 	    auth_basic off;
 	    # its API takes the password anywhere, and nothing else slows down the tries
-	    limit_req zone=swizzin_basic burst=10 nodelay;
-	    limit_req_status 429;
+	    $(nginx_login_limit basic)
 	}
 NGX

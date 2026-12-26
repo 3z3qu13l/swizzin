@@ -49,8 +49,7 @@ ${head}
 
     # its logins (its own, Jellyfin's, Emby's), which nothing else slows down
     location ~* ^/api/v1/auth/(local|jellyfin)/?\$ {
-      limit_req zone=swizzin_login burst=10 nodelay;
-      limit_req_status 429;
+      $(nginx_login_limit login)
       proxy_pass http://127.0.0.1:${port};
     }
   }

@@ -75,8 +75,8 @@ function _local_guard_service_uid() {
 # port nginx hands requests to (proxy_pass, an upstream's server, in /etc/nginx/apps, sites-enabled and conf.d), the
 # users' upstreams left to their own rules, from 1024 up. <uid> is the account of the app's service (_local_guard_service_uid, its units from
 # the file's name); a port without one is left out. login: the apps that limit no password try themselves (their nginx
-# confs do, nginx_login_zone, or the site password in front of them), and Tautulli, which counts them by the address nginx
-# sends it: anyone who reaches its port could make one up. loopback: Emby's, one of them, which other
+# confs do, nginx_login_zone, or the site password in front of them), and Dispatcharr, Superstation and Tautulli, which
+# count them by the address nginx sends: anyone who reaches their port could make one up. loopback: Emby's, one of them, which other
 # machines then no longer reach
 function _local_guard_nginx_apps() {
     local conf app p uid units mode master
@@ -92,7 +92,7 @@ function _local_guard_nginx_apps() {
             emby) mode=loopback ;;
             bazarr | btsync | calibrecs | calibreweb | filebrowserquantum | gotify | jellyfin | komga | listenarr | lounge | medusa) mode=login ;;
             mylar | netronome | notifiarr | ombi | requestrr | shinkro | sickchill | sickgear | sportarr) mode=login ;;
-            syncthing | tautulli | uptimekuma) mode=login ;;
+            dispatcharr | superstation | syncthing | tautulli | uptimekuma) mode=login ;;
             # not Sonarr, Radarr, Lidarr, Prowlarr, Jackett, NZBHydra nor SABnzbd: another user's autobrr or qui may call them here
             *) ;;
         esac

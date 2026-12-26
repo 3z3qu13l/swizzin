@@ -31,8 +31,7 @@ location /emby/ {
   # Emby's own login and password reset, which nothing else slows down. Matched by the start of their names, after any
   # prefix: its web client puts /emby once more, and older Embys also took /mediabrowser, a trailing slash, .json and .xml
   location ~* ^/emby/(.*/)?users/(auth|[^/]+/auth|forgot) {
-    limit_req zone=swizzin_login burst=10 nodelay;
-    limit_req_status 429;
+    $(nginx_login_limit login)
     rewrite /emby/(.*) /\$1 break;
     proxy_pass http://127.0.0.1:8096;
   }
