@@ -130,6 +130,7 @@ Box functions:
     -   Usage: `box remove sonarr radarr`
 -   adduser - adds a new user. Define a single user with the command.
     -   Usage: `box adduser freeloadingfriend`
+    -   When an app or the disk quota could not be set up, or the command was cut, it exits with an error: run it again, it does only what is missing.
     -   Without a terminal, give the password in the environment: `BOX_PASSWORD=<password> box adduser freeloadingfriend`. A password given as a third argument still works, but every account on the server can read it in the process list while the command runs.
 -   deluser - deletes the specified user. Define a single user with the command.
     -   Usage: `box deluser exgirlfriend`
