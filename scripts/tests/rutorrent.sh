@@ -55,7 +55,7 @@ if [[ -f /install/.nginx.lock ]]; then
     for folder in conf share; do
         code=$(_curl_user_config "$(_get_master_username)" | curl -sk --connect-timeout 10 --max-time 30 -K - "https://127.0.0.1/rutorrent/${folder}/swizzin-test" -o /dev/null -w '%{http_code}' 2>> "$log")
         if [[ $code != 403 ]]; then
-            echo_warn "nginx answered $code, not 403, under /rutorrent/${folder}/: the users' ruTorrent settings may be readable by the others. Run box upgrade nginx"
+            echo_warn "nginx answered $code, not 403, under /rutorrent/${folder}/: the users' ruTorrent settings may be readable by the others. Run box update"
             BAD="true"
         fi
     done

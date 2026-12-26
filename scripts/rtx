@@ -189,7 +189,7 @@ function _itplugs() {
                     rc=1
                     continue
                 fi
-                rutorrent_nginx_media || rc=1
+                rutorrent_nginx_update || rc=1
                 ;;
             pausewebui)
                 # its buttons pass ruTorrent a string, which ruTorrent 5 no longer runs

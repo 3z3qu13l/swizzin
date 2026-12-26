@@ -9,13 +9,12 @@
 rutorrent_kept=/root/rutorrent-profiles.kept
 # the settings of the share plugin, kept with them when it was installed: the next install puts it back with them
 rutorrent_kept_share_conf=/install/.rutorrent.share.conf.php
-# the Referer nginx gives ruTorrent's PHP (rutorrent_nginx_referer)
+# ruTorrent's nginx confs: /rutorrent, its public share links, and the Referer nginx gives its PHP
+rutorrent_nginx_conf=/etc/nginx/apps/rutorrent.conf
+rutorrent_public_conf=/etc/nginx/apps/rutorrent-public.conf
 rutorrent_referer_map=/etc/nginx/conf.d/swizzin.rutorrent-referer.conf
-# shellcheck disable=SC2016 # nginx's variable, written as it is
-rutorrent_nginx_referer_line='fastcgi_param HTTP_REFERER $swizzin_rt_referer if_not_empty;'
-# what nginx gives ruTorrent's PHP of the login: the user's name, not their password (rutorrent_nginx_login)
-# shellcheck disable=SC2016 # nginx's variables, written as they are
-rutorrent_nginx_login_lines=('fastcgi_param REMOTE_USER $remote_user;' 'fastcgi_param HTTP_AUTHORIZATION "";')
+# the socket of its own PHP pool (rutorrent_php_pool)
+rutorrent_sock=/run/php-fpm-rutorrent.sock
 
 function rutorrent_install() {
     # php-sqlite3: the geoip plugin keeps the comments users write on peers in an SQLite file
@@ -612,6 +611,7 @@ function _as_rutorrent() {
 function rutorrent_php_pool() {
     local restart=""
     rutorrent_account || return 1
+    install -d -o rutorrent -g rutorrent -m 0750 /var/log/rutorrent
     # before the pool that loads it: PHP stops on a missing one
     if [[ ! -f $RUTORRENT_PHP_PREPEND || $(< "$RUTORRENT_PHP_PREPEND") != "$(_rutorrent_php_prepend)" ]]; then
         # renamed into place: a request never reads it half written
@@ -756,52 +756,134 @@ location ^~ /fancyindex/share.php {
     include fastcgi_params;
     fastcgi_param HTTP_AUTHORIZATION "";
     fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    # as in rutorrent.conf
+    fastcgi_max_temp_file_size 0;
     # the tries on a share's password, sent by POST; the downloads are not slowed down
 EOF
     nginx_login_limit post
     printf '    fastcgi_pass unix:/run/php-fpm-%s.sock;\n}\n' "$name"
 }
 
-# _rutorrent_nginx_public_write <rutorrent-public.conf>: writes it, once nginx has the request limit it uses
-function _rutorrent_nginx_public_write() {
+# _rutorrent_nginx_conf <PHP socket>: prints /etc/nginx/apps/rutorrent.conf. conf and share, the profiles and per-user confs, are
+# for PHP only: served, they gave any web user another user's tracker logins, and a .php file a user placed in their profile
+# ran as PHP. PHP gets the user nginx checked as REMOTE_USER, which it maps to their rTorrent, not the Authorization header,
+# from which it gives every script their password; the site itself as Referer for a request without one
+# (_rutorrent_referer_map); and as PATH_INFO what follows a script's name: the file manager's media plugin plays a file
+# as view.php/<path>. Without a temporary file, nginx reads a download from PHP as fast as the visitor takes it: it copied up to
+# 1 GB of each to /var/lib/nginx
+function _rutorrent_nginx_conf() {
+    nginx_bare_redirect rutorrent
+    cat << EOF
+location /rutorrent {
+  auth_basic "What's the password?";
+  auth_basic_user_file /etc/htpasswd;
+
+  location ~ ^/rutorrent/(conf|share)/ {
+    deny all;
+  }
+
+  location ~ \.php(/|\$) {
+    fastcgi_split_path_info ^(.+\.php)(/.+)\$;
+    fastcgi_pass unix:$1;
+    fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
+    fastcgi_param PATH_INFO \$fastcgi_path_info;
+    include fastcgi_params;
+    fastcgi_param HTTP_AUTHORIZATION "";
+    fastcgi_param REMOTE_USER \$remote_user;
+    fastcgi_param HTTP_REFERER \$swizzin_rt_referer if_not_empty;
+    fastcgi_max_temp_file_size 0;
+    fastcgi_index index.php;
+  }
+}
+EOF
+}
+
+# _rutorrent_referer_map: prints the map of that Referer. ruTorrent's CSRF check refuses a POST with neither Origin nor
+# Referer naming its host, which is what API clients send (the *arr apps, autobrr, qui, phone apps); a browser always sends an
+# Origin with a cross-site POST ("null" without referrer), so that one stays refused
+function _rutorrent_referer_map() {
+    cat << 'EOF'
+# Written by swizzin, again by box update: the Referer ruTorrent's PHP gets, the site itself for a request without Origin or Referer
+map "$http_origin$http_referer" $swizzin_rt_referer {
+  "" "https://$host/";
+  default $http_referer;
+}
+EOF
+}
+
+# _rutorrent_nginx_sock: prints the PHP socket ruTorrent's conf names, that of every PHP app without a conf
+function _rutorrent_nginx_sock() {
+    local sock
+    sock=$(sed -nE 's|^\s*fastcgi_pass\s+unix:([^;]*);.*|\1|p' "$rutorrent_nginx_conf" 2> /dev/null | head -n 1)
+    echo "${sock:-/run/php/php$(php_service_version)-fpm.sock}"
+}
+
+# Prints the lines of a rutorrent.conf on stdin, without their indentation
+function _rutorrent_nginx_lines() {
+    sed -E -e 's/^\s+|\s+$//g' -e '/^$/d'
+}
+
+# _rutorrent_nginx_lacks <new conf>: true when ruTorrent's conf lacks a line of it, whatever an admin added
+function _rutorrent_nginx_lacks() {
+    grep -qvxFf <(_rutorrent_nginx_lines < "$rutorrent_nginx_conf") <(_rutorrent_nginx_lines <<< "$1")
+}
+
+# rutorrent_nginx_needed: true when ruTorrent's conf lacks a line swizzin gives it, or its map or its public links are not
+# swizzin's
+function rutorrent_nginx_needed() {
+    [[ -f $rutorrent_nginx_conf ]] || return 1
+    _rutorrent_nginx_lacks "$(_rutorrent_nginx_conf "$(_rutorrent_nginx_sock)")" ||
+        [[ $(cat "$rutorrent_referer_map" 2> /dev/null) != "$(_rutorrent_referer_map)" ]] ||
+        [[ -f $rutorrent_public_conf && $(< "$rutorrent_public_conf") != "$(_rutorrent_nginx_public)" ]]
+}
+
+# _rutorrent_nginx_edited <new conf>: true when an admin changed ruTorrent's conf: it has a line no version of swizzin wrote,
+# or lacks one they all did
+function _rutorrent_nginx_edited() {
+    local old new always='^(location /rutorrent \{|auth_basic|fastcgi_split_path_info |include |fastcgi_index )'
+    old=$(_rutorrent_nginx_lines < "$rutorrent_nginx_conf" | grep -vxE 'fastcgi_pass unix:/run/php(/php[0-9.]+-fpm|-fpm-rutorrent)\.sock;')
+    new=$(_rutorrent_nginx_lines <<< "$1")
+    # shellcheck disable=SC2016 # nginx's variables: the lines written until 2026
+    grep -qvxFf <(printf '%s\n' "$new" 'location ~ \.php$ {' 'fastcgi_param SCRIPT_FILENAME $request_filename;') <<< "$old" ||
+        [[ $(grep -E "$always" <<< "$old") != "$(grep -E "$always" <<< "$new")" ]]
+}
+
+# _rutorrent_nginx_write <PHP socket>: writes ruTorrent's conf for that socket when it lacks a line (always for box upgrade
+# nginx), its map and, in its own pool, its public links (nginx_edit_confs). A conf an admin changed is kept as
+# rutorrent.conf.bak. Reloads nothing
+function _rutorrent_nginx_write() {
+    local new edited=""
+    new=$(_rutorrent_nginx_conf "$1")
+    if [[ -f $rutorrent_nginx_conf ]]; then
+        if [[ -z $SWIZZIN_NGINX_BATCH ]] && ! _rutorrent_nginx_lacks "$new"; then
+            new=$(< "$rutorrent_nginx_conf")
+        elif _rutorrent_nginx_edited "$new"; then
+            cp -p "$rutorrent_nginx_conf" "$rutorrent_nginx_conf.bak" || return 1
+            edited=1
+        fi
+    fi
+    nginx_edit_confs "ruTorrent's nginx config" "$rutorrent_nginx_conf" "$rutorrent_public_conf" "$rutorrent_referer_map" -- \
+        _rutorrent_nginx_files "$1" "$new" || return 1
+    [[ -z $edited ]] || echo_warn "$rutorrent_nginx_conf had changes of yours: swizzin wrote it again, your version is in $rutorrent_nginx_conf.bak. Lines you add to it again stay until swizzin has to change its own"
+}
+
+function _rutorrent_nginx_files() {
+    printf '%s\n' "$2" > "$rutorrent_nginx_conf" && _rutorrent_referer_map > "$rutorrent_referer_map" || return 1
+    [[ $1 == "$rutorrent_sock" || -f $rutorrent_public_conf ]] || return 0
+    # the request limit they use
     nginx_login_zone
-    _rutorrent_nginx_public > "$1"
+    _rutorrent_nginx_public > "$rutorrent_public_conf"
 }
 
-# The file manager's media plugin plays a file as view.php/<path>: /rutorrent gives PHP what follows a script's name as
-# PATH_INFO, which a conf written before it does not. The public stream.php its earlier version used is no longer routed.
-# Reloads nginx; fails when the plugin cannot play files yet
-function rutorrent_nginx_media() {
-    local f=/etc/nginx/apps/rutorrent.conf p=/etc/nginx/apps/rutorrent-public.conf
-    [[ -f $f ]] || return 1
-    _rutorrent_nginx_media_on && return 0
-    nginx_edit_confs "ruTorrent's nginx lines for the media plugin" "$f" "$p" -- _rutorrent_nginx_media_edit "$f" "$p" &&
-        nginx_reload
+# rutorrent_nginx_update: brings ruTorrent's conf up to date when it needs it, and reloads nginx. Fails when nginx refuses it
+function rutorrent_nginx_update() {
+    rutorrent_nginx_needed || return 0
+    _rutorrent_nginx_write "$(_rutorrent_nginx_sock)" || return 1
+    nginx_reload || echo_warn "nginx did not reload (see $log): ruTorrent may refuse API clients, and gets the users' passwords, until systemctl reload nginx"
 }
 
-# _rutorrent_nginx_media_edit <rutorrent.conf> <rutorrent-public.conf>
-function _rutorrent_nginx_media_edit() {
-    # shellcheck disable=SC2016 # nginx's variables, written as they are
-    sed -i -E -e 's/^(\s*)location ~ \\\.php\$ \{/\1location ~ \\.php(\/|$) {/' \
-        -e 's/^(\s*)fastcgi_param SCRIPT_FILENAME \$request_filename;/\1fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;\n\1fastcgi_param PATH_INFO $fastcgi_path_info;/' "$1"
-    [[ ! -f $2 ]] || _rutorrent_nginx_public_write "$2"
-    _rutorrent_nginx_media_on
-}
-
-# shellcheck disable=SC2016 # nginx's variables, searched as they are
-function _rutorrent_nginx_media_on() {
-    local f=/etc/nginx/apps/rutorrent.conf p=/etc/nginx/apps/rutorrent-public.conf
-    grep -qF 'location ~ \.php(/|$) {' "$f" && grep -qF 'fastcgi_param PATH_INFO $fastcgi_path_info;' "$f" &&
-        ! grep -qF 'SCRIPT_FILENAME $request_filename;' "$f" &&
-        { [[ ! -f $p ]] || [[ $(< "$p") == "$(_rutorrent_nginx_public)" ]]; }
-}
-
-# nginx's /rutorrent location, and the public links, go to ruTorrent's pool. Put back as they were, and fails, if nginx
-# refuses it
-function rutorrent_nginx_php() {
-    local f=/etc/nginx/apps/rutorrent.conf p=/etc/nginx/apps/rutorrent-public.conf
-    [[ -f $f ]] || return 1
-    grep -q 'fastcgi_pass unix:/run/php-fpm-rutorrent.sock;' "$f" && [[ -f $p && $(< "$p") == "$(_rutorrent_nginx_public)" ]] && return 0
+# Sends nginx's /rutorrent and the public links to ruTorrent's pool. Fails, the confs as they were, when nginx refuses them
+function _rutorrent_nginx_switch() {
     # the running nginx keeps the config it loaded while it refuses a file, another app's included: it would go on
     # sending ruTorrent to www-data, which rutorrent_setup then shuts out. A batch checks at its end, and nginx does not
     # serve ruTorrent yet during its install
@@ -809,16 +891,9 @@ function rutorrent_nginx_php() {
         echo_warn "ruTorrent keeps running as www-data, the account of the other PHP apps, while nginx refuses its config (above): fix it, then run box update"
         return 1
     fi
-    nginx_edit_confs "ruTorrent's move to its own PHP pool" "$f" "$p" -- _rutorrent_nginx_php_edit "$f" "$p" || return 1
+    _rutorrent_nginx_write "$rutorrent_sock" || return 1
     nginx_reload || echo_warn "nginx did not reload (see $log): ruTorrent does not work until systemctl reload nginx"
     return 0
-}
-
-# _rutorrent_nginx_php_edit <rutorrent.conf> <rutorrent-public.conf>
-function _rutorrent_nginx_php_edit() {
-    sed -i -E 's|fastcgi_pass\s+unix:[^;]*;|fastcgi_pass unix:/run/php-fpm-rutorrent.sock;|' "$1" &&
-        grep -q 'fastcgi_pass unix:/run/php-fpm-rutorrent.sock;' "$1" &&
-        _rutorrent_nginx_public_write "$2"
 }
 
 # What ruTorrent's PHP needs of user $1, as rutorrent: list the home (folder picker), drive rTorrent through
@@ -843,22 +918,24 @@ function rutorrent_user_access_needed() {
         { [[ -d $s && $(rutorrent_web_account) == rutorrent ]] && getfacl -cp "$s" 2> /dev/null | grep -q '^user:www-data:'; }
 }
 
+# True once ruTorrent's PHP pool answers, set up when it needs it. Not under an account of that name swizzin did not create
+function _rutorrent_pool() {
+    ! _rutorrent_account_foreign && { ! rutorrent_php_needed || rutorrent_php_pool; }
+}
+
 # Grants rutorrent what ruTorrent needs next to www-data, sends nginx to the pool once it answers, and
 # only then removes www-data. Each step only when it has something to do
 function rutorrent_setup() {
     local u pool=""
-    if _rutorrent_account_foreign; then
-        :
-    elif ! rutorrent_php_needed || rutorrent_php_pool; then pool=1; fi
+    if _rutorrent_pool; then pool=1; fi
     if rutorrent_perms_needed; then rutorrent_perms; fi
     for u in $(_get_user_list); do
         if rutorrent_user_access_needed "$u"; then rutorrent_user_access "$u"; fi
     done
     _rutorrent_switch_pending || return 0
     [[ -n $pool ]] || return 0
-    rutorrent_nginx_php || return 0
-    # its log, which www-data's /tmp/errors.log would block
-    install -d -o rutorrent -g rutorrent -m 0750 /var/log/rutorrent
+    _rutorrent_nginx_switch || return 0
+    # www-data's /tmp/errors.log would block its log
     sed -i "s|^\(\s*\\\$log_file\s*=\s*\)'/tmp/errors.log';|\1'/var/log/rutorrent/errors.log';|" /srv/rutorrent/conf/config.php
     rutorrent_perms
     for u in $(_get_user_list); do
@@ -868,7 +945,7 @@ function rutorrent_setup() {
 
 # True while nginx still sends ruTorrent to www-data's pool
 function _rutorrent_switch_pending() {
-    [[ -f /etc/nginx/apps/rutorrent.conf ]] && rutorrent_account_ok && [[ $(rutorrent_web_account) == www-data ]]
+    [[ -f $rutorrent_nginx_conf ]] && rutorrent_account_ok && [[ $(rutorrent_web_account) == www-data ]]
 }
 
 # An account named rutorrent swizzin did not create: said once (per uid), then left alone
@@ -897,7 +974,7 @@ function rutorrent_setup_needed() {
 # elsewhere got its entries on its target
 function rutorrent_remove_account() {
     local u p r units=()
-    rm -f /etc/php/*/fpm/pool.d/rutorrent.conf /etc/php/*/fpm/conf.d/99-swizzin-rutorrent.ini /etc/nginx/apps/rutorrent-public.conf
+    rm -f /etc/php/*/fpm/pool.d/rutorrent.conf /etc/php/*/fpm/conf.d/99-swizzin-rutorrent.ini "$rutorrent_public_conf"
     readarray -t units < <(systemctl list-units --all --no-legend --plain 'php*-fpm.service' 2> /dev/null | awk '{print $1}')
     ((${#units[@]})) && systemctl try-restart "${units[@]}" >> "$log" 2>&1
     # once no pool loads it
@@ -1231,7 +1308,7 @@ function rutorrent_fm_share_needed() {
     ! diff -rq -x conf.php /etc/swizzin/sources/vendor/filemanager-share "$d" > /dev/null 2>&1
 }
 
-# The file manager's media plugin. It plays a file as view.php/<path> under /rutorrent (rutorrent_nginx_media),
+# The file manager's media plugin. It plays a file as view.php/<path> under /rutorrent (_rutorrent_nginx_conf),
 # behind its login: the public stream.php earlier versions were linked as is removed
 function rutorrent_fm_media_install() {
     _rutorrent_plugin_clone filemanager-media https://github.com/nelu/rutorrent-filemanager-media.git cddfd9d4c37a8610ee468e3253dad2b8e7359af4 || {
@@ -1241,125 +1318,26 @@ function rutorrent_fm_media_install() {
     rm -f /srv/fancyindex/stream.php
 }
 
-# Profiles and per-user conf are for PHP only: served, they gave any web user another user's tracker logins,
-# and a .php file a user placed in their profile ran as PHP
-function rutorrent_nginx_deny() {
-    cat << 'EOF'
-  location ~ ^/rutorrent/(conf|share)/ {
-    deny all;
-  }
-EOF
-}
-
-# rutorrent_nginx_referer: ruTorrent's CSRF check refuses a POST with neither Origin nor Referer naming its host, which
-# is what API clients send (the *arr apps, autobrr, qui, phone apps). nginx gives PHP the site itself as Referer for a
-# request that has neither; a browser always sends an Origin with a cross-site POST ("null" without referrer), so
-# that one stays refused. Writes the map in conf.d and its line in /rutorrent's PHP location, kept when there
-# (nginx_edit_confs)
-function rutorrent_nginx_referer() {
-    local f=/etc/nginx/apps/rutorrent.conf
-    [[ -f $f ]] || return 1
-    rutorrent_nginx_referer_needed || return 0
-    nginx_edit_confs "ruTorrent's nginx lines for API clients" "$f" "$rutorrent_referer_map" -- _rutorrent_nginx_referer_edit "$f"
-}
-
-function _rutorrent_nginx_referer_edit() {
-    _rutorrent_referer_map_conf > "$rutorrent_referer_map" && _rutorrent_nginx_add_lines "$1" "$rutorrent_nginx_referer_line"
-}
-
-function _rutorrent_referer_map_conf() {
-    cat << 'EOF'
-# Written by swizzin, again by box update: the Referer ruTorrent's PHP gets, the site itself for a request without Origin or Referer
-map "$http_origin$http_referer" $swizzin_rt_referer {
-  "" "https://$host/";
-  default $http_referer;
-}
-EOF
-}
-
-function rutorrent_nginx_referer_needed() {
-    [[ -f /etc/nginx/apps/rutorrent.conf ]] || return 1
-    [[ $(cat "$rutorrent_referer_map" 2> /dev/null) != "$(_rutorrent_referer_map_conf)" ]] ||
-        ! grep -qF "$rutorrent_nginx_referer_line" /etc/nginx/apps/rutorrent.conf
-}
-
-# _rutorrent_nginx_add_lines <rutorrent.conf> <line>...: adds the missing ones to /rutorrent's PHP location. Fails, with
-# a warning, when the conf has no line to add them after
-function _rutorrent_nginx_add_lines() {
-    local f=$1 line
-    shift
-    for line in "$@"; do
-        grep -qF "$line" "$f" && continue
-        if ! grep -qE '^\s*include fastcgi_params;' "$f"; then
-            echo_warn "$f has no include fastcgi_params; line to add ${line} after: add it to its PHP location by hand"
-            return 1
-        fi
-        sed -i -E "s/^(\s*)include fastcgi_params;/&\n\1${line}/" "$f" || return 1
-    done
-}
-
-# rutorrent_nginx_login: ruTorrent's PHP gets the user nginx checked as REMOTE_USER, which it maps to their rTorrent,
-# and no longer the Authorization header, from which PHP gives every script their password (PHP_AUTH_PW): both
-# lines in /rutorrent's PHP location, the public links' conf written again. /rutorrent alone redirects before asking
-# the password (nginx_edit_confs)
-function rutorrent_nginx_login() {
-    local f=/etc/nginx/apps/rutorrent.conf p=/etc/nginx/apps/rutorrent-public.conf
-    [[ -f $f ]] || return 1
-    _rutorrent_nginx_login_on && return 0
-    nginx_edit_confs "ruTorrent's nginx lines that keep the users' passwords from its PHP" "$f" "$p" -- _rutorrent_nginx_login_edit "$f" "$p"
-}
-
-# _rutorrent_nginx_login_edit <rutorrent.conf> <rutorrent-public.conf>
-function _rutorrent_nginx_login_edit() {
-    grep -qF 'location = /rutorrent {' "$1" || _nginx_bare_redirect_edit "$1" rutorrent || return 1
-    _rutorrent_nginx_add_lines "$1" "${rutorrent_nginx_login_lines[@]}" || return 1
-    [[ ! -f $2 ]] || _rutorrent_nginx_public_write "$2"
-}
-
-function _rutorrent_nginx_login_on() {
-    local line f=/etc/nginx/apps/rutorrent.conf p=/etc/nginx/apps/rutorrent-public.conf
-    for line in "${rutorrent_nginx_login_lines[@]}"; do
-        grep -qF "$line" "$f" || return 1
-    done
-    grep -qF 'location = /rutorrent {' "$f" && { [[ ! -f $p ]] || [[ $(< "$p") == "$(_rutorrent_nginx_public)" ]]; }
-}
-
-function rutorrent_nginx_login_needed() {
-    [[ -f /etc/nginx/apps/rutorrent.conf ]] && ! _rutorrent_nginx_login_on
-}
-
-# Written for the PHP pool of every app: rutorrent_setup moves it to ruTorrent's once that one answers
+# rutorrent_nginx_config: writes ruTorrent's conf when it is missing or needs it, or when box upgrade nginx writes every app's,
+# and its download listing when it is missing. Fails when nginx refuses one. Reloads nothing
 function rutorrent_nginx_config() {
-    if [[ ! -f /etc/nginx/apps/rutorrent.conf ]]; then
-        phpversion=$(php_service_version)
-        sock="php${phpversion}-fpm"
-        {
-            nginx_bare_redirect rutorrent
-            cat << RUM
-location /rutorrent {
-  auth_basic "What's the password?";
-  auth_basic_user_file /etc/htpasswd;
-
-$(rutorrent_nginx_deny)
-
-  location ~ \.php(/|\$) {
-    fastcgi_split_path_info ^(.+\.php)(/.+)\$;
-    fastcgi_pass unix:/run/php/$sock.sock;
-    fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
-    fastcgi_param PATH_INFO \$fastcgi_path_info;
-    include fastcgi_params;
-    fastcgi_index index.php;
-  }
-}
-RUM
-        } | nginx_app_conf /etc/nginx/apps/rutorrent.conf ruTorrent || return 1
+    local u r sock
+    sock=$(_rutorrent_nginx_sock)
+    # nothing serves ruTorrent yet: straight to its own pool, or rutorrent_setup would give www-data every profile and rTorrent,
+    # then take them back. Unless the profiles have files of www-data, which has to share them itself before that
+    if [[ ! -f $rutorrent_nginx_conf && -z $(find /srv/rutorrent/share/users -user www-data -print -quit 2> /dev/null) ]] && _rutorrent_pool; then
+        sock=$rutorrent_sock
+    fi
+    if [[ ! -f $rutorrent_nginx_conf || -n $SWIZZIN_NGINX_BATCH ]] || rutorrent_nginx_needed; then
+        _rutorrent_nginx_write "$sock" || return 1
     fi
 
     if _download_listing_conf rindex rtorrent.downloads torrents/rtorrent; then
-        # given again: box remove rutorrent took it back
-        local u
+        # given again where box remove rutorrent took it back: it walks all the downloads
         for u in $(_get_user_list); do
-            _www_acl_served "$u" torrents/rtorrent >> "$log" 2>&1 || echo_warn "Could not let nginx read /home/$u/torrents/rtorrent"
+            r=$(cd / && runuser -u "$u" -- readlink -f -- "/home/$u/torrents/rtorrent")
+            swizdb get "www-acl/$u" 2> /dev/null | grep -qxF "tree"$'\t'"torrents/rtorrent"$'\t'"$r" ||
+                _www_acl_served "$u" torrents/rtorrent >> "$log" 2>&1 || echo_warn "Could not let nginx read /home/$u/torrents/rtorrent"
         done
     fi
 }
