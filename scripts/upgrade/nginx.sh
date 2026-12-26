@@ -21,13 +21,6 @@ fi
 . /etc/swizzin/sources/functions/nginx
 
 hostname=$(nginx_main_host)
-# the client scripts write their downloads listing again only when it is missing
-for listing in $(_download_listings); do
-    rm -f "/etc/nginx/apps/${listing}.conf"
-done
-
-rm -f /etc/nginx/sites-enabled/default
-rm -f /etc/nginx/snippets/{ssl-params,proxy,fancyindex}.conf
 
 phpversion=$(php_service_version)
 sock="php${phpversion}-fpm"
@@ -36,24 +29,41 @@ if [[ ! -f /etc/nginx/modules-enabled/50-mod-http-fancyindex.conf ]]; then
     ln -s /usr/share/nginx/modules-available/mod-http-fancyindex.conf /etc/nginx/modules-enabled/50-mod-http-fancyindex.conf
 fi
 
-nginx_base_conf "$sock"
-
 #shellcheck source=sources/functions/fancyindex
 . /etc/swizzin/sources/functions/fancyindex
 # the snippet points to the theme: install it first if box update could not. The snippet is written
-# even without it (deleted above, the download locations include it)
+# even without it (the download locations include it)
 [[ -f /srv/fancyindex/flat-theme/header.html ]] || download_theme
-cat_config
 
-if [[ ! $hostname == "_" ]]; then
-    sed -i "s/server_name _;/server_name $hostname;/g" /etc/nginx/sites-enabled/default
-    # a failed Let's Encrypt request leaves the domain without certificate: keep the snakeoil one
-    if le_cert_ready "$hostname"; then
-        sed -i "s/ssl_certificate .*/ssl_certificate \/etc\/nginx\/ssl\/${hostname}\/fullchain.pem;/g" /etc/nginx/sites-enabled/default
-        sed -i "s/ssl_certificate_key .*/ssl_certificate_key \/etc\/nginx\/ssl\/${hostname}\/key.pem;/g" /etc/nginx/sites-enabled/default
-        nginx_hsts_default
+site=/etc/nginx/sites-enabled/default
+snippets=(/etc/nginx/snippets/{ssl-params,proxy,proxy-app,fancyindex}.conf)
+# _main_site: writes the main site again, with its host name and certificate, and the snippets
+function _main_site() {
+    local file
+    rm -f "$site" "${snippets[@]}"
+    nginx_base_conf "$sock"
+    cat_config
+    if [[ $hostname != _ ]]; then
+        sed -i "s/server_name _;/server_name $hostname;/g" "$site" || return 1
+        # a failed Let's Encrypt request leaves the domain without certificate: keep the snakeoil one
+        if le_cert_ready "$hostname"; then
+            sed -i "s/ssl_certificate .*/ssl_certificate \/etc\/nginx\/ssl\/${hostname}\/fullchain.pem;/g" "$site" || return 1
+            sed -i "s/ssl_certificate_key .*/ssl_certificate_key \/etc\/nginx\/ssl\/${hostname}\/key.pem;/g" "$site" || return 1
+            nginx_hsts_default || return 1
+        fi
     fi
-fi
+    # cut by a full disk: nginx accepts an empty file
+    [[ $(tail -n 1 "$site") == "}" ]] || return 1
+    for file in "${snippets[@]}"; do [[ -s $file ]] || return 1; done
+}
+# a lost SSH session or a Ctrl-C would leave the server without its main site
+trap '' INT HUP TERM
+nginx_edit_confs "the main site" "$site" "${snippets[@]}" /etc/nginx/apps/fancyindex.conf "$nginx_login_zone_conf" -- _main_site || exit 1
+trap - INT HUP TERM
+# the client scripts write their downloads listing again only when it is missing
+for listing in $(_download_listings); do
+    rm -f "/etc/nginx/apps/${listing}.conf"
+done
 
 # each script rewrites its app's config in place, and puts the previous one back when nginx refuses the new one
 # (nginx_app_conf); no script reloads nginx meanwhile

@@ -25,6 +25,13 @@ if id -u swizzin-nextcloud > /dev/null 2>&1; then
     fi
 fi
 
+# its administration page refuses to update it when a file is not its account's, or for a folder it does not know
+dir=$(realpath /srv/nextcloud)
+if [[ -d $dir/assets || -n $(find "$dir" -path "$dir/data" -prune -o ! -user "$(stat -L -c %U "$dir/config")" -print -quit) ]]; then
+    echo_warn "Nextcloud cannot update itself: some of its files are not its account's, or $dir has an assets folder. Run box update"
+    BAD="true"
+fi
+
 # an install made before this timer runs these jobs when someone opens a page
 if [[ -f /etc/systemd/system/swizzin-nextcloud-cron.timer ]]; then
     check_service swizzin-nextcloud-cron.timer || BAD="true"
