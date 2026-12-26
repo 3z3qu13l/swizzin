@@ -43,12 +43,14 @@ for pkg in postgresql redis-server redis-tools; do
     check_installed "$pkg" || added+=" $pkg"
 done
 # ffmpeg probes and remuxes streams; python3-dev builds uWSGI
-apt_install postgresql redis-server ffmpeg build-essential python3-dev
-swizdb set dispatcharr/packages "$added"
-# Dispatcharr runs its own Redis, with a password: the package's own one would wait on localhost without any
-if [[ " $added " == *" redis-server "* ]]; then
+apt_install postgresql ffmpeg build-essential python3-dev
+# Dispatcharr runs its own Redis, with a password: the package's own one, which would wait on localhost without any, never
+# starts. A Redis already there is the admin's
+if ! check_installed redis-server; then
+    apt_install_masked redis-server -- redis-server
     systemctl disable --now -q redis-server >> "$log" 2>&1
 fi
+swizdb set dispatcharr/packages "$added"
 
 echo_progress_start "Configuring Dispatcharr"
 # port never hands out a port twice
