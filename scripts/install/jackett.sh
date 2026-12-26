@@ -106,7 +106,14 @@ _as_user "$username" mkdir -p "/home/${username}/.config/Jackett" || {
     echo_error "Could not create Jackett's config folder for ${username}"
     exit 1
 }
-_as_user "$username" tee "/home/${username}/.config/Jackett/ServerConfig.json" > /dev/null << JSC
+#shellcheck source=sources/functions/jackett
+. /etc/swizzin/sources/functions/jackett
+# box remove may have kept one: its other settings and API key stay
+if _as_user "$username" test -s "$(jackett_config)" && _jackett_set '.Port = 9117 | .AllowExternal = true | .BasePathOverride = ""'; then
+    echo_info "Jackett uses its kept settings again"
+else
+    _keep_user_copy "$username" "$(jackett_config)"
+    _write_user_file "$username" "$(jackett_config)" << JSC || exit 1
 {
   "Port": 9117,
   "AllowExternal": true,
@@ -127,9 +134,8 @@ _as_user "$username" tee "/home/${username}/.config/Jackett/ServerConfig.json" >
   "ProxyIsAnonymous": true
 }
 JSC
+fi
 
-#shellcheck source=sources/functions/jackett
-. /etc/swizzin/sources/functions/jackett
 # before its first start: until then anyone reaching its port could set the admin password
 if ! jackett_set_password "$password"; then
     echo_error "Could not set Jackett's admin password (see $log)"

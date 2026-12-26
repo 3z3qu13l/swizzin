@@ -19,7 +19,7 @@ _as_user "$user" mkdir -p -m 700 "$config" || {
     exit 1
 }
 # on 127.0.0.1 until the master has claimed it
-_as_user "$user" tee "$config/application.yml" > /dev/null <<- YAML
+_keep_user_conf "$user" "$config/application.yml" port address context-path <<- YAML || exit 1
 	server:
 	  port: ${port}
 	  address: 127.0.0.1

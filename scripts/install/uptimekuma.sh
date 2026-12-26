@@ -17,8 +17,9 @@ uptimekuma_download_latest
 
 echo_progress_start "Configuring Uptime Kuma"
 runuser -u "$user" -- mkdir -p -m 700 "$datadir"
-# the embedded SQLite database: no database choice on the first start
-echo '{"type":"sqlite"}' | runuser -u "$user" -- tee "$datadir/db-config.json" > /dev/null
+# the embedded SQLite database: no database choice on the first start. A kept file may name the admin's own MariaDB
+_as_user "$user" test -s "$datadir/db-config.json" ||
+    echo '{"type":"sqlite"}' | runuser -u "$user" -- tee "$datadir/db-config.json" > /dev/null
 
 # the setup page would give the admin account to whoever opens it first
 if ! uptimekuma_set_password "$user" "$(_get_user_password "$user")"; then

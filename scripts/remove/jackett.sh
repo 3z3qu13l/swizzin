@@ -13,7 +13,7 @@ rm /install/.jackett.lock
 if ask_purge jackett "Delete Jackett's indexers and settings in /home/${username}/.config/Jackett?"; then
     rm_as_user "$username" "/home/${username}/.config/Jackett"
 else
-    echo_info "Jackett's indexers stay in /home/${username}/.config/Jackett: a new install keeps them, with a new API key for the apps that use it"
+    echo_info "Jackett's indexers and settings stay in /home/${username}/.config/Jackett: a new install uses them again"
 fi
 
 rm /etc/systemd/system/jackett@.service

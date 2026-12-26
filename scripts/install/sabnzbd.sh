@@ -85,11 +85,12 @@ echo_progress_start "Configuring SABnzbd"
 # behind nginx from its first start: nginx/sabnzbd.sh only moves a SABnzbd installed before nginx
 host=0.0.0.0
 [[ -f /install/.nginx.lock ]] && host=127.0.0.1
-_as_user "${user}" tee "/home/${user}/.config/sabnzbd/sabnzbd.ini" > /dev/null << SAB_INI
+_keep_user_conf "${user}" "/home/${user}/.config/sabnzbd/sabnzbd.ini" host port url_base enable_https << SAB_INI || exit 1
 [misc]
 host_whitelist = $(hostname -f), $(hostname)
 host = ${host}
 port = 65080
+enable_https = 0
 download_dir = ~/Downloads/incomplete
 complete_dir = ~/Downloads/complete
 ionice = -c2 -n5

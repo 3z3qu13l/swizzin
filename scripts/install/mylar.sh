@@ -33,11 +33,12 @@ _as_user "${master}" mkdir -p "/home/${master}/.config/mylar/" || {
     echo_error "Could not create Mylar's config folder for ${master}"
     exit 1
 }
-_as_user "${master}" tee "/home/${master}/.config/mylar/config.ini" > /dev/null << EOF
+_keep_user_conf "${master}" "/home/${master}/.config/mylar/config.ini" http_port http_host http_root authentication enable_https << EOF || exit 1
 [Interface]
 http_port = ${http_port}
 http_host = 0.0.0.0
 http_root = /
+enable_https = 0
 authentication = 0
 EOF
 # behind nginx too: other local accounts reach 127.0.0.1 without going through it

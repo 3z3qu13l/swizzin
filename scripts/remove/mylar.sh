@@ -19,7 +19,7 @@ master=$(_get_master_username)
 if ask_purge mylar "Delete Mylar's database and settings in /home/${master}/.config/mylar?"; then
     rm_as_user "$master" "/home/${master}/.config/mylar"
 else
-    echo_info "Mylar's data stays in /home/${master}/.config/mylar: a new install keeps its database, but writes a new config.ini"
+    echo_info "Mylar's data stays in /home/${master}/.config/mylar: a new install uses it again"
 fi
 
 if [[ -f /install/.nginx.lock ]]; then
