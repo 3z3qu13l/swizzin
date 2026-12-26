@@ -14,7 +14,7 @@ user=$(_get_master_username)
 sickbeard_no_rival sickgear
 
 #minver 3.7.2
-apt_install git openssl libssl-dev python3 python3-pip python3-dev python3-venv
+apt_install git openssl libssl-dev python3 python3-dev python3-venv
 python3_venv "${user}" sickgear
 
 echo_progress_start "Installing python requirements"

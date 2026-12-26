@@ -74,7 +74,8 @@ function python3_app_packages() {
                 python3_venv_run "$app" pip install 'stevedore<5.2' &&
                 python3_venv_run "$app" pip install appdirs "$dir/"
             ;;
-        sickgear) python3_venv_run "$app" pip install lxml regex scandir soupsieve CT3 ;;
+        # what its code imports and does not bring
+        sickgear) python3_venv_run "$app" pip install lxml regex CT3 ;;
         *) return 1 ;;
     esac >> "$log" 2>&1
 }

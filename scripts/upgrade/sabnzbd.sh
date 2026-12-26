@@ -17,7 +17,7 @@ latestversion=$(github_latest_version sabnzbd/sabnzbd) || {
 }
 latest="https://github.com/sabnzbd/sabnzbd/archive/refs/tags/${latestversion}.tar.gz"
 
-apt_install par2 p7zip-full python3-dev python3-setuptools python3-pip python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev
+apt_install par2 p7zip-full python3-dev python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev
 
 # _sab_answers: waits up to 2 minutes for SABnzbd to answer where sabnzbd.ini has it listen ([misc] host, port,
 # https). When the new release does not and release_swap is to put the previous one back, first puts back the venv

@@ -14,7 +14,7 @@
 http_port="9645"
 master=$(_get_master_username)
 
-apt_install python3-pip python3-venv libsqlite3-dev
+apt_install python3-dev python3-venv libsqlite3-dev
 python3_venv "${master}" mylar
 
 _mylar_latest

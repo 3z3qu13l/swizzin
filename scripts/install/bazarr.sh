@@ -18,11 +18,11 @@ _install() {
     #shellcheck source=sources/functions/python
     . /etc/swizzin/sources/functions/python
 
-    apt_install python3-pip python3-dev python3-venv
+    apt_install python3-dev python3-venv
     python3_venv "${user}" bazarr
 
     if [[ $(_os_arch) == arm64 ]]; then
-        apt_install libxml2-dev libxslt1-dev python3-libxml2 python3-lxml unrar-free ffmpeg
+        apt_install libxml2-dev libxslt1-dev unrar-free ffmpeg
     fi
 
     echo_progress_start "Downloading bazarr source"

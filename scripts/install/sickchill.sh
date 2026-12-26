@@ -13,7 +13,7 @@ user=$(_get_master_username)
 
 sickbeard_no_rival sickchill
 
-apt_install git python3-dev python3-venv python3-pip
+apt_install git python3-dev python3-venv
 python3_venv "${user}" sickchill
 
 echo_progress_start "Cloning SickChill"

@@ -62,7 +62,7 @@ function _install_dependencies_calibreweb() {
 }
 
 function _install_calibreweb() {
-    apt_install python3-pip python3-dev python3-venv
+    apt_install python3-dev python3-venv
 
     echo_progress_start "Downloading calibreweb source code archive"
     tag=$(github_latest_version janeczku/calibre-web) || {
