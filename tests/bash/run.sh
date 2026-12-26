@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the tests of swizzin's bash functions (tests/bash/test_*.sh), as root: sudo bash tests/bash/run.sh
-# In a mount namespace of its own: /etc is a copy, and /root, /home, /install, /opt and /var/lib/swizzin are empty
-# folders in memory, so the accounts and files the tests make never reach the system. Safe on a server too
+# In a mount namespace of its own: /etc is a copy, and /root, /home, /install, /opt, /srv and /var/lib/swizzin are
+# empty folders in memory, so the accounts and files the tests make never reach the system. Safe on a server too
 
 if [[ $(id -u) != 0 ]]; then
     echo "Run it as root: sudo bash $0" >&2
@@ -24,7 +24,7 @@ rm -rf "$scratch/etc/swizzin" "$scratch/etc/nginx"
 mkdir -p "$scratch"/etc/{swizzin,nginx/apps,nginx/sites-enabled,nginx/conf.d}
 mount --bind "$scratch/etc" /etc
 mount --bind "$scratch/repo" /etc/swizzin
-for dir in /root /home /install /opt /var/lib/swizzin; do
+for dir in /root /home /install /opt /srv /var/lib/swizzin; do
     # those a machine without swizzin lacks would stay on it
     [[ -d $dir ]] || made+=("$dir")
     mkdir -p "$dir"

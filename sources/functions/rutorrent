@@ -652,9 +652,9 @@ RUTORRENT_GEOIP_BIN=/usr/local/sbin/swizzin-rutorrent-geoip
 # ruTorrent's account reads every user's downloads, and its PHP follows links: a link a user placed in their
 # own folders, to another user's file, let them download it (file manager, data, share link, media player...).
 # Each request is confined by open_basedir, which PHP checks on the path with its links resolved, to its user's
-# home and their downloads folder (wherever it was moved, while it is theirs), ruTorrent and what its code
-# reads. open_basedir can only be narrowed: the public share link (filemanager-share) calls
-# swizzin_rutorrent_confine itself once it knows its user. A defence in depth, not a wall: a link swapped in
+# home and their downloads folder (wherever it was moved, while it is theirs), their profile and conf, ruTorrent's
+# code and what it reads. open_basedir can only be narrowed: the public share link (filemanager-share) loads
+# ruTorrent and calls swizzin_rutorrent_confine itself once it knows its user. A defence in depth, not a wall: a link swapped in
 # between PHP's check and its open() still wins a race, and programs ruTorrent's account runs itself are not
 # confined (rTorrent runs the plugins' tasks as the user). Only a pool per user would be a wall
 function _rutorrent_php_prepend() {
@@ -663,11 +663,23 @@ function _rutorrent_php_prepend() {
 // written by swizzin, see _rutorrent_php_prepend in /etc/swizzin/sources/functions/rutorrent
 function swizzin_rutorrent_confine($user)
 {
-    // no trailing slash: that file only. /proc/self would give the worker's memory, other users' requests
-    $dirs = ['/srv/rutorrent/', '/tmp/', '/var/tmp/', '/usr/', '/bin/', '/proc/loadavg', '/var/log/rutorrent/',
-        '/install/.quota.lock', '/install/.rutorrent.share.key', '/var/lib/swizzin-geoip/'];
+    $r = '/srv/rutorrent/';
+    $named = is_string($user) && preg_match('/^[a-z0-9_-]+$/', $user);
+    // PHP tries them in order at each file it opens: the most used first
+    $dirs = [$r . 'plugins/', $r . 'php/'];
+    if ($named) {
+        $dirs[] = $r . 'share/users/' . $user . '/';
+        $dirs[] = $r . 'conf/users/' . $user . '/';
+    }
+    // the rest of ruTorrent, never share nor conf/users whole: they hold the other users' profiles (tracker logins,
+    // cookies) and confs. A folder lets through all it holds, with or without a slash at its end
+    $others = [$r . 'plugins/', $r . 'php/', $r . 'share/', $r . 'conf/', $r . 'conf/users/'];
+    $dirs = array_merge($dirs, array_diff(glob($r . '{,conf/}*', GLOB_BRACE | GLOB_MARK), $others));
+    // /proc/self would give the worker's memory, other users' requests
+    array_push($dirs, '/tmp/', '/var/tmp/', '/usr/', '/bin/', '/proc/loadavg', '/var/log/rutorrent/',
+        '/install/.quota.lock', '/install/.rutorrent.share.key', '/var/lib/swizzin-geoip/');
     $home = '/home/' . $user;
-    $st = (is_string($user) && preg_match('/^[a-z0-9_-]+$/', $user)) ? @stat($home) : false;
+    $st = $named ? @stat($home) : false;
     if ($st !== false && $st['uid'] > 0) {
         $dirs[] = $home . '/';
         foreach (['/var/run/', '/run/'] as $run) {
@@ -686,6 +698,9 @@ function swizzin_rutorrent_confine($user)
 
 // as ruTorrent reads its user (php/util.php, User::getLoginInstance), nginx having checked the login
 if (@realpath($_SERVER['SCRIPT_FILENAME'] ?? '') !== '/srv/rutorrent/plugins/filemanager-share/share.php') {
+    // first: it resolves /srv/rutorrent, which PHP can only allow with every profile in it. Without that path ruTorrent
+    // finds no plugin script and serves the disabled plugins
+    require_once '/srv/rutorrent/php/util.php';
     $user = $_SERVER['REMOTE_USER'] ?? $_SERVER['PHP_AUTH_USER'] ?? $_SERVER['REDIRECT_REMOTE_USER'] ?? '';
     swizzin_rutorrent_confine(preg_replace('/[^a-z0-9\-_]/', '_', strtolower((string) $user)));
     unset($user);

@@ -29,6 +29,14 @@ if [[ -f /install/.nginx.lock ]]; then
             echo_warn "ruTorrent answered $code, not 403, to a request from another site with the login of $user"
             BAD="true"
         fi
+        # shellcheck disable=SC2016 # PHP's variables
+        if [[ $(rutorrent_web_account) == rutorrent ]] && ! (cd / && runuser -u rutorrent -- php -d realpath_cache_size=0 -r '
+            $_SERVER["REMOTE_USER"] = $argv[1];
+            require "/etc/php/swizzin-rutorrent-prepend.php";
+            exit($rootPath === "/srv/rutorrent" && @is_dir("/srv/rutorrent/share/users/$argv[1]") && !@is_dir("/srv/rutorrent/share/users") ? 0 : 1);' "$user") >> "$log" 2>&1; then
+            echo_warn "The ruTorrent of $user does not find its own folder or their profile, or can open the other users': run box update"
+            BAD="true"
+        fi
     done
 
     # the requests above ran ruTorrent's PHP, whose process stays a minute: its account tells what the running nginx does,
