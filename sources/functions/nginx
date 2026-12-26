@@ -10,6 +10,8 @@
 # for while_stopped. Not followed by shellcheck: most callers read it too, and twice slows the CI down by half
 # shellcheck source=/dev/null
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/fail2ban
+. /etc/swizzin/sources/functions/fail2ban
 
 # read before systemctl edit's override.conf, which keeps the admin's own settings on top
 nginx_restart_dropin=/etc/systemd/system/nginx.service.d/10-swizzin-restart.conf
@@ -17,24 +19,15 @@ nginx_restart_dropin=/etc/systemd/system/nginx.service.d/10-swizzin-restart.conf
 nginx_f2b_jail=/etc/fail2ban/jail.d/swizzin-nginx.conf
 nginx_login_zone_conf=/etc/nginx/conf.d/swizzin.login-limit.conf
 nginx_f2b_filter=/etc/fail2ban/filter.d/swizzin-refused.conf
-nginx_f2b_filter6=/etc/fail2ban/filter.d/swizzin-refused6.conf
-nginx_f2b_action6=/etc/fail2ban/action.d/swizzin-net6.conf
 nginx_refused_log=/var/log/nginx/swizzin-refused.log
 
 # nginx_f2b_jail_write: has fail2ban ban for 1 hour an address that gives a wrong site password (nginx's basic auth)
 # 5 times in 10 minutes, from nginx's ports (80, 443, 8444 and the 10001-32001 range of apps on their own HTTPS port)
-# but never SSH's, and never the server's own addresses. Rewrites the files that differ, and reloads fail2ban only
-# then; warns when fail2ban is not installed or not running. A second jail does so for the refused logins of the apps
-# whose clients send their password with every request ($nginx_refused_log, nginx_login_zone), after 20: an app left with
-# an old password sends several at once. Two more do both for an IPv6 /64 as a whole, whose addresses could each have as
-# many tries. They ban with nftables, whatever the admin's banaction: the stock ones refuse a network
+# but never SSH's, and never the server's own addresses. A second jail does so for the refused logins of the apps whose
+# clients send their password with every request ($nginx_refused_log, nginx_login_zone), after 20: an app left with an old
+# password sends several at once. f2b_jails_write adds their IPv6 ones
 function nginx_f2b_jail_write() {
-    local conf ports ssh_port file changed head="# Written by swizzin, with ${nginx_f2b_jail}"$'\n'
-    local -A files
-    if [[ ! -d ${nginx_f2b_jail%/*} ]]; then
-        echo_warn "fail2ban is not installed: wrong site passwords are not banned"
-        return 0
-    fi
+    local conf ports ssh_port
     # a banned address must keep SSH to lift a ban, also when SSH was moved into the apps' range
     # nginx writes this log once a login is refused, and a jail whose log is missing keeps fail2ban from starting
     [[ -e $nginx_refused_log ]] || install -o www-data -g adm -m 640 /dev/null "$nginx_refused_log"
@@ -70,56 +63,12 @@ maxretry = 20
 findtime = 10m
 bantime = 1h
 ignoreself = true
-
-# the same two for an IPv6 /64, all its addresses together. They follow the settings of those above
-[swizzin-site6]
-enabled = %(nginx-http-auth/enabled)s
-backend = auto
-filter = swizzin-refused6[what=site]
-logpath = ${nginx_refused_log}
-port = %(nginx-http-auth/port)s
-maxretry = %(nginx-http-auth/maxretry)s
-findtime = %(nginx-http-auth/findtime)s
-bantime = %(nginx-http-auth/bantime)s
-action = swizzin-net6[type=multiport, name=swizzin-site6, port="%(port)s", protocol=tcp]
-
-[swizzin-refused6]
-enabled = %(swizzin-refused/enabled)s
-backend = auto
-filter = swizzin-refused6[what=app]
-logpath = ${nginx_refused_log}
-port = %(swizzin-refused/port)s
-maxretry = %(swizzin-refused/maxretry)s
-findtime = %(swizzin-refused/findtime)s
-bantime = %(swizzin-refused/bantime)s
-action = swizzin-net6[type=multiport, name=swizzin-refused6, port="%(port)s", protocol=tcp]
 JAIL
     )
-    files=(["$nginx_f2b_jail"]=$conf
-        ["$nginx_f2b_filter"]="${head}[Definition]
-failregex = ^\s*<HOST> \""
-        ["$nginx_f2b_filter6"]="${head}[Definition]
-failregex = ^\s*<SUBNET> <what> \""
-        ["$nginx_f2b_action6"]="${head}# nftables, with a set that takes networks. Not on lo: a ban of the server's own network, a home one, would cut it
-# from its own sites
-[INCLUDES]
-before = nftables.conf
+    f2b_file "$nginx_f2b_filter" "# Written by swizzin, with ${nginx_f2b_jail}
 [Definition]
-rule_stat = iifname != lo %(match)s <addr_family> saddr @<addr_set> <blocktype>
-[Init?family=inet6]
-addr_type = ipv6_addr\; flags interval")
-    for file in "${!files[@]}"; do
-        [[ $(cat "$file" 2> /dev/null) == "${files[$file]}" ]] && continue
-        printf '%s\n' "${files[$file]}" > "$file"
-        changed=1
-    done
-    [[ -n $changed ]] || return 0
-    if systemctl -q is-active fail2ban; then
-        # shellcheck disable=SC2154 # log is exported by globals.sh
-        fail2ban-client reload >> "$log" 2>&1 || echo_warn "fail2ban did not reload its config, see $log"
-    else
-        echo_warn "fail2ban is not running: wrong site passwords are banned once it starts"
-    fi
+failregex = ^\s*<HOST> \""
+    f2b_jails_write "$nginx_f2b_jail" "$conf" nginx-http-auth swizzin-refused
 }
 
 # nginx_login_zone: writes what limits the password tries of the apps that check them themselves, read in the http block
@@ -129,7 +78,6 @@ addr_type = ipv6_addr\; flags interval")
 # Authorization header (Gotify, jfa-go, Uptime Kuma: their clients send it once, then a token). Each has a _48 zone, 60 a
 # minute per IPv6 /48. And the log of the refused passwords ($nginx_refused_log, read by nginx_f2b_jail_write) of the apps whose
 # clients send it every time, which a limit would slow down: Komga, calibre-web's OPDS, FileBrowser Quantum's shares.
-# It also has the site passwords nginx itself refused to an IPv6 visitor, and names their /64 on a line of its own.
 # Part of nginx's base config; those apps' nginx scripts also call it, for a server whose nginx was set up before it.
 # Kept when unchanged
 function nginx_login_zone() {
@@ -181,21 +129,7 @@ map "$status:$http_x_share_password:$uri" $swizzin_refused_share {
 }
 log_format swizzin_refused '"'"'$time_iso8601 $remote_addr "$request_method $uri"'"'"';
 access_log '"$nginx_refused_log"' swizzin_refused if=$swizzin_refused;
-access_log '"$nginx_refused_log"' swizzin_refused if=$swizzin_refused_share;
-# the /64 of an IPv6 visitor, never the one of this server when it calls itself: fail2ban does not know it as its own
-map "$remote_addr $server_addr" $swizzin_ban6 {
-    default "";
-    "~^(\S+) \1$" "";
-    "~*^(?!::ffff:)(?<swizzin_ip6>\S*:\S*) " $swizzin_ip6/64;
-}
-# site: refused by nginx (no upstream) whatever the path, app: by the app
-map "$swizzin_ban6 $swizzin_refused$swizzin_refused_share $status:$upstream_status:$http_authorization" $swizzin_ban6_what {
-    default "";
-    "~*^\S+ \d\d 401::basic " site;
-    "~^\S+ (01|10|11) " app;
-}
-log_format swizzin_refused6 '"'"'$time_iso8601 $swizzin_ban6 $swizzin_ban6_what "$request_method $uri"'"'"';
-access_log '"$nginx_refused_log"' swizzin_refused6 if=$swizzin_ban6_what;'
+access_log '"$nginx_refused_log"' swizzin_refused if=$swizzin_refused_share;'
     [[ $(cat "$nginx_login_zone_conf" 2> /dev/null) == "$zone" ]] && return 0
     mkdir -p "${nginx_login_zone_conf%/*}"
     printf '%s\n' "$zone" > "$nginx_login_zone_conf"
@@ -206,9 +140,9 @@ function nginx_login_limit() {
     echo "limit_req zone=swizzin_$1 burst=10 nodelay; limit_req zone=swizzin_${1}_48 burst=60 nodelay; limit_req_status 429;"
 }
 
-# nginx_f2b_jail_remove: deletes these jails, whose logs go with nginx (f2b_jail_remove, of sources/functions/utils)
+# nginx_f2b_jail_remove: deletes these jails, whose logs go with nginx (f2b_jail_remove, of sources/functions/fail2ban)
 function nginx_f2b_jail_remove() {
-    f2b_jail_remove "$nginx_f2b_jail" "$nginx_f2b_filter" "$nginx_f2b_filter6" "$nginx_f2b_action6"
+    f2b_jail_remove "$nginx_f2b_jail" "$nginx_f2b_filter"
 }
 
 # nginx_unit_restart: lets systemd start nginx again after a crash (Debian's unit has no Restart=), at most 5 times in a minute.

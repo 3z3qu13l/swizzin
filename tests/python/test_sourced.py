@@ -49,7 +49,7 @@ class Sourced(unittest.TestCase):
 
     def test_finds_one(self) -> None:
         self.assertEqual(missing("f2b_jail_remove /etc/x\n"), {"f2b_jail_remove"})
-        self.assertEqual(missing(". /etc/swizzin/sources/functions/utils\nf2b_jail_remove /etc/x\n"), set())
+        self.assertEqual(missing(". /etc/swizzin/sources/functions/fail2ban\nf2b_jail_remove /etc/x\n"), set())
 
 
 if __name__ == "__main__":
