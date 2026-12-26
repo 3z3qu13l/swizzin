@@ -14,3 +14,8 @@
 [[ -f /install/.kavita.lock && ! -f $kavita_dir/config/.swizzin-open ]] && firststart_guard kavita "$(kavita_port)"
 # shellcheck disable=SC2119 # its arguments are optional, none needed here
 local_guard_update || exit 0
+if [[ -f /install/.plex.lock ]]; then
+    #shellcheck source=sources/functions/plex
+    . /etc/swizzin/sources/functions/plex
+    if plex_unclaimed; then plex_warn_unclaimed; fi
+fi

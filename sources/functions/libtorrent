@@ -167,9 +167,8 @@ function libtorrent_clone() {
     local branch=${libtorrent_branch:-RC_1_2}
     libtorrent_github_tag=${libtorrent_tag[$branch]}
 
-    # private to root, with the package tree in $libtorrent_tmp/dist: a local user could create a fixed /tmp path first
-    # and swap what root builds and installs
-    libtorrent_tmp=$(mktemp -d) || {
+    # the package tree is in $libtorrent_tmp/dist
+    libtorrent_tmp=$(build_mktemp) || {
         echo_error "Could not create a build folder for libtorrent"
         exit 1
     }

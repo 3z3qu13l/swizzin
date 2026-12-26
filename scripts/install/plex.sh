@@ -19,15 +19,6 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-# PLEX_CLAIM answers without a question, empty to leave the server unclaimed
-if [[ -n ${PLEX_CLAIM+set} ]]; then
-    claim=$PLEX_CLAIM
-else
-    echo_info "Please visit https://www.plex.tv/claim, login, copy your plex claim token to your clipboard and paste it here. This will automatically claim your server! Otherwise, you can leave this blank and to tunnel to the port instead."
-    echo_query "Insert your Plex claim token" "e.g. 'claim-...' or blank"
-    read -r claim
-fi
-
 echo_progress_start "Installing plex keys and sources ... "
 # Clean up old/legacy Plex source files before writing our managed entry.
 rm -f /etc/apt/sources.list.d/plexmediaserver.list /etc/apt/sources.list.d/plexmediaserver.sources
@@ -36,6 +27,8 @@ apt_repo_add plex Plex https://downloads.plex.tv/plex-keys/PlexSign.v2.key /usr/
     /etc/apt/sources.list.d/plex.list "https://repo.plex.tv/deb public main" plexmediaserver || exit 1
 echo_progress_done "Sources and keys retrieved and installed"
 
+# the package starts it: no other machine or local account reaches it until it is claimed
+firststart_offline plexmediaserver 32400 32401
 apt_install plexmediaserver
 
 if [[ ! -d /var/lib/plexmediaserver ]]; then
@@ -50,12 +43,18 @@ fi
 
 #shellcheck source=sources/functions/plex
 . /etc/swizzin/sources/functions/plex
-claimed=no
-if [[ -n $claim ]]; then
-    claimPlex "$claim" && claimed=yes
+# a library kept by box remove is still claimed. Asked only now: the token is valid 4 minutes, less than some downloads
+if plex_wait_prefs && plex_unclaimed; then
+    # PLEX_CLAIM answers without a question, empty to leave the server unclaimed
+    if [[ -n ${PLEX_CLAIM+set} ]]; then
+        claim=$PLEX_CLAIM
+    else
+        echo_info "Please visit https://www.plex.tv/claim, login, copy your plex claim token to your clipboard and paste it here within 4 minutes. This will automatically claim your server! Otherwise, you can leave this blank and claim it later through an SSH tunnel."
+        echo_query "Insert your Plex claim token" "e.g. 'claim-...' or blank"
+        read -r claim
+    fi
+    claimPlex "$claim"
 fi
-# a library kept by box remove is still claimed
-[[ $claimed == no && -n $(getPref PlexOnlineToken 2> /dev/null) ]] && claimed=yes
 # no crash reports to Plex (on by default). Plex writes its settings back when it stops: it is stopped first, and
 # started again below
 if ! plex_wait_prefs || ! systemctl stop plexmediaserver || ! setPref sendCrashReports 0; then
@@ -65,7 +64,12 @@ fi
 # enabled too: after a box remove that kept the library, the package would leave it disabled
 # shellcheck disable=SC2154 # log is exported by globals.sh
 systemctl -q enable plexmediaserver >> "$log" 2>&1
-systemctl restart plexmediaserver >> "$log" 2>&1
+# unclaimed, this rule takes over from firststart_offline's
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
+local_guard_update plex
+firststart_online plexmediaserver
+systemctl start plexmediaserver >> "$log" 2>&1
 # any answer: a kept library can be set to refuse plain HTTP
 app_must_start Plex plexmediaserver wait_http http://127.0.0.1:32400/identity 300
 
@@ -73,13 +77,4 @@ touch /install/.plex.lock
 
 echo_success "Plex installed"
 echo_info "Plex reads none of your folders yet. For each library folder, run: box media-access plex <folder>"
-# an unclaimed server lets in whoever reaches it, local accounts and the private network included, and they can claim it
-if [[ $claimed == no ]]; then
-    echo_warn "Plex is not claimed: any other account on this server, or a machine
-on the same private network, can open it and claim it until you do.
-Claim it now with your plex.tv account (https://www.plex.tv/claim),
-through an SSH tunnel. On your computer, run:
-ssh -L 32400:127.0.0.1:32400 $(_get_master_username)@<your server>
-then open:
-http://127.0.0.1:32400/web"
-fi
+if plex_unclaimed; then plex_warn_unclaimed; fi

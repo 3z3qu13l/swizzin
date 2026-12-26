@@ -43,6 +43,7 @@ case ${QBITTORRENT_VERSION} in
         libtorrent_record_repo_packages qbittorrent
         install_fpm
         check_swap_on
+        build_prepare qBittorrent 2048
 
         if ! skip_libtorrent_qbittorrent; then
             echo_progress_start "Building libtorrent-rasterbar"

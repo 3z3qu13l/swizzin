@@ -52,6 +52,7 @@ case $DELUGE_VERSION in
 
         if ! skip_libtorrent_deluge; then
             check_swap_on
+            build_prepare Deluge 2048
             echo_progress_start "Building libtorrent-rasterbar"
             build_libtorrent_deluge
             echo_progress_done "Libtorrent-rasterbar installed"

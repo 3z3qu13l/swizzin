@@ -288,7 +288,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `install_release_bins <archive> <binary>...` to install only the binaries of a release archive as root's;
     - `release_bins_latest <app> <owner/repo> <amd64 name> <asset end> <sums name> <binary>...` to download, check and install those of the latest `linux_<arch>` release archive and record its tag for `upgrade_peruser_app`;
     - `root_own_tree <dir>` to give root a tree a user built (a venv, a build), without following its links;
-    - `build_check_resources <name> <RAM MB> <disk MB>` to warn before a build on the server;
+    - `build_check_resources <name> <RAM MB> <disk MB>` to warn before a build on the server; `build_prepare <name> <disk MB>` for a C++ one, which also sets `$build_jobs` for its `-j` (never `$(nproc)`: one compiler per core can take all the memory) and where `build_mktemp` makes its folder;
     - `wait_http` to wait for an app to answer (below);
     - `units_running <unit>...` before an upgrade that cannot go through `release_swap` (a package, a build), then `restart_checked <app> <unit>...` with its output: restarts them and fails, naming them, when some do not stay up;
     - `sources/functions/python`: `python3_release_swap <name> <app> <version> <old version> <answers> <owner> <data dir> <file>...` does it for an app with a Python venv (Mylar, SABnzbd): the venv is copied, its packages installed, and it goes back with the release;

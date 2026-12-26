@@ -28,6 +28,38 @@ function setPref() {
         }'
 }
 
+# plex_unclaimed: true when the server is linked to no plex.tv account: whoever reaches it can link it to theirs, so
+# local_guard_update keeps its ports for the master and this server's own services. Only when it is sure: an admin can
+# move Plex's settings to another folder, and closing a claimed Plex would cut every device off
+function plex_unclaimed() {
+    local claimed scheme
+    [[ -z $(getPref PlexOnlineToken 2> /dev/null) ]] || return 1
+    # its own answer, never that of a program that took its port while it is stopped
+    if unit_has_port plexmediaserver 32400; then
+        # it can be set to refuse plain HTTP; its certificate is not for this address
+        for scheme in http https; do
+            claimed=$(curl -sk --connect-timeout 5 --max-time 10 "${scheme}://127.0.0.1:32400/identity" | xml_value @claimed 2> /dev/null)
+            [[ $claimed =~ ^[01]$ ]] && return "$claimed"
+        done
+    fi
+    # stopped: its settings, while the unit still keeps them where the package does
+    systemctl show -p Environment --value plexmediaserver | grep -qF "${plex_prefs%/Plex Media Server/*}" && _as_user plex test -s "$plex_prefs"
+}
+
+# plex_warn_unclaimed: says how to claim it, then open it
+function plex_warn_unclaimed() {
+    local who
+    who="only $(_get_master_username) reaches it, from this server"
+    # the rules could not be loaded (a container without nftables)
+    nft list table inet swizzin_local 2> /dev/null | grep -q 'dport 32400 ' ||
+        who="and any account of this server or machine on its private network can, as no firewall rule stops them"
+    echo_warn "Plex is not claimed: whoever opens it first could link it to their own plex.tv account; ${who}.
+Claim it through an SSH tunnel. On your computer, run:
+ssh -L 32400:127.0.0.1:32400 $(_get_master_username)@<your server>
+then open http://127.0.0.1:32400/web and log in with your plex.tv account.
+Last, run box update: it opens Plex to your devices"
+}
+
 # plex_wait_prefs: waits up to a minute for Preferences.xml, which Plex writes at its first start (the package runs
 # it). Fails when it is still missing or empty
 function plex_wait_prefs() {

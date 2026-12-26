@@ -103,7 +103,7 @@ function build_libtorrent_deluge() {
     esac
     cd "$libtorrent_tmp/libtorrent/bindings/python" || exit 1
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    "/opt/boost_${BOOST_VERSION}/b2" -j"$(nproc)" "python=${pythonmajor}" "crypto=${cryptography}" variant=release libtorrent-link=static boost-link=static install_module python-install-path="$libtorrent_tmp/dist/usr/local/lib/python${pythonmajor}/dist-packages" >> "${log}" 2>&1 || {
+    TMPDIR=$libtorrent_tmp "/opt/boost_${BOOST_VERSION}/b2" -j"$build_jobs" "python=${pythonmajor}" "crypto=${cryptography}" variant=release libtorrent-link=static boost-link=static install_module python-install-path="$libtorrent_tmp/dist/usr/local/lib/python${pythonmajor}/dist-packages" >> "${log}" 2>&1 || {
         echo_error "The boost build of the libtorrent python binding did not complete successfully, see $log"
         exit 1
     }
@@ -132,7 +132,7 @@ function build_deluge() {
     args=(--python-disable-dependency=pyxdg --python-disable-dependency=pyopenssl -d python3-openssl -d python3-xdg -d python3-six)
     apt_install --no-recommends "${LIST[@]}"
 
-    deluge_tmp=$(mktemp -d) || {
+    deluge_tmp=$(build_mktemp) || {
         echo_error "Could not create a build folder for Deluge"
         exit 1
     }

@@ -344,6 +344,28 @@ function build_check_resources() {
     fi
 }
 
+# build_prepare <name> <disk MB>: before a C++ build of <name>, warns when memory or disk is short (build_check_resources)
+# and sets build_jobs, how many files to compile at once: one per core, and no more than one per 1.5 GB of available
+# memory, or the kernel may kill another user's app. Sets build_dir, where to build: /opt when /tmp is in memory (Debian
+# 13), as what the build writes would take some too
+function build_prepare() {
+    build_check_resources "$1" 1536 "$2"
+    build_jobs=$(awk -v cores="$(nproc)" '/^MemAvailable:/ {n = int($2 / 1024 / 1536); print n < 1 ? 1 : n < cores ? n : cores}' /proc/meminfo)
+    build_dir=/tmp
+    if [[ $(findmnt -no FSTYPE -T /tmp) == tmpfs ]]; then
+        build_dir=/opt
+        # /opt is not emptied at boot: what a build that was killed left
+        find /opt -maxdepth 1 -type d -name 'swizzin-build.??????' -exec rm -rf {} +
+    fi
+    echo_log_only "Building $1 in ${build_dir}, ${build_jobs} files at once"
+}
+
+# build_mktemp: prints a new folder of $build_dir, root's only: in /tmp a local user could create a fixed path first and
+# swap what root builds and installs
+function build_mktemp() {
+    mktemp -d "${build_dir:-/tmp}/swizzin-build.XXXXXX"
+}
+
 # wait_http [--status <code>] <url> <seconds> [<curl option>...]: tries the URL at once, then every 2 seconds, until
 # curl succeeds (any answer; with -f, a code below 400; with --status, that code only, or this pattern: '[1-4]??') or
 # <seconds> have passed.
