@@ -61,6 +61,8 @@
 - `box update` no longer points your own PHP sites at the PHP every app shares. A site with a PHP pool of its own ran as `www-data` after each update. If it happened to you, put your socket back in the site's `fastcgi_pass` line, then `systemctl reload nginx`.
 - `box update` lets PHP take requests of 100 MB, above its limit of 92 MB for one file, where 64 MB applied to both. nginx's own limit still comes first: 40 MB on the main site, 512 MB for Nextcloud.
 - `box install` says how to give up an app whose install failed after its service was made: `box remove` refused it.
+- `box test duckdns` fails when the last answer of DuckDNS is over 15 minutes old: it passed for as long as the last answer received was good, even with cron stopped for weeks.
+- `box install duckdns` suggests Let's Encrypt when nginx is installed, which it needs; it did so only without nginx.
 - `box remove nginx` puts Organizr's files in a new folder each time (`/root/organizr-saved-<date>-<random>`), and says when they could not be moved: with a copy from an earlier removal there, it left them in `/srv` and announced that they were saved.
 - Building qBittorrent or Deluge works when `archives.boost.io` is down: the second address for Boost, SourceForge, was always refused.
 
