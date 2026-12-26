@@ -612,6 +612,7 @@ function rutorrent_php_pool() {
     local restart=""
     rutorrent_account || return 1
     install -d -o rutorrent -g rutorrent -m 0750 /var/log/rutorrent
+    _rutorrent_logrotate > "$RUTORRENT_LOGROTATE"
     # before the pool that loads it: PHP stops on a missing one
     if [[ ! -f $RUTORRENT_PHP_PREPEND || $(< "$RUTORRENT_PHP_PREPEND") != "$(_rutorrent_php_prepend)" ]]; then
         # renamed into place: a request never reads it half written
@@ -648,6 +649,7 @@ EOF
 }
 
 RUTORRENT_PHP_PREPEND=/etc/php/swizzin-rutorrent-prepend.php
+RUTORRENT_LOGROTATE=/etc/logrotate.d/swizzin-rutorrent
 RUTORRENT_GEOIP_DB=/var/lib/swizzin-geoip/dbip-city-lite.mmdb
 RUTORRENT_GEOIP_BIN=/usr/local/sbin/swizzin-rutorrent-geoip
 
@@ -719,6 +721,24 @@ if (@realpath($_SERVER['SCRIPT_FILENAME'] ?? '') !== '/srv/rutorrent/plugins/fil
 EOF
 }
 
+# The users' logs: a user whose rTorrent is down, with a tab left open, writes in theirs every few seconds. A file of its own:
+# logrotate refuses one that names an account the server does not have
+function _rutorrent_logrotate() {
+    cat << 'EOF'
+# written by swizzin
+/var/log/rutorrent/*.log {
+    weekly
+    maxsize 10M
+    rotate 4
+    compress
+    missingok
+    notifempty
+    su rutorrent rutorrent
+    create 640 rutorrent rutorrent
+}
+EOF
+}
+
 function _rutorrent_php_ini() {
     cat << 'EOF'
 ; written by swizzin: ruTorrent has its own pool, whose opcache is shared with the other PHP apps
@@ -726,13 +746,14 @@ opcache.validate_permission = 1
 EOF
 }
 
-# True when the pool or its socket is missing, or was written for another PHP version
+# True when the pool, its socket or the rotation of its logs is missing, or was written for another PHP version
 function rutorrent_php_needed() {
     local v
     v=$(php_service_version)
     [[ ! -f /etc/php/$v/fpm/pool.d/rutorrent.conf || $(< "/etc/php/$v/fpm/pool.d/rutorrent.conf") != "$(_rutorrent_php_pool_conf)" ]] ||
         [[ ! -f /etc/php/$v/fpm/conf.d/99-swizzin-rutorrent.ini || $(< "/etc/php/$v/fpm/conf.d/99-swizzin-rutorrent.ini") != "$(_rutorrent_php_ini)" ]] ||
         [[ ! -f $RUTORRENT_PHP_PREPEND || $(< "$RUTORRENT_PHP_PREPEND") != "$(_rutorrent_php_prepend)" ]] ||
+        [[ $(cat "$RUTORRENT_LOGROTATE" 2> /dev/null) != "$(_rutorrent_logrotate)" ]] ||
         [[ -n $(find /etc/php -path "/etc/php/$v" -prune -o \( -path '*/fpm/pool.d/rutorrent.conf' -o -path '*/fpm/conf.d/99-swizzin-rutorrent.ini' \) -print -quit 2> /dev/null) ]] ||
         [[ ! -S /run/php-fpm-rutorrent.sock || ! -S /run/php-fpm-rutorrent-share.sock ]]
 }
@@ -998,7 +1019,8 @@ function rutorrent_remove_account() {
             [[ -S /run/$u/.rtorrent.sock ]] && runuser -u "$u" -- setfacl -P -x u:rutorrent "/run/$u/.rtorrent.sock"
         ) >> "$log" 2>&1
     done
-    rm -rf /var/log/rutorrent
+    # before the account: logrotate would refuse the file
+    rm -rf "$RUTORRENT_LOGROTATE" /var/log/rutorrent
     if ! userdel rutorrent >> "$log" 2>&1; then
         echo_warn "Could not remove the rutorrent account, see $log"
         return 1
