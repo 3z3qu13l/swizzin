@@ -95,3 +95,12 @@ function gotify_set_password() {
 function gotify_chpasswd() {
     gotify_set_password "$1" "$2" || echo_warn "Could not set the Gotify password (see $log)"
 }
+
+# gotify_off_nginx: box remove nginx: back on its own port, open to the network, its cookie no longer HTTPS only
+function gotify_off_nginx() {
+    local user conf
+    user=$(_get_master_username)
+    conf=$(_gotify_dir)/gotify-server.env
+    _reopen Gotify "http://<your server>:$(_as_user "$user" sed -n 's/^GOTIFY_SERVER_PORT=\([0-9]*\)$/\1/p' "$conf")" gotify "$user" "$conf" \
+        sed '/^GOTIFY_SERVER_\(LISTENADDR\|TRUSTEDPROXIES\|SECURECOOKIE\)=/d'
+}

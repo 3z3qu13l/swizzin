@@ -436,3 +436,14 @@ function qbittorrent_chpasswd() {
         {print}' ||
         echo_warn "Could not change the qBittorrent password of $1 (see $log)"
 }
+
+# qbittorrent_off_nginx: box remove nginx: each user's back on its own port, open to the network: it has had its login
+# since its install
+function qbittorrent_off_nginx() {
+    local u
+    for u in $(_get_user_list); do
+        [[ $(qbittorrent_webui_setting "$u" Address) == 127.0.0.1 ]] || continue
+        _reopen "qBittorrent of $u" "http://<your server>:$(qbittorrent_webui_setting "$u" Port)/" "qbittorrent@$u" "$u" "/home/${u}/.config/qBittorrent/qBittorrent.conf" \
+            sed -e 's|^WebUI\\Address=127\.0\.0\.1$|WebUI\\Address=*|' -e '/^\[WebUI\]/,/^\[/ s|^Address=127\.0\.0\.1$|Address=*|'
+    done
+}

@@ -9,8 +9,10 @@ fi
 
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 # ZNC keeps its own copy, in znc.pem, but the renewals no longer reach it
-if [[ -f /install/.znc.lock ]] && le_cert_ready "$(awk '/server_name/ {sub(/;/, "", $2); print $2; exit}' /etc/nginx/sites-enabled/default 2> /dev/null)"; then
+if [[ -f /install/.znc.lock ]] && le_cert_ready "$(nginx_main_host)"; then
     echo_warn "ZNC keeps its copy of the Let's Encrypt certificate, no longer renewed: run box install letsencrypt after box install nginx before it expires"
 fi
 # ssl-cert stays: cups and postgresql-common depend on it, vsftpd uses its certificate, and apt would remove
@@ -34,12 +36,15 @@ fi
 php_dependants=$(apt_dependants php-common | grep -vE '^(php([0-9.]+)?(-|$)|pkg-php-tools$|dh-php$)')
 if [[ -f /install/.nextcloud.lock ]]; then
     echo_warn "PHP stays: Nextcloud, still installed, runs on it"
+elif recorded=$(swizdb get nginx/packages 2> /dev/null) && [[ " $recorded " != *" php-common "* ]]; then
+    echo_warn "PHP stays: the server had it before nginx"
 elif [[ -n $php_dependants ]]; then
     echo_warn "PHP stays, removing it would also remove: ${php_dependants//$'\n'/ }"
 else
     apt_remove php php-cli php-fpm php-dev php-xml php-curl php-xmlrpc php-json php-opcache
     apt_remove --purge 'php-*'
     rm -rf /etc/php
+    swizdb clear nginx/packages > /dev/null 2>&1
 fi
 
 #shellcheck source=sources/functions/utils
@@ -62,8 +67,6 @@ rm -rf /etc/nginx
 # box install nginx asks for the certificate again
 le_uninstall
 
-#shellcheck source=sources/functions/nginx
-. /etc/swizzin/sources/functions/nginx
 rm -f "$nginx_restart_dropin"
 nginx_f2b_jail_remove
 rmdir --ignore-fail-on-non-empty "${nginx_restart_dropin%/*}" 2> /dev/null
@@ -134,26 +137,26 @@ if [[ -f /install/.librespeed.lock ]]; then
 fi
 
 master=$(_get_master_username)
-# _now_open <app> <url>: says where the app is now
-_now_open() {
-    echo_warn "${1} is now on ${2}, plain HTTP: passwords cross the network unencrypted"
-}
-# _stays_closed <app> <port>: says that an app whose own login is off stays out of reach
-_stays_closed() {
-    echo_warn "${1} asks for no login, so it stays on 127.0.0.1, or anyone could use it: turn its login on again in its settings (ssh -L ${2}:127.0.0.1:${2} <user>@<your server>, then http://localhost:${2}), then run box install nginx and box remove nginx again"
-}
-# _reopen <app> <url> <unit> <owner> <file> <filter...>: puts an app back on every address: its config or unit rewritten
-# through the filter (nginx_rewrite_stopped), then says where it is now. It says so when the file did not change: the
-# address in it is the admin's own, or already open
-_reopen() {
-    local app=$1 url=$2 unit=$3 owner=$4 file=$5
-    shift 5
-    if ! nginx_filter_changes "$owner" "$file" "$@"; then
-        echo_warn "${app} keeps the address set in ${file}, which is not the one swizzin sets behind nginx"
-    elif nginx_rewrite_stopped "$unit" "$owner" "$file" "${app} still only listens on 127.0.0.1" "$@"; then
-        _now_open "$app" "$url"
+# only nginx reaches these: they are on a socket, or some of their pages ask for no login
+declare -A nginx_only=([dispatcharr]=Dispatcharr [maintainerr]=Maintainerr [netdata]=Netdata [seerr]=Seerr
+    [swizdash]=swizdash [transfersh]=transfer.sh)
+# those whose block is still below
+not_moved=(transmission deluge nzbget shellinabox filebrowserquantum kavita komga navidrome ombi jackett tautulli requestrr
+    btsync listenarr superstation uptimekuma notifiarr sportarr jfago sonarr radarr lidarr prowlarr bazarr calibrecs medusa
+    sickchill sickgear mylar nzbhydra sabnzbd calibreweb lounge autobrr netronome qui shinkro jellyfin emby webmin syncthing
+    flood)
+# each of the others puts itself back on its own port, once it has a login, with its <app>_off_nginx in sources/functions,
+# in a subshell: none stops the others
+for app in $(_get_installed_apps); do
+    [[ " ${not_moved[*]} " != *" $app "* ]] || continue
+    if [[ -n ${nginx_only[$app]} ]]; then
+        echo_warn "${nginx_only[$app]} cannot be reached without nginx: install nginx again, or remove ${nginx_only[$app]}"
+        continue
     fi
-}
+    helper=$(grep -lsF "function ${app}_off_nginx()" /etc/swizzin/sources/functions/*) || continue
+    # shellcheck source=/dev/null # found by its content
+    (. "$helper" && "${app}_off_nginx") || echo_warn "${app} may not be back on its own port (see $log)"
+done
 
 # Without nginx, Transmission's own port is the only way in again
 if [[ -f /install/.transmission.lock ]]; then
@@ -218,45 +221,6 @@ if [[ -f /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf ]]; then
     else
         echo_warn "Shell in a Box is now on port 4200, open to the network: its login prompt no longer has the site password in front"
     fi
-fi
-
-# transfer.sh stays on 127.0.0.1: without nginx, nothing would ask for the password on uploads
-if [[ -f /install/.transfersh.lock ]]; then
-    echo_warn "transfer.sh cannot be reached without nginx: install nginx again, or remove transfer.sh"
-fi
-
-# Netdata stays on its socket, for nginx only: it has no login, so on a port it would show the server's state to anyone
-if [[ -f /install/.netdata.lock ]]; then
-    echo_warn "Netdata cannot be reached without nginx: install nginx again, or remove Netdata"
-fi
-
-# Dispatcharr stays on 127.0.0.1: its interface, WebSockets and static files share one address only through nginx
-if [[ -f /install/.dispatcharr.lock ]]; then
-    echo_warn "Dispatcharr cannot be reached without nginx: install nginx again, or remove Dispatcharr"
-fi
-
-# Maintainerr stays on its socket, for nginx only: it has no login, so on a port anyone could delete media through it
-if [[ -f /install/.maintainerr.lock ]]; then
-    echo_warn "Maintainerr cannot be reached without nginx: install nginx again, or remove Maintainerr"
-fi
-
-# Seerr stays on 127.0.0.1: without nginx, nothing would guard its setup page, and Plex tokens and passwords would cross the network unencrypted
-if [[ -f /install/.seerr.lock ]]; then
-    echo_warn "Seerr cannot be reached without nginx: install nginx again, or remove Seerr"
-fi
-
-# swizdash keeps running: it only listens on a local socket, and box install nginx brings it back
-if [[ -f /install/.swizdash.lock ]]; then
-    echo_warn "swizdash cannot be reached without nginx: install nginx again, or remove swizdash"
-fi
-
-# Gotify back on its own port, open to the network, its cookie no longer HTTPS only
-if [[ -f /install/.gotify.lock ]]; then
-    #shellcheck source=sources/functions/gotify
-    . /etc/swizzin/sources/functions/gotify
-    conf=$(_gotify_dir)/gotify-server.env
-    _reopen Gotify "http://<your server>:$(_as_user "$master" sed -n 's/^GOTIFY_SERVER_PORT=\([0-9]*\)$/\1/p' "$conf")" gotify "$master" "$conf" \
-        sed '/^GOTIFY_SERVER_\(LISTENADDR\|TRUSTEDPROXIES\|SECURECOOKIE\)=/d'
 fi
 
 # FileBrowser Quantum back on its own port at the root, open to the network, unless its login was turned off (noauth)
@@ -541,17 +505,6 @@ fi
 if [[ -f /install/.lounge.lock ]] && _as_user lounge grep -qs 'host: "127.0.0.1",' /opt/lounge/.thelounge/config.js; then
     _reopen "The Lounge" "http://<your server>:9000/" lounge lounge /opt/lounge/.thelounge/config.js \
         sed -e 's/host: "127\.0\.0\.1",/host: undefined,/' -e 's/reverseProxy: true,/reverseProxy: false,/'
-fi
-
-# Each user's qBittorrent has had its login since its install
-if [[ -f /install/.qbittorrent.lock ]]; then
-    #shellcheck source=sources/functions/qbittorrent
-    . /etc/swizzin/sources/functions/qbittorrent
-    for u in $(_get_user_list); do
-        [[ $(qbittorrent_webui_setting "$u" Address) == 127.0.0.1 ]] || continue
-        _reopen "qBittorrent of $u" "http://<your server>:$(qbittorrent_webui_setting "$u" Port)/" "qbittorrent@$u" "$u" "/home/${u}/.config/qBittorrent/qBittorrent.conf" \
-            sed -e 's|^WebUI\\Address=127\.0\.0\.1$|WebUI\\Address=*|' -e '/^\[WebUI\]/,/^\[/ s|^Address=127\.0\.0\.1$|Address=*|'
-    done
 fi
 
 # Each user's autobrr and qui, and the master's Netronome and shinkro, have had their login since their install
