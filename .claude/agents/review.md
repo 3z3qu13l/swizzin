@@ -102,7 +102,7 @@ Run it on every diff that touches a login, a password, an owner, nginx auth, `bo
 2. **Same identity everywhere.** For that identity, list where it is used and check they all agree:
    - the nginx file (`htpasswd.<who>` or `/etc/htpasswd`, which holds every user);
    - the app's own login;
-   - the `_chpasswd` branch;
+   - its `<app>_chpasswd` function (`sources/functions`);
    - the login `box test` uses (`check_nginx` takes a user: the master is only the default);
    - `box adduser`/`deluser`;
    - `box remove nginx` (the login the app falls back on).

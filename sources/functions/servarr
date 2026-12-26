@@ -447,3 +447,12 @@ function servarr_test() {
     servarr_test_login "$1" || BAD=true
     evaluate_bad "$1"
 }
+
+# servarr_chpasswd <app> <user> <password>: box chpasswd, with or without nginx; a login of another name is the admin's
+function servarr_chpasswd() {
+    servarr_set_login "$@" own || echo_warn "${1^} keeps its password: its login may be another user's (see $log)"
+}
+function lidarr_chpasswd() { servarr_chpasswd lidarr "$1" "$2"; }
+function prowlarr_chpasswd() { servarr_chpasswd prowlarr "$1" "$2"; }
+function radarr_chpasswd() { servarr_chpasswd radarr "$1" "$2"; }
+function sonarr_chpasswd() { servarr_chpasswd sonarr "$1" "$2"; }

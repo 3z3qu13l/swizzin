@@ -137,3 +137,6 @@ function navidrome_publish() {
         systemctl try-restart navidrome
     fi
 }
+
+# navidrome_chpasswd: box chpasswd
+function navidrome_chpasswd() { chpasswd_by_hand Navidrome; }

@@ -63,6 +63,12 @@ function _curl_user_config() {
 }
 export -f _curl_user_config
 
+# chpasswd_by_hand <name>: the box chpasswd of an app whose accounts swizzin does not change
+function chpasswd_by_hand() {
+    echo_warn "Change the $1 password in $1's settings too"
+}
+export -f chpasswd_by_hand
+
 # _get_user_list: prints the users managed by swizzin, the master included, one per line
 function _get_user_list() {
     local file name

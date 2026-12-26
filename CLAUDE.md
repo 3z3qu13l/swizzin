@@ -25,7 +25,7 @@ Any application added, removed or renamed (`scripts/install/<app>.sh`) also has 
 
 - adds, removes or renames an app (a removed app moves to "Removed applications" while its remove script exists);
 - adds or removes one of its scripts (`scripts/{install,upgrade,remove,nginx,tests}/<app>.sh`);
-- changes the app lists of `box chpasswd`, `box adduser` or `box deluser` in `scripts/box`;
+- adds or removes an `<app>_chpasswd` function (`sources/functions`), or changes the app list of `box adduser` and `box deluser` (`peruser_apps` in `scripts/box`);
 - changes what `box remove nginx` does to an app (`scripts/remove/nginx.sh`), its web address, its architectures, its env vars or a fact in its Notes (unit name, "Needs nginx", dependencies);
 - changes the apps `box upgrade --all` skips (`_upgrade_all` in `scripts/box`).
 

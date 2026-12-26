@@ -31,3 +31,8 @@ else:
     m.add_user(u, pw, readonly=False)') >> "$log" 2>&1 || return 1
     systemctl try-restart calibrecs >> "$log" 2>&1
 }
+
+# calibrecs_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
+function calibrecs_chpasswd() {
+    calibrecs_set_login "$1" "$2" || echo_warn "Could not change the Calibre content server password (see $log)"
+}

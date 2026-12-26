@@ -150,7 +150,7 @@ if [[ -f /install/.transmission.lock ]]; then
         [[ -f /home/${u}/.config/transmission-daemon/settings.json ]] || continue
         transmission_rpc_is_local "$u" || continue
         p=$(_as_user "$u" jq -r '(.["rpc-port"] // .rpc_port) | numbers' "/home/${u}/.config/transmission-daemon/settings.json")
-        if nginx_while_stopped "transmission@$u" transmission_rpc_local "$u" 0.0.0.0; then
+        if while_stopped "transmission@$u" transmission_rpc_local "$u" 0.0.0.0; then
             _now_open "Transmission of $u" "http://<your server>:${p}/transmission/web/"
         else
             echo_warn "Transmission of $u still only listens on 127.0.0.1 (see $log)"
@@ -166,7 +166,7 @@ if [[ -f /install/.deluge.lock ]]; then
         [[ -f /home/${u}/.config/deluge/web.conf ]] || continue
         [[ $(deluge_web_interface "$u") == 127.0.0.1 ]] || continue
         p=$(_as_user "$u" grep -m1 -oP '"port":\s*\K[0-9]+' "/home/${u}/.config/deluge/web.conf")
-        if nginx_while_stopped "deluge-web@$u" deluge_web_listen "$u" 0.0.0.0 true; then
+        if while_stopped "deluge-web@$u" deluge_web_listen "$u" 0.0.0.0 true; then
             echo_warn "Deluge web interface of $u is now on https://<your server>:${p}, open to the network with a self-signed certificate and its own password"
         else
             echo_warn "Deluge web interface of $u still only listens on 127.0.0.1 (see $log)"

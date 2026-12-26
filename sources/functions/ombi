@@ -184,3 +184,6 @@ function ombi_publish() {
         echo_info "Ombi is accessible under port 3000"
     fi
 }
+
+# ombi_chpasswd: box chpasswd
+function ombi_chpasswd() { chpasswd_by_hand Ombi; }

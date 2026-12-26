@@ -1,0 +1,11 @@
+#!/bin/bash
+# SABnzbd: its login when box chpasswd changes the master's password
+
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
+
+# sabnzbd_chpasswd <user> <password>: box chpasswd; a login of another name is the admin's. It writes its config when it stops
+function sabnzbd_chpasswd() {
+    while_stopped sabnzbd python3_configobj_login sabnzbd "/home/$1/.config/sabnzbd/sabnzbd.ini" misc username password "$1" "$2" own ||
+        echo_warn "SABnzbd keeps its password: its login may be another user's (see $log)"
+}

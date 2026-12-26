@@ -37,3 +37,11 @@ function tautulli_set_password() {
         _tautulli_set http_hashed_password 1 &&
         _tautulli_set http_generated_password '""'
 }
+
+# tautulli_chpasswd <user> <password>: box chpasswd: its one login, changed only while it is the master's. It writes its
+# config when it stops
+function tautulli_chpasswd() {
+    [[ $(tautulli_username) == "$1" ]] || return 0
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    while_stopped tautulli tautulli_set_password "$1" "$2" || echo_warn "Could not change the Tautulli password (see $log)"
+}

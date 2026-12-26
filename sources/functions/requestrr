@@ -93,3 +93,8 @@ function requestrr_set_password() {
     [[ $active == active ]] && systemctl start requestrr >> "$log" 2>&1
     return "$ret"
 }
+
+# requestrr_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
+function requestrr_chpasswd() {
+    requestrr_set_password "$1" "$2" || echo_warn "Could not change the Requestrr password (see $log)"
+}

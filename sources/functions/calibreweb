@@ -63,3 +63,10 @@ function kepubify_install() {
     fi
     ln -sfn /opt/kepubify/kepubify-linux-64bit /usr/local/bin/kepubify
 }
+
+# calibreweb_chpasswd <user> <password> <old password>: box chpasswd. Its admin account has the master's password: changed
+# only from the old one, as one set by hand stays. It writes its settings back from memory: app.db is changed while it is stopped
+function calibreweb_chpasswd() {
+    printf '%s\0%s' "$3" "$2" | while_stopped calibreweb calibreweb_change_admin >> "$log" 2>&1 ||
+        echo_warn "calibre-web keeps its admin password: it is not ${1}'s old one, change it in calibre-web (see $log)"
+}

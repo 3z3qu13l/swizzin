@@ -113,3 +113,8 @@ function syncthing_gui_address() {
     done
     return "$ret"
 }
+
+# syncthing_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
+function syncthing_chpasswd() {
+    syncthing_set_login "$1" "$2" || echo_warn "Could not change the Syncthing password (see $log)"
+}

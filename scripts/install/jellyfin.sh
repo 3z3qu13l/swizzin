@@ -13,6 +13,8 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/ssl
 . /etc/swizzin/sources/functions/ssl
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #
 # Get our some useful information from functions in the sourced utils script
 username="$(_get_master_username)"
@@ -118,8 +120,6 @@ firststart_online jellyfin
 #
 # after the wizard: /jellyfin has no site password, and nginx reaches Jellyfin from 127.0.0.1
 if [[ -f /install/.nginx.lock ]]; then
-    #shellcheck source=sources/functions/nginx
-    . /etc/swizzin/sources/functions/nginx
     bash /etc/swizzin/scripts/nginx/jellyfin.sh || exit 1
     if nginx_config_ok; then
         systemctl reload nginx

@@ -122,3 +122,8 @@ function uptimekuma_set_password() {
     [[ $active == active ]] && systemctl start uptimekuma >> "$log" 2>&1
     return "$ret"
 }
+
+# uptimekuma_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
+function uptimekuma_chpasswd() {
+    uptimekuma_set_password "$1" "$2" || echo_warn "Could not change the Uptime Kuma password (see $log)"
+}

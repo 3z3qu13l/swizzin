@@ -124,3 +124,8 @@ function notifiarr_starr_settings() {
         echo "DN_${app^^}_0_API_KEY=${api#* }"
     done
 }
+
+# notifiarr_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
+function notifiarr_chpasswd() {
+    notifiarr_set_password "$1" "$2" || echo_warn "Could not change the Notifiarr password (see $log)"
+}

@@ -1,0 +1,5 @@
+#!/bin/bash
+# Nextcloud: its accounts are its own, box chpasswd changes none
+
+# nextcloud_chpasswd: box chpasswd
+function nextcloud_chpasswd() { chpasswd_by_hand Nextcloud; }

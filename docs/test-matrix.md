@@ -217,4 +217,4 @@ None has a remove script left.
 
 ## Keeping this page current
 
-The matrix follows the scripts in `scripts/{install,upgrade,remove,nginx,tests}`, the app lists of `box chpasswd`, `box adduser` and `box deluser`, the skip list of `box upgrade --all` (`scripts/box`) and the blocks of `scripts/remove/nginx.sh`. A change to any of them updates this page in the same PR: the full list of triggers is under "Test matrix" in `CLAUDE.md`. A removed application moves to "Removed applications" while its remove script exists.
+The matrix follows the scripts in `scripts/{install,upgrade,remove,nginx,tests}`, the `<app>_chpasswd` functions of `sources/functions`, the app list of `box adduser` and `box deluser`, the skip list of `box upgrade --all` (`scripts/box`) and the blocks of `scripts/remove/nginx.sh`. A change to any of them updates this page in the same PR: the full list of triggers is under "Test matrix" in `CLAUDE.md`. A removed application moves to "Removed applications" while its remove script exists.

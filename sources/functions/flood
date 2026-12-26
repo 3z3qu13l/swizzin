@@ -226,3 +226,9 @@ function flood_listen_no_nginx() {
         echo_warn "Flood of ${noaccount[*]} has no account yet, and the first visitor would make it: every user's Flood stays on 127.0.0.1. Make each account through an SSH tunnel (ssh -L <port>:127.0.0.1:<port> <user>@<your server>, then http://localhost:<port>/), then add --host=0.0.0.0 at the end of ExecStart in ${flood_unit} and run systemctl daemon-reload && systemctl restart 'flood@*'"
     fi
 }
+
+# flood_chpasswd <user> <password> <old password>: box chpasswd, each user's own Flood, its account named after them
+function flood_chpasswd() {
+    flood_has_account "$1" || return 0
+    flood_set_password "$1" "$3" "$2" || echo_warn "Flood keeps its password: change it in Flood's settings (see $log)"
+}

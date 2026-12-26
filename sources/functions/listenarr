@@ -102,3 +102,8 @@ function listenarr_set_password() {
     # running server see it at once
     printf '%s' "$pass" | runuser -u "$user" -- python3 -I -c "$code" listenarr "$db" "$user" >> "$log" 2>&1
 }
+
+# listenarr_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
+function listenarr_chpasswd() {
+    listenarr_set_password "$1" "$2" || echo_warn "Could not change the Listenarr password (see $log)"
+}

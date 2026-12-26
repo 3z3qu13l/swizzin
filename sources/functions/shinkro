@@ -34,3 +34,8 @@ function shinkro_set_password() {
     code=$(swizpy_code swizlogin) || return 1
     printf '%s' "$hash" | (cd / && runuser -u "$1" -- python3 -I -c "$code" shinkro "/home/$1/.config/shinkro/shinkro.db" "$1") >> "$log" 2>&1
 }
+
+# shinkro_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
+function shinkro_chpasswd() {
+    shinkro_set_password "$1" "$2" || echo_warn "Could not change the shinkro password (see $log)"
+}

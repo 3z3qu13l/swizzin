@@ -1,0 +1,5 @@
+#!/bin/bash
+# ZNC: its accounts are its own, box chpasswd changes none
+
+# znc_chpasswd: box chpasswd
+function znc_chpasswd() { chpasswd_by_hand ZNC; }

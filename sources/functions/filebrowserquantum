@@ -102,3 +102,8 @@ function fbq_set_password() {
     # the CLI creates the database on its first run, with an admin: given this password, it generates none
     printf '%s' "$pass" | FILEBROWSER_ADMIN_PASSWORD="$pass" runuser -u "$user" -- "$fbq_bin" -c "$(_fbq_config)" user set "$user" -a --password >> "$log" 2>&1
 }
+
+# filebrowserquantum_chpasswd <user> <password>: box chpasswd: the server holds its database
+function filebrowserquantum_chpasswd() {
+    while_stopped filebrowserquantum fbq_set_password "$1" "$2" || echo_warn "FileBrowser Quantum refused the password (see $log)"
+}

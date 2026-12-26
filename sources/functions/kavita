@@ -237,3 +237,6 @@ function kavita_create_admin() {
     echo_warn "Kavita has no account yet (see $log), so it stays closed: run box upgrade kavita to retry, or register at /kavita/, touch ${mark} as $(_get_master_username), then run it to open Kavita"
     return 1
 }
+
+# kavita_chpasswd: box chpasswd
+function kavita_chpasswd() { chpasswd_by_hand Kavita; }

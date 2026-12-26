@@ -55,3 +55,6 @@ function _jellyfin_admin() {
     jq -e '.User.Policy.IsAdministrator' <<< "$login" > /dev/null
 }
 export -f _jellyfin_admin
+
+# jellyfin_chpasswd: box chpasswd
+function jellyfin_chpasswd() { chpasswd_by_hand Jellyfin; }
