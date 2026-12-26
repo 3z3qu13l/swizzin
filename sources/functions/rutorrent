@@ -483,17 +483,19 @@ function rutorrent_keep_profiles() {
     chown root:root "$rutorrent_kept"
     chmod 0700 "$rutorrent_kept"
     setfacl -b "$rutorrent_kept"
-    # out of every user's reach now: nothing can be swapped while root walks it. A file with other hard links stays root's
+    # no new process can reach it now, but one already inside (working folder or open folder) can still swap a folder for
+    # a link while root walks it: -execdir names each file from its own folder, never through that link. A file with other
+    # hard links stays root's
     if rutorrent_account_ok; then
         for p in "$rutorrent_kept"/*; do
             u=${p##*/}
             { [[ -d $p && ! -L $p ]] && id -u "$u" > /dev/null 2>&1; } || continue
-            find "$p" -user rutorrent \( -type d -o -links 1 \) -exec chown -h "$u:$u" {} + 2>> "$log"
+            find "$p" -user rutorrent \( -type d -o -links 1 \) -execdir chown -h "$u:$u" {} + 2>> "$log"
         done
         {
-            find "$rutorrent_kept" -user rutorrent -exec chown -h root:root {} +
-            find "$rutorrent_kept" ! -type l -exec setfacl -P -x u:rutorrent {} +
-            find "$rutorrent_kept" -type d -exec setfacl -P -x d:u:rutorrent {} +
+            find "$rutorrent_kept" -user rutorrent -execdir chown -h root:root {} +
+            find "$rutorrent_kept" ! -type l -execdir setfacl -P -x u:rutorrent {} +
+            find "$rutorrent_kept" -type d -execdir setfacl -P -x d:u:rutorrent {} +
         } 2>> "$log"
     fi
     if [[ -f /srv/rutorrent/plugins/filemanager-share/conf.php ]] && ! cp -p /srv/rutorrent/plugins/filemanager-share/conf.php "$rutorrent_kept_share_conf" 2>> "$log"; then

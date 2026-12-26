@@ -1,5 +1,5 @@
 #!/bin/bash
-# sources/functions/rutorrent: what a user's requests may open
+# sources/functions/rutorrent: what a user's requests may open, and the users' profiles box remove keeps
 
 # shellcheck source=tests/bash/lib.sh
 . /etc/swizzin/tests/bash/lib.sh
@@ -37,5 +37,39 @@ done
 ln -s "$r/share/users/user2/settings/loginmgr.dat" /home/user1/torrents/rtorrent/link
 check "nor through a link in their downloads" no "$(opens user1 /home/user1/torrents/rtorrent/link)"
 check "a request without a user opens no profile" no "$(opens "" "$r/share/users/user1/settings/loginmgr.dat")"
+
+# box remove keeps the profiles while a process of the user is still in theirs. It swaps a folder for a link just before
+# root's first chown runs, once find has listed the files
+rm -rf "$r/share/users"
+mkdir -p "$r"/share/users/user1/settings /srv/system /opt/bin
+echo "root's" >/srv/system/file
+echo "rutorrent's" >"$r/share/users/user1/settings/file"
+chown -R user1:user1 "$r/share/users/user1"
+chown rutorrent: "$r/share/users/user1/settings/file"
+mkfifo -m 666 /opt/swap /opt/swapped
+# shellcheck disable=SC2016 # the user's sh expands it
+runuser -u user1 -- sh -c 'cd /srv/rutorrent/share/users/user1 && echo in >/opt/swapped && read -r _ </opt/swap && mv settings moved && ln -s /srv/system settings; echo done >/opt/swapped' &
+read -r _ </opt/swapped
+cat >/opt/bin/chown <<'CHOWN'
+#!/bin/bash
+if [[ $* == *user1:user1* ]] && mkdir /opt/once 2>/dev/null; then
+    echo go >/opt/swap
+    read -r _ </opt/swapped
+fi
+exec /usr/bin/chown "$@"
+CHOWN
+chmod 755 /opt/bin/chown
+# shellcheck disable=SC2034 # read by the function: on the disk of /srv, as on a server, where mv keeps the folders
+rutorrent_kept=/srv/kept
+# shellcheck disable=SC2329 # check_rc calls it
+keep() { (
+    export PATH=/opt/bin:$PATH RUTORRENT_PURGE=no
+    rutorrent_keep_profiles
+); }
+check_rc "the profiles are kept" 0 keep
+wait
+check "the swap took place" "/srv/system" "$(readlink /srv/kept/user1/settings)"
+check "a file of the system behind it stays root's" root "$(stat -c %U /srv/system/file)"
+check "the file ruTorrent wrote is the user's" user1 "$(stat -c %U /srv/kept/user1/moved/file)"
 
 exit "$fails"

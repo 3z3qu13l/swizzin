@@ -53,7 +53,7 @@ _install() {
         exit 1
     }
     # the kept data is already the master's, who could have put links in it: root never walks it
-    find /opt/bazarr.new -mindepth 1 -exec chown -h "${user}": {} +
+    find /opt/bazarr.new -mindepth 1 -execdir chown -h "${user}": {} +
     [[ -L /opt/bazarr ]] && rm -f /opt/bazarr
     mkdir -p /opt/bazarr
     # root's while its content changes: the master could put a link there, which mv would follow

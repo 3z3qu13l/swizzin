@@ -133,8 +133,9 @@ for dep in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
         print(dep)' "$dir/pyproject.toml" > "$build/requirements.txt"
     # cached M3U and EPG files: Django puts them next to its code
     ln -s /data/media "$dir/media"
-    # the link itself, never /data/media on the server
-    find "$dir" -exec chown -h "$user:" {} +
+    # the link itself, never /data/media on the server. -execdir: the running Dispatcharr could swap a folder that became
+    # its own for a link while root walks the rest
+    find "$dir" -execdir chown -h "$user:" {} +
     echo_progress_done
 
     echo_progress_start "Installing the Dispatcharr Python packages"
