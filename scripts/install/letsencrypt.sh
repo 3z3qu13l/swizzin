@@ -187,8 +187,11 @@ chmod 700 /etc/nginx/ssl
 
 if [[ $main == yes ]]; then
     # acme.sh --nginx finds the server block by its server_name: the main site gets the old one back if no certificate is installed
-    defaultconf_backup=$(mktemp)
-    cp /etc/nginx/sites-enabled/default "$defaultconf_backup"
+    # a short copy (full disk) put back would leave every app without its site
+    if ! defaultconf_backup=$(mktemp) || ! cp /etc/nginx/sites-enabled/default "$defaultconf_backup"; then
+        echo_error "Could not copy the main site's nginx config aside (full disk?): nothing is changed"
+        exit 1
+    fi
     trap 'cat "$defaultconf_backup" > /etc/nginx/sites-enabled/default; rm -f "$defaultconf_backup"; systemctl reload nginx >> "$log" 2>&1' EXIT
     sed -i "s/server_name .*;/server_name $hostname;/g" /etc/nginx/sites-enabled/default
 fi

@@ -228,7 +228,8 @@ function nginx_reload() {
 }
 
 # nginx_gzip_conf: writes /etc/nginx/conf.d/swizzin.gzip.conf so nginx also compresses scripts, styles and data,
-# not only HTML. Leaves an existing file, and an http block that already sets these directives, alone
+# not only HTML. Leaves an existing file, and an http block that already sets these directives, alone. Needs
+# sources/functions/nginx
 function nginx_gzip_conf() {
     local conf=/etc/nginx/conf.d/swizzin.gzip.conf
     [[ -f $conf ]] && return 0
@@ -238,17 +239,13 @@ function nginx_gzip_conf() {
         return 0
     fi
     mkdir -p /etc/nginx/conf.d
-    cat > "$conf" << 'GZIP'
+    nginx_app_conf "$conf" "compression" << 'GZIP'
 # swizzin: nginx.conf turns gzip on for HTML only
 gzip_vary on;
 gzip_comp_level 5;
 gzip_min_length 1024;
 gzip_types text/css text/plain text/xml application/javascript application/json application/xml image/svg+xml;
 GZIP
-    if ! nginx -t >> "$log" 2>&1; then
-        rm -f "$conf"
-        echo_warn "nginx rejected ${conf}, removed it"
-    fi
 }
 
 # f2b_jail_remove <jail file> [<filter file>]: deletes a fail2ban jail and its filter, then reloads fail2ban, which no
