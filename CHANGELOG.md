@@ -19,6 +19,7 @@
 - The passwords of Komga, Gotify, Ombi, jfa-go, Seerr, calibre-web's OPDS, Uptime Kuma's `/metrics` and FileBrowser Quantum's shares can no longer be tried without limit from the Internet. Most of these accounts have the master's password, which also opens SSH. Gotify, Ombi, jfa-go, Seerr and Uptime Kuma: 10 tries, then one every 6 seconds. Komga, calibre-web and the shares: 20 wrong passwords in 10 minutes ban the address from the web ports for 1 hour, never from SSH. A phone app or an OPDS reader that kept an old password can get your own address banned: correct it, then `fail2ban-client set swizzin-refused unbanip <address>`. Existing servers: `box update` for the ban, `box upgrade nginx` for the limits.
 
 ### Changed
+- Organizr's install no longer makes a fail2ban jail: it read a file Organizr no longer writes, so it never banned anyone. Only who gives the master's site password reaches Organizr, and wrong ones are banned there.
 - `box adduser` waits 15 seconds at its end, to check that the user's apps stay up.
 - New installs of FileBrowser Quantum leave `~/.cache` out of the index and the search; the folder can still be browsed. They also no longer show `~/.ssh` and `~/.gnupg`, which it cannot open. Existing servers: in `~/.config/filebrowserquantum/config.yaml`, add these lines under `name: Home`, `config:` lined up with `name:`, then `systemctl restart filebrowserquantum`:
   ```yaml
