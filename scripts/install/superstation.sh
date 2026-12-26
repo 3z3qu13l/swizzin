@@ -38,32 +38,8 @@ if ! superstation_set_password "$user" "$pass"; then
     exit 1
 fi
 
-cat > "$superstation_unit" <<- SERV
-	[Unit]
-	Description=Superstation IPTV, player, TV guide and recorder
-	After=network-online.target
-	Wants=network-online.target
-
-	[Service]
-	User=${user}
-	Group=${user}
-	WorkingDirectory=${superstation_dir}
-	Environment=NODE_ENV=production
-	Environment=DATA_DIR=${datadir}
-	Environment=HOST=${host}
-	Environment=PORT=${port}
-	Environment=TRUST_PROXY=${trust_proxy}
-	ExecStart=${superstation_node} server.js
-	Restart=on-failure
-	RestartSec=5
-	TimeoutStopSec=20
-	$(unit_sandbox "${datadir}")
-	$(unit_hide_keys "$user")
-
-	[Install]
-	WantedBy=multi-user.target
-SERV
-systemctl daemon-reload
+node_app_unit superstation "Superstation IPTV, player, TV guide and recorder" "$superstation_dir" "$datadir" server.js \
+    "DATA_DIR=${datadir}" "HOST=${host}" "PORT=${port}" "TRUST_PROXY=${trust_proxy}"
 echo_progress_done
 
 nginx_app_setup superstation Superstation

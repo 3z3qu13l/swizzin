@@ -29,31 +29,8 @@ fi
 
 uptimekuma_open_ping
 
-cat > "$uptimekuma_unit" <<- SERV
-	[Unit]
-	Description=Uptime Kuma, monitoring and alerting
-	After=network-online.target
-	Wants=network-online.target
-
-	[Service]
-	User=${user}
-	Group=${user}
-	WorkingDirectory=${uptimekuma_dir}
-	Environment=NODE_ENV=production
-	Environment=DATA_DIR=${datadir}/
-	Environment=UPTIME_KUMA_HOST=${host}
-	Environment=UPTIME_KUMA_PORT=${port}
-	ExecStart=${uptimekuma_node} server/server.js
-	Restart=on-failure
-	RestartSec=5
-	TimeoutStopSec=20
-	$(unit_sandbox "${datadir}")
-	$(unit_hide_keys "$user")
-
-	[Install]
-	WantedBy=multi-user.target
-SERV
-systemctl daemon-reload
+node_app_unit uptimekuma "Uptime Kuma, monitoring and alerting" "$uptimekuma_dir" "$datadir" server/server.js \
+    "DATA_DIR=${datadir}/" "UPTIME_KUMA_HOST=${host}" "UPTIME_KUMA_PORT=${port}"
 echo_progress_done
 
 nginx_app_setup uptimekuma "Uptime Kuma"
