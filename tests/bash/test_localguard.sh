@@ -95,4 +95,11 @@ unit_user[sonarr.service]=master1
 local_guard_update
 check "another app: only who answers is checked" "0 1" "$(grep -c "dport 8989" "$local_guard_file") $(grep -c "sport 8989.*accept" "$local_guard_file")"
 
+echo "proxy_pass http://127.0.0.1:31958;" >/etc/nginx/sites-enabled/books
+echo "proxy_pass http://127.0.0.1:31958;" >/etc/nginx/sites-enabled/listenarr
+unit_user[listenarr.service]=master1 unit_user[books.service]=master1 unit_user[books]=master1 unit_user[listenarr]=master1
+# shellcheck disable=SC2119 # its arguments are optional
+local_guard_update
+check "a site of the admin's own on the same port does not open it" 1 "$(grep -c "dport 31958 reject" "$local_guard_file")"
+
 exit "$fails"

@@ -15,6 +15,7 @@ if check_port_curl "$(listenarr_port)"; then
         echo_warn "Listenarr's login is off: turn it back on in its settings, or set \"AuthenticationRequired\": \"true\" in $(_listenarr_datadir)/config/config.json and restart it"
         BAD=true
     }
+    check_login_guard "Listenarr" "$(listenarr_port)" || BAD=true
 else
     BAD=true
 fi

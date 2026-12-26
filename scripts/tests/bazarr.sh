@@ -5,6 +5,7 @@
 
 check_service "bazarr" || BAD="true"
 check_port "bazarr" || BAD="true"
+check_login_guard "Bazarr" 6767 || BAD="true"
 # its own basic login: other local accounts must not get in without it. At its base_url: /bazarr/ behind nginx, and
 # still after box remove nginx
 #shellcheck source=sources/functions/bazarr

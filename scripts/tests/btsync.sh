@@ -12,6 +12,7 @@ listen=$(btsync_listen)
 check_port "${listen##*:}" || BAD=true
 # the server block, not the nginx lock: a server that had both keeps Resilio on its address until box upgrade nginx
 if [[ -f $btsync_nginx_conf ]]; then
+    check_login_guard "Resilio Sync" "${listen##*:}" || BAD=true
     echo_log_only "Checking if Resilio Sync is reachable via nginx"
     _curl_user_config "$(_get_master_username)" | curl -sSfk --connect-timeout 10 --max-time 30 -K - "https://127.0.0.1:${btsync_port}/gui/" -o /dev/null >> "$log" 2>&1 || {
         echo_warn "Querying https://127.0.0.1:${btsync_port}/gui/ failed"

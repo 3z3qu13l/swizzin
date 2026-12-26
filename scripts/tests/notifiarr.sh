@@ -11,6 +11,7 @@ curl -sSf --connect-timeout 10 --max-time 30 "http://127.0.0.1:$(notifiarr_port)
     echo_warn "Querying http://127.0.0.1:$(notifiarr_port)/notifiarr/ failed"
     BAD=true
 }
+check_login_guard "Notifiarr" "$(notifiarr_port)" || BAD=true
 check_nginx "notifiarr/" || BAD=true
 
 evaluate_bad "notifiarr"
