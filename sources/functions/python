@@ -54,6 +54,10 @@ function python3_app_packages() {
     case $app in
         bazarr) python3_venv_run "$app" pip install -r "$dir/requirements.txt" ;;
         calibreweb)
+            # calibre-web's own update puts this file back. LDAP needs headers to build. Google Drive: PyDrive2 wants
+            # cryptography below 44, calibre-web 50 and up. pip then picks an old pyOpenSSL that fails on that cryptography,
+            # and calibre-web crashes at start (#351). Without them, calibre-web turns both off
+            _rewrite_file "$(stat -c %U "$dir")" "$dir/optional-requirements.txt" sed -E '/ldap|^PyDrive2/Id'
             # held to requirements.txt: the optional ones moved certifi out of its range, which box update then reinstalled
             python3_venv_run "$app" pip install -r "$dir/requirements.txt" &&
                 python3_venv_run "$app" pip install -r "$dir/optional-requirements.txt" -c "$dir/requirements.txt"

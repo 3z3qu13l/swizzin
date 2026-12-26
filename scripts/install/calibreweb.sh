@@ -108,11 +108,6 @@ function _install_calibreweb() {
     python3_venv "$clbWebUser" calibreweb
 
     echo_progress_start "Installing python dependencies"
-    #fuck ldap. all my homies hate ldap
-    sed '/ldap/Id' -i "$calibrewebdir/optional-requirements.txt"
-    # Google Drive: PyDrive2 wants cryptography below 44, calibre-web 50 and up. pip then picks an old pyOpenSSL that
-    # fails on that cryptography, and calibre-web crashes at start (#351). Without it, calibre-web turns Google Drive off
-    sed '/^PyDrive2/Id' -i "$calibrewebdir/optional-requirements.txt"
     python3_app_packages calibreweb || _calibreweb_failed "calibreweb's python dependencies failed to install, see $log"
     echo_progress_done
 }
