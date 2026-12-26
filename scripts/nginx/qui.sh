@@ -8,6 +8,23 @@
 . /etc/swizzin/sources/functions/nginx
 mapfile -t users < <(_get_user_list)
 
+for user in "${users[@]}"; do
+    port=$(_user_conf_port "$user" "/home/${user}/.config/qui/config.toml" port) || {
+        echo_warn "No valid qui port in /home/${user}/.config/qui/config.toml, qui skipped for ${user}"
+        continue
+    }
+    cat > "$(_user_nginx_conf "$user" qui)" << quiUC
+upstream ${user}.qui {
+  server 127.0.0.1:${port};
+}
+quiUC
+
+    # change listening addr to 127.0.0.1
+    nginx_rewrite_restart "qui@${user}" "$user" "/home/${user}/.config/qui/config.toml" "Could not move qui of ${user} to 127.0.0.1, it may still answer on its own port" \
+        sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g'
+
+done
+
 {
     nginx_bare_redirect qui
     cat << 'qui'
@@ -26,20 +43,3 @@ location /qui/ {
 }
 qui
 } | nginx_app_conf /etc/nginx/apps/qui.conf "qui" || exit 1
-
-for user in "${users[@]}"; do
-    port=$(_user_conf_port "$user" "/home/${user}/.config/qui/config.toml" port) || {
-        echo_warn "No valid qui port in /home/${user}/.config/qui/config.toml, qui skipped for ${user}"
-        continue
-    }
-    cat > "$(_user_nginx_conf "$user" qui)" << quiUC
-upstream ${user}.qui {
-  server 127.0.0.1:${port};
-}
-quiUC
-
-    # change listening addr to 127.0.0.1
-    nginx_rewrite_restart "qui@${user}" "$user" "/home/${user}/.config/qui/config.toml" "Could not move qui of ${user} to 127.0.0.1, it may still answer on its own port" \
-        sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g'
-
-done

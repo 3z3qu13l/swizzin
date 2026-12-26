@@ -11,6 +11,11 @@
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
+conf=/opt/sickgear/config.ini
+edit=(sed -e "s/web_root.*/web_root = \/sickgear/g" -e "s/web_host.*/web_host = 127.0.0.1/g")
+# it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
+nginx_rewrite_stopped sickgear "$user" "$conf" "Could not set SickGear's address and base URL" "${edit[@]}"
+
 nginx_app_conf /etc/nginx/apps/sickgear.conf "SickGear" << SGC || exit 1
 $(nginx_bare_redirect sickgear)
 
@@ -22,7 +27,3 @@ location /sickgear {
     proxy_set_header Authorization "";
 }
 SGC
-conf=/opt/sickgear/config.ini
-edit=(sed -e "s/web_root.*/web_root = \/sickgear/g" -e "s/web_host.*/web_host = 127.0.0.1/g")
-# it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
-nginx_rewrite_stopped sickgear "$user" "$conf" "Could not set SickGear's address and base URL" "${edit[@]}"

@@ -18,6 +18,10 @@ if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
     exit 1
 fi
 
+# installed before nginx: it listened on every address
+nginx_rewrite_stopped uptimekuma root "$uptimekuma_unit" "Could not move Uptime Kuma to 127.0.0.1" \
+    sed 's/^Environment=UPTIME_KUMA_HOST=0\.0\.0\.0$/Environment=UPTIME_KUMA_HOST=127.0.0.1/'
+
 # no basic auth: Uptime Kuma has its own login, and its status pages, badges and push URLs are public
 nginx_app_conf "$uptimekuma_nginx_conf" "Uptime Kuma" << NGINX || exit 1
 server {
@@ -37,6 +41,3 @@ ${head}
   }
 }
 NGINX
-# installed before nginx: it listened on every address
-nginx_rewrite_stopped uptimekuma root "$uptimekuma_unit" "Could not move Uptime Kuma to 127.0.0.1" \
-    sed 's/^Environment=UPTIME_KUMA_HOST=0\.0\.0\.0$/Environment=UPTIME_KUMA_HOST=127.0.0.1/'

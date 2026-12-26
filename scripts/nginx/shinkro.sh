@@ -13,6 +13,10 @@ port=$(_user_conf_port "$user" "$conf" Port) || {
     echo_error "No valid shinkro port in ${conf}"
     exit 1
 }
+# change listening addr to 127.0.0.1
+nginx_rewrite_restart "shinkro@${user}" "$user" "$conf" "Could not move shinkro to 127.0.0.1, it may still answer on its own port" \
+    sed 's|Host = "0.0.0.0"|Host = "127.0.0.1"|g'
+
 nginx_app_conf /etc/nginx/apps/shinkro.conf "shinkro" << SHINKRO || exit 1
 location /shinkro/ {
     proxy_pass              http://127.0.0.1:${port};
@@ -28,7 +32,3 @@ location /shinkro/ {
     proxy_set_header Authorization "";
 }
 SHINKRO
-
-# change listening addr to 127.0.0.1
-nginx_rewrite_restart "shinkro@${user}" "$user" "$conf" "Could not move shinkro to 127.0.0.1, it may still answer on its own port" \
-    sed 's|Host = "0.0.0.0"|Host = "127.0.0.1"|g'

@@ -1,6 +1,9 @@
 #!/bin/bash
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
+nginx_rewrite_stopped calibreweb root /etc/systemd/system/calibreweb.service "Could not move calibre-web to 127.0.0.1" \
+    sed '/ExecStart=/ {/ -i 127\.0\.0\.1$/! s/$/ -i 127.0.0.1/}'
+
 nginx_app_conf /etc/nginx/apps/calibreweb.conf "calibre-web" << EOF || exit 1
 location /calibreweb {
         proxy_pass              http://127.0.0.1:8083;
@@ -15,6 +18,3 @@ location /calibreweb {
         proxy_busy_buffers_size 1024k;
 }
 EOF
-
-nginx_rewrite_stopped calibreweb root /etc/systemd/system/calibreweb.service "Could not move calibre-web to 127.0.0.1" \
-    sed '/ExecStart=/ {/ -i 127\.0\.0\.1$/! s/$/ -i 127.0.0.1/}'

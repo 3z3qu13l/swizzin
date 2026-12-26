@@ -12,6 +12,11 @@
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
 
+conf=/home/${user}/.config/sabnzbd/sabnzbd.ini
+edit=(sed -e "s|^host = .*|host = 127.0.0.1|g" -e 's/^\s*url_base\s*=\s*""\s*$/url_base = "\/sabnzbd"/')
+# it writes its config when it stops: stopped only when there is something to change
+nginx_rewrite_stopped sabnzbd "$user" "$conf" "Could not set SABnzbd's address and base URL" "${edit[@]}"
+
 nginx_app_conf /etc/nginx/apps/sabnzbd.conf "SABnzbd" << SAB || exit 1
 $(nginx_bare_redirect sabnzbd)
 
@@ -23,8 +28,3 @@ location /sabnzbd {
   proxy_set_header Authorization "";
 }
 SAB
-
-conf=/home/${user}/.config/sabnzbd/sabnzbd.ini
-edit=(sed -e "s|^host = .*|host = 127.0.0.1|g" -e 's/^\s*url_base\s*=\s*""\s*$/url_base = "\/sabnzbd"/')
-# it writes its config when it stops: stopped only when there is something to change
-nginx_rewrite_stopped sabnzbd "$user" "$conf" "Could not set SABnzbd's address and base URL" "${edit[@]}"

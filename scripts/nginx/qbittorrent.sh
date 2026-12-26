@@ -10,6 +10,24 @@ mapfile -t users < <(_get_user_list)
 
 _download_listing_conf qbtindex qbittorrent.downloads torrents/qbittorrent
 
+for user in "${users[@]}"; do
+    port=$(qbittorrent_webui_setting "$user" Port)
+    # the user can edit their config: only a port number goes into nginx
+    if ! _valid_port "$port"; then
+        echo_warn "qBittorrent of ${user} has no valid WebUI port, it is not added to nginx"
+        continue
+    fi
+    cat > "$(_user_nginx_conf "$user" qbittorrent)" << QBTUC
+upstream ${user}.qbittorrent {
+  server 127.0.0.1:${port};
+}
+QBTUC
+    if [[ $(qbittorrent_webui_setting "$user" Address) == "*" ]]; then
+        nginx_rewrite_stopped "qbittorrent@${user}" "$user" "/home/${user}/.config/qBittorrent/qBittorrent.conf" "Could not move qBittorrent of ${user} to 127.0.0.1, it may still answer on its own port" \
+            sed -e 's|WebUI\\Address=.*|WebUI\\Address=127.0.0.1|g' -e '/^\[WebUI\]/,/^\[/ s|^Address=.*|Address=127.0.0.1|'
+    fi
+done
+
 nginx_app_conf /etc/nginx/apps/qbittorrent.conf "qBittorrent" << 'QBTN' || exit 1
 location /qbt {
     return 301 /qbittorrent/;
@@ -29,21 +47,3 @@ location /qbittorrent/ {
     proxy_cookie_path / "/qbittorrent/; Secure";
 }
 QBTN
-
-for user in "${users[@]}"; do
-    port=$(qbittorrent_webui_setting "$user" Port)
-    # the user can edit their config: only a port number goes into nginx
-    if ! _valid_port "$port"; then
-        echo_warn "qBittorrent of ${user} has no valid WebUI port, it is not added to nginx"
-        continue
-    fi
-    cat > "$(_user_nginx_conf "$user" qbittorrent)" << QBTUC
-upstream ${user}.qbittorrent {
-  server 127.0.0.1:${port};
-}
-QBTUC
-    if [[ $(qbittorrent_webui_setting "$user" Address) == "*" ]]; then
-        nginx_rewrite_stopped "qbittorrent@${user}" "$user" "/home/${user}/.config/qBittorrent/qBittorrent.conf" "Could not move qBittorrent of ${user} to 127.0.0.1, it may still answer on its own port" \
-            sed -e 's|WebUI\\Address=.*|WebUI\\Address=127.0.0.1|g' -e '/^\[WebUI\]/,/^\[/ s|^Address=.*|Address=127.0.0.1|'
-    fi
-done

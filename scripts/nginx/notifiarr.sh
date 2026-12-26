@@ -16,6 +16,9 @@ if [[ -z $port ]]; then
     exit 1
 fi
 
+nginx_rewrite_stopped notifiarr root "$notifiarr_unit" "Could not move Notifiarr to 127.0.0.1" \
+    sed 's/^Environment=DN_BIND_ADDR=[^:]*:/Environment=DN_BIND_ADDR=127.0.0.1:/'
+
 # the site password stays: should its config lose the API key, Notifiarr's UI lets anyone set theirs or shut it down
 nginx_app_conf /etc/nginx/apps/notifiarr.conf "Notifiarr" << NGX || exit 1
 location /notifiarr/ {
@@ -32,6 +35,3 @@ location /notifiarr/ {
     proxy_set_header Authorization "";
 }
 NGX
-
-nginx_rewrite_stopped notifiarr root "$notifiarr_unit" "Could not move Notifiarr to 127.0.0.1" \
-    sed 's/^Environment=DN_BIND_ADDR=[^:]*:/Environment=DN_BIND_ADDR=127.0.0.1:/'

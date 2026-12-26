@@ -11,6 +11,14 @@
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 MASTER=$(_get_master_username)
+# back on 127.0.0.1 after box remove nginx opened it
+#shellcheck source=sources/functions/syncthing
+. /etc/swizzin/sources/functions/syncthing
+syncthing_gui_address "$MASTER" 0.0.0.0 127.0.0.1
+if [[ $? == 1 ]]; then
+    echo_warn "Syncthing's web page still listens on every address (see $log): set its GUI listen address to 127.0.0.1:8384"
+fi
+
 # The login nginx asks goes on to Syncthing, whose own login (the master's) takes it: one prompt
 nginx_app_conf /etc/nginx/apps/syncthing.conf "Syncthing" << SYNC || exit 1
 location /syncthing/ {
@@ -23,11 +31,3 @@ location /syncthing/ {
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${MASTER};
 }
 SYNC
-
-# back on 127.0.0.1 after box remove nginx opened it
-#shellcheck source=sources/functions/syncthing
-. /etc/swizzin/sources/functions/syncthing
-syncthing_gui_address "$MASTER" 0.0.0.0 127.0.0.1
-if [[ $? == 1 ]]; then
-    echo_warn "Syncthing's web page still listens on every address (see $log): set its GUI listen address to 127.0.0.1:8384"
-fi

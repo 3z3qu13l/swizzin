@@ -19,6 +19,10 @@ if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
 fi
 
 master=$(_get_master_username)
+# installed before nginx: it listened on every address
+nginx_rewrite_stopped listenarr root "$listenarr_unit" "Could not move Listenarr to 127.0.0.1" \
+    sed 's|^Environment=ASPNETCORE_URLS=http://0\.0\.0\.0:|Environment=ASPNETCORE_URLS=http://127.0.0.1:|'
+
 # The site password in front, Listenarr's own login behind it: Listenarr turns its login off when its config.json
 # is missing or damaged, and from its settings. Its login is a cookie: nginx keeps the site password, which the
 # browser sends on every path, from it, API included. The API takes Listenarr's API key instead of the site password, except
@@ -56,6 +60,3 @@ ${head}
   }
 }
 NGINX
-# installed before nginx: it listened on every address
-nginx_rewrite_stopped listenarr root "$listenarr_unit" "Could not move Listenarr to 127.0.0.1" \
-    sed 's|^Environment=ASPNETCORE_URLS=http://0\.0\.0\.0:|Environment=ASPNETCORE_URLS=http://127.0.0.1:|'

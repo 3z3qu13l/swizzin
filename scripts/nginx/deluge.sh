@@ -20,22 +20,6 @@ fi
 
 _download_listing_conf dindex deluge.downloads torrents/deluge
 
-{
-    nginx_bare_redirect deluge
-    cat << 'DRP'
-
-location /deluge/ {
-  include /etc/nginx/snippets/proxy.conf;
-  auth_basic "What's the password?";
-  auth_basic_user_file /etc/htpasswd;
-  proxy_set_header Authorization "";
-  proxy_set_header X-Deluge-Base "/deluge/";
-  rewrite ^/deluge/(.*) /$1 break;
-  proxy_pass http://$remote_user.deluge;
-}
-DRP
-} | nginx_app_conf /etc/nginx/apps/deluge.conf Deluge || exit 1
-
 for u in "${users[@]}"; do
     [[ -f /home/$u/.config/deluge/web.conf ]] || continue
 
@@ -62,3 +46,19 @@ upstream $u.deluge {
 DUPS
 
 done
+
+{
+    nginx_bare_redirect deluge
+    cat << 'DRP'
+
+location /deluge/ {
+  include /etc/nginx/snippets/proxy.conf;
+  auth_basic "What's the password?";
+  auth_basic_user_file /etc/htpasswd;
+  proxy_set_header Authorization "";
+  proxy_set_header X-Deluge-Base "/deluge/";
+  rewrite ^/deluge/(.*) /$1 break;
+  proxy_pass http://$remote_user.deluge;
+}
+DRP
+} | nginx_app_conf /etc/nginx/apps/deluge.conf Deluge || exit 1
