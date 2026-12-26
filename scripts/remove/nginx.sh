@@ -75,15 +75,26 @@ systemctl daemon-reload
 # rm would empty the profiles through the mount
 if rutorrent_profiles_unmount; then
     # the users' settings and share links stay unless the master asks; RUTORRENT_PURGE=yes answers without a question
-    [[ -f /install/.rutorrent.lock ]] && rutorrent_keep_profiles
-    unmounted=1
+    if [[ ! -f /install/.rutorrent.lock ]] || rutorrent_keep_profiles; then
+        rutorrent_gone=1
+    else
+        echo_warn "Could not move the users' ruTorrent settings to ${rutorrent_kept} (full disk? see $log): they stay in /srv/rutorrent/share/users"
+    fi
+else
+    echo_warn "/srv/rutorrent/share/users is still mounted, /srv/rutorrent was kept"
 fi
-rutorrent_remove_account
+if [[ -n $rutorrent_gone ]]; then
+    rutorrent_remove_account
+else
+    # a later box install nginx serves /srv as plain files: closed until ruTorrent is installed again, which opens it.
+    # Its account stays, as it owns files there
+    chmod 700 /srv/rutorrent
+fi
 rtorrent_socket_acl_sync
 rm_if_exists "/install/.rutorrent.nosymfollow.failed"
 rm -f /install/.rutorrent.nginx-php.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign
 [[ -f /install/.rutorrent.lock ]] && echo_warn "ruTorrent needs nginx and was removed with it: run box install rutorrent after box install nginx to get it back"
-if [[ -n $unmounted ]]; then rm_if_exists "/srv/rutorrent"; else echo_warn "/srv/rutorrent/share/users is still mounted, /srv/rutorrent was kept"; fi
+if [[ -n $rutorrent_gone ]]; then rm_if_exists "/srv/rutorrent"; fi
 rm_if_exists "/install/.rutorrent.lock"
 
 # share.php is ruTorrent's

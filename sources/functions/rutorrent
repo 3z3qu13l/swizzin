@@ -18,6 +18,8 @@ function rutorrent_install() {
     apt_install sox p7zip-full zip unzip php-bcmath php-sqlite3
 
     mkdir -p /srv
+    # closed by a box remove nginx that could not move the users' settings out of it
+    [[ -d /srv/rutorrent ]] && chmod 755 /srv/rutorrent
     if [[ ! -d /srv/rutorrent ]]; then
         echo_progress_start "Cloning ruTorrent"
         # the release upgrade/rutorrent.sh reads, never a beta, rc or alpha tag
@@ -453,7 +455,8 @@ function _rutorrent_nosymfollow_on() {
 # rutorrent_keep_profiles: asks whether box remove deletes the users' ruTorrent settings and share links (RUTORRENT_PURGE).
 # Kept, share/users moves to $rutorrent_kept and the share key stays, so the next install opens the old links again.
 # What the rutorrent account owned there becomes the profile's user's (root's when that user is gone), without its
-# entries, as that account and its uid go. Call it with share/users unmounted, before rutorrent_remove_account
+# entries, as that account and its uid go. Call it with share/users unmounted, before rutorrent_remove_account. Fails,
+# share/users left where it is, when it cannot be moved: the caller must not delete /srv/rutorrent then
 function rutorrent_keep_profiles() {
     local d=/srv/rutorrent/share/users p u
     if ask_purge rutorrent "Delete the users' ruTorrent settings and share links in ${d}?"; then
@@ -463,8 +466,9 @@ function rutorrent_keep_profiles() {
     fi
     [[ -d $d && ! -L $d ]] || return 0
     rm -rf "$rutorrent_kept"
-    if ! mv "$d" "$rutorrent_kept"; then
-        echo_warn "Could not keep the users' ruTorrent settings (see $log)"
+    if ! mv "$d" "$rutorrent_kept" 2>> "$log"; then
+        # to another disk, mv copies: the original is whole until all of it is
+        rm -rf "$rutorrent_kept"
         return 1
     fi
     chown root:root "$rutorrent_kept"
