@@ -9,8 +9,8 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 _install() {
 
@@ -25,23 +25,10 @@ _install() {
         apt_install libxml2-dev libxslt1-dev unrar-free ffmpeg
     fi
 
-    echo_progress_start "Downloading bazarr source"
     archive=$(mktemp) || exit 1
     tmp_cleanup_add "$archive"
-    tag=$(github_latest_version morpheus65535/bazarr) || {
-        echo_error "Could not find the latest Bazarr release"
-        exit 1
-    }
-    url="https://github.com/morpheus65535/bazarr/releases/download/${tag}/bazarr.zip"
-    wget --timeout=30 --tries=3 "$url" -O "$archive" >> "$log" 2>&1 || {
-        echo_error "Failed to download"
-        exit 1
-    }
-    release_digest_ok "$archive" "$url" || {
-        echo_error "The Bazarr download did not pass its sha256 check, see $log"
-        exit 1
-    }
-    echo_progress_done "Souce downloaded"
+    tag=$(github_latest_or_exit Bazarr morpheus65535/bazarr) || exit 1
+    release_fetch "Bazarr ${tag}" "https://github.com/morpheus65535/bazarr/releases/download/${tag}/bazarr.zip" "$archive" digest
 
     echo_progress_start "Extracting zip"
     # next to it first: the data box remove kept in /opt/bazarr/data never moves, whatever stops this
@@ -78,21 +65,20 @@ _install() {
     echo_progress_done "Dependencies installed"
 }
 
-# _arr_section <app> <section>: appends that section of Bazarr's config.ini (sonarr or radarr), with the app's local
-# port, URL base and API key read as the master (servarr_api). Fails with a warning when they cannot be read
+# _arr_section <app>: prints the section of Bazarr's config.ini for sonarr or radarr, with the app's local port, URL base
+# and API key read as the master (servarr_api). Fails with a warning when they cannot be read
 _arr_section() {
     local api url port base
     if ! api=$(servarr_api "$1"); then
-        echo_warn "${1^} configuration was not found, configure api key, port and url base manually in bazarr"
+        echo_warn "${1^} configuration was not found, configure api key, port and url base manually in bazarr" >&2
         return 1
     fi
     url=${api% *}
     url=${url#http://127.0.0.1:}
     port=${url%%/*}
     base=${url#"$port"}
-    _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << ARRC
-
-[$2]
+    cat << ARRC
+[$1]
 apikey = ${api#* }
 full_update = Daily
 ip = 127.0.0.1
@@ -121,75 +107,49 @@ _config() {
         unset password
         return
     fi
-    # one left by an install stopped before Bazarr's first start: the sections below are appended
-    _as_user "$user" rm -f /opt/bazarr/data/config/config.ini
     #shellcheck source=sources/functions/servarr
     . /etc/swizzin/sources/functions/servarr
-    sonarr_config=false
-    radarr_config=false
-    if [[ -f /install/.sonarr.lock ]]; then
-        echo_progress_start "Configuring bazarr to work with sonarr"
-        _arr_section sonarr sonarr && sonarr_config=true
-        echo_progress_done
-    fi
-
-    if [[ -f /install/.radarr.lock ]]; then
-        echo_progress_start "Configuring bazarr to work with radarr"
-        _arr_section radarr radarr && radarr_config=true
-        echo_progress_done
-    fi
-
     # its own login too, the one nginx passes on: other local accounts reach its port without going through nginx
     password=$(_get_user_password "$user")
-    if [[ -n $password ]]; then
-        # quoted: Bazarr reads each value as a Python literal when it turns the ini into its config.yaml
-        _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << BAZA
-[auth]
+    if [[ -z $password ]]; then
+        echo "Bazarr: no password found for ${user}" >> "$log"
+        install_no_login bazarr Bazarr bazarr
+    fi
+    echo_progress_start "Configuring Bazarr"
+    # quoted: Bazarr reads each value as a Python literal when it turns the ini into its config.yaml
+    # no Google Analytics events (each subtitle download, versions)
+    ini="[auth]
 type = 'basic'
 username = '${user}'
 password = '$(_bazarr_md5 "$password")'
 
-BAZA
-    else
-        echo "Bazarr: no password found for ${user}" >> "$log"
-        install_no_login bazarr Bazarr bazarr
-    fi
-    unset password
-
-    # no Google Analytics events (each subtitle download, versions)
-    _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << BAZN
 [analytics]
 enabled = False
 
-BAZN
-
-    _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null << BAZC
 [general]
 ip = 0.0.0.0
 base_url = /
-BAZC
-
-    if [[ -f /install/.sonarr.lock ]] && [[ "${sonarr_config}" == "true" ]]; then
-        echo "use_sonarr = True" | _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null
-    else
-        echo "use_sonarr = False" | _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null
-    fi
-
-    if [[ -f /install/.radarr.lock ]] && [[ "${radarr_config}" == "true" ]]; then
-        echo "use_radarr = True" | _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null
-    else
-        echo "use_radarr = False" | _as_user "$user" tee -a /opt/bazarr/data/config/config.ini > /dev/null
-
-    fi
+"
+    unset password
+    sections=
+    for app in sonarr radarr; do
+        if [[ -f /install/.${app}.lock ]] && section=$(_arr_section "$app"); then
+            ini+="use_${app} = True"$'\n'
+            sections+=$'\n'"${section}"$'\n'
+        else
+            ini+="use_${app} = False"$'\n'
+        fi
+    done
+    _write_user_file "$user" /opt/bazarr/data/config/config.ini <<< "${ini}${sections}" || {
+        echo_error "Could not write Bazarr's config.ini as ${user}"
+        exit 1
+    }
+    echo_progress_done
 }
 
 _nginx() {
 
-    if [[ -f /install/.nginx.lock ]]; then
-        echo_progress_start "Configuring nginx"
-        bash /etc/swizzin/scripts/nginx/bazarr.sh || exit 1
-        systemctl reload nginx
-        echo_progress_done "nginx configured"
+    if nginx_app_setup bazarr Bazarr; then
         echo_warn "If the bazarr wizard comes up, ensure that baseurl is set to: /bazarr/"
     else
         echo_warn_open Bazarr "http://<your server>:6767"
