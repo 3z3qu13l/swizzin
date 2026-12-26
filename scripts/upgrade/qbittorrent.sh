@@ -18,6 +18,7 @@ fi
 . /etc/swizzin/sources/functions/fpm
 
 mapfile -t users < <(_get_user_list)
+mapfile -t running < <(units_running "${users[@]/#/qbittorrent@}")
 
 whiptail_qbittorrent
 
@@ -61,8 +62,7 @@ installed=$(qbittorrent-nox --version 2> /dev/null | grep -oP '\d+\.\d+\.\d+')
 for user in "${users[@]}"; do
     if [[ -n $installed ]] && dpkg --compare-versions "$installed" lt 5.3; then
         qbittorrent_webui_before_53 "$user"
-    else
-        systemctl try-restart "qbittorrent@${user}"
     fi
 done
+restart_checked qBittorrent "${running[@]}" || exit 1
 echo_success "qBittorrent upgraded"

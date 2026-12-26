@@ -76,6 +76,8 @@ function kavita_download_latest() {
     fi
     echo_progress_done
 
+    # a lost SSH session or a Ctrl-C would leave it stopped, between two versions
+    trap '' INT HUP TERM
     # stopped only now, so a failed download leaves it running
     systemctl -q is-active kavita && active=1 && systemctl stop kavita
     # the new version migrates the database on its first start: the old version's copy stays next to it
@@ -130,6 +132,7 @@ function kavita_download_latest() {
         fi
     fi
     rm -rf "$tmp"
+    trap - INT HUP TERM
     return 0
 }
 

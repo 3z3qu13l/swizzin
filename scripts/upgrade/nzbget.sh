@@ -32,7 +32,8 @@ if ! (cd / && runuser -u "$master" -- sh "$nzbget_installer" --destdir "/home/$m
     echo_warn "The nzbget installer failed, see $log"
     failed=1
 fi
-systemctl try-restart "nzbget@${master}" >> "$log" 2>&1
+mapfile -t running < <(units_running "nzbget@${master}")
+restart_checked NZBGet "${running[@]}" || failed=1
 
 echo_progress_start "Cleaning up"
 rm -rf "$nzbget_dir"

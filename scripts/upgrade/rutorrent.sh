@@ -96,7 +96,9 @@ elif dpkg --compare-versions "${latest#v}" le "${current#v}"; then
 elif current_major=${current#v} latest_major=${latest#v} && [[ ${current_major%%.*} != "${latest_major%%.*}" ]]; then
     echo_warn "ruTorrent ${latest} is a new major version: its plugins may not work with ${current}'s. Reinstall ruTorrent to get it"
 else
-    _rutorrent_upgrade_to "$latest" || rc=1
+    # an rTorrent stopped or broken before is not this upgrade's failure
+    bash /etc/swizzin/scripts/tests/rutorrent.sh >> "$log" 2>&1 && worked=1
+    if _rutorrent_upgrade_to "$latest"; then upgraded=1; else rc=1; fi
 fi
 
 bash /etc/swizzin/scripts/nginx/rutorrent.sh
@@ -105,5 +107,9 @@ systemctl reload nginx
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
 reload_php_opcache >> "$log" 2>&1
+if [[ -n $upgraded && -n $worked ]] && ! bash /etc/swizzin/scripts/tests/rutorrent.sh; then
+    echo_error "ruTorrent was upgraded to ${latest}, but its test fails (above)"
+    rc=1
+fi
 ((rc == 0)) && echo_success "ruTorrent and its nginx config are up to date"
 exit "$rc"

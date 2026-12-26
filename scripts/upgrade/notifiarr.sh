@@ -11,6 +11,6 @@ if [[ ! -f /install/.notifiarr.lock ]]; then
     exit 1
 fi
 
-release_up_to_date Notifiarr Notifiarr/notifiarr "$(cat "${notifiarr_bin%/*}/VERSION" 2> /dev/null)" && exit 0
+release_up_to_date Notifiarr Notifiarr/notifiarr "$(cat "${notifiarr_bin%/*}/VERSION" 2> /dev/null)" "${notifiarr_bin%/*}" && exit 0
 notifiarr_download_latest
 echo_success "Notifiarr upgraded"

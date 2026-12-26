@@ -11,6 +11,6 @@ if [[ ! -f /install/.superstation.lock ]]; then
     exit 1
 fi
 
-release_up_to_date Superstation austin-72/superstation-iptv "$(cat "$superstation_dir/.swizzin-version" 2> /dev/null)" && exit 0
+release_up_to_date Superstation austin-72/superstation-iptv "$(cat "$superstation_dir/.swizzin-version" 2> /dev/null)" "$superstation_dir" && exit 0
 superstation_download_latest
 echo_success "Superstation upgraded"

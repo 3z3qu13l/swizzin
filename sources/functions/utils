@@ -370,7 +370,14 @@ function release_swap() {
     shift 8
     # a socket unit stops and starts its service, whose journal says why it failed
     local journal=${unit%.socket}
-    systemctl -q is-active "$unit" && active=1 && systemctl stop "$unit"
+    # a lost SSH session or a Ctrl-C would leave the app stopped, between two versions
+    trap '' INT HUP TERM
+    # stopped by a swap that was killed: started again, and checked, as if it ran
+    if systemctl -q is-active "$unit" || [[ $(swizdb get "release-swap/$unit" 2> /dev/null) == stopped ]]; then
+        active=1
+        swizdb set "release-swap/$unit" stopped
+        systemctl stop "$unit"
+    fi
     # the new version migrates the data on its first start: the last version's copy stays next to it
     if [[ -f $datadir/$1 ]]; then
         backup="${old_version:-old}.bak"
@@ -383,25 +390,31 @@ function release_swap() {
         if [[ -n $failed ]]; then
             rm -rf "${dir}.new"
             [[ -n $active ]] && systemctl start "$unit"
+            swizdb clear "release-swap/$unit" > /dev/null 2>&1
             echo_error "Could not back up the ${name} data, nothing changed"
             exit 1
         fi
     fi
+    # the current build, when a swap was killed between its two moves
+    [[ ! -d $dir && -d ${dir}.old ]] && mv "${dir}.old" "$dir"
     rm -rf "${dir}.old"
     if [[ -d $dir ]] && ! mv "$dir" "${dir}.old"; then
         rm -rf "${dir}.new"
         [[ -n $active ]] && systemctl start "$unit"
+        swizdb clear "release-swap/$unit" > /dev/null 2>&1
         echo_error "Could not move the current ${name} aside"
         exit 1
     fi
     if ! mv "${dir}.new" "$dir"; then
         [[ -d ${dir}.old ]] && mv "${dir}.old" "$dir" && [[ -n $active ]] && systemctl start "$unit"
+        swizdb clear "release-swap/$unit" > /dev/null 2>&1
         echo_error "Could not install ${name} in ${dir}"
         exit 1
     fi
     if [[ -n $active ]]; then
         systemctl reset-failed "$unit" 2> /dev/null
         systemctl start "$unit"
+        swizdb clear "release-swap/$unit" > /dev/null 2>&1
         if ! "$answers"; then
             # without a copy of the data the old version would open data the new one may have migrated
             if [[ ! -d ${dir}.old || -z $backup ]]; then
@@ -438,6 +451,42 @@ function release_swap() {
         fi
     fi
     rm -rf "${dir}.old"
+    trap - INT HUP TERM
+}
+
+# units_running <unit>...: prints those that run, one per line
+function units_running() {
+    local unit
+    for unit in "$@"; do
+        systemctl -q is-active "$unit" && echo "$unit"
+    done
+    return 0
+}
+
+# units_stay_up <unit>...: called right after they were started, prints those that do not stay up: stopped, or restarted
+# by systemd, 15 seconds later (a unit that crashes at once waits up to 10 seconds between two tries)
+function units_stay_up() {
+    local unit
+    (($#)) || return 0
+    sleep 15
+    for unit in "$@"; do
+        [[ $(systemctl show -p ActiveState --value "$unit") == active && $(systemctl show -p NRestarts --value "$unit") == 0 ]] || echo "$unit"
+    done
+}
+
+# restart_checked <app> <unit>...: restarts the units after an upgrade of <app> and fails, naming them, when some do not
+# stay up. The caller gives those that ran before (units_running): one the admin stopped stays stopped
+function restart_checked() {
+    local app=$1 down
+    shift
+    (($#)) || return 0
+    systemctl reset-failed "$@" 2> /dev/null
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    systemctl restart "$@" >> "$log" 2>&1
+    mapfile -t down < <(units_stay_up "$@")
+    ((${#down[@]})) || return 0
+    echo_error "${app} was upgraded, but does not stay up: ${down[*]} (journalctl -u ${down[0]})"
+    return 1
 }
 
 # rm_as_user <user> <path>...: deletes the paths (rm -rf) as that user, so a link they planted is never followed as
@@ -512,6 +561,7 @@ function remove_unit() {
         systemctl reset-failed "$unit" >> "$log" 2>&1
         rm -f /etc/systemd/system/"$unit".service /etc/systemd/system/"$unit".service.d/swizzin-nnp.conf
         firststart_drop "$unit"
+        swizdb clear "release-swap/$unit" > /dev/null 2>&1
     done
     systemctl daemon-reload
 }
@@ -538,9 +588,11 @@ function disable_rival_apps() {
 }
 
 # upgrade_peruser_app <app> <owner/repo>: unless /install/.<app>.tag (written by <app>_download_latest) already holds the repo's
-# latest release tag, downloads that release with <app>_download_latest (sources/functions/<app>), then restarts <app>@<user> of every user
+# latest release tag, downloads that release with <app>_download_latest (sources/functions/<app>), then restarts each
+# <app>@<user> that ran, its database copied to <app>.db.old.bak first: the new release may migrate it. When none stays
+# up, the last release and the databases go back; when only some do not, it names them. Fails in both cases
 function upgrade_peruser_app() {
-    local app=$1 repo=$2 user
+    local app=$1 repo=$2 user bin keep was_running=() down=() copied=() uncopied=() db=("$1.db" "$1.db-wal" "$1.db-shm")
     if [[ ! -f /install/.${app}.lock ]]; then
         echo_error "${app} doesn't appear to be installed!"
         exit 1
@@ -548,14 +600,74 @@ function upgrade_peruser_app() {
     release_up_to_date "$app" "$repo" "$(cat "/install/.${app}.tag" 2> /dev/null)" && return 0
     #shellcheck source=/dev/null
     . /etc/swizzin/sources/functions/"$app"
+    keep=$(mktemp -d) || exit 1
+    tmp_cleanup_add "$keep"
+    # its command-line tool, when it has one
+    for bin in "/usr/bin/$app" "/usr/bin/${app}ctl" "/install/.${app}.tag"; do
+        if [[ -f $bin ]] && ! cp -p "$bin" "$keep/"; then
+            echo_error "Could not copy ${bin} aside, ${app} is not upgraded"
+            exit 1
+        fi
+    done
     "${app}_download_latest"
     echo_progress_start "Restarting ${app} services"
+    # a lost SSH session or a Ctrl-C would leave the instances stopped, the new release already recorded
+    trap '' INT HUP TERM
     for user in $(_get_user_list); do
-        echo_log_only "Restarting ${app} for $user"
-        systemctl try-restart "${app}@${user}"
+        systemctl -q is-active "${app}@${user}" || continue
+        was_running+=("${app}@${user}")
+        systemctl stop "${app}@${user}"
+        if release_backup "$user" "/home/${user}/.config/${app}" old.bak "${db[@]}" >> "$log" 2>&1; then
+            copied+=("$user")
+        else
+            uncopied+=("$user")
+            echo_warn "Could not copy the ${app} database of ${user} (quota, full disk?): it is upgraded without a copy"
+        fi
     done
+    if ((${#was_running[@]})); then
+        systemctl start "${was_running[@]}" >> "$log" 2>&1
+        mapfile -t down < <(units_stay_up "${was_running[@]}")
+    fi
     echo_progress_done "Service restarted"
-    echo_success "${app} upgraded"
+    trap - INT HUP TERM
+    if ((${#down[@]} == 0)); then
+        echo_success "${app} upgraded"
+        return 0
+    fi
+    if ((${#down[@]} < ${#was_running[@]})); then
+        echo_error "${app} was upgraded, but does not stay up: ${down[*]} (journalctl -u ${down[0]})"
+        exit 1
+    fi
+    echo_warn "${app} does not stay up after its upgrade (journalctl -u ${down[0]}): the last release goes back"
+    trap '' INT HUP TERM
+    systemctl stop "${was_running[@]}" >> "$log" 2>&1
+    for bin in "$app" "${app}ctl"; do
+        [[ -f $keep/$bin ]] && install -o root -g root -m 755 "$keep/$bin" "/usr/bin/$bin"
+    done
+    rm -f "/install/.${app}.tag"
+    [[ -f $keep/.${app}.tag ]] && cp -p "$keep/.${app}.tag" /install/
+    for user in "${copied[@]}"; do
+        [[ -z $(release_restore "$user" "/home/${user}/.config/${app}" old.bak "${db[@]}" 2>> "$log") ]] ||
+            echo_warn "Could not put the ${app} database of ${user} back: its copy is ~/.config/${app}/${app}.db.old.bak"
+    done
+    systemctl reset-failed "${was_running[@]}" 2> /dev/null
+    systemctl start "${was_running[@]}" >> "$log" 2>&1
+    mapfile -t down < <(units_stay_up "${was_running[@]}")
+    if ((${#down[@]})); then
+        echo_error "${app} could not be upgraded, and its last release, put back, does not stay up either: ${down[*]}"
+    else
+        echo_error "${app} could not be upgraded: its last release is back${uncopied:+, on the databases the new one opened for: ${uncopied[*]}}"
+    fi
+    exit 1
+}
+
+# _app_has_account <app> <user>: true when the user's database of the app (autobrr, netronome, qui) holds an account:
+# without one, the first visitor makes themselves its admin. True too with a PostgreSQL database, which is not read
+function _app_has_account() {
+    local code
+    _as_user "$2" grep -qiE '^[[:space:]]*(database_?)?type[[:space:]]*=[[:space:]]*"postgres' "/home/$2/.config/$1/config.toml" && return 0
+    code=$(swizpy_code swizaccounts) || return 1
+    [[ -n $(_as_user "$2" python3 -I -c "$code" "$1" "/home/$2/.config/$1/$1.db" 2>> "$log") ]]
 }
 
 # remove_peruser_app <app> [<file>...]: stops <app>@<user>, deletes ~/.config/<app> of every user only when ask_purge
