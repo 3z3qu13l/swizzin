@@ -57,7 +57,16 @@ _add_users() {
             echo_info "autobrr of $user uses its kept settings and database again"
             port=$(_user_conf_port "$user" "/home/$user/.config/autobrr/config.toml" port)
             _get_user_password "$user" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user" >> "$log" 2>&1 ||
+                # an install that stopped before the account: whoever opened it first would be its admin
+                _get_user_password "$user" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" create-user "$user" >> "$log" 2>&1 ||
                 echo_warn "Could not give autobrr of $user its current password (see $log)"
+            if ! _app_has_account autobrr "$user"; then
+                systemctl disable -q --now "autobrr@$user" >> "$log" 2>&1
+                echo_warn "autobrr of $user has no account and is not started (see $log)"
+                echo_progress_done
+                skipped=1
+                continue
+            fi
         else
             # get random available port
             port=$(port 10000 12000)

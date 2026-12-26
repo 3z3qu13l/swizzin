@@ -54,7 +54,14 @@ _add_master() {
         echo_info "netronome of $user uses its kept settings and database again"
         port=$(_user_conf_port "$user" "/home/$user/.config/netronome/config.toml" port)
         _get_user_password "$user" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user" >> "$log" 2>&1 ||
+            # an install that stopped before the account: whoever opened it first would be its admin
+            _get_user_password "$user" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" create-user "$user" >> "$log" 2>&1 ||
             echo_warn "Could not give netronome its current password (see $log)"
+        if ! _app_has_account netronome "$user"; then
+            systemctl disable -q --now "netronome@$user" >> "$log" 2>&1
+            echo_error "netronome has no account and is not started (see $log)"
+            exit 1
+        fi
     else
         # get random available port
         port=$(port 10000 10200)
