@@ -77,11 +77,16 @@ class Tree:
 
 
 def rollbacks(tree: Tree) -> list[str]:
+    def upgrade(app: str) -> str:
+        # upgrade_release calls <app>_download_latest, a name it builds
+        text = tree.script("upgrade", app)
+        return f"{text}\n{app}_download_latest\n" if "upgrade_release" in code(text) else text
+
     return [
         f"scripts/upgrade/{app}.sh: nothing puts the old release back when the new one fails: use release_swap,"
         ' or say why on a "# no-rollback: <reason>" line'
         for app in tree.apps("upgrade")
-        if not tree.calls(text := tree.script("upgrade", app)) & ROLLBACK and not excused(text, "no-rollback")
+        if not tree.calls(text := upgrade(app)) & ROLLBACK and not excused(text, "no-rollback")
     ]
 
 

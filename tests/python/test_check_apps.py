@@ -54,6 +54,10 @@ class Apps(unittest.TestCase):
         self.assertEqual(self.found(upgrade_app="# no-rollback: apt\n"), ["scripts/upgrade/app.sh"])
         self.assertEqual(self.found(upgrade_app="app_swap || exit 1\n"), [])
         self.assertEqual(self.found(upgrade_app="# no-rollback: apt keeps no older package\n"), [])
+        by_name = "upgrade_release app App me/app /opt/app\n"
+        self.assertEqual(self.found(upgrade_app=by_name), ["scripts/upgrade/app.sh"])
+        helper = "function app_download_latest() {\n    app_swap\n}\n"
+        self.assertEqual(self.found(upgrade_app=by_name, functions_app=helper), [])
 
     def test_login_limit(self) -> None:
         site = 'auth_basic "What\'s the password?";\n'
