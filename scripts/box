@@ -28,7 +28,8 @@ function _box_lock_holder() {
     pid=$(awk -v i="$ino" '$2 != "->" && $6 ~ ":" i "$" {print $5; exit}' /proc/locks)
     [[ $pid =~ ^[0-9]+$ ]] || return
     child=$(pgrep -P "$pid" | head -1)
-    [[ -n $child ]] && cmd=$(tr '\0' '\n' < "/proc/$child/cmdline" 2> /dev/null | sed -n 3p)
+    # "bash <box> <command>", after timeout's own arguments when it has a time limit
+    [[ -n $child ]] && cmd=$(tr '\0' '\n' < "/proc/$child/cmdline" 2> /dev/null | sed -n '/^bash$/{n;n;p;q}')
     printf 'pid %s, box %s' "$pid" "${cmd:-?}"
 }
 export -f _box_lock_holder
@@ -63,18 +64,44 @@ case $box_cmd in
                     box_args+=("$a")
                 fi
             done
+            # users run these two through sudo: a question left open, a folder of theirs that never answers or a Ctrl-Z
+            # would keep the lock and stop every other box command. The password is asked before the lock is taken, and
+            # the command cannot be suspended and has a time limit
+            box_limit=()
+            user=
+            for a in "${box_args[@]}"; do [[ $a == --test ]] || user=$a; done
+            if [[ $box_cmd == chpasswd && $n == 2 && -z $BOX_PASSWORD ]] && ! _no_terminal && _get_user_list | grep -qxF -- "$user"; then
+                pass=
+                password_check
+                # checked here already
+                export BOX_PASSWORD=$pass SKIPCRACKLIB=true
+            fi
+            if [[ $box_cmd =~ ^(chpasswd|fix-downloads)$ && -n $SUDO_USER && $SUDO_USER != "$(_get_master_username)" ]] &&
+                _get_user_list | grep -qxF -- "$SUDO_USER"; then
+                # one at a time for each user: several in the queue would hold the lock one after the other. Held by the
+                # bash below only: a process that outlives the limit does not keep it
+                (umask 077 && : >> "/run/swizzin-box-$SUDO_USER.lock")
+                exec 8>> "/run/swizzin-box-$SUDO_USER.lock"
+                if ! flock -n 8; then
+                    echo_error "Your last box command is not finished: try again once it is"
+                    exit 1
+                fi
+                box_limit=(timeout --foreground -k 10 900)
+                trap '' TSTP TTIN TTOU
+            fi
             export SWIZZIN_BOX_LOCK=1
             # shellcheck disable=SC2016 # expanded by the bash it starts
             exec bash -c '
-                flock -n -o -E 200 "$1" bash "${@:2}"
+                flock -n -o -E 200 "$1" "${@:2}" 8>&-
                 rc=$?
                 if ((rc == 200)); then
                     echo_info "Waiting for another box command to finish ($(_box_lock_holder "$1"))..."
-                    flock -w 1800 -o -E 200 "$1" bash "${@:2}"
+                    flock -w 1800 -o -E 200 "$1" "${@:2}" 8>&-
                     rc=$?
-                    ((rc == 200)) && echo_error "Another box command is running: try again once it is done"
+                    ((rc == 200)) && echo_error "Another box command is running, nothing was changed: try again once it is done"
                 fi
-                exit "$rc"' box-lock "$box_lock" "$0" "${box_args[@]}"
+                ((rc == 124)) && echo_error "Stopped after 15 minutes: run it again, or ask the server admin"
+                exit "$rc"' box-lock "$box_lock" "${box_limit[@]}" bash "$0" "${box_args[@]}"
         fi
         ;;
 esac
