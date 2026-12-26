@@ -57,12 +57,19 @@ JAIL
     fi
 }
 
-# nginx_login_zone: writes the limit_req zone swizzin_login (10 requests a minute per address, read in the http block
-# through conf.d), which the login location of an app that checks its own passwords uses. Part of nginx's base config;
+# nginx_login_zone: writes the limit_req zones swizzin_login and swizzin_post (10 requests a minute per address, read in
+# the http block through conf.d), which the login location of an app that checks its own passwords uses: swizzin_post
+# counts the POSTs only, where that location also serves files (ruTorrent's share links). Part of nginx's base config;
 # those apps' nginx scripts also call it, for a server whose nginx was set up before it. Kept when unchanged
 function nginx_login_zone() {
     # shellcheck disable=SC2016 # nginx variables, written as they are
-    local zone='limit_req_zone $binary_remote_addr zone=swizzin_login:1m rate=10r/m;'
+    local zone='limit_req_zone $binary_remote_addr zone=swizzin_login:1m rate=10r/m;
+# an empty key is not counted
+map $request_method $swizzin_post_addr {
+    default "";
+    POST $binary_remote_addr;
+}
+limit_req_zone $swizzin_post_addr zone=swizzin_post:1m rate=10r/m;'
     [[ $(cat "$nginx_login_zone_conf" 2> /dev/null) == "$zone" ]] && return 0
     mkdir -p "${nginx_login_zone_conf%/*}"
     printf '%s\n' "$zone" > "$nginx_login_zone_conf"

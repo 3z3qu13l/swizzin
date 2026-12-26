@@ -68,6 +68,7 @@ if [[ -f /install/.nginx.lock ]]; then
             echo_warn "ruTorrent does not refuse an invented share link as it should"
             BAD="true"
         fi
+        check_login_limit -d pw=x "ruTorrent's share links" fancyindex/share.php/invented || BAD="true"
     fi
 fi
 
