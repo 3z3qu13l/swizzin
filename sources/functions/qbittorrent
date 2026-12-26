@@ -368,16 +368,11 @@ function qbittorrent_webui_setting() {
 }
 
 # qbittorrent_webui_before_53 <user>: moves the user's [WebUI] settings back to WebUI\Key in [Preferences], the only
-# place a version before 5.3 reads them (else its web UI falls back to port 8080 with no password); qBittorrent is
-# stopped meanwhile, as it writes its config when it stops, and started again if it was running (a config with no
-# [WebUI] only gets the restart); warns when it fails
+# place a version before 5.3 reads them (else its web UI falls back to port 8080 with no password). Only then, their
+# qBittorrent is stopped first, as it writes its config when it stops, and left so: the caller starts it. Warns when it fails
 function qbittorrent_webui_before_53() {
-    local user=$1 conf=/home/$1/.config/qBittorrent/qBittorrent.conf active
-    runuser -u "$user" -- timeout 5 grep -qx '\[WebUI\]' "$conf" 2> /dev/null || {
-        systemctl try-restart "qbittorrent@${user}"
-        return 0
-    }
-    active=$(systemctl is-active "qbittorrent@${user}")
+    local user=$1 conf=/home/$1/.config/qBittorrent/qBittorrent.conf
+    runuser -u "$user" -- timeout 5 grep -qx '\[WebUI\]' "$conf" 2> /dev/null || return 0
     systemctl stop "qbittorrent@${user}"
     # [WebUI] goes: 5.3 would read it first, over settings changed meanwhile. MigrationVersion goes back to 10, the
     # step before 5.3 moved the keys, so 5.3 moves them again even if this instance never starts on the older version
@@ -399,9 +394,6 @@ function qbittorrent_webui_before_53() {
             }
             if (!p && c) { print "[Preferences]"; for (k in w) print "WebUI\\" k "=" w[k] }
         }' || echo_warn "Could not move the qBittorrent web UI settings of ${user} back to [Preferences] (see $log)"
-    if [[ $active == "active" ]]; then
-        systemctl start "qbittorrent@${user}"
-    fi
 }
 
 # qbittorrent_chpasswd <user> <password>: box chpasswd: the user's WebUI password, qBittorrent stopped meanwhile

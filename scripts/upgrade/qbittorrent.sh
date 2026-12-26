@@ -18,7 +18,6 @@ fi
 . /etc/swizzin/sources/functions/fpm
 
 mapfile -t users < <(_get_user_list)
-mapfile -t running < <(units_running "${users[@]/#/qbittorrent@}")
 
 whiptail_qbittorrent
 
@@ -59,6 +58,8 @@ case ${QBITTORRENT_VERSION} in
         check_swap_off
         ;;
 esac
+# restarted below: also those a user started during the build
+mapfile -t running < <(units_running "${users[@]/#/qbittorrent@}")
 installed=$(qbittorrent-nox --version 2> /dev/null | grep -oP '\d+\.\d+\.\d+')
 for user in "${users[@]}"; do
     if [[ -n $installed ]] && dpkg --compare-versions "$installed" lt 5.3; then

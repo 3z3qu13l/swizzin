@@ -17,7 +17,6 @@ fi
 
 whiptail_deluge
 mapfile -t users < <(_get_user_list)
-mapfile -t running < <(units_running "${users[@]/#/deluged@}" "${users[@]/#/deluge-web@}")
 
 case ${DELUGE_VERSION} in
     [Rr][Ee][Pp][Oo])
@@ -49,6 +48,9 @@ if [[ -f /install/.nginx.lock ]]; then
     systemctl reload nginx
     echo_progress_done
 fi
+
+# restarted below: also those a user started during the build
+mapfile -t running < <(units_running "${users[@]/#/deluged@}" "${users[@]/#/deluge-web@}")
 
 echo_progress_start "Fixing Web Service and Hostlist"
 dweb_check
