@@ -310,6 +310,9 @@ function _clr() {
     return "$kept_rc"
 }
 
+# _update <--dev or empty> [<app>...]: brings /etc/swizzin up to date, then runs the update scripts. For box upgrade
+# <app>..., only when they did not all succeed yet on this commit and this release of the system: each upgrade would wait
+# for them again
 function _update() {
     git_ref="origin/master"
 
@@ -369,8 +372,17 @@ We URGE you to migrate to a supported release if/while you still have the chance
     #shellcheck source=sources/globals.sh
     . /etc/swizzin/sources/globals.sh
 
+    local f failed=() state
+    # never on a repository git did not reset: it may have changed on the same commit
+    state=
+    [[ -n $noupdate ]] || state="$(git -C /etc/swizzin rev-parse HEAD) $(_os_codename)"
+    # not for nginx, whose upgrade is the repair box test names, nor for --all, run once in a while
+    if [[ -n $2 && -n $state && $(swizdb get update/done 2> /dev/null) == "$state" && ! " ${*:2} " =~ " "(nginx|--all)" " ]]; then
+        echo_log_only "The update scripts already ran on $state"
+        return 0
+    fi
+    swizdb clear update/done > /dev/null 2>&1
     # every script runs: one that fails (an app's certificate) must not hold back the others
-    local f failed=()
     for f in /etc/swizzin/scripts/update/*; do
         (_limit_user_commands && exec bash "$f") || failed+=("${f##*/}")
     done
@@ -378,6 +390,7 @@ We URGE you to migrate to a supported release if/while you still have the chance
         echo_error "These update scripts failed: ${failed[*]}"
         return 1
     fi
+    [[ -z $state ]] || swizdb set update/done "$state"
 }
 
 function _upgrade() {
@@ -393,11 +406,14 @@ function _upgrade() {
     fi
     local failed=()
     for app in "${packages[@]}"; do
-        if [[ $app =~ ^[A-Za-z0-9_-]+$ && -f /usr/local/bin/swizzin/upgrade/"$app".sh ]]; then
-            bash /usr/local/bin/swizzin/upgrade/"$app".sh || failed+=("$app")
-        else
+        if [[ ! $app =~ ^[A-Za-z0-9_-]+$ || ! -f /usr/local/bin/swizzin/upgrade/"$app".sh ]]; then
             echo_warn "Upgrade script for $app does not exist"
             failed+=("$app")
+        elif [[ ! -f /install/.$app.lock ]]; then
+            echo_error "$app is not installed"
+            failed+=("$app")
+        else
+            bash /usr/local/bin/swizzin/upgrade/"$app".sh || failed+=("$app")
         fi
     done
     if ((${#failed[@]})); then
@@ -465,7 +481,7 @@ function _help() {
     echo -e "               Example: box remove quassel syncthing znc (or box rm)" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "upgrade"
-    echo -e "Runs box update first (with --dev: without git), then the associated upgrade script." | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "Updates swizzin first (with --dev: without git), as box update does, but its update scripts run only when it changed since they last ran, or for nginx and --all. Then runs the associated upgrade script." | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               Example: box upgrade plex ombi" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               box upgrade --all upgrades every installed package except rtorrent, qbittorrent, deluge, nginx and syncthing" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
@@ -1347,7 +1363,7 @@ case "$1" in
             echo_error "You must choose at least one package to update."
             exit 1
         fi
-        _update "$dev" || box_rc=1
+        _update "$dev" "${@:2}" || box_rc=1
         _upgrade "$@" || box_rc=1
         ;;
     "list")
