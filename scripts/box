@@ -1261,7 +1261,8 @@ function _status_version() {
             latest=${cached#* }
         fi
     fi
-    installed=${installed//[[:space:]]/}
+    # read from a file an app's account can write
+    installed=${installed//[[:space:][:cntrl:]]/}
     installed=${installed#[vV]}
     latest=${latest#[vV]}
     version=${installed:0:30}

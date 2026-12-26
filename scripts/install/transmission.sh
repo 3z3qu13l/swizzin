@@ -33,8 +33,7 @@ EOF
 
 _start_transmission() {
     #This always needs to be done only after the configs have been made, otherwise transmission will overwrite them.
-    # shellcheck disable=SC2154 # bold is exported by color_echo, through globals.sh
-    echo_progress_start "Starting transmission instance for ${bold}$user"
+    echo_progress_start "Starting transmission instance for $user"
     # shellcheck disable=SC2154 # log is exported by globals.sh
     systemctl enable -q "transmission@${user}" 2>> "$log"
     service "transmission@${user}" start
@@ -86,7 +85,7 @@ _unsetenv_transmission() {
 }
 
 _mkdir_transmission() {
-    echo_progress_start "Creating directories for ${bold}$user"
+    echo_progress_start "Creating directories for $user"
     _as_user "${user}" mkdir -p /home/"${user}"/"${download_dir}" /home/"${user}"/.config/transmission-daemon/{blocklists,resume,torrents} || {
         echo_warn "Could not create Transmission's folders for ${user}"
         return 1
@@ -116,7 +115,7 @@ _mkconf_transmission() {
         echo_warn "No password found for ${user}: Transmission would have no login"
         return 1
     fi
-    echo_progress_start "Creating config for ${bold}$user"
+    echo_progress_start "Creating config for $user"
     # removed and written as the user: Transmission can read it under any umask, and a symlink placed there only reaches the user's own files
     runuser -u "${user}" -- rm -f "/home/${user}/.config/transmission-daemon/settings.json"
     _as_user "${user}" tee "/home/${user}/.config/transmission-daemon/settings.json" > /dev/null << EOF || {
@@ -227,7 +226,7 @@ readarray -t users < <(_get_user_list)
 # Extra-user-only functions
 if [[ -n $1 ]]; then
     user=$1
-    echo_info "Configuring transmission for ${bold}$user"
+    echo_info "Configuring transmission for $user"
     _setenv_transmission
     # a daemon started without its settings.json listens on its defaults, with no login
     _mkdir_transmission || exit 1

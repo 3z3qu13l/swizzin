@@ -169,7 +169,7 @@ The following options can be used with any of the exported functions above to ov
   * _Only for `apt_install`_: upgrades packages that are already installed, never installs a new one nor removes one to solve dependencies.
 
 ## Printing into the terminal
-Please use the functions exported from `sources/functions/color_echo` that are available whenever something is ran from the context of either `box` or `setup.sh`.
+Please use the functions exported from `sources/functions/color_echo` that are available whenever something is ran from the context of either `box` or `setup.sh`. They print the control characters of a message as `?`, colours included: a file or user name in it cannot rewrite root's terminal.
 
 ### Output rules
 The terminal shows a summary; `$log` keeps the detail. Apply these rules to the lines you add or change (no mass rewrite):

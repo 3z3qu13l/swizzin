@@ -232,5 +232,4 @@ swizdb set wireguard/packages "$(printf '%s\n' "${wg_added[@]}" | grep -vx iptab
 [[ -n $wg_dir_before ]] || swizdb set wireguard/created-dir yes
 masteruser=$(_get_master_username)
 echo_success "Wireguard installed"
-# shellcheck disable=SC2154 # bold is exported by color_echo, through globals.sh
-echo_info "Configuration QR code can be generated with the following command:\n${bold}qrencode -t ansiutf8 < /home/$masteruser/.wireguard/$masteruser.conf"
+echo_info "Configuration QR code can be generated with the following command:\nqrencode -t ansiutf8 < /home/$masteruser/.wireguard/$masteruser.conf"
