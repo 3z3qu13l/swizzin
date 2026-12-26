@@ -22,6 +22,10 @@ requestrr_download_latest
 echo_progress_start "Configuring Requestrr"
 runuser -u "$user" -- mkdir -p -m 700 "$confdir"
 
+# a kept file may have the login turned off
+if _as_user "$user" test -s "$confdir/settings.json"; then
+    _rewrite_file "$user" "$confdir/settings.json" jq '.DisableAuthentication = false'
+fi
 # the registration page would give the admin account to whoever opens it first
 if ! requestrr_set_password "$user" "$(_get_user_password "$user")"; then
     echo_error "Could not create the Requestrr account (see $log)"

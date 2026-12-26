@@ -10,6 +10,8 @@ user=$(_get_master_username)
 
 kavita_download_latest
 # the port of the settings box remove kept, if any
+# left running by an install that failed, it would hold its own port
+systemctl stop kavita >> "$log" 2>&1
 port=$(port_again "$(kavita_port)" 10001 32001)
 
 echo_progress_start "Configuring Kavita"

@@ -9,6 +9,8 @@
 user=$(_get_master_username)
 config=$(_komga_config)
 # the port of the settings box remove kept, if any
+# left running by an install that failed, it would hold its own port
+systemctl stop komga >> "$log" 2>&1
 port=$(port_again "$(_komga_port)" 10001 32001)
 
 komga_dependencies

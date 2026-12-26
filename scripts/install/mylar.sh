@@ -48,7 +48,7 @@ EOF
 if mylar_has_login "${master}"; then
     # a kept one: of another name, it is the admin's
     mylar_set_login "${master}" "$(_get_user_password "${master}")" own ||
-        echo_warn "Mylar's login is not the master's, left as it is (see $log)"
+        echo_warn "Mylar's login is not the master's, left as it is (see $log): through nginx, which passes the master's on, Mylar refuses everyone until both are the same"
 else
     mylar_set_login "${master}" "$(_get_user_password "${master}")" || install_no_login mylar Mylar
 fi

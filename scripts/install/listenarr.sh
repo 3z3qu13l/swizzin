@@ -24,7 +24,7 @@ listenarr_download
 
 echo_progress_start "Configuring Listenarr"
 runuser -u "$user" -- mkdir -p -m 700 "$datadir" "$datadir/config"
-# settings-kept: the file is written only when there is none
+# settings-kept: only the login of a kept file is turned on again
 # the login is on from the first start: Listenarr is open to anyone without it. It generates its API key
 if [[ ! -f $datadir/config/config.json ]]; then
     runuser -u "$user" -- tee "$datadir/config/config.json" > /dev/null <<- JSON
@@ -32,6 +32,8 @@ if [[ ! -f $datadir/config/config.json ]]; then
 		  "AuthenticationRequired": "true"
 		}
 	JSON
+else
+    _rewrite_file "$user" "$datadir/config/config.json" jq '.AuthenticationRequired = "true"'
 fi
 
 cat > "$listenarr_unit" <<- SERV

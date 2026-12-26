@@ -9,6 +9,8 @@
 user=$(_get_master_username)
 confdir="/home/${user}/.config/filebrowserquantum"
 # the port of the settings box remove kept, if any
+# left running by an install that failed, it would hold its own port
+systemctl stop filebrowserquantum >> "$log" 2>&1
 port=$(port_again "$(yaml_port "$confdir/config.yaml")" 10001 32001)
 
 filebrowserquantum_download_latest
@@ -18,9 +20,9 @@ _as_user "$user" mkdir -p -m 700 "$confdir" || {
     echo_error "Could not create $confdir"
     exit 1
 }
-# kept settings go back to every address, until nginx/filebrowserquantum.sh runs
+# kept settings go back to every address, until nginx/filebrowserquantum.sh runs, so with a login: it serves the whole home
 if _as_user "$user" test -s "$confdir/config.yaml"; then
-    _rewrite_file "$user" "$confdir/config.yaml" "${fbq_no_proxy[@]}"
+    _rewrite_file "$user" "$confdir/config.yaml" "${fbq_no_proxy[@]}" -e '/^ \+noauth: *true/d'
 fi
 _keep_user_conf "$user" "$confdir/config.yaml" port listen baseURL <<- YAML || exit 1
 	http:

@@ -16,6 +16,10 @@ function _install() {
 
     # as the lounge account: over a folder kept by box remove, root would follow a link it planted
     _as_user lounge mkdir -p "$lounge_home"
+    # public: true, in a kept file, would open it to anyone, without an account
+    if _as_user lounge test -s "$lounge_home/config.js"; then
+        _rewrite_file lounge "$lounge_home/config.js" sed -E 's/^(\s*public:\s*)true\b/\1false/'
+    fi
     # The Lounge merges these over its own defaults; the nginx script rewrites the host and reverseProxy lines, the only
     # ones set again in a kept file
     _keep_user_conf lounge "$lounge_home/config.js" host reverseProxy << 'EOF' || exit 1

@@ -27,6 +27,12 @@ if ! uptimekuma_set_password "$user" "$(_get_user_password "$user")"; then
     exit 1
 fi
 
+# kept data may have it turned off ("Disable Auth")
+if ! uptimekuma_has_login && [[ $host != 127.0.0.1 ]]; then
+    host=127.0.0.1
+    _stays_closed "Uptime Kuma" "$port"
+fi
+
 uptimekuma_open_ping
 
 node_app_unit uptimekuma "Uptime Kuma, monitoring and alerting" "$uptimekuma_dir" "$datadir" server/server.js \

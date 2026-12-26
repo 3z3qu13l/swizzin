@@ -8,6 +8,8 @@
 
 user=$(_get_master_username)
 # the port of the settings box remove kept, if any
+# left running by an install that failed, it would hold its own port
+systemctl stop gotify >> "$log" 2>&1
 port=$(port_again "$(_gotify_port)" 10001 32001)
 confdir=$(_gotify_dir)
 
