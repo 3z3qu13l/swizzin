@@ -20,8 +20,8 @@ if [[ -z $port || -z $master ]] || ! head=$(nginx_ssl_server_head "$listen_port"
 fi
 
 # Until a media server is chosen, Seerr makes admin whoever signs in first, with any Jellyfin server they name: the
-# master's site password stays in front (local accounts still reach its port directly). Afterwards Seerr's own login only, which its users and the apps calling its
-# API with its key go through
+# master's site password stays in front, and local_guard_update keeps the other local accounts off its port. Afterwards
+# Seerr's own login only, which its users and the apps calling its API with its key go through
 if seerr_setup_done; then
     auth="auth_basic off;"
     systemctl disable -q --now seerr-setup.timer 2> /dev/null
