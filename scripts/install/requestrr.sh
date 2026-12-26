@@ -1,8 +1,8 @@
 #!/bin/bash
 # Requestrr installer: a Discord bot that sends movie, series and music requests to Sonarr, Radarr, Lidarr, Overseerr or Ombi
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/requestrr
 . /etc/swizzin/sources/functions/requestrr
 
@@ -59,12 +59,7 @@ SERV
 systemctl daemon-reload
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for Requestrr"
-    bash /etc/swizzin/scripts/nginx/requestrr.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup requestrr Requestrr
 
 systemctl enable -q --now requestrr >> "$log" 2>&1
 app_must_start Requestrr requestrr _requestrr_answers
