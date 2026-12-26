@@ -317,8 +317,9 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 EOF
-    # its port answers no other machine until the install has set its login and address
-    firststart_offline "$app"
+    # its port answers no other machine or local account until the install has set its login and address: without a login
+    # it gives its API key to anyone
+    firststart_offline "$app" "$servarr_port"
     systemctl enable --now -q "$app"
     echo_progress_done "${app^} service installed and enabled"
 

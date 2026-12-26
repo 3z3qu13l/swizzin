@@ -25,7 +25,6 @@ fi
 
 swizdash_download
 swizdash_token
-swizdash_ptrace
 # nginx only once the new release answered: a release put back keeps the config written for it. An older swizdash,
 # installed back later, must never answer behind a config that lets every user in: stopped when it cannot be written
 if ! _swizdash_nginx; then

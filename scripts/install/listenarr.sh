@@ -72,14 +72,11 @@ SERV
 systemctl daemon-reload
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for Listenarr"
-    bash /etc/swizzin/scripts/nginx/listenarr.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
-
 echo_progress_start "Starting Listenarr, it creates its database"
+# it has no account until the install has made the master's: one found before that is someone else's, unless Listenarr's
+# data was kept
+[[ -f $datadir/config/database/listenarr.db ]] || swizdb set listenarr/new yes
+firststart_offline listenarr "$port"
 systemctl enable -q --now listenarr >> "$log" 2>&1
 if ! _listenarr_answers; then
     echo_error "Listenarr did not start (journalctl -u listenarr)"
@@ -87,9 +84,20 @@ if ! _listenarr_answers; then
 fi
 echo_progress_done
 
-if ! listenarr_set_password "$user" "$(_get_user_password "$user")"; then
-    echo_warn "Could not create the Listenarr account (see $log), run box chpasswd ${user} to retry"
+if swizdb get listenarr/new > /dev/null 2>&1 && ! listenarr_no_account; then
+    echo_warn "Listenarr has an account that swizzin did not make: delete ${datadir} before you install it again"
+    install_no_login listenarr Listenarr listenarr
 fi
+listenarr_set_password "$user" "$(_get_user_password "$user")" || install_no_login listenarr Listenarr listenarr
+swizdb clear listenarr/new > /dev/null 2>&1
+# after its account: its API has no site password
+if [[ -f /install/.nginx.lock ]]; then
+    echo_progress_start "Configuring nginx for Listenarr"
+    bash /etc/swizzin/scripts/nginx/listenarr.sh || exit 1
+    systemctl reload nginx
+    echo_progress_done
+fi
+firststart_online listenarr
 touch /install/.listenarr.lock
 
 if [[ -f /install/.nginx.lock ]]; then

@@ -6,11 +6,12 @@ The values below are for an example seedbox: Debian 13, 2 CPU cores, 4 GB of RAM
 
 ## What swizzin already does
 
-New installs get all of them. On an existing server, `box update` adds only BBR; add the others yourself (below).
+New installs get all of them. On an existing server, `box update` adds only the first two; add the others yourself (below).
 
 | Setting | Where | Effect | Added by `box update` |
 |---|---|---|---|
 | BBR congestion control with the `fq` queue | `/etc/sysctl.d/60-swizzin-bbr.conf` | Keeps uploads fast to distant peers and on lines that lose a few packets. | Yes, once per server, and only while the kernel still uses its default (`cubic`) |
+| `kernel.yama.ptrace_scope = 1` | `/etc/sysctl.d/60-swizzin-ptrace.conf` | A security setting, Ubuntu's default: a user cannot take over the programs that run under their account, such as those `box` starts for them. A user debugs a running program (`gdb -p`, `strace -p`) through root. | Yes, while it is 0 and no other file of `/etc/sysctl.d` sets it |
 | `pieces.preload.type.set = 1` | `~/.rtorrent.rc` | When a peer starts on a piece, rTorrent asks the kernel to read the rest of it. | No |
 | `close_low_diskspace` at 5 GB | `~/.rtorrent.rc` | Stops downloads before the disk fills. Seeding goes on. | No |
 | `Restart=always` | `rtorrent@.service` | systemd starts rTorrent again 10 seconds after a crash. | No |

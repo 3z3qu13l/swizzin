@@ -4,7 +4,8 @@
 # /jellyfin in nginx has no password (Jellyfin has its own logins): until the first-run wizard is done, anyone who
 # reaches the server can create Jellyfin's admin. This finishes the wizard with the master's credentials, waiting up
 # to 5 minutes for a first start. The password goes to Jellyfin's API on 127.0.0.1 through stdin, never on a command
-# line. Fails when Jellyfin is stopped or the wizard is still open
+# line. swizdb jellyfin/new: Jellyfin had no data before its install, so a wizard already done was done by someone
+# else. Fails then, and when Jellyfin is stopped or the wizard is still open
 function jellyfin_finish_wizard() {
     local base api user pw done='' end=$((SECONDS + 300))
     systemctl -q is-active jellyfin || return 1
@@ -15,10 +16,14 @@ function jellyfin_finish_wizard() {
         [[ -n $done ]] || ((SECONDS >= end)); do
         sleep 2
     done
-    [[ $done == true ]] && return 0
+    if [[ $done == true ]]; then
+        swizdb get jellyfin/new > /dev/null 2>&1 || return 0
+        echo_warn "Someone else finished Jellyfin's setup before swizzin: delete /var/lib/jellyfin and /etc/jellyfin before you install it again"
+        return 1
+    fi
     user=$(_get_master_username)
     pw=$(_get_user_password "$user")
-    if [[ $done == false && -n $pw ]] &&
+    if [[ $done == false && -n $pw ]] && unit_has_port jellyfin 8920 &&
         curl -sfk --max-time 10 -o /dev/null -H 'Content-Type: application/json' \
             -d '{"UICulture":"en-US","MetadataCountryCode":"US","PreferredMetadataLanguage":"en"}' "$api/Startup/Configuration" &&
         curl -sfk --max-time 10 -o /dev/null "$api/Startup/User" &&
@@ -26,10 +31,22 @@ function jellyfin_finish_wizard() {
         curl -sfk --max-time 10 -o /dev/null -H 'Content-Type: application/json' --data @- "$api/Startup/User" &&
         curl -sfk --max-time 10 -o /dev/null -H 'Content-Type: application/json' \
             -d '{"EnableRemoteAccess":true,"EnableAutomaticPortMapping":false}' "$api/Startup/RemoteAccess" &&
-        curl -sfk --max-time 10 -o /dev/null -X POST "$api/Startup/Complete"; then
+        curl -sfk --max-time 10 -o /dev/null -X POST "$api/Startup/Complete" && _jellyfin_admin "$api" "$user" "$pw"; then
         echo_info "Jellyfin's admin is ${user}, with the master password"
+        swizdb clear jellyfin/new > /dev/null 2>&1
         return 0
     fi
     return 1
 }
 export -f jellyfin_finish_wizard
+
+# _jellyfin_admin <API base> <user> <password>: true when they log in as an admin: another account that answered the
+# wizard at the same time could have put its own password last. Logs out again
+function _jellyfin_admin() {
+    local login client='Client="swizzin", Device="swizzin", DeviceId="swizzin", Version="1"'
+    login=$(printf '%s' "$3" | jq -Rs --arg n "$2" '{Username: $n, Pw: .}' |
+        curl -sfk --max-time 10 -H "Authorization: MediaBrowser ${client}" -H 'Content-Type: application/json' --data-binary @- "$1/Users/AuthenticateByName") || return 1
+    curl -sfk --max-time 10 -o /dev/null -X POST -K <(printf 'header = "Authorization: MediaBrowser %s, Token=\\"%s\\""\n' "$(_curl_quote "$client")" "$(jq -r .AccessToken <<< "$login")") "$1/Sessions/Logout"
+    jq -e '.User.Policy.IsAdministrator' <<< "$login" > /dev/null
+}
+export -f _jellyfin_admin

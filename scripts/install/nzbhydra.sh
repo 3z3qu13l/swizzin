@@ -74,8 +74,8 @@ Restart=always
 WantedBy=multi-user.target
 EOH2
 
-# its port answers no other machine until the install has set its login and address
-firststart_offline nzbhydra
+# its port answers no other machine or local account until the install has set its login and address
+firststart_offline nzbhydra 5076
 systemctl enable -q --now nzbhydra 2>&1 | tee -a "$log"
 echo_progress_done "Service installed and nzbhydra started"
 

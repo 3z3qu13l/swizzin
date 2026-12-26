@@ -86,8 +86,10 @@ apt_pin_origin jellyfin repo.jellyfin.org 'jellyfin*'
 #
 # install jellyfin (it pulls its own jellyfin-ffmpeg) using apt functions.
 apt_update #forces apt refresh
-# the package starts it: its wizard answers no other machine until the master is its admin
-firststart_offline jellyfin
+# before its first start: an admin found later, unless swizdb already says so, comes from an earlier install
+grep -qs '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' /etc/jellyfin/system.xml || swizdb set jellyfin/new yes
+# the package starts it: its wizard answers no other machine or local account until the master is its admin
+firststart_offline jellyfin 8096 8920
 apt_install jellyfin
 
 #

@@ -22,13 +22,18 @@ fi
 phpv=$(php_service_version)
 sock="php${phpv}-fpm"
 
-# The master's site password in front. --setup: while the install runs the setup itself, only the server reaches it
+# The master's site password in front. ORGANIZR_SETUP=<token>: while the install runs the setup itself, only its own
+# request, from this server with the token, reaches it. At server level: the nested PHP location would skip its if
+setup=""
 auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);"
-if [[ $1 == --setup ]]; then
+if [[ -n $ORGANIZR_SETUP ]]; then
     auth="allow 127.0.0.1; allow ::1; deny all;"
+    setup="set \$swizzin_organizr_setup \"\$uri:\$http_x_swizzin_setup\";
+if (\$swizzin_organizr_setup ~ \"^/organizr[^:]*:(?!${ORGANIZR_SETUP}\$)\") { return 403; }"
 fi
 
 nginx_app_conf /etc/nginx/apps/organizr.conf "Organizr" << ORGNGINX || exit 1
+${setup}
 $(nginx_bare_redirect organizr)
 
 location /organizr {

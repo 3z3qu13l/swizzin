@@ -135,20 +135,6 @@ function swizdash_token() {
     )
 }
 
-# nginx workers hold the token in memory and run as www-data, like PHP. With ptrace_scope 0
-# (the Debian default) any www-data process could read that memory: 1 allows it only from
-# a parent process. Left alone when the admin already chose 1 or more.
-swizdash_ptrace_conf="/etc/sysctl.d/60-swizdash-ptrace.conf"
-
-function swizdash_ptrace() {
-    local current
-    current=$(sysctl -n kernel.yama.ptrace_scope 2> /dev/null) || return 0
-    if [[ $current == 0 || -f $swizdash_ptrace_conf ]]; then
-        printf '%s\n' "# set by swizdash, removed by box remove swizdash" "kernel.yama.ptrace_scope = 1" > "$swizdash_ptrace_conf"
-        sysctl -q -p "$swizdash_ptrace_conf" >> "$log" 2>&1
-    fi
-}
-
 # Writes swizdash.socket and swizdash.service, without enabling, starting or stopping them
 function swizdash_units() {
     local master

@@ -53,13 +53,19 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_progress_done
 fi
 
+# until the master is its admin, no other local account reaches it either
+firststart_guard kavita "$port"
 systemctl enable -q --now kavita >> "$log" 2>&1
 if ! _kavita_answers; then
     echo_error "Kavita did not start (journalctl -u kavita)"
     exit 1
 fi
+kavita_create_admin
+admin=$?
+((admin == 2)) && install_no_login kavita Kavita kavita
 touch /install/.kavita.lock
-kavita_create_admin install
+# no account: closed, and why is said above
+((admin == 0)) || exit 0
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_success "Kavita installed, on /kavita/"

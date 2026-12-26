@@ -20,8 +20,13 @@ function _install() {
 }
 
 _dependencies
+# before its first start: an account found later, unless swizdb already says so, comes from an earlier install
+[[ -f /etc/Ombi/Ombi.db ]] || swizdb set ombi/new yes
+firststart_guard ombi 3000
 _install
 ombi_create_admin || install_no_login ombi Ombi ombi
+firststart_drop ombi
+systemctl daemon-reload
 ombi_publish
 touch /install/.ombi.lock
 echo_success "Ombi installed"

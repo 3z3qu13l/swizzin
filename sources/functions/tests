@@ -31,6 +31,8 @@ check_service() {
     # left by an install that was killed before it ended (firststart_offline)
     [[ -f /etc/systemd/system/$unit.d/swizzin-firststart.conf ]] &&
         echo_warn "Only this server reaches $unit while /etc/systemd/system/$unit.d/swizzin-firststart.conf exists: an install did not finish. Delete it if the app has its login, then systemctl daemon-reload and systemctl restart $unit"
+    [[ -f /etc/systemd/system/$unit.d/swizzin-firststart-guard.conf ]] &&
+        echo_warn "The other local accounts are kept off $unit while /etc/systemd/system/$unit.d/swizzin-firststart-guard.conf exists: its install did not set its login"
     systemctl -q is-enabled "$unit" 2> /dev/null || {
         echo_warn "$unit is not enabled: it will not start after a reboot (systemctl enable $unit)"
         ret=1

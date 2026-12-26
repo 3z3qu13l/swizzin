@@ -63,11 +63,10 @@ function _komga_wait() {
 
 # The base of Komga's API on this server
 function _komga_api() {
-    local config port base
+    local config base
     config=$(_komga_config)/application.yml
-    port=$(sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config")
     base=$(sed -n 's/^    context-path: \(.*\)$/\1/p' "$config")
-    echo "http://127.0.0.1:${port}${base%/}"
+    echo "http://127.0.0.1:$(_komga_port)${base%/}"
 }
 
 # Komga stays on 127.0.0.1, or behind nginx's password, while it is unclaimed: whoever claims it
@@ -90,17 +89,32 @@ function komga_login() {
     echo "$(_get_master_username)@swizzin.local"
 }
 
-# Claims Komga for the master, while it is unclaimed, then opens it
+# Komga's port on this server
+function _komga_port() {
+    sed -n 's/^  port: \([0-9]*\)$/\1/p' "$(_komga_config)/application.yml"
+}
+
+# Prints true or false, nothing without an answer
+function _komga_claimed() {
+    curl -sf --max-time 10 "$(_komga_api)/api/v1/claim" 2> /dev/null | jq -r '.isClaimed' 2> /dev/null
+}
+
+# Claims Komga for the master, while it is unclaimed, then opens it. Returns 1, Komga left closed, when it could not be
+# claimed, and 2 when it has an account that swizzin did not make: .swizzin-open, kept by box remove with the data, is
+# the mark of one it made, or that the admin accepts
 function komga_claim() {
-    local api pw i claimed=
+    local api pw i claimed='' mark
+    mark=$(_komga_config)/.swizzin-open
     systemctl -q is-active komga || return 0
     api=$(_komga_api)
     for ((i = 0; i < 150; i++)); do
-        claimed=$(curl -sf --max-time 10 "$api/api/v1/claim" 2> /dev/null | jq -r '.isClaimed' 2> /dev/null)
+        claimed=$(_komga_claimed)
         [[ -n $claimed ]] && break
         sleep 2
     done
     if [[ $claimed == false ]]; then
+        # also an install made before this rule, still unclaimed
+        firststart_guard komga "$(_komga_port)"
         pw=$(_get_user_password "$(_get_master_username)")
         # Komga reads headers as Latin-1 but checks logins as UTF-8: an accented password would never log in
         if LC_ALL=C grep -q '[^ -~]' <<< "$pw"; then
@@ -108,19 +122,28 @@ function komga_claim() {
             pw=
         fi
         # the password goes in a header: curl reads it from stdin, not from its command line
-        if [[ -n $pw ]] &&
+        if [[ -n $pw ]] && unit_has_port komga "$(_komga_port)" &&
             printf 'header = "X-Komga-Email: %s"\nheader = "X-Komga-Password: %s"\n' "$(_curl_quote "$(komga_login)")" "$(_curl_quote "$pw")" |
             curl -sf --max-time 10 -o /dev/null -X POST -K - "$api/api/v1/claim"; then
             echo_info "Komga's admin is $(komga_login), with the master password"
-            claimed=true
+            claimed=created
+        else
+            # someone else may have been faster
+            claimed=$(_komga_claimed)
         fi
     fi
-    if [[ $claimed == true ]]; then
+    if [[ $claimed == true && ! -f $mark ]]; then
+        echo_warn "Komga has an account that swizzin did not make, so it stays closed: check its users and, once they are all yours, touch ${mark} as $(_get_master_username), then run this command again"
+        return 2
+    fi
+    if [[ $claimed == true || $claimed == created ]]; then
+        firststart_drop komga
+        systemctl daemon-reload
         # read by the nginx script, which can run before Komga is up
-        _as_user "$(_get_master_username)" touch "$(_komga_config)/.swizzin-open"
+        _as_user "$(_get_master_username)" touch "$mark"
         _komga_open
         return 0
     fi
-    echo_warn "Komga is not claimed yet (see $log), so it stays closed: run box upgrade komga to retry, or claim it at /komga/ then run it to open Komga"
+    echo_warn "Komga is not claimed yet (see $log), so it stays closed: run box upgrade komga to retry, or claim it at /komga/, touch ${mark} as $(_get_master_username), then run it to open Komga"
     return 1
 }

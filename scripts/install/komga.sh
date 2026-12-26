@@ -57,13 +57,19 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_progress_done
 fi
 
+# until the master has claimed it, no other local account reaches it either
+firststart_guard komga "$port"
 systemctl enable -q --now komga >> "$log" 2>&1
 if ! _komga_wait; then
     echo_error "Komga did not start (journalctl -u komga)"
     exit 1
 fi
-touch /install/.komga.lock
 komga_claim
+claim=$?
+((claim == 2)) && install_no_login komga Komga komga
+touch /install/.komga.lock
+# not claimed: closed, and why is said above
+((claim == 0)) || exit 0
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_success "Komga installed, on /komga/"

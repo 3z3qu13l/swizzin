@@ -858,15 +858,84 @@ function tmp_exit() {
     # still enabled, the app starts again at boot, closed to the network
     for unit in "${firststart_units[@]}"; do
         systemctl -q is-active "$unit" && systemctl stop "$unit"
+        _firststart_unload "$unit"
         echo_warn "The install did not finish: ${unit} is stopped, and only this server reaches it while /etc/systemd/system/${unit}.service.d/swizzin-firststart.conf exists. Running its install again deletes that file"
     done
     firststart_units=()
 }
 
-# firststart_offline <unit>: from the unit's next start until firststart_online, only this server reaches it and it
-# reaches only this server (a systemd drop-in, IPAddressDeny), while the install sets the login and address of an app
-# that starts on its defaults. A unit of a package goes offline before apt installs it. If the script ends first,
-# tmp_exit stops the unit and leaves the drop-in, which a new run writes again
+# firststart_guard <unit> <port>...: until firststart_drop, only root, nginx and the master connect to these ports on this
+# server: any other local account could read the API key of an app that has no login yet, or become its admin first. An
+# nftables table of the unit's own, loaded now and before each start of the unit (a drop-in), so also after a reboot.
+# Warns when the rules cannot be loaded
+function firststart_guard() {
+    local unit=$1 table rules dropin nft ports
+    shift
+    table=$(_firststart_table "$unit")
+    rules=/var/lib/swizzin/${table}.nft
+    dropin=/etc/systemd/system/${unit}.service.d/swizzin-firststart-guard.conf
+    ports=$(IFS=, && echo "$*")
+    # masked: its own unit, started, would load /etc/nftables.conf, which flushes every table
+    command -v nft > /dev/null || (apt_install_masked nftables -- nftables)
+    nft=$(command -v nft)
+    mkdir -p "${rules%/*}" "${dropin%/*}"
+    # what is allowed is accepted, then the rest refused: see local_guard_update
+    cat > "$rules" << RULES
+table inet ${table}
+delete table inet ${table}
+table inet ${table} {
+    chain output {
+        type filter hook output priority filter; policy accept;
+        oifname "lo" tcp flags & (syn | ack) == syn tcp dport { ${ports} } meta skuid { 0, $(id -u www-data), $(id -u "$(_get_master_username)") } accept
+        oifname "lo" tcp flags & (syn | ack) == syn tcp dport { ${ports} } reject with tcp reset
+    }
+}
+RULES
+    if [[ -z $nft ]] || ! "$nft" -f "$rules" >> "$log" 2>&1; then
+        rm -f "$rules" "$dropin"
+        echo_warn "Could not load the firewall rules of ${unit}'s first start (see $log): until the install has set its login, every local account reaches it"
+        return 1
+    fi
+    printf '%s\n' '[Service]' "ExecStartPre=+${nft} -f ${rules}" > "$dropin"
+    systemctl daemon-reload
+}
+
+# _firststart_table <unit>: prints the name of the unit's table, which takes no dash
+function _firststart_table() {
+    echo "swizzin_firststart_${1//[^A-Za-z0-9]/_}"
+}
+
+# _firststart_unload <unit>: takes the unit's rules off, for a stopped unit: another app may use the same port. Its next
+# start loads them again
+function _firststart_unload() {
+    [[ -f /var/lib/swizzin/$(_firststart_table "$1").nft ]] || return 0
+    nft delete table inet "$(_firststart_table "$1")" >> "$log" 2>&1
+}
+
+# unit_has_port <unit> <port>: true when the unit, and nothing else, listens on the port. To check before the master's
+# password goes there: another account that took the port first would receive it. Says so in $log when it is false
+function unit_has_port() {
+    local group line pid cgroup found=
+    group=$(systemctl show -p ControlGroup --value "$1")
+    while read -r line; do
+        pid=$(grep -oP 'pid=\K[0-9]+' <<< "$line" | head -n 1)
+        # cgroup v2, or v1 (some containers)
+        cgroup=$(sed -nE 's/^(0:|[0-9]+:name=systemd)://p' "/proc/${pid:-0}/cgroup" 2> /dev/null | head -n 1)
+        if [[ -z $group || ($cgroup != "$group" && $cgroup != "$group"/*) ]]; then
+            echo "Port $2 is not ${1}'s: ${line}" >> "$log"
+            return 1
+        fi
+        found=1
+    done < <(ss -Hltnp "sport = :$2" 2> /dev/null)
+    [[ -n $found ]]
+}
+export -f unit_has_port
+
+# firststart_offline <unit> [<port>...]: from the unit's next start until firststart_online, only this server reaches it
+# and it reaches only this server (a systemd drop-in, IPAddressDeny), while the install sets the login and address of an
+# app that starts on its defaults. With its ports, an app that has no login until then, no other local account reaches
+# it either (firststart_guard). A unit of a package goes offline before apt installs it. If the script ends first,
+# tmp_exit stops the unit and leaves the drop-ins, which a new run writes again
 function firststart_offline() {
     firststart_units+=("$1")
     tmp_exit_trap
@@ -876,6 +945,7 @@ function firststart_offline() {
     mkdir -p "/etc/systemd/system/$1.service.d"
     printf '%s\n' '[Service]' 'IPAddressDeny=any' 'IPAddressAllow=localhost' > "/etc/systemd/system/$1.service.d/swizzin-firststart.conf"
     systemctl daemon-reload
+    (($# == 1)) || firststart_guard "$@"
 }
 
 # _firststart_forget <unit>: takes the unit out of those tmp_exit stops, its drop-in left as it is
@@ -901,13 +971,17 @@ function firststart_online() {
 function install_no_login() {
     _firststart_forget "$1"
     systemctl disable -q --now "$1" >> "$log" 2>&1
+    _firststart_unload "$1"
     echo_error "Could not set ${2}'s login (see $log and journalctl -u $1): ${2} is stopped and disabled, so nobody reaches it without one. Fix the cause, then run box install $3 again; or, to give it up, touch /install/.$3.lock && box remove $3"
     exit 1
 }
 
-# firststart_drop <unit>: deletes the drop-in of firststart_offline, and its folder if it is then empty (no daemon-reload)
+# firststart_drop <unit>: deletes the drop-ins and rules of firststart_offline and firststart_guard, and the drop-ins'
+# folder if it is then empty (no daemon-reload)
 function firststart_drop() {
-    rm -f "/etc/systemd/system/$1.service.d/swizzin-firststart.conf"
+    _firststart_unload "$1"
+    rm -f "/var/lib/swizzin/$(_firststart_table "$1").nft"
+    rm -f "/etc/systemd/system/$1.service.d/"swizzin-firststart{,-guard}.conf
     rmdir "/etc/systemd/system/$1.service.d" 2> /dev/null
     return 0
 }
