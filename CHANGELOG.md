@@ -31,6 +31,7 @@
 - swizdash 0.1.36 (`box update`, then `box upgrade swizdash`), from a third audit of the dashboard's code: it starts with a damaged usage history; the window that follows an install or a removal stays and says how it ended; Restart and Shut down are refused while box installs, removes or upgrades an app; long service logs can be read, and no other account can glimpse them; a service that fails shows systemd's reason; the home page warns about reallocated sectors, for as long as the disk has any, and uncorrected memory errors; reading SMART no longer wakes a sleeping disk; Copy diagnostics leaves the server's name out of the disks' names.
 - The club-QuickBox theme of ruTorrent no longer has each user's browser ask GitHub once a day for a newer version, nor shows that notice: `box update` keeps the theme up to date. Reload ruTorrent after `box update`.
 - `box remove rtorrent` keeps each user's `~/.rtorrent.rc` (folders, limits, scripts) as `~/.rtorrent.rc.bak`, or `.bak-<date>` when there is one already, and says so: it deleted it without a word. A new install still writes its own; copy back the lines you want.
+- Transmission's web interface gets a free port from 9118 to 9490, no longer the one after the highest in use. Existing users keep theirs.
 
 ### Fixed
 - `box adduser` can be run again after a failure or a lost connection, with no password to give: it sets up only what is missing (an app, the disk quota, the user's sudo rule). It answered that the user already exists, and only `box deluser`, which deletes their home, got out of it. It also exits with an error and names what is missing when an app or the quota could not be set up, where it announced a success. A user whose `box adduser` failed before this update still gets "User already exists": run `bash /usr/local/bin/swizzin/install/<app>.sh <user>` for each missing app, then `systemctl enable --now <app>@<user>`.
@@ -71,6 +72,7 @@
 - `box install duckdns` suggests Let's Encrypt when nginx is installed, which it needs; it did so only without nginx.
 - `box remove nginx` puts Organizr's files in a new folder each time (`/root/organizr-saved-<date>-<random>`), and says when they could not be moved: with a copy from an earlier removal there, it left them in `/srv` and announced that they were saved.
 - Building qBittorrent or Deluge works when `archives.boost.io` is down: the second address for Boost, SourceForge, was always refused.
+- Transmission's install no longer fails when another program has port 9091, and a user can no longer give the next one a port that does not exist.
 
 ## [4.1.0] (Dec 24 2026)
 

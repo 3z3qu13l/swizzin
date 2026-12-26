@@ -62,7 +62,9 @@ _setenv_transmission() {
     echo_log_only "rpc_whitelist_enabled = $rpc_whitelist_enabled"
 
     . /etc/swizzin/sources/functions/transmission
-    [[ -z $rpc_port ]] && rpc_port=$(_get_next_port_from_json 'rpc-port' 9091)
+    . /etc/swizzin/sources/functions/utils
+    # above Jackett's 9117
+    [[ -z $rpc_port ]] && rpc_port=$(port 9118 9490)
     export rpc_port
     echo_log_only "rpc_port = $rpc_port"
 
@@ -70,7 +72,6 @@ _setenv_transmission() {
     export peer_port
     echo_log_only "peer_port = $peer_port"
 
-    . /etc/swizzin/sources/functions/utils
     [[ -z $rpc_password ]] && rpc_password=$(_get_user_password "${user}")
     export rpc_password
 
@@ -111,6 +112,10 @@ _mkdir_transmission() {
 }
 
 _mkconf_transmission() {
+    if [[ -z $rpc_port || -z $peer_port ]]; then
+        echo_warn "No free port left for the Transmission of ${user}"
+        return 1
+    fi
     if [[ -z $rpc_password ]]; then
         echo_warn "No password found for ${user}: Transmission would have no login"
         return 1
