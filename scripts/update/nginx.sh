@@ -104,16 +104,18 @@ function update_nginx() {
         fi
     done
 
-    mapfile -t fcgis < <(find /etc/nginx -type f -exec grep -l "fastcgi_pass unix:/run/php/" {} \;)
-    err=()
+    # swizzin's own confs follow the current PHP. An admin's site may want another version: it follows only once that one
+    # is gone. A socket with another name is a pool of the admin's
+    mapfile -t fcgis < <(grep -rlE 'fastcgi_pass unix:/run/php/php[0-9.]+-fpm\.sock;' /etc/nginx)
     for f in "${fcgis[@]}"; do
-        grep -q "fastcgi_pass unix:/run/php/php${phpversion}-fpm.sock" "$f" || err+=("$f")
-    done
-    for fix in "${err[@]}"; do
-        echo_progress_start "Updating PHP${phpversion} to use socket"
-        # the PHP socket only: a file may also pass other locations to another FastCGI server
-        sed -i "s#fastcgi_pass unix:/run/php/[^;]*;#fastcgi_pass unix:/run/php/php${phpversion}-fpm.sock;#g" "$fix"
-        echo_progress_done
+        mapfile -t versions < <(grep -oP 'fastcgi_pass unix:/run/php/php\K[0-9.]+(?=-fpm\.sock;)' "$f" | sort -u)
+        for version in "${versions[@]}"; do
+            [[ $version != "$phpversion" ]] || continue
+            [[ $f =~ ^/etc/nginx/apps/(fancyindex|librespeed|nextcloud|organizr|rutorrent)\.conf$ || ! -x /usr/sbin/php-fpm$version ]] || continue
+            echo_progress_start "Moving ${f} from PHP ${version} to PHP ${phpversion}"
+            sed -i "s#fastcgi_pass unix:/run/php/php${version//./\\.}-fpm\.sock;#fastcgi_pass unix:/run/php/php${phpversion}-fpm.sock;#g" "$f"
+            echo_progress_done
+        done
     done
 
     #shellcheck source=sources/functions/fancyindex

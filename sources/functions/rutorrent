@@ -590,7 +590,7 @@ function _as_rutorrent() {
 }
 
 # The pool, in the PHP version swizzin uses (php_service_version). Its socket is outside /run/php/, where
-# update/nginx.sh points every app at the current version, and only nginx (www-data, named in its ACL)
+# update/nginx.sh points swizzin's confs at the current version, and only nginx (www-data, named in its ACL)
 # connects. php-fpm checks the new pool first: one it refuses would stop every PHP app. Then another
 # version's pool, which would take the same socket, is removed and that version restarted before the
 # current one, as a master deletes its sockets when it stops.
