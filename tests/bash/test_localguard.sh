@@ -102,4 +102,19 @@ unit_user[listenarr.service]=master1 unit_user[books.service]=master1 unit_user[
 local_guard_update
 check "a site of the admin's own on the same port does not open it" 1 "$(grep -c "dport 31958 reject" "$local_guard_file")"
 
+echo "proxy_pass http://127.0.0.1:4533/navidrome;" >/etc/nginx/apps/navidrome.conf
+unit_user[navidrome.service]=master1 unit_user[navidrome]=master1
+unit_user[jellyfin.service]=daemon unit_user[jellyfin]=daemon
+# the conf of a server not upgraded yet, then the new one
+for url in https://127.0.0.1:8920 http://127.0.0.1:8096; do
+    echo "proxy_pass $url;" >/etc/nginx/apps/jellyfin.conf
+    # shellcheck disable=SC2119 # its arguments are optional
+    local_guard_update
+    check "nginx on $url: the users' accounts reach neither port of Jellyfin" "8096 8920" \
+        "$(grep -oP 'tcp dport \K(8096|8920)(?= reject)' "$local_guard_file" | sort | paste -sd ' ')"
+done
+check "nor Navidrome's, which believes the address nginx sends" 1 "$(grep -c "tcp dport 4533 reject" "$local_guard_file")"
+check "nginx and the master do" "meta skuid { $(printf '%s\n' 0 "$www" "$masteruid" | sort -n | paste -sd, | sed 's/,/, /g') } accept" \
+    "$(grep "dport 4533" "$local_guard_file" | grep -oE 'meta skuid.*' | head -n 1)"
+
 exit "$fails"

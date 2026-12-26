@@ -75,8 +75,8 @@ function _local_guard_service_uid() {
 # port nginx hands requests to (proxy_pass, an upstream's server, in /etc/nginx/apps, sites-enabled and conf.d), the
 # users' upstreams left to their own rules, from 1024 up. <uid> is the account of the app's service (_local_guard_service_uid, its units from
 # the file's name); a port without one is left out. login: the apps that limit no password try themselves (their nginx
-# confs do, nginx_login_zone, or the site password in front of them), and Dispatcharr, Superstation and Tautulli, which
-# count them by the address nginx sends: anyone who reaches their port could make one up. loopback: Emby's, one of them, which other
+# confs do, nginx_login_zone, or the site password in front of them), and Dispatcharr, Navidrome, Superstation and
+# Tautulli, which count them by the address nginx sends: anyone who reaches their port could make one up. loopback: Emby's, one of them, which other
 # machines then no longer reach
 function _local_guard_nginx_apps() {
     local conf app p uid units mode master
@@ -91,7 +91,7 @@ function _local_guard_nginx_apps() {
         case $app in
             emby) mode=loopback ;;
             bazarr | btsync | calibrecs | calibreweb | filebrowserquantum | gotify | jellyfin | komga | listenarr | lounge | medusa) mode=login ;;
-            mylar | netronome | notifiarr | ombi | requestrr | shinkro | sickchill | sickgear | sportarr) mode=login ;;
+            mylar | navidrome | netronome | notifiarr | ombi | requestrr | shinkro | sickchill | sickgear | sportarr) mode=login ;;
             dispatcharr | superstation | syncthing | tautulli | uptimekuma) mode=login ;;
             # not Sonarr, Radarr, Lidarr, Prowlarr, Jackett, NZBHydra nor SABnzbd: another user's autobrr or qui may call them here
             *) ;;
@@ -101,8 +101,8 @@ function _local_guard_nginx_apps() {
             uid=$(_local_guard_service_uid "$((10#$p))" "${units[@]}") || continue
             echo "$((10#$p)) $uid $app $mode system $([[ $mode == answer ]] || echo "$master")"
         done 3< <({
-            # its second port, plain HTTP, which nginx does not use
-            [[ $app == jellyfin ]] && echo 127.0.0.1:8096
+            # it listens on both, plain HTTP and HTTPS, and nginx uses one of them
+            [[ $app == jellyfin ]] && printf '127.0.0.1:%s\n' 8096 8920
             grep -E '^\s*(proxy_pass|server|uwsgi_pass|fastcgi_pass|grpc_pass)\s' "$conf"
         } | grep -oE '(127\.0\.0\.1|localhost|\[::1\]):[0-9]+' | grep -oE '[0-9]+$' | sort -u)
     done
