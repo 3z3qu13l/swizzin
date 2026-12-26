@@ -68,6 +68,7 @@ VSC
 # Check for LE cert, and copy it if available.
 # shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
+# shellcheck disable=SC2119 # its argument is optional
 le_vsftpd_hook
 
 systemctl enable -q vsftpd >> "$log" 2>&1
