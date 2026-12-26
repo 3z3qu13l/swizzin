@@ -2,8 +2,6 @@
 # Seerr installer: media requests for Plex, Jellyfin and Emby, on its own HTTPS port behind nginx (it cannot run
 # under a sub-path), built from its release
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/seerr
 . /etc/swizzin/sources/functions/seerr
 #shellcheck source=sources/functions/localguard
@@ -15,13 +13,6 @@ if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "Seerr needs nginx: install nginx first"
     exit 1
 fi
-case "$(_os_arch)" in
-    amd64 | arm64) ;;
-    *)
-        echo_error "$(_os_arch) is not supported by Seerr"
-        exit 1
-        ;;
-esac
 user=$(_get_master_username)
 datadir=$(_seerr_datadir)
 port=$(port 10001 32001)
@@ -107,10 +98,7 @@ SETUP
 systemctl daemon-reload
 echo_progress_done
 
-echo_progress_start "Configuring nginx for Seerr"
-bash /etc/swizzin/scripts/nginx/seerr.sh || exit 1
-systemctl reload nginx
-echo_progress_done
+nginx_app_setup seerr Seerr
 
 systemctl enable -q --now seerr >> "$log" 2>&1
 app_must_start Seerr seerr _seerr_answers

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Seerr remover
+# Seerr remover; SEERR_PURGE=yes deletes its users, requests and settings without a question
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
@@ -7,22 +7,5 @@
 . /etc/swizzin/sources/functions/seerr
 
 # the timer first, it would start its service again
-systemctl disable -q --now seerr-setup.timer >> "$log" 2>&1
-rm -f /etc/systemd/system/seerr-setup.timer
-remove_unit seerr seerr-setup
-rm_if_exists "$seerr_dir"
-rm_if_exists "${seerr_dir}.new"
-rm_if_exists "${seerr_dir}.old"
-# the users, requests and settings stay unless the master asks; SEERR_PURGE=yes answers without a question
-datadir=$(_seerr_datadir)
-if ask_purge seerr "Delete Seerr's users, requests and settings in ${datadir}?"; then
-    rm_as_user "$(_get_master_username)" "$datadir"
-else
-    echo_info "Seerr's data stays in ${datadir}: a new install uses it again"
-fi
-if [[ -f $seerr_nginx_conf ]]; then
-    rm -f "$seerr_nginx_conf"
-    nginx_reload
-fi
-swizdb clear seerr/nginx-port
-rm_if_exists /install/.seerr.lock
+remove_units=(seerr-setup.timer seerr seerr-setup)
+remove_app seerr Seerr "users, requests and settings" "$(_seerr_datadir)" "$(_get_master_username)" "$seerr_dir"
