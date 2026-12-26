@@ -43,9 +43,8 @@ function librespeed_install_release() {
     else
         sed -i "s/LibreSpeed Example/LibreSpeed/g" "$new/index.html"
     fi
-    find "$new" -type f -exec chmod 0640 {} +
-    find "$new" -type d -exec chmod 0750 {} +
-    chown -R www-data:www-data "$new"
+    # its PHP writes nothing: root's, read by nginx and by its own account
+    root_own_tree "$new"
     echo_progress_done
 
     if [[ -d $librespeed_dir ]] && ! mv "$librespeed_dir" "$old"; then

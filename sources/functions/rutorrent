@@ -604,20 +604,11 @@ function _as_rutorrent() {
 
 # The pool, in the PHP version swizzin uses (php_service_version). Its socket is outside /run/php/, where
 # update/nginx.sh points swizzin's confs at the current version, and only nginx (www-data, named in its ACL)
-# connects. php-fpm checks the new pool first: one it refuses would stop every PHP app. Then another
-# version's pool, which would take the same socket, is removed and that version restarted before the
-# current one, as a master deletes its sockets when it stops.
+# connects (php_pool_set).
 # The pools share one opcache: without validate_permission, a script one pool cached is served to the
 # other even if it cannot read the file
 function rutorrent_php_pool() {
-    local v f o ini restart="" old=() keep_f="" keep_ini=""
-    v=$(php_service_version)
-    f=/etc/php/$v/fpm/pool.d/rutorrent.conf
-    ini=/etc/php/$v/fpm/conf.d/99-swizzin-rutorrent.ini
-    if [[ -z $v || ! -d /etc/php/$v/fpm/pool.d || ! -d /etc/php/$v/fpm/conf.d ]]; then
-        echo_warn "No PHP-FPM $v configuration folder, ruTorrent has no PHP pool"
-        return 1
-    fi
+    local restart=""
     rutorrent_account || return 1
     # before the pool that loads it: PHP stops on a missing one
     if [[ ! -f $RUTORRENT_PHP_PREPEND || $(< "$RUTORRENT_PHP_PREPEND") != "$(_rutorrent_php_prepend)" ]]; then
@@ -626,38 +617,7 @@ function rutorrent_php_pool() {
             mv -f "$RUTORRENT_PHP_PREPEND.new" "$RUTORRENT_PHP_PREPEND"
         restart=1
     fi
-    if [[ ! -f $f || $(< "$f") != "$(_rutorrent_php_pool_conf)" || ! -f $ini || $(< "$ini") != "$(_rutorrent_php_ini)" ]]; then
-        [[ -f $f ]] && keep_f=$(< "$f")
-        [[ -f $ini ]] && keep_ini=$(< "$ini")
-        _rutorrent_php_pool_conf > "$f"
-        _rutorrent_php_ini > "$ini"
-        if ! "php-fpm$v" -t >> "$log" 2>&1; then
-            if [[ -n $keep_f ]]; then echo "$keep_f" > "$f"; else rm -f "$f"; fi
-            if [[ -n $keep_ini ]]; then echo "$keep_ini" > "$ini"; else rm -f "$ini"; fi
-            echo_warn "PHP-FPM $v refused ruTorrent's pool, it was left as it was"
-            return 1
-        fi
-        restart=1
-    fi
-    for o in /etc/php/*/fpm/pool.d/rutorrent.conf /etc/php/*/fpm/conf.d/99-swizzin-rutorrent.ini; do
-        [[ -f $o && $o != "$f" && $o != "$ini" ]] || continue
-        rm -f "$o"
-        o=${o#/etc/php/}
-        old+=("php${o%%/*}-fpm")
-        restart=1
-    done
-    if ((${#old[@]})); then
-        readarray -t old < <(printf '%s\n' "${old[@]}" | sort -u)
-        systemctl try-restart "${old[@]}" >> "$log" 2>&1
-    fi
-    [[ -S /run/php-fpm-rutorrent.sock && -S /run/php-fpm-rutorrent-share.sock ]] || restart=1
-    [[ -n $restart ]] && restart_php_fpm
-    for _ in {1..20}; do
-        [[ -S /run/php-fpm-rutorrent.sock && -S /run/php-fpm-rutorrent-share.sock ]] && return 0
-        sleep 0.5
-    done
-    echo_warn "ruTorrent's PHP sockets /run/php-fpm-rutorrent.sock and -share.sock did not appear"
-    return 1
+    php_pool_set rutorrent ruTorrent "$(_rutorrent_php_pool_conf)" "$(_rutorrent_php_ini)" "$restart" /run/php-fpm-rutorrent.sock /run/php-fpm-rutorrent-share.sock
 }
 
 # Two pools, both ruTorrent's account: a download holds a PHP process until it is sent, so a few of them, one public
@@ -671,19 +631,8 @@ function _rutorrent_php_pool_conf() {
 
 # _rutorrent_php_pool_section <name> <processes>: a pool that listens on /run/php-fpm-<name>.sock
 function _rutorrent_php_pool_section() {
-    cat << EOF
-[$1]
-user = rutorrent
-group = rutorrent
-listen = /run/php-fpm-$1.sock
-listen.owner = root
-listen.group = root
-listen.mode = 0660
-listen.acl_users = www-data
-pm = ondemand
-pm.max_children = $2
-pm.process_idle_timeout = 60s
-env[PATH] = /usr/local/bin:/usr/bin:/bin
+    php_pool_section "$1" rutorrent "$2"
+    cat << 'EOF'
 ; a .user.ini in a folder ruTorrent's PHP can write would change its settings
 php_admin_value[user_ini.filename] = ""
 ; each request reads the files of its user only

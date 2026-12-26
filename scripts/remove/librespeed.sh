@@ -11,6 +11,9 @@ function _removeLibreSpeed() {
     rm /etc/nginx/apps/librespeed.conf
     rm /install/.librespeed.lock
     nginx_reload
+    #shellcheck source=sources/functions/php
+    . /etc/swizzin/sources/functions/php
+    php_app_pool_remove librespeed
 }
 
 _removeLibreSpeed

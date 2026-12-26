@@ -116,8 +116,10 @@ function _local_guard_nginx_apps() {
 # user: the port comes from a file of <owner>, system: from root's or the master's. A subshell: the app helpers it
 # sources stay out of the caller
 function _local_guard_entries() (
-    local app u p master
+    local app u p master homepage=''
     master=$(_get_master_username)
+    # the master's only, whose page shows their own clients
+    [[ -f /install/.organizr.lock ]] && id -u swizzin-organizr > /dev/null 2>&1 && homepage=swizzin-organizr
     for app in qbittorrent transmission deluge flood qui autobrr seerr jfago plex; do
         [[ -f /install/.$app.lock || " $* " == *" $app "* ]] || _local_guard_running "$app" || continue
         case $app in
@@ -131,10 +133,10 @@ function _local_guard_entries() (
             # an SSH tunnel to its page, until it is set up, comes from the master's sshd; jfa-go asks it for its users
             seerr)
                 { p=$(seerr_port) && _valid_port "$p"; } || continue
-                echo "$((10#$p)) $master seerr guard system $([[ -f /install/.jfago.lock ]] && echo jfago)"
+                echo "$((10#$p)) $master seerr guard system $([[ -f /install/.jfago.lock ]] && echo jfago) $homepage"
                 ;;
             # the port its install starts it on
-            jfago) echo "8056 jfago jfago guard system $master" ;;
+            jfago) echo "8056 jfago jfago guard system $master $homepage" ;;
             # it listens on every address, and on 127.0.0.1 only for its second port
             plex)
                 if plex_unclaimed; then
@@ -146,7 +148,7 @@ function _local_guard_entries() (
             *)
                 for u in $(_get_user_list); do
                     for p in $(_local_guard_ports "$app" "$u"); do
-                        _valid_port "$p" && echo "$((10#$p)) $u $app guard user"
+                        _valid_port "$p" && echo "$((10#$p)) $u $app guard user $([[ $u == "$master" ]] && echo "$homepage")"
                     done
                 done
                 ;;

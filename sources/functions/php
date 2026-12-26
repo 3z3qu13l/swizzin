@@ -1,5 +1,6 @@
 #!/bin/bash
-# PHP-FPM: restart or reload it, reset the OPcache, the installed version, swizzin's php.ini settings
+# PHP-FPM: restart or reload it, reset the OPcache, the installed version, swizzin's php.ini settings, the pools of the
+# apps that have an account of their own
 
 #Gets the version nginx is using and restarts it
 function restart_php_fpm() {
@@ -44,4 +45,101 @@ function php_fpm_settings() {
     fi
     sed -i "${edits[@]}" "$ini"
     sed -i 's/;env\[PATH\]/env[PATH]/g' "$pool"
+}
+
+# php_pool_section <name> <account> <processes>: prints a pool run as <account>, at /run/php-fpm-<name>.sock, which only
+# nginx (www-data, named in its ACL) opens. An idle process stops after a minute (ondemand)
+function php_pool_section() {
+    cat << EOF
+[$1]
+user = $2
+group = $2
+listen = /run/php-fpm-$1.sock
+listen.owner = root
+listen.group = root
+listen.mode = 0660
+listen.acl_users = www-data
+pm = ondemand
+pm.max_children = $3
+pm.process_idle_timeout = 60s
+env[PATH] = /usr/local/bin:/usr/bin:/bin
+EOF
+}
+
+# php_pool_set <file name> <app name> <pool conf> <php.ini lines> <restart> <socket>...: writes an app's pools and their
+# php.ini in the PHP version swizzin uses (php_service_version), and restarts it when they changed, <restart> is not
+# empty or a socket is missing. php-fpm checks the new pool first: one it refuses would stop every PHP app. Then another
+# version's pool, which would take the same socket, is removed and that version restarted before the current one, as a
+# master deletes its sockets when it stops. Fails with a warning, the former files put back, when a pool does not start
+function php_pool_set() {
+    local file=$1 name=$2 conf=$3 lines=$4 restart=$5 v f o s ini old=() keep_f='' keep_ini='' missing
+    shift 5
+    v=$(php_service_version)
+    f=/etc/php/$v/fpm/pool.d/${file}.conf
+    ini=/etc/php/$v/fpm/conf.d/99-swizzin-${file}.ini
+    if [[ -z $v || ! -d /etc/php/$v/fpm/pool.d || ! -d /etc/php/$v/fpm/conf.d ]]; then
+        echo_warn "No PHP-FPM $v configuration folder, ${name} has no PHP pool"
+        return 1
+    fi
+    if [[ ! -f $f || $(< "$f") != "$conf" || ! -f $ini || $(< "$ini") != "$lines" ]]; then
+        [[ -f $f ]] && keep_f=$(< "$f")
+        [[ -f $ini ]] && keep_ini=$(< "$ini")
+        printf '%s\n' "$conf" > "$f"
+        printf '%s\n' "$lines" > "$ini"
+        if ! "php-fpm$v" -t >> "$log" 2>&1; then
+            if [[ -n $keep_f ]]; then echo "$keep_f" > "$f"; else rm -f "$f"; fi
+            if [[ -n $keep_ini ]]; then echo "$keep_ini" > "$ini"; else rm -f "$ini"; fi
+            echo_warn "PHP-FPM $v refused ${name}'s pool, it was left as it was"
+            return 1
+        fi
+        restart=1
+    fi
+    for o in /etc/php/*/fpm/pool.d/"${file}.conf" /etc/php/*/fpm/conf.d/"99-swizzin-${file}.ini"; do
+        [[ -f $o && $o != "$f" && $o != "$ini" ]] || continue
+        rm -f "$o"
+        o=${o#/etc/php/}
+        old+=("php${o%%/*}-fpm")
+        restart=1
+    done
+    if ((${#old[@]})); then
+        readarray -t old < <(printf '%s\n' "${old[@]}" | sort -u)
+        systemctl try-restart "${old[@]}" >> "$log" 2>&1
+    fi
+    for s in "$@"; do [[ -S $s ]] || restart=1; done
+    [[ -n $restart ]] && restart_php_fpm
+    for _ in {1..20}; do
+        missing=
+        for s in "$@"; do [[ -S $s ]] || missing+=" $s"; done
+        [[ -n $missing ]] || return 0
+        sleep 0.5
+    done
+    echo_warn "${name}'s PHP did not open${missing}"
+    return 1
+}
+
+# php_app_pool <app> <app name> [<processes>]: runs a PHP app as an account of its own, swizzin-<app>, made here, in a pool at
+# /run/php-fpm-<app>.sock: under www-data, nginx's account, a flaw in one app opens the others' files and the services
+# that let nginx in without a login (Netdata, Maintainerr). The caller gives the account its files. Does nothing when it is
+# all there. Fails with a message
+function php_app_pool() {
+    local user=swizzin-$1
+    if ! id -u "$user" > /dev/null 2>&1 &&
+        ! useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user" >> "$log" 2>&1; then
+        echo_error "Could not create the ${user} account (see $log)"
+        return 1
+    fi
+    # the pools share one opcache: without validate_permission, a script one pool cached is served to the other even if
+    # it cannot read the file
+    php_pool_set "$user" "$2" "; $2, written by swizzin: rewritten at each box update
+$(php_pool_section "$1" "$user" "${3:-10}")" "; written by swizzin: $2 has its own pool, whose opcache is shared with the other PHP apps
+opcache.validate_permission = 1" '' "/run/php-fpm-$1.sock"
+}
+
+# php_app_pool_remove <app>: takes that pool and account away, once the app's files are gone
+function php_app_pool_remove() {
+    local user=swizzin-$1
+    rm -f /etc/php/*/fpm/pool.d/"${user}.conf" /etc/php/*/fpm/conf.d/"99-swizzin-${user}.ini"
+    id -u "$user" > /dev/null 2>&1 || return 0
+    restart_php_fpm
+    userdel "$user" >> "$log" 2>&1 || echo_warn "Could not remove the ${user} account, see $log"
 }

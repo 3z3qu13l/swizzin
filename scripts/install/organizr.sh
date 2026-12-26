@@ -32,7 +32,7 @@ function organizr_install() {
         git clone -b v2-master https://github.com/causefx/Organizr "$organizr_dir" --depth 1 >> "$log" 2>&1
         # while only root can write in the fresh clone
         chmod 0700 -R "$organizr_dir"
-        chown -R www-data:www-data "$organizr_dir"
+        organizr_own
         echo_progress_done "Organizr cloned"
     fi
 
@@ -53,11 +53,9 @@ function organizr_nginx() {
 ####### Databse bootstrapping
 function organizr_setup() {
     mkdir "${organizr_dir}_db" -p
-    # the folder only: what is in it, and the app's folder, Organizr wrote as www-data
-    chown www-data:www-data "${organizr_dir}_db"
     # the database: every Organizr user's hash and API key
     chmod 700 "${organizr_dir}_db"
-    _as_user www-data chmod 0700 -R "$organizr_dir"
+    organizr_own
 
     user=$(_get_master_username)
     pass=$(_get_user_password "$user")
@@ -106,6 +104,8 @@ EOF
 organizr_install
 touch /install/.organizr.lock
 organizr_setup
+# its config is there now, closed to nginx too
+organizr_own
 # then behind the master's site password
 organizr_nginx
 chmod 644 /etc/nginx/apps/organizr.conf
