@@ -1,0 +1,129 @@
+#!/bin/bash
+# The install of autobrr, qui, Netronome and shinkro: <app>@<user>, its settings in ~/.config/<app>/config.toml, on a
+# free port, behind nginx when it is there. Their upgrade and removal are in sources/functions/utils. The install script
+# of the app sets, before it calls peruser_install or peruser_adduser:
+#   peruser_ports=(<low> <high> <port key of config.toml> [<its section>]), peruser_exec=<ExecStart>,
+#   peruser_path=<path of its page without nginx>, peruser_unit_extra=<more [Service] lines>
+#   _peruser_conf: prints a new config.toml from $user, $host and $port
+#   _peruser_account create|change <user>: makes the user's account, or changes its password, given on stdin
+#   _peruser_password_ok <user> <password>: optional, refuses with a message a password the app cannot take
+
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
+
+# _peruser_unit <app>: writes <app>@.service
+function _peruser_unit() {
+    echo_progress_start "Installing Systemd service"
+    # shellcheck disable=SC2154 # set by the app's install script
+    cat > "/etc/systemd/system/$1@.service" << EOF
+[Unit]
+Description=$1 service for %i
+Wants=network-online.target
+After=syslog.target network-online.target
+
+[Service]
+Type=exec
+User=%i
+Group=%i
+NoNewPrivileges=yes
+$(unit_hide_keys %i)
+ExecStart=${peruser_exec}
+${peruser_unit_extra:+$peruser_unit_extra
+}Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    echo_progress_done "Service installed"
+}
+
+# _peruser_nginx <app>
+function _peruser_nginx() {
+    [[ -f /install/.nginx.lock ]] || return 0
+    echo_progress_start "Configuring nginx for $1"
+    bash "/etc/swizzin/scripts/nginx/$1.sh" || exit 1
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    systemctl reload nginx >> "$log" 2>&1
+    echo_progress_done "Nginx configured for $1"
+}
+
+# _peruser_setup <app> <user>: gives the user a config, or the one box remove kept, and an account with their swizzin
+# password, then starts their instance. Fails, with a message, the instance not started
+function _peruser_setup() {
+    local app=$1 user=$2 dir=/home/$2/.config/$1 password host port
+    password=$(_get_user_password "$user")
+    if [[ -z $password ]]; then
+        echo_warn "No password found for $user: $app is not set up for $user"
+        return 1
+    fi
+    if declare -F _peruser_password_ok > /dev/null; then _peruser_password_ok "$user" "$password" || return 1; fi
+    echo_progress_start "Enabling $app for $user"
+    # a config kept by box remove, with its database and the account in it, is used again as it is
+    # shellcheck disable=SC2154 # peruser_ports is set by the app's install script
+    if _as_user "$user" test -f "$dir/config.toml"; then
+        echo_info "$app of $user uses its kept settings and database again"
+        # kept_port sets port
+        kept_port "$user" "${peruser_ports[2]}" "${peruser_ports[@]:0:2}" "${peruser_ports[3]}" || return 1
+        printf '%s\n' "$password" | _peruser_account change "$user" >> "$log" 2>&1 ||
+            # an install that stopped before the account: whoever opened it first would be its admin
+            printf '%s\n' "$password" | _peruser_account create "$user" >> "$log" 2>&1 ||
+            echo_warn "Could not give $app of $user its current password (see $log)"
+        if ! _app_has_account "$app" "$user"; then
+            systemctl disable -q --now "${app}@${user}" >> "$log" 2>&1
+            echo_warn "$app of $user has no account and is not started (see $log)"
+            return 1
+        fi
+    else
+        port=$(port "${peruser_ports[@]:0:2}") || return 1
+        # behind nginx from its first start: the app's nginx script only moves one installed before nginx
+        host=0.0.0.0
+        [[ -f /install/.nginx.lock ]] && host=127.0.0.1
+        if ! _as_user "$user" mkdir -p "$dir" || ! _peruser_conf | _as_user "$user" tee "$dir/config.toml" > /dev/null; then
+            echo_warn "Could not write $dir/config.toml: $app is not set up for $user"
+            return 1
+        fi
+        if ! printf '%s\n' "$password" | _peruser_account create "$user" >> "$log" 2>&1; then
+            echo_warn "$app could not make the account of $user (see $log): it is not started"
+            return 1
+        fi
+    fi
+    # before its first start: only its owner, nginx and root reach the port of the apps localguard knows
+    local_guard_update "$app"
+    systemctl enable -q --now "${app}@${user}" 2>&1 | tee -a "$log"
+    echo_progress_done "Started $app for $user"
+    # shellcheck disable=SC2154 # peruser_path is set by the app's install script
+    [[ -f /install/.nginx.lock ]] || echo_warn_open "$app of $user" "http://<your server>:${port}${peruser_path}"
+}
+
+# peruser_adduser <app> <user>: the app for the user box adduser adds, then ends the script
+function peruser_adduser() {
+    _peruser_setup "$1" "$2" || exit 1
+    _peruser_nginx "$1"
+    user_app_answers "$1" "$2" && exit 0
+    echo_error "$1 did not start for $2 (journalctl -u $1@$2)"
+    systemctl disable -q --now "$1@$2" >> "$log" 2>&1
+    exit 1
+}
+
+# peruser_install <app> <user>...: the whole install of the app, for these users
+function peruser_install() {
+    local app=$1 user started=()
+    "${app}_download_latest"
+    _peruser_unit "$app"
+    for user in "${@:2}"; do
+        _peruser_setup "$app" "$user" && started+=("$user")
+    done
+    # without the master's, no nginx config left behind for an app that is not installed
+    [[ " ${started[*]} " == *" $(_get_master_username) "* ]] || {
+        peruser_down "$app" "${started[*]}"
+        exit 1
+    }
+    _peruser_nginx "$app"
+    peruser_answers "$app" "${started[@]}" || exit 1
+    touch "/install/.${app}.lock"
+    echo_success "$app installed"
+}
