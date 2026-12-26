@@ -80,6 +80,7 @@
 - `box upgrade mylar` goes back to the old version when the new one only answers errors, and no longer goes on when its Python packages could not be installed.
 - Mylar starts again after a crash. Installed before this update: `sed -i 's/^Restart=.*/Restart=always\nRestartSec=10/' /etc/systemd/system/mylar.service && systemctl daemon-reload`.
 - `box install bazarr`, after a removal that kept its data, no longer loses track of them when it fails half-way.
+- Seerr's timer waits for a running `box` command before it changes nginx's config.
 
 ## [4.1.0] (Dec 24 2026)
 
