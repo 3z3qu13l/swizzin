@@ -633,29 +633,38 @@ function rutorrent_php_pool() {
         readarray -t old < <(printf '%s\n' "${old[@]}" | sort -u)
         systemctl try-restart "${old[@]}" >> "$log" 2>&1
     fi
-    [[ -S /run/php-fpm-rutorrent.sock ]] || restart=1
+    [[ -S /run/php-fpm-rutorrent.sock && -S /run/php-fpm-rutorrent-share.sock ]] || restart=1
     [[ -n $restart ]] && restart_php_fpm
     for _ in {1..20}; do
-        [[ -S /run/php-fpm-rutorrent.sock ]] && return 0
+        [[ -S /run/php-fpm-rutorrent.sock && -S /run/php-fpm-rutorrent-share.sock ]] && return 0
         sleep 0.5
     done
-    echo_warn "ruTorrent's PHP socket /run/php-fpm-rutorrent.sock did not appear"
+    echo_warn "ruTorrent's PHP sockets /run/php-fpm-rutorrent.sock and -share.sock did not appear"
     return 1
 }
 
+# Two pools, both ruTorrent's account: a download holds a PHP process until it is sent, so a few of them, one public
+# share link opened several times, kept every user's page and API clients waiting. The public links have their own. An
+# idle process stops after a minute (ondemand)
 function _rutorrent_php_pool_conf() {
-    cat << 'EOF'
-; ruTorrent, written by swizzin: rewritten at each box update
-[rutorrent]
+    echo "; ruTorrent, written by swizzin: rewritten at each box update"
+    _rutorrent_php_pool_section rutorrent 30
+    _rutorrent_php_pool_section rutorrent-share 10
+}
+
+# _rutorrent_php_pool_section <name> <processes>: a pool that listens on /run/php-fpm-<name>.sock
+function _rutorrent_php_pool_section() {
+    cat << EOF
+[$1]
 user = rutorrent
 group = rutorrent
-listen = /run/php-fpm-rutorrent.sock
+listen = /run/php-fpm-$1.sock
 listen.owner = root
 listen.group = root
 listen.mode = 0660
 listen.acl_users = www-data
 pm = ondemand
-pm.max_children = 5
+pm.max_children = $2
 pm.process_idle_timeout = 60s
 env[PATH] = /usr/local/bin:/usr/bin:/bin
 ; a .user.ini in a folder ruTorrent's PHP can write would change its settings
@@ -733,13 +742,17 @@ function rutorrent_php_needed() {
         [[ ! -f /etc/php/$v/fpm/conf.d/99-swizzin-rutorrent.ini || $(< "/etc/php/$v/fpm/conf.d/99-swizzin-rutorrent.ini") != "$(_rutorrent_php_ini)" ]] ||
         [[ ! -f $RUTORRENT_PHP_PREPEND || $(< "$RUTORRENT_PHP_PREPEND") != "$(_rutorrent_php_prepend)" ]] ||
         [[ -n $(find /etc/php -path "/etc/php/$v" -prune -o \( -path '*/fpm/pool.d/rutorrent.conf' -o -path '*/fpm/conf.d/99-swizzin-rutorrent.ini' \) -print -quit 2> /dev/null) ]] ||
-        [[ ! -S /run/php-fpm-rutorrent.sock ]]
+        [[ ! -S /run/php-fpm-rutorrent.sock || ! -S /run/php-fpm-rutorrent-share.sock ]]
 }
 
-# ruTorrent's public share links (rtx: filemanager-share) run its code for the user who shared: in
-# its pool too, which alone reads the profiles
+# ruTorrent's public share links (rtx: filemanager-share) run its code for the user who shared: as its
+# account too, which alone reads the profiles, in the pool of their own
 function _rutorrent_nginx_public() {
-    echo "# written by swizzin: ruTorrent's public links run in ruTorrent's PHP pool"
+    # nginx -t does not check that a socket exists: while PHP refused the pools (another broken pool file is enough),
+    # the links stay on the one it has
+    local name=rutorrent
+    if grep -qs '^\[rutorrent-share\]' /etc/php/*/fpm/pool.d/rutorrent.conf; then name=rutorrent-share; fi
+    echo "# written by swizzin: ruTorrent's public links run in a PHP pool of their own, as ruTorrent"
     # ^~: longer than /fancyindex and no regex after it, so its own .php location is not used. The link
     # carries its token as PATH_INFO: /fancyindex/share.php/<token>
     cat << 'EOF'
@@ -751,9 +764,8 @@ location ^~ /fancyindex/share.php {
     include fastcgi_params;
     fastcgi_param HTTP_AUTHORIZATION "";
     fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
-    fastcgi_pass unix:/run/php-fpm-rutorrent.sock;
-}
 EOF
+    printf '    fastcgi_pass unix:/run/php-fpm-%s.sock;\n}\n' "$name"
 }
 
 # The file manager's media plugin plays a file as view.php/<path>: /rutorrent gives PHP what follows a
