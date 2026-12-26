@@ -124,6 +124,24 @@ if [[ -f /install/.librespeed.lock ]]; then
     echo_warn "LibreSpeed needs nginx and was removed with it: run box install librespeed after box install nginx to get it back"
 fi
 
+master=$(_get_master_username)
+# _now_open <app> <url>: says where the app is now
+_now_open() {
+    echo_warn "${1} is now on ${2}, plain HTTP: passwords cross the network unencrypted"
+}
+# _reopen <app> <url> <unit> <owner> <file> <filter...>: puts an app back on every address: its config or unit rewritten
+# through the filter (nginx_rewrite_stopped), then says where it is now. It says so when the file did not change: the
+# address in it is the admin's own, or already open
+_reopen() {
+    local app=$1 url=$2 unit=$3 owner=$4 file=$5
+    shift 5
+    if ! nginx_filter_changes "$owner" "$file" "$@"; then
+        echo_warn "${app} keeps the address set in ${file}, which is not the one swizzin sets behind nginx"
+    elif nginx_rewrite_stopped "$unit" "$owner" "$file" "${app} still only listens on 127.0.0.1" "$@"; then
+        _now_open "$app" "$url"
+    fi
+}
+
 # Without nginx, Transmission's own port is the only way in again
 if [[ -f /install/.transmission.lock ]]; then
     #shellcheck source=sources/functions/transmission
@@ -131,14 +149,12 @@ if [[ -f /install/.transmission.lock ]]; then
     for u in $(_get_user_list); do
         [[ -f /home/${u}/.config/transmission-daemon/settings.json ]] || continue
         transmission_rpc_is_local "$u" || continue
-        active=$(systemctl is-active transmission@"$u")
-        systemctl stop transmission@"$u"
-        if transmission_rpc_local "$u" 0.0.0.0; then
-            echo_warn "Transmission of $u is now on http://<your server>:$(_as_user "$u" jq -r '(.["rpc-port"] // .rpc_port) | numbers' "/home/${u}/.config/transmission-daemon/settings.json")/transmission/web/, plain HTTP: passwords cross the network unencrypted"
+        p=$(_as_user "$u" jq -r '(.["rpc-port"] // .rpc_port) | numbers' "/home/${u}/.config/transmission-daemon/settings.json")
+        if nginx_while_stopped "transmission@$u" transmission_rpc_local "$u" 0.0.0.0; then
+            _now_open "Transmission of $u" "http://<your server>:${p}/transmission/web/"
         else
-            echo_warn "Transmission of $u still only listens on 127.0.0.1"
+            echo_warn "Transmission of $u still only listens on 127.0.0.1 (see $log)"
         fi
-        if [[ $active == "active" ]]; then systemctl start transmission@"$u"; fi
     done
 fi
 
@@ -149,14 +165,12 @@ if [[ -f /install/.deluge.lock ]]; then
     for u in $(_get_user_list); do
         [[ -f /home/${u}/.config/deluge/web.conf ]] || continue
         [[ $(deluge_web_interface "$u") == 127.0.0.1 ]] || continue
-        active=$(systemctl is-active deluge-web@"$u")
-        systemctl stop deluge-web@"$u"
-        if deluge_web_listen "$u" 0.0.0.0 true; then
-            echo_warn "Deluge web interface of $u is now on https://<your server>:$(_as_user "$u" grep -m1 -oP '"port":\s*\K[0-9]+' "/home/${u}/.config/deluge/web.conf"), open to the network with a self-signed certificate and its own password"
+        p=$(_as_user "$u" grep -m1 -oP '"port":\s*\K[0-9]+' "/home/${u}/.config/deluge/web.conf")
+        if nginx_while_stopped "deluge-web@$u" deluge_web_listen "$u" 0.0.0.0 true; then
+            echo_warn "Deluge web interface of $u is now on https://<your server>:${p}, open to the network with a self-signed certificate and its own password"
         else
-            echo_warn "Deluge web interface of $u still only listens on 127.0.0.1"
+            echo_warn "Deluge web interface of $u still only listens on 127.0.0.1 (see $log)"
         fi
-        if [[ $active == "active" ]]; then systemctl start deluge-web@"$u"; fi
     done
 fi
 
@@ -174,13 +188,8 @@ if [[ -f /install/.nzbget.lock ]]; then
             echo_warn "NZBGet of $u has no password of its own, so it stays on 127.0.0.1: set ControlPassword in ${conf}, then ControlIP to 0.0.0.0"
             continue
         fi
-        active=$(systemctl is-active nzbget@"$u")
-        if _rewrite_file "$u" "$conf" sed -e 's/^ControlIP=127\.0\.0\.1$/ControlIP=0.0.0.0/' -e 's/^SecureControl=no$/SecureControl=yes/'; then
-            if [[ $active == "active" ]]; then systemctl restart nzbget@"$u"; fi
-            echo_warn "NZBGet of $u is now on http://<your server>:$(_as_user "$u" sed -n 's/^ControlPort=\([0-9]*\)$/\1/p' "$conf"), plain HTTP: passwords cross the network unencrypted"
-        else
-            echo_warn "NZBGet of $u still only listens on 127.0.0.1 (see $log)"
-        fi
+        _reopen "NZBGet of $u" "http://<your server>:$(_as_user "$u" sed -n 's/^ControlPort=\([0-9]*\)$/\1/p' "$conf")" "nzbget@$u" "$u" "$conf" \
+            sed -e 's/^ControlIP=127\.0\.0\.1$/ControlIP=0.0.0.0/' -e 's/^SecureControl=no$/SecureControl=yes/'
     done
 fi
 
@@ -230,80 +239,68 @@ fi
 if [[ -f /install/.gotify.lock ]]; then
     #shellcheck source=sources/functions/gotify
     . /etc/swizzin/sources/functions/gotify
-    runuser -u "$(_get_master_username)" -- sed -i '/^GOTIFY_SERVER_\(LISTENADDR\|TRUSTEDPROXIES\|SECURECOOKIE\)=/d' "$(_gotify_dir)/gotify-server.env"
-    systemctl try-restart gotify
-    echo_warn "Gotify is now on http://<your server>:$(cd / && runuser -u "$(_get_master_username)" -- sed -n 's/^GOTIFY_SERVER_PORT=\([0-9]*\)$/\1/p' "$(_gotify_dir)/gotify-server.env"), plain HTTP: passwords cross the network unencrypted"
+    conf=$(_gotify_dir)/gotify-server.env
+    _reopen Gotify "http://<your server>:$(_as_user "$master" sed -n 's/^GOTIFY_SERVER_PORT=\([0-9]*\)$/\1/p' "$conf")" gotify "$master" "$conf" \
+        sed '/^GOTIFY_SERVER_\(LISTENADDR\|TRUSTEDPROXIES\|SECURECOOKIE\)=/d'
 fi
 
 # FileBrowser Quantum back on its own port at the root, open to the network: it has its own login
 if [[ -f /install/.filebrowserquantum.lock ]]; then
     #shellcheck source=sources/functions/filebrowserquantum
     . /etc/swizzin/sources/functions/filebrowserquantum
-    runuser -u "$(_get_master_username)" -- sed -i -e 's|^  listen: .*|  listen: 0.0.0.0|' -e 's|^  baseURL: .*|  baseURL: /|' \
-        -e '/^  trustProxyHeaders: /d' -e '/^  trustedProxies:$/,/^\S\|^  \S/{/^  trustedProxies:$/d;/^    - /d}' "$(_fbq_config)"
-    systemctl try-restart filebrowserquantum
-    echo_warn "FileBrowser Quantum is now on http://<your server>:$(sed -n 's/^  port: \([0-9]*\)$/\1/p' "$(_fbq_config)"), plain HTTP: passwords cross the network unencrypted"
+    conf=$(_fbq_config)
+    _reopen "FileBrowser Quantum" "http://<your server>:$(_as_user "$master" sed -n 's/^  port: \([0-9]*\)$/\1/p' "$conf")" filebrowserquantum "$master" "$conf" \
+        sed -e 's|^  listen: .*|  listen: 0.0.0.0|' -e 's|^  baseURL: .*|  baseURL: /|' \
+        -e '/^  trustProxyHeaders: /d' -e '/^  trustedProxies:$/,/^\S\|^  \S/{/^  trustedProxies:$/d;/^    - /d}'
 fi
 
 # Kavita, Komga, Navidrome and Ombi back on their own port at the root, open to the network once they have an admin
 if [[ -f /install/.kavita.lock ]]; then
     #shellcheck source=sources/functions/kavita
     . /etc/swizzin/sources/functions/kavita
-    ip=127.0.0.1
-    [[ -f $kavita_dir/config/.swizzin-open ]] && ip=""
-    active=$(systemctl is-active kavita)
-    systemctl stop kavita
-    _kavita_set ".IpAddresses = \"$ip\" | .BaseUrl = \"/\""
-    if [[ $active == "active" ]]; then systemctl start kavita; fi
-    if [[ -z $ip ]]; then
-        echo_warn "Kavita is now on http://<your server>:$(kavita_port), plain HTTP: passwords cross the network unencrypted"
+    if [[ -f $kavita_dir/config/.swizzin-open ]]; then
+        _reopen Kavita "http://<your server>:$(kavita_port)" kavita "$master" "$kavita_settings" jq '.IpAddresses = "" | .BaseUrl = "/"'
     else
+        nginx_rewrite_stopped kavita "$master" "$kavita_settings" "Could not move Kavita to the root of its own port" jq '.IpAddresses = "127.0.0.1" | .BaseUrl = "/"'
         echo_warn "Kavita has no admin yet, so it stays on 127.0.0.1: run box upgrade kavita to make the master its admin and open it"
     fi
 fi
 if [[ -f /install/.komga.lock ]]; then
     #shellcheck source=sources/functions/komga
     . /etc/swizzin/sources/functions/komga
-    config=$(_komga_config)
-    ip=127.0.0.1
-    [[ -f $config/.swizzin-open ]] && ip=0.0.0.0
-    active=$(systemctl is-active komga)
-    systemctl stop komga
-    _rewrite_file "$(_get_master_username)" "$config/application.yml" sed -e "s|^  address: .*|  address: $ip|" -e 's|^    context-path: .*|    context-path: /|' ||
-        echo_warn "Could not move Komga to its own port (see $log)"
-    if [[ $active == "active" ]]; then systemctl start komga; fi
-    if [[ $ip == 0.0.0.0 ]]; then
-        echo_warn "Komga is now on http://<your server>:$(cd / && runuser -u "$(_get_master_username)" -- sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config/application.yml"), plain HTTP: passwords cross the network unencrypted"
+    conf=$(_komga_config)/application.yml
+    edit=(sed -e 's|^    context-path: .*|    context-path: /|')
+    if [[ -f $(_komga_config)/.swizzin-open ]]; then
+        _reopen Komga "http://<your server>:$(_as_user "$master" sed -n 's/^  port: \([0-9]*\)$/\1/p' "$conf")" komga "$master" "$conf" \
+            "${edit[@]}" -e 's|^  address: .*|  address: 0.0.0.0|'
     else
+        nginx_rewrite_stopped komga "$master" "$conf" "Could not move Komga to the root of its own port" "${edit[@]}" -e 's|^  address: .*|  address: 127.0.0.1|'
         echo_warn "Komga is not claimed yet, so it stays on 127.0.0.1: run box upgrade komga to claim it for the master and open it"
     fi
 fi
 if [[ -f /install/.navidrome.lock ]]; then
     #shellcheck source=sources/functions/navidrome
     . /etc/swizzin/sources/functions/navidrome
-    runuser -u "$(_get_master_username)" -- sed -ri -e 's|^Address = .*|Address = "0.0.0.0"|' -e 's|^BaseUrl = .*|BaseUrl = ""|' "$(navidrome_dir)/navidrome.toml"
-    systemctl try-restart navidrome
-    echo_warn "Navidrome is now on http://<your server>:$(_as_user "$(_get_master_username)" sed -rn 's|^Port = "(.*)"|\1|p' "$(navidrome_dir)/navidrome.toml"), plain HTTP: passwords cross the network unencrypted"
+    conf=$(navidrome_dir)/navidrome.toml
+    _reopen Navidrome "http://<your server>:$(_as_user "$master" sed -rn 's|^Port = "(.*)"|\1|p' "$conf")" navidrome "$master" "$conf" \
+        sed -e 's|^Address = .*|Address = "0.0.0.0"|' -e 's|^BaseUrl = .*|BaseUrl = ""|'
 fi
 if [[ -f /install/.ombi.lock ]]; then
     #shellcheck source=sources/functions/ombi
     . /etc/swizzin/sources/functions/ombi
-    ombi_listen 0.0.0.0
-    echo_warn "Ombi is now on http://<your server>:3000, plain HTTP: passwords cross the network unencrypted"
+    if ombi_listen 0.0.0.0; then
+        _now_open Ombi "http://<your server>:3000"
+    else
+        echo_warn "Could not write Ombi's address: it still only listens on 127.0.0.1"
+    fi
 fi
 
 # Jackett back on every address, once it has its own admin password
 if [[ -f /install/.jackett.lock ]]; then
     #shellcheck source=sources/functions/jackett
     . /etc/swizzin/sources/functions/jackett
-    master=$(_get_master_username)
     if runuser -u "$master" -- jq -e '(.AdminPassword // "") != ""' "$(jackett_config)" > /dev/null; then
-        active=$(systemctl is-active jackett@"$master")
-        # it writes its config when it stops
-        systemctl stop jackett@"$master"
-        _jackett_set '.AllowExternal = true'
-        if [[ $active == "active" ]]; then systemctl start jackett@"$master"; fi
-        echo_warn "Jackett is now on http://<your server>:9117/jackett/, plain HTTP: passwords cross the network unencrypted"
+        _reopen Jackett "http://<your server>:9117/jackett/" "jackett@$master" "$master" "$(jackett_config)" jq '.AllowExternal = true'
     else
         echo_warn "Jackett has no admin password, so it stays on 127.0.0.1: set one in its dashboard (port 9117 through an SSH tunnel), then run box install nginx and box remove nginx again"
     fi
@@ -314,13 +311,7 @@ if [[ -f /install/.tautulli.lock ]]; then
     #shellcheck source=sources/functions/tautulli
     . /etc/swizzin/sources/functions/tautulli
     if [[ -n $(tautulli_username) ]]; then
-        active=$(systemctl is-active tautulli)
-        # it writes its config when it stops
-        systemctl stop tautulli
-        _tautulli_set http_host 0.0.0.0
-        _tautulli_set http_root '""'
-        if [[ $active == "active" ]]; then systemctl start tautulli; fi
-        echo_warn "Tautulli is now on http://<your server>:8181, plain HTTP: passwords cross the network unencrypted"
+        _reopen Tautulli "http://<your server>:8181" tautulli tautulli "$tautulli_config" sed -e 's/^http_host = .*/http_host = 0.0.0.0/' -e 's/^http_root = .*/http_root = ""/'
     else
         echo_warn "Tautulli has no login, so it stays on 127.0.0.1: set one in its Settings > Web Interface (port 8181 through an SSH tunnel), then run box install nginx and box remove nginx again"
     fi
@@ -330,11 +321,9 @@ fi
 if [[ -f /install/.requestrr.lock ]]; then
     #shellcheck source=sources/functions/requestrr
     . /etc/swizzin/sources/functions/requestrr
-    sed -i -e 's|^Environment=Kestrel__Endpoints__Http__Url=http://127\.0\.0\.1:|Environment=Kestrel__Endpoints__Http__Url=http://0.0.0.0:|' \
-        -e 's|^Environment=REQUESTRR_BASE_URL=.*|Environment=REQUESTRR_BASE_URL=/|' "$requestrr_unit"
-    systemctl daemon-reload
-    systemctl try-restart requestrr
-    echo_warn "Requestrr is now on http://<your server>:$(requestrr_port), plain HTTP: passwords cross the network unencrypted"
+    _reopen Requestrr "http://<your server>:$(requestrr_port)" requestrr root "$requestrr_unit" \
+        sed -e 's|^Environment=Kestrel__Endpoints__Http__Url=http://127\.0\.0\.1:|Environment=Kestrel__Endpoints__Http__Url=http://0.0.0.0:|' \
+        -e 's|^Environment=REQUESTRR_BASE_URL=.*|Environment=REQUESTRR_BASE_URL=/|'
 fi
 
 # Resilio Sync's web UI back on the server's address, port 8888, with its self-signed certificate and its own login
@@ -352,50 +341,39 @@ fi
 if [[ -f /install/.listenarr.lock ]]; then
     #shellcheck source=sources/functions/listenarr
     . /etc/swizzin/sources/functions/listenarr
-    active=$(systemctl is-active listenarr)
-    sed -i 's|^Environment=ASPNETCORE_URLS=http://127.0.0.1:|Environment=ASPNETCORE_URLS=http://0.0.0.0:|' "$listenarr_unit"
-    systemctl daemon-reload
-    if [[ $active == "active" ]]; then systemctl restart listenarr; fi
-    echo_warn "Listenarr is now on http://<your server>:$(listenarr_port), plain HTTP: passwords cross the network unencrypted"
+    _reopen Listenarr "http://<your server>:$(listenarr_port)" listenarr root "$listenarr_unit" \
+        sed 's|^Environment=ASPNETCORE_URLS=http://127\.0\.0\.1:|Environment=ASPNETCORE_URLS=http://0.0.0.0:|'
 fi
 
 # Superstation back on its own port, open to the network: it has its own site password
 if [[ -f /install/.superstation.lock ]]; then
     #shellcheck source=sources/functions/superstation
     . /etc/swizzin/sources/functions/superstation
-    active=$(systemctl is-active superstation)
-    sed -i -e 's/^Environment=HOST=.*/Environment=HOST=0.0.0.0/' \
-        -e 's/^Environment=TRUST_PROXY=.*/Environment=TRUST_PROXY=0/' "$superstation_unit"
-    systemctl daemon-reload
-    if [[ $active == "active" ]]; then systemctl restart superstation; fi
-    echo_warn "Superstation is now on http://<your server>:$(superstation_port), plain HTTP: passwords cross the network unencrypted"
+    _reopen Superstation "http://<your server>:$(superstation_port)" superstation root "$superstation_unit" \
+        sed -e 's/^Environment=HOST=.*/Environment=HOST=0.0.0.0/' -e 's/^Environment=TRUST_PROXY=.*/Environment=TRUST_PROXY=0/'
 fi
 
 # Uptime Kuma back on its own port, open to the network: it has its own login
 if [[ -f /install/.uptimekuma.lock ]]; then
     #shellcheck source=sources/functions/uptimekuma
     . /etc/swizzin/sources/functions/uptimekuma
-    active=$(systemctl is-active uptimekuma)
-    sed -i 's/^Environment=UPTIME_KUMA_HOST=.*/Environment=UPTIME_KUMA_HOST=0.0.0.0/' "$uptimekuma_unit"
-    systemctl daemon-reload
-    if [[ $active == "active" ]]; then systemctl restart uptimekuma; fi
-    echo_warn "Uptime Kuma is now on http://<your server>:$(uptimekuma_port), plain HTTP: passwords cross the network unencrypted"
+    _reopen "Uptime Kuma" "http://<your server>:$(uptimekuma_port)" uptimekuma root "$uptimekuma_unit" \
+        sed 's/^Environment=UPTIME_KUMA_HOST=.*/Environment=UPTIME_KUMA_HOST=0.0.0.0/'
 fi
 
 # Notifiarr back on its own port, open to the network: it has its own login
 if [[ -f /install/.notifiarr.lock ]]; then
     #shellcheck source=sources/functions/notifiarr
     . /etc/swizzin/sources/functions/notifiarr
-    notifiarr_listen 0.0.0.0
-    echo_warn "Notifiarr is now on http://<your server>:$(notifiarr_port)/notifiarr/, plain HTTP: passwords cross the network unencrypted"
+    _reopen Notifiarr "http://<your server>:$(notifiarr_port)/notifiarr/" notifiarr root "$notifiarr_unit" \
+        sed 's/^Environment=DN_BIND_ADDR=[^:]*:/Environment=DN_BIND_ADDR=0.0.0.0:/'
 fi
 
 # Sportarr back on its own port at the root, open to the network: it asks for the master's login itself, not on every path
 if [[ -f /install/.sportarr.lock ]]; then
     #shellcheck source=sources/functions/sportarr
     . /etc/swizzin/sources/functions/sportarr
-    sportarr_listen '*' ''
-    sportarr_warn_no_nginx
+    sportarr_listen '*' '' && sportarr_warn_no_nginx
 fi
 
 # jfa-go back on its own port, open to the network, once its setup is done: its setup page asks no login
@@ -407,7 +385,7 @@ if [[ -f /install/.jfago.lock ]]; then
         rmdir --ignore-fail-on-non-empty "${jfago_nginx_dropin%/*}" 2> /dev/null
         systemctl daemon-reload
         systemctl try-restart jfago
-        echo_warn "jfa-go is now on http://<your server>:8056/jfa-go/, plain HTTP: passwords cross the network unencrypted"
+        _now_open jfa-go "http://<your server>:8056/jfa-go/"
     else
         echo_warn "jfa-go stays on 127.0.0.1: finish its setup on http://localhost:8056 through an SSH tunnel (ssh -L 8056:127.0.0.1:8056 <user>@<your server>), then open it to the network with rm ${jfago_nginx_dropin} && systemctl daemon-reload && systemctl restart jfago"
     fi
@@ -415,12 +393,7 @@ fi
 
 # The apps below back on every address, at the same path, once they have a login of their own: the master's is given
 # to those that have none. Otherwise they stay on 127.0.0.1, out of reach
-master=$(_get_master_username)
 masterpass=$(_get_user_password "$master")
-# _now_open <app> <url>: says where the app is now
-_now_open() {
-    echo_warn "${1} is now on ${2}, plain HTTP: passwords cross the network unencrypted"
-}
 
 #shellcheck source=sources/functions/servarr
 . /etc/swizzin/sources/functions/servarr
@@ -433,12 +406,13 @@ for app in sonarr radarr lidarr prowlarr; do
             echo_warn "${app^} could not get the login of ${master} (see $log)"
     fi
     if [[ $(servarr_login_method "$app") =~ ^(Forms|Basic)$ ]]; then
-        active=$(systemctl is-active "$app")
-        # it writes config.xml when it stops
-        [[ $active == active ]] && systemctl stop "$app"
-        (cd / && runuser -u "$master" -- sed -i 's#<BindAddress>127.0.0.1</BindAddress>#<BindAddress>*</BindAddress>#' "$xml")
-        [[ $active == active ]] && systemctl start "$app"
-        url=$(servarr_api "$app") && url=${url% *} && _now_open "${app^}" "${url/127.0.0.1/<your server>}/"
+        if url=$(servarr_api "$app"); then
+            url=${url% *}
+            url=${url/127.0.0.1/<your server>}/
+        else
+            url="the port set in ${xml}"
+        fi
+        _reopen "${app^}" "$url" "$app" "$master" "$xml" sed 's#<BindAddress>127.0.0.1</BindAddress>#<BindAddress>*</BindAddress>#'
     else
         echo_warn "${app^} has no login of its own, so it stays on 127.0.0.1: set one in its Settings > General (through an SSH tunnel), then BindAddress to * in ${xml}"
     fi
@@ -449,11 +423,7 @@ if [[ -f /install/.bazarr.lock ]]; then
     . /etc/swizzin/sources/functions/bazarr
     bazarr_has_login || bazarr_set_login "$master" "$masterpass" own
     if bazarr_has_login; then
-        active=$(systemctl is-active bazarr)
-        [[ $active == active ]] && systemctl stop bazarr
-        (cd / && runuser -u "$(stat -c %U /opt/bazarr)" -- sed -i '/^general:$/,/^[^ ]/ s|^  ip: .*|  ip: 0.0.0.0|' "$bazarr_config")
-        [[ $active == active ]] && systemctl start bazarr
-        _now_open Bazarr "http://<your server>:6767/bazarr/"
+        _reopen Bazarr "http://<your server>:6767/bazarr/" bazarr "$(stat -c %U /opt/bazarr)" "$bazarr_config" sed '/^general:$/,/^[^ ]/ s|^  ip: .*|  ip: 0.0.0.0|'
     else
         echo_warn "Bazarr has no login of its own, so it stays on 127.0.0.1 (see $log)"
     fi
@@ -461,10 +431,8 @@ fi
 
 if [[ -f /install/.calibrecs.lock ]]; then
     if grep -q '^ExecStart=.* --enable-auth' /etc/systemd/system/calibrecs.service; then
-        sed -E -i '/ExecStart=/ s/ --listen-on 127\.0\.0\.1 --url-prefix \/calibrecs( --auth-mode basic)?//g' /etc/systemd/system/calibrecs.service
-        systemctl daemon-reload
-        systemctl try-restart calibrecs
-        _now_open "The Calibre content server" "http://<your server>:8089/"
+        _reopen "The Calibre content server" "http://<your server>:8089/" calibrecs root /etc/systemd/system/calibrecs.service \
+            sed -E '/ExecStart=/ s/ --listen-on 127\.0\.0\.1 --url-prefix \/calibrecs( --auth-mode basic)?//g'
     else
         echo_warn "The Calibre content server has no login, so it stays on 127.0.0.1: add --enable-auth to ExecStart in /etc/systemd/system/calibrecs.service and run systemctl daemon-reload && systemctl restart calibrecs, then box install nginx and box remove nginx again"
     fi
@@ -476,12 +444,7 @@ for app in medusa sickchill sickgear; do
     [[ -f /install/.${app}.lock && -f /opt/${app}/config.ini ]] || continue
     sickbeard_has_login "$app" || sickbeard_set_login "$app" "$master" "$masterpass"
     if sickbeard_has_login "$app"; then
-        active=$(systemctl is-active "$app")
-        # it writes its config when it stops
-        [[ $active == active ]] && systemctl stop "$app"
-        (cd / && runuser -u "$(stat -c %U "/opt/$app")" -- sed -i 's/^\([[:space:]]*web_host = \).*/\10.0.0.0/' "/opt/$app/config.ini")
-        [[ $active == active ]] && systemctl start "$app"
-        _now_open "${app^}" "http://<your server>:8081/${app}/"
+        _reopen "${app^}" "http://<your server>:8081/${app}/" "$app" "$(stat -c %U "/opt/$app")" "/opt/$app/config.ini" sed 's/^\([[:space:]]*web_host = \).*/\10.0.0.0/'
     else
         echo_warn "${app^} has no login of its own, so it stays on 127.0.0.1 (see $log)"
     fi
@@ -492,11 +455,7 @@ if [[ -f /install/.mylar.lock ]]; then
     . /etc/swizzin/sources/functions/mylar
     mylar_has_login "$master" || mylar_set_login "$master" "$masterpass" own
     if mylar_has_login "$master"; then
-        active=$(systemctl is-active mylar)
-        [[ $active == active ]] && systemctl stop mylar
-        (cd / && runuser -u "$master" -- sed -i 's/^http_host = .*/http_host = 0.0.0.0/' "/home/${master}/.config/mylar/config.ini")
-        [[ $active == active ]] && systemctl start mylar
-        _now_open Mylar "http://<your server>:$(mylar_port "$master")/mylar/"
+        _reopen Mylar "http://<your server>:$(mylar_port "$master")/mylar/" mylar "$master" "/home/${master}/.config/mylar/config.ini" sed 's/^http_host = .*/http_host = 0.0.0.0/'
     else
         echo_warn "Mylar has no login of its own, so it stays on 127.0.0.1 (see $log)"
     fi
@@ -510,11 +469,7 @@ if [[ -f /install/.nzbhydra.lock ]]; then
         nzbhydra_set_login "$master" "$masterpass"
     fi
     if nzbhydra_has_login "$master"; then
-        active=$(systemctl is-active nzbhydra)
-        [[ $active == active ]] && systemctl stop nzbhydra
-        (cd / && runuser -u "$master" -- sed -i 's/^\( *host: \)"\?127\.0\.0\.1"\?$/\1"0.0.0.0"/' "$(nzbhydra_config "$master")")
-        [[ $active == active ]] && systemctl start nzbhydra
-        _now_open NZBHydra "http://<your server>:5076/nzbhydra/"
+        _reopen NZBHydra "http://<your server>:5076/nzbhydra/" nzbhydra "$master" "$(nzbhydra_config "$master")" sed 's/^\( *host: \)"\?127\.0\.0\.1"\?$/\1"0.0.0.0"/'
     else
         echo_warn "NZBHydra has no login of its own, so it stays on 127.0.0.1: turn it on in its Config > Authorization (through an SSH tunnel), then set host to 0.0.0.0 in $(nzbhydra_config "$master")"
     fi
@@ -522,12 +477,7 @@ fi
 
 # SABnzbd has had its password since its install
 if [[ -f /install/.sabnzbd.lock ]]; then
-    active=$(systemctl is-active sabnzbd)
-    # it writes its config when it stops
-    [[ $active == active ]] && systemctl stop sabnzbd
-    (cd / && runuser -u "$master" -- sed -i 's/^host = 127\.0\.0\.1$/host = 0.0.0.0/' "/home/${master}/.config/sabnzbd/sabnzbd.ini")
-    [[ $active == active ]] && systemctl start sabnzbd
-    _now_open SABnzbd "http://<your server>:65080/sabnzbd/"
+    _reopen SABnzbd "http://<your server>:65080/sabnzbd/" sabnzbd "$master" "/home/${master}/.config/sabnzbd/sabnzbd.ini" sed 's/^host = 127\.0\.0\.1$/host = 0.0.0.0/'
 fi
 
 # calibre-web has had its admin login since its install, unless it still has the default password
@@ -537,10 +487,7 @@ if [[ -f /install/.calibreweb.lock ]] && grep -q '^ExecStart=.* -i 127\.0\.0\.1'
     # only on a sure answer: calibre-web creates app.db with admin123 when it starts without one
     cw_state=$(calibreweb_admin_state)
     if [[ $cw_state =~ ^(changed|renamed)$ ]]; then
-        sed -i '/^ExecStart=/ s/ -i 127\.0\.0\.1//g' /etc/systemd/system/calibreweb.service
-        systemctl daemon-reload
-        systemctl try-restart calibreweb
-        _now_open calibre-web "http://<your server>:8083/"
+        _reopen calibre-web "http://<your server>:8083/" calibreweb root /etc/systemd/system/calibreweb.service sed '/^ExecStart=/ s/ -i 127\.0\.0\.1//g'
     elif [[ $cw_state == default ]]; then
         echo_warn "calibre-web's admin still has the default password admin123, so it stays on 127.0.0.1: change it in calibre-web's settings (port 8083 through an SSH tunnel), then remove -i 127.0.0.1 from ExecStart in /etc/systemd/system/calibreweb.service and run systemctl daemon-reload && systemctl restart calibreweb"
     else
@@ -550,12 +497,8 @@ fi
 
 # The Lounge has its own login, the master's
 if [[ -f /install/.lounge.lock ]] && _as_user lounge grep -qs 'host: "127.0.0.1",' /opt/lounge/.thelounge/config.js; then
-    if _rewrite_file lounge /opt/lounge/.thelounge/config.js sed -e 's/host: "127\.0\.0\.1",/host: undefined,/' -e 's/reverseProxy: true,/reverseProxy: false,/'; then
-        systemctl try-restart lounge
-        _now_open "The Lounge" "http://<your server>:9000/"
-    else
-        echo_warn "The Lounge still only listens on 127.0.0.1 (see $log)"
-    fi
+    _reopen "The Lounge" "http://<your server>:9000/" lounge lounge /opt/lounge/.thelounge/config.js \
+        sed -e 's/host: "127\.0\.0\.1",/host: undefined,/' -e 's/reverseProxy: true,/reverseProxy: false,/'
 fi
 
 # Each user's qBittorrent has had its login since its install
@@ -564,15 +507,8 @@ if [[ -f /install/.qbittorrent.lock ]]; then
     . /etc/swizzin/sources/functions/qbittorrent
     for u in $(_get_user_list); do
         [[ $(qbittorrent_webui_setting "$u" Address) == 127.0.0.1 ]] || continue
-        active=$(systemctl is-active qbittorrent@"$u")
-        # it writes its config when it stops
-        systemctl stop qbittorrent@"$u"
-        if _rewrite_file "$u" "/home/${u}/.config/qBittorrent/qBittorrent.conf" sed -e 's|^WebUI\\Address=127\.0\.0\.1$|WebUI\\Address=*|' -e '/^\[WebUI\]/,/^\[/ s|^Address=127\.0\.0\.1$|Address=*|'; then
-            _now_open "qBittorrent of $u" "http://<your server>:$(qbittorrent_webui_setting "$u" Port)/"
-        else
-            echo_warn "qBittorrent of $u still only listens on 127.0.0.1 (see $log)"
-        fi
-        [[ $active == active ]] && systemctl start qbittorrent@"$u"
+        _reopen "qBittorrent of $u" "http://<your server>:$(qbittorrent_webui_setting "$u" Port)/" "qbittorrent@$u" "$u" "/home/${u}/.config/qBittorrent/qBittorrent.conf" \
+            sed -e 's|^WebUI\\Address=127\.0\.0\.1$|WebUI\\Address=*|' -e '/^\[WebUI\]/,/^\[/ s|^Address=127\.0\.0\.1$|Address=*|'
     done
 fi
 
@@ -587,12 +523,8 @@ for app in autobrr netronome qui shinkro; do
     for u in $(_get_user_list); do
         conf=/home/${u}/.config/${app}/config.toml
         _as_user "$u" grep -qsx "${key} = \"127.0.0.1\"" "$conf" || continue
-        if _rewrite_file "$u" "$conf" sed -e "s|^${key} = \"127\.0\.0\.1\"$|${key} = \"0.0.0.0\"|" -e 's|^baseUrl = "/autobrr/"$|baseUrl = "/"|'; then
-            systemctl try-restart "${app}@${u}"
-            _now_open "$name of $u" "http://<your server>:$(_user_conf_port "$u" "$conf" "$portkey")${path}"
-        else
-            echo_warn "$name of $u still only listens on 127.0.0.1 (see $log)"
-        fi
+        _reopen "$name of $u" "http://<your server>:$(_user_conf_port "$u" "$conf" "$portkey")${path}" "${app}@${u}" "$u" "$conf" \
+            sed -e "s|^${key} = \"127\.0\.0\.1\"$|${key} = \"0.0.0.0\"|" -e 's|^baseUrl = "/autobrr/"$|baseUrl = "/"|'
     done
 done
 
@@ -602,13 +534,11 @@ if [[ -f /install/.jellyfin.lock ]] && grep -q '<string>127\.0\.0\.1</string>' /
     #shellcheck source=sources/functions/jellyfin
     . /etc/swizzin/sources/functions/jellyfin
     if systemctl -q is-active jellyfin && jellyfin_finish_wizard; then
-        # it writes its config when it stops
-        systemctl -q stop jellyfin
-        sed -z -i -e 's|<LocalNetworkAddresses>\s*<string>127\.0\.0\.1</string>\s*</LocalNetworkAddresses>|<LocalNetworkAddresses />|' \
-            -e 's|\(<KnownProxies>\(\s*<string>[^<]*</string>\)*\)\s*<string>127\.0\.0\.1</string>|\1|' -e 's|<KnownProxies>\s*</KnownProxies>|<KnownProxies />|' /etc/jellyfin/network.xml
-        systemctl -q start jellyfin
         base=$(xml_value BaseUrl 2> /dev/null < /etc/jellyfin/network.xml)
-        echo_warn "Jellyfin is now on https://<your server>:8920${base}/, open to the network with a self-signed certificate and its own login. It also answers on http://<your server>:8096${base}/, plain HTTP: a password sent there crosses the network unencrypted, use the HTTPS address"
+        nginx_rewrite_stopped jellyfin "$(stat -c %U /etc/jellyfin)" /etc/jellyfin/network.xml "Jellyfin still only listens on 127.0.0.1" \
+            sed -z -e 's|<LocalNetworkAddresses>\s*<string>127\.0\.0\.1</string>\s*</LocalNetworkAddresses>|<LocalNetworkAddresses />|' \
+            -e 's|\(<KnownProxies>\(\s*<string>[^<]*</string>\)*\)\s*<string>127\.0\.0\.1</string>|\1|' -e 's|<KnownProxies>\s*</KnownProxies>|<KnownProxies />|' &&
+            echo_warn "Jellyfin is now on https://<your server>:8920${base}/, open to the network with a self-signed certificate and its own login. It also answers on http://<your server>:8096${base}/, plain HTTP: a password sent there crosses the network unencrypted, use the HTTPS address"
     else
         echo_warn "Jellyfin stays on 127.0.0.1: it is stopped or its first-run wizard is not done. Start it, finish the wizard through an SSH tunnel (ssh -L 8920:127.0.0.1:8920 <user>@<your server>), then put <LocalNetworkAddresses /> back in /etc/jellyfin/network.xml and restart it"
     fi

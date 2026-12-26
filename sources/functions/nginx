@@ -1,11 +1,11 @@
 #!/bin/bash
 # nginx helpers: HTTPS listen lines with HTTP/2 in the form the installed nginx expects, its systemd restart policy,
 # the default site and snippets box install and box upgrade nginx write, whether a script changed the config of an app
-# behind it, an app's conf written and checked by nginx -t, the port an app's server block listens on, turning an
-# app's site password off, whether an app still listens on every address, whether nginx accepts its config, the head
-# of an app's server block on its own HTTPS port, the fail2ban jail that bans wrong site passwords, the request limit
-# of the apps' own login pages, the HSTS line of a site with a Let's Encrypt certificate, the redirect of a protected
-# bare path to its trailing slash
+# behind it, that config or its unit rewritten with the app stopped, an app's conf written and checked by nginx -t, the
+# port an app's server block listens on, turning an app's site password off, whether an app still listens on every
+# address, whether nginx accepts its config, the head of an app's server block on its own HTTPS port, the fail2ban jail
+# that bans wrong site passwords, the request limit of the apps' own login pages, the HSTS line of a site with a Let's
+# Encrypt certificate, the redirect of a protected bare path to its trailing slash
 
 # read before systemctl edit's override.conf, which keeps the admin's own settings on top
 nginx_restart_dropin=/etc/systemd/system/nginx.service.d/10-swizzin-restart.conf
@@ -342,21 +342,35 @@ function nginx_app_conf() {
     echo_warn "nginx refuses another file (above): the ${name} config is written, fix that file then reload nginx"
 }
 
-# nginx_rewrite_stopped <unit> <owner> <file> <warning> <filter...>: for an app that writes its config when it stops.
-# When the filter would change the file (nginx_filter_changes), stops the unit if it runs, rewrites the file as the
-# owner (_rewrite_file, <warning> if that fails) and starts the unit again
-function nginx_rewrite_stopped() {
-    local unit=$1 owner=$2 file=$3 warning=$4 active
-    shift 4
-    nginx_filter_changes "$owner" "$file" "$@" || return 0
-    active=$(systemctl is-active "$unit")
-    if [[ $active == "active" ]]; then
+# nginx_while_stopped <unit> <command...>: stops the unit if it runs, runs the command, then starts the unit again, its
+# unit file read again: the command edits the config of an app that writes it when it stops, or its unit. Returns the
+# command's status
+function nginx_while_stopped() {
+    local unit=$1 state ret
+    shift
+    state=$(systemctl is-active "$unit")
+    if [[ $state =~ ^(active|activating)$ ]]; then
         systemctl -q stop "$unit"
     fi
-    _rewrite_file "$owner" "$file" "$@" || echo_warn "${warning} (see $log)"
-    if [[ $active == "active" ]]; then
+    "$@"
+    ret=$?
+    systemctl daemon-reload
+    if [[ $state =~ ^(active|activating)$ ]]; then
         systemctl -q start "$unit"
     fi
+    return "$ret"
+}
+
+# nginx_rewrite_stopped <unit> <owner> <file> <warning> <filter...>: when the filter would change the file, the app's
+# config or unit (nginx_filter_changes), rewrites it as the owner (_rewrite_file) while the unit is stopped
+# (nginx_while_stopped). Fails, with <warning>, when the rewrite does
+function nginx_rewrite_stopped() {
+    local unit=$1 owner=$2 file=$3 warning=$4
+    shift 4
+    nginx_filter_changes "$owner" "$file" "$@" || return 0
+    nginx_while_stopped "$unit" _rewrite_file "$owner" "$file" "$@" && return 0
+    echo_warn "${warning} (see $log)"
+    return 1
 }
 
 # nginx_rewrite_restart <unit> <owner> <file> <warning> <filter...>: rewrites the file as the owner (_rewrite_file,

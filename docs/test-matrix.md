@@ -93,6 +93,8 @@ For the apps marked in the Users column, each user gets their own instance.
 ### `box remove nginx`
 
 - [ ] Each "own port" app opens on `http://<server>:<port>/` (the port is in the warning) and asks for its login.
+- [ ] An "own port" app that was stopped stays stopped, with its new address in its config.
+- [ ] An "own port" app whose config cannot be written (`chattr +i` on it first) keeps running, and gets "still only listens on 127.0.0.1" instead of its new address (Webmin, jfa-go and Flood do not check it); one whose address the admin changed by hand keeps it, and the output says so.
 - [ ] Each "removed" app is gone: no lock in `/install`, `box install nginx` does not bring it back, `box install <app>` does.
 - [ ] Each "unreachable" app gets its warning.
 - [ ] Each "snakeoil" app still starts and serves TLS (vsftpd: `openssl s_client -starttls ftp -connect 127.0.0.1:21`).
