@@ -338,6 +338,9 @@ We URGE you to migrate to a supported release if/while you still have the chance
     # If there is nothing blocking the update...
     if [[ -z $noupdate ]]; then
         # Run the git update procedure
+        #shellcheck source=sources/functions/utils
+        . /etc/swizzin/sources/functions/utils
+        git_unlock /etc/swizzin
         echo_progress_start "Updating swizzin local repository"
         git -C /etc/swizzin checkout "${git_ref}" >> "$log" 2>&1 ||
             {
