@@ -74,7 +74,8 @@ function _local_guard_service_uid() {
 # port nginx hands requests to (proxy_pass, an upstream's server, in /etc/nginx/apps, sites-enabled and conf.d), the
 # users' upstreams left to their own rules, from 1024 up. <uid> is the account of the app's service (_local_guard_service_uid, its units from
 # the file's name); a port without one is left out. login: the apps that limit no password try themselves (their nginx
-# confs do, nginx_login_zone, or the site password in front of them). loopback: Emby's, one of them, which other
+# confs do, nginx_login_zone, or the site password in front of them), and Tautulli, which counts them by the address nginx
+# sends it: anyone who reaches its port could make one up. loopback: Emby's, one of them, which other
 # machines then no longer reach
 function _local_guard_nginx_apps() {
     local conf app p uid units mode master
@@ -88,7 +89,10 @@ function _local_guard_nginx_apps() {
         # Emby has no setting to listen on 127.0.0.1 only: its port would bypass nginx's HTTPS, in plain HTTP
         case $app in
             emby) mode=loopback ;;
-            calibreweb | filebrowserquantum | gotify | jellyfin | komga | netronome | ombi | requestrr | shinkro | uptimekuma) mode=login ;;
+            bazarr | btsync | calibrecs | calibreweb | filebrowserquantum | gotify | jellyfin | komga | listenarr | lounge | medusa) mode=login ;;
+            mylar | netronome | notifiarr | ombi | requestrr | shinkro | sickchill | sickgear | sportarr) mode=login ;;
+            syncthing | tautulli | uptimekuma) mode=login ;;
+            # not Sonarr, Radarr, Lidarr, Prowlarr, Jackett, NZBHydra nor SABnzbd: another user's autobrr or qui may call them here
             *) ;;
         esac
         while read -r p <&3; do
@@ -139,7 +143,8 @@ function _local_guard_entries() (
                 ;;
         esac
     done
-    _local_guard_nginx_apps
+    # login and loopback before answer: a site of the admin's own on the same port would leave only its answer rule
+    _local_guard_nginx_apps | sort -s -r -k 4,4
 )
 
 # _local_guard_checked: keeps the entries on stdin that may be guarded. A port read from a user's file names any port

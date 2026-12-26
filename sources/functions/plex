@@ -1,38 +1,39 @@
 #!/bin/bash
 # Plex: read and write Preferences.xml settings, claim the server for a plex.tv account
 
-# getPref <key>: prints a setting of Preferences.xml (an attribute of its root element)
+plex_prefs="/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml"
+
+# getPref <key>: prints a setting of Preferences.xml (an attribute of its root element), read as plex, whose folder it is
 function getPref() {
-    xml_value "@$1" < "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml"
+    _as_user plex timeout 5 cat "$plex_prefs" 2> /dev/null | xml_value "@$1"
 }
 
 # setPref <key> <value>: sets a setting of Preferences.xml, empty or missing before. Plex must be stopped: it writes
-# the file back when it stops. Fails, the file unchanged, when it could not be set
+# the file back when it stops. Written as plex: root would follow a link planted in its folder. Fails, the file
+# unchanged, when it could not be set
 function setPref() {
-    local key="$1" value="$2" add='' new
-    local prefs="/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml"
-
-    grep -q " ${key}=\"" "$prefs" || add=1
     # the value (the plex.tv token) reaches awk through the environment, out of the process list
-    new=$(SWIZ_VALUE=$value awk -v k="$key" -v add="$add" '{
-        v = ENVIRON["SWIZ_VALUE"]
-        if (add && !done) {
-            i = index($0, "<Preferences ")
-            if (i) { $0 = substr($0, 1, i + 12) k "=\"" v "\" " substr($0, i + 13); done = 1 }
-        } else if (!add && !done && match($0, " " k "=\"[^\"]*\"")) {
-            $0 = substr($0, 1, RSTART) k "=\"" v "\"" substr($0, RSTART + RLENGTH); done = 1
-        }
-        print
-    }
-    END { exit !done }' "$prefs") && printf '%s\n' "$new" > "$prefs"
+    # shellcheck disable=SC2016 # the $ are awk's
+    SWIZ_VALUE=$2 _rewrite_file plex "$plex_prefs" awk -v k="$1" '
+        { text = text $0 "\n" }
+        END {
+            set = " " k "=\"" ENVIRON["SWIZ_VALUE"] "\""
+            if (!match(text, " " k "=\"[^\"]*\"")) {
+                # after the name of the root element
+                if (!match(text, /<Preferences /)) exit 1
+                RSTART += RLENGTH - 1
+                RLENGTH = 0
+            }
+            printf "%s%s%s", substr(text, 1, RSTART - 1), set, substr(text, RSTART + RLENGTH)
+        }'
 }
 
 # plex_wait_prefs: waits up to a minute for Preferences.xml, which Plex writes at its first start (the package runs
 # it). Fails when it is still missing or empty
 function plex_wait_prefs() {
-    local prefs="/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml" i
+    local i
     for ((i = 0; i < 30; i++)); do
-        [[ -s $prefs ]] && return 0
+        [[ -s $plex_prefs ]] && return 0
         sleep 2
     done
     return 1

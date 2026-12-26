@@ -20,7 +20,6 @@ check_nginx --open "gotify" || BAD=true
 # after a tab, as Gotify also takes it
 check_login_limit -H $'Authorization:\tBasic eDp4' "Gotify" gotify/current/user || BAD=true
 
-# their accounts could try the master's password there, where nginx's limit does not apply
-[[ -z $port || ! -f /install/.nginx.lock ]] || check_local_guard "Gotify" "$port" || BAD=true
+[[ -z $port ]] || check_login_guard "Gotify" "$port" || BAD=true
 
 evaluate_bad "gotify"

@@ -13,8 +13,7 @@ curl -sSf --connect-timeout 10 --max-time 30 "$(_requestrr_url)/api/auth/registr
     BAD=true
 }
 check_nginx --open "requestrr/" || BAD=true
-# their accounts could try the master's password there, where nginx's limit does not apply
-[[ ! -f /install/.nginx.lock ]] || check_local_guard "Requestrr" "$(requestrr_port)" || BAD=true
+check_login_guard "Requestrr" "$(requestrr_port)" || BAD=true
 check_login_limit "Requestrr" requestrr/api/auth/login{,/} || BAD=true
 # nginx asks no password for Requestrr: its own login is the only one
 if runuser -u "$(_get_master_username)" -- jq -e '.DisableAuthentication == true' "$(_requestrr_confdir)/settings.json" > /dev/null 2>&1; then

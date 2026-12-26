@@ -367,6 +367,17 @@ check_local_guard() {
     fi
 }
 
+# check_login_guard <name> <port>...: check_local_guard on each port of an app that takes the master's password without a
+# limit of its own, once it is behind nginx, whose limit does not apply there
+check_login_guard() {
+    local port rc=0
+    [[ -f /install/.nginx.lock ]] || return 0
+    for port in "${@:2}"; do
+        check_local_guard "$1" "$port" || rc=1
+    done
+    return "$rc"
+}
+
 # login_body <who> <jq filter>: prints the body of a login request, the filter given $u, who's name, and ., who's swizzin
 # password, which reaches jq on stdin rather than on its command line
 login_body() {

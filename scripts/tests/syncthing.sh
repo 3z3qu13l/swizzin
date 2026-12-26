@@ -5,6 +5,7 @@
 
 check_service "syncthing@$(_get_master_username)" || BAD=true
 check_port_curl "8384" || BAD=true
+check_login_guard "Syncthing" 8384 || BAD=true
 # its API refuses a request without the login, as one from another local account would be. With the CSRF token its
 # page hands out, or the API answers 403 with no login set too
 jar=$(mktemp)

@@ -15,7 +15,8 @@ if ! port=$(mylar_port "$(_get_master_username)"); then
     BAD=true
 else
     check_port "$port" || BAD=true
-    # its own login (the master's, set by the install), which other local accounts reach its port with. At its http_root
+    check_login_guard "Mylar" "$port" || BAD=true
+    # its own login (the master's, set by the install), asked on its own port too. At its http_root
     root=$(_as_user "$(_get_master_username)" sed -n 's/^http_root = //p' "/home/$(_get_master_username)/.config/mylar/config.ini" 2> /dev/null | head -1)
     check_login_asked "Mylar" "$(local_base_url "$port" "$root")home" login || BAD=true
 fi

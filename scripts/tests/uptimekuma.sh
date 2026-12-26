@@ -25,7 +25,6 @@ fi
 
 [[ ! -f /install/.nginx.lock ]] || check_login_limit -H $'Authorization:\tBasic eDp4' "Uptime Kuma" ":$(nginx_conf_port "$uptimekuma_nginx_conf")/metrics" || BAD=true
 
-# their accounts could try the master's password there, where nginx's limit does not apply
-[[ ! -f /install/.nginx.lock ]] || check_local_guard "Uptime Kuma" "$(uptimekuma_port)" || BAD=true
+check_login_guard "Uptime Kuma" "$(uptimekuma_port)" || BAD=true
 
 evaluate_bad "uptimekuma"

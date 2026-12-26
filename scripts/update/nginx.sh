@@ -105,6 +105,11 @@ function update_nginx() {
     if [[ -f /etc/nginx/apps/fancyindex.conf ]] && ! grep -qF 'fastcgi_param HTTP_AUTHORIZATION "";' /etc/nginx/apps/fancyindex.conf; then
         sed -i -E 's/^(\s*)include fastcgi_params;/&\n\1fastcgi_param HTTP_AUTHORIZATION "";/' /etc/nginx/apps/fancyindex.conf
     fi
+    # it kept the address the visitor sends in front of theirs: an app that counts tries by it (Tautulli) had no limit
+    # shellcheck disable=SC2016 # nginx's variables, written as they are
+    if grep -qsF '$proxy_add_x_forwarded_for' /etc/nginx/snippets/proxy.conf; then
+        sed -i 's/\$proxy_add_x_forwarded_for/$remote_addr/' /etc/nginx/snippets/proxy.conf
+    fi
     for listing in $(_download_listings); do
         loc=$(sed -n 's|^location /\([^ ]*\) {$|\1|p' "/etc/nginx/apps/${listing}.conf" 2> /dev/null | head -1)
         [[ -z $loc ]] || nginx_bare_redirect_add "/etc/nginx/apps/${listing}.conf" "$loc"

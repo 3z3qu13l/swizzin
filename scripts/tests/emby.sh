@@ -14,13 +14,12 @@ if ! grep -q '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' /var/li
     BAD=true
 fi
 check_nginx --open "emby" || BAD=true
+check_login_guard "Emby" 8096 || BAD=true
 check_login_limit "Emby" emby/Users/AuthenticateByName{,/,.json} emby/mediabrowser/Users/AuthenticateByName emby/Users/0/Authenticate emby/Users/ForgotPassword || BAD=true
 # behind nginx other machines are refused on port 8096 by the firewall (local_guard_update) and by Emby itself
 # (scripts/nginx/emby.sh). A request from this server goes through lo, which both let in: the rule and the settings
 # are read instead
 if [[ -f /install/.nginx.lock ]]; then
-    # their accounts could try the master's password there, where nginx's limit does not apply
-    check_local_guard "Emby" 8096 || BAD=true
     if ! nft list table inet swizzin_local 2> /dev/null | grep -qE '^\s*iifname != "lo" tcp dport .*\b8096\b.* reject'; then
         echo_warn "Other machines reach Emby on port 8096, over plain HTTP: no firewall rule refuses them (box update writes it; journalctl -u swizzin-local-guard)"
         BAD=true

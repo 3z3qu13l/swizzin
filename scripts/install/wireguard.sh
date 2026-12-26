@@ -172,7 +172,10 @@ EOWGS
 
     _as_user "$u" tee "/home/$u/.wireguard/$u.conf" > /dev/null << EOWGC
 [Interface]
-Address = ${subnet}2/24
+# The server only carries IPv4. The fd53: address and ::/0 below send IPv6 into the tunnel too, which stops it there:
+# else it would leave beside the VPN, with your real address. If your device has IPv6 turned off and the VPN does not
+# start, take both away
+Address = ${subnet}2/24, fd53:7769:7a7a::2/128
 PrivateKey = $peerpriv
 ListenPort = 21841
 # The DNS value may be changed if you have a personal preference
@@ -184,7 +187,7 @@ DNS = 1.1.1.1
 [Peer]
 PublicKey = $serverpub
 Endpoint = $ip:$port
-AllowedIPs = 0.0.0.0/0
+AllowedIPs = 0.0.0.0/0, ::/0
 
 # This is for if you're behind a NAT and
 # want the connection to be kept alive.
