@@ -21,7 +21,7 @@ function _local_guard_ports() {
     local conf=/home/$2/.config
     case $1 in
         qbittorrent) qbittorrent_webui_setting "$2" Port ;;
-        transmission) _as_user "$2" timeout 5 jq -r '.["rpc-port"] // empty' "$conf/transmission-daemon/settings.json" ;;
+        transmission) transmission_setting "$2" rpc-port ;;
         # two JSON objects, the file's version then its settings
         deluge)
             _as_user "$2" timeout 5 jq -r '.port // empty' "$conf/deluge/web.conf" | tail -n 1
@@ -123,7 +123,7 @@ function _local_guard_entries() (
     for app in qbittorrent transmission deluge flood qui autobrr seerr jfago plex; do
         [[ -f /install/.$app.lock || " $* " == *" $app "* ]] || _local_guard_running "$app" || continue
         case $app in
-            qbittorrent | flood | seerr | plex)
+            qbittorrent | transmission | flood | seerr | plex)
                 # shellcheck source=/dev/null
                 . "/etc/swizzin/sources/functions/$app"
                 ;;

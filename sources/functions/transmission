@@ -1,9 +1,29 @@
 #!/bin/bash
-# Transmission: source menu (repo or PPA), install, per-user RPC ports, AppArmor profile
+# Transmission: source menu (repo or PPA), install, the users' settings.json, their peer ports, AppArmor profile, password,
+# their web interface back on its own port without nginx
 # Author Flying_sausages for Swizzin 2020
 
 # the PPA, as apt_repo_add names it: its pin, keyring and source list
 transmission_ppa=(transmission /usr/share/keyrings/transmission-archive-keyring.gpg /etc/apt/sources.list.d/transmission.list)
+
+# transmission_setting <user> <key>: prints a value of the user's settings.json (rpc-port), read as them, nothing without
+# one. Transmission 4.1+ may write the key as rpc_port: when the file has both and they differ, prints the two lines, so
+# that no test takes one for the other
+function transmission_setting() {
+    # shellcheck disable=SC2016 # the $ are jq's
+    _as_user "$1" timeout 5 jq -r --arg k "$2" '[.[$k], .[$k | gsub("-"; "_")]] | map(values) | unique[]' \
+        "/home/$1/.config/transmission-daemon/settings.json" 2> /dev/null
+}
+
+# transmission_set <user> <key> <text>: writes a value of the user's settings.json, under each name the file gives its key.
+# The daemon must be stopped: it saves its settings over the file when it stops
+function transmission_set() {
+    # through the environment, out of the process list: it may be the password
+    # shellcheck disable=SC2016 # the $ are jq's
+    SWIZ_VALUE=$3 _rewrite_file "$1" "/home/$1/.config/transmission-daemon/settings.json" jq --arg k "$2" '($k | gsub("-"; "_")) as $new |
+        if has($new) then .[$new] = $ENV.SWIZ_VALUE else . end |
+        if has($k) or (has($new) | not) then .[$k] = $ENV.SWIZ_VALUE else . end'
+}
 
 # transmission_peer_port: prints the peer port of a new user, from 51314 up: none a socket listens on, none another
 # user's settings.json names (read as them: only a plain number counts), nor a user's WireGuard port (50000 + uid), UDP
@@ -12,28 +32,13 @@ function transmission_peer_port() {
     local p u uid value taken=" "
     while read -r u; do
         uid=$(id -u "$u" 2> /dev/null) && taken+="$((50000 + uid)) "
-        value=$(_as_user "$u" timeout 5 jq -r '.["peer-port"] // empty' "/home/$u/.config/transmission-daemon/settings.json" 2> /dev/null)
+        value=$(transmission_setting "$u" peer-port)
         _valid_port "$value" && taken+="$((10#$value)) "
     done < <(_get_user_list)
     for ((p = 51314; p <= 65535; p++)); do
         [[ $taken == *" $p "* || -n $(ss -Htuln "sport = :$p") ]] || break
     done
     ((p <= 65535)) && echo "$p"
-}
-
-# True when a user's Transmission web interface only listens on 127.0.0.1, for nginx. Transmission 4.1+ may
-# save the key as rpc_bind_address: every key present must say so
-function transmission_rpc_is_local() {
-    (cd / && runuser -u "$1" -- jq -e '[.["rpc-bind-address"], .rpc_bind_address | values] | length > 0 and all(. == "127.0.0.1")' \
-        "/home/$1/.config/transmission-daemon/settings.json" > /dev/null 2>&1)
-}
-
-# Sets the address a user's Transmission web interface listens on ($2, 127.0.0.1 by default). The daemon
-# must be stopped: it saves its settings over the file when it stops
-function transmission_rpc_local() {
-    # shellcheck disable=SC2016 # the $ are jq's
-    _rewrite_file "$1" "/home/$1/.config/transmission-daemon/settings.json" \
-        jq --arg a "${2:-127.0.0.1}" '.["rpc-bind-address"] = $a | if has("rpc_bind_address") then .rpc_bind_address = $a else . end'
 }
 
 # The Transmission PPA builds for Ubuntu 24.04 (noble) and 26.04 (resolute) only
@@ -92,6 +97,7 @@ function _install_transmission() {
     # the package would start its own daemon on its defaults
     apt_install_masked transmission-daemon -- transmission-cli transmission-common transmission-daemon
     echo_progress_start "Disabling default non-multiuser service"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     systemctl disable -q --now transmission-daemon >> "$log" 2>&1
     echo_progress_done
 }
@@ -159,17 +165,25 @@ function _apparmor_transmission() {
     echo_progress_done
 }
 
-# transmission_has_login <user>: true when the user's Transmission asks for a password. Transmission 4.1+ may save the
-# keys with underscores
-function transmission_has_login() {
-    _as_user "$1" timeout 5 jq -e '(.["rpc-authentication-required"] // .rpc_authentication_required) == true and
-        ((.["rpc-password"] // .rpc_password // "") != "")' "/home/$1/.config/transmission-daemon/settings.json" > /dev/null 2>&1
+# transmission_chpasswd <user> <password>: box chpasswd
+function transmission_chpasswd() {
+    while_stopped "transmission@$1" transmission_set "$1" rpc-password "$2" ||
+        echo_warn "Could not change the Transmission password of $1 (see $log)"
 }
 
-# transmission_chpasswd <user> <password>: box chpasswd. It saves its settings over the file when it stops
-function transmission_chpasswd() {
-    # shellcheck disable=SC2016 # the $ are awk's
-    SWIZ_PASS=$(printf %s "$2" | jq -Rs .) while_stopped "transmission@$1" _rewrite_file "$1" "/home/$1/.config/transmission-daemon/settings.json" \
-        awk 'ENVIRON["SWIZ_PASS"] != "" && /"rpc-password"/ { $0 = "  \"rpc-password\": " ENVIRON["SWIZ_PASS"] "," } 1' ||
-        echo_warn "Could not change the Transmission password of $1 (see $log)"
+# transmission_off_nginx: box remove nginx: each user's back on every address, where its own port is the only way in, unless
+# its login was turned off
+function transmission_off_nginx() {
+    local u p
+    for u in $(_get_user_list); do
+        [[ $(transmission_setting "$u" rpc-bind-address) == 127.0.0.1 ]] || continue
+        p=$(transmission_setting "$u" rpc-port)
+        if [[ $(transmission_setting "$u" rpc-authentication-required) != true || -z $(transmission_setting "$u" rpc-password) ]]; then
+            _stays_closed "Transmission of $u" "$p"
+        elif while_stopped "transmission@$u" transmission_set "$u" rpc-bind-address 0.0.0.0; then
+            _now_open "Transmission of $u" "http://<your server>:${p}/transmission/web/"
+        else
+            echo_warn "Transmission of $u still only listens on 127.0.0.1 (see $log)"
+        fi
+    done
 }

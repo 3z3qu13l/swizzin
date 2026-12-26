@@ -1,88 +1,33 @@
 #!/bin/bash
-# shellcheck disable=SC1091
 # Author: Flying_sausages 2020 for Swizzin
+# settings-kept: box remove deletes settings.json, and what it keeps (torrents, resume files, stats) is not written here
 
-############################################################
-# Functions
-############################################################
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
+#shellcheck source=sources/functions/transmission
+. /etc/swizzin/sources/functions/transmission
 
-_mkservice_transmission() {
-    echo_progress_start "Creating systemd services"
-    cat > /etc/systemd/system/transmission@.service << EOF
-[Unit]
-Description=Transmission BitTorrent Daemon for %i
-After=network.target
-
-[Service]
-User=%i
-Group=%i
-$(unit_sandbox full)
-$(unit_hide_keys %i)
-Type=simple
-ExecStart=/usr/bin/transmission-daemon -f --log-error --logfile /home/%i/.config/transmission-daemon/transmission.log
-ExecReload=/bin/kill -s HUP \$MAINPID
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-EOF
-    systemctl daemon-reload
-    echo_progress_done "Done"
-}
-
-_start_transmission() {
-    #This always needs to be done only after the configs have been made, otherwise transmission will overwrite them.
-    echo_progress_start "Starting transmission instance for $user"
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    systemctl enable -q "transmission@${user}" 2>> "$log"
-    service "transmission@${user}" start
-    echo_progress_done "Instance started"
-}
-
+# the settings of $user: those the admin set in the environment first (unattended.example.env says where they are listed)
 _setenv_transmission() {
-    echo_log_only "Setting environment variables"
-    [[ -z $download_dir ]] && export download_dir='transmission/downloads'
-    echo_log_only "download_dir = $download_dir"
-
-    [[ -z $incomplete_dir ]] && export incomplete_dir='transmission/incomplete'
-    echo_log_only "incomplete_dir = $incomplete_dir"
-
-    [[ -z $incomplete_dir_enabled ]] && export incomplete_dir_enabled="false"
-    echo_log_only "incomplete_dir_enabled = $incomplete_dir_enabled"
-
+    download_dir=${download_dir:-transmission/downloads}
+    incomplete_dir=${incomplete_dir:-transmission/incomplete}
+    incomplete_dir_enabled=${incomplete_dir_enabled:-false}
+    watch_dir=${watch_dir:-transmission/watch}
+    watch_dir_enabled=${watch_dir_enabled:-true}
+    rpc_whitelist=${rpc_whitelist:-*.*.*.*}
+    rpc_whitelist_enabled=${rpc_whitelist_enabled:-0}
     # behind nginx, only nginx needs to reach it; without nginx this port is the only way in
-    if [[ -f /install/.nginx.lock ]]; then rpc_bind_address=127.0.0.1; else rpc_bind_address=0.0.0.0; fi
-    echo_log_only "rpc_bind_address = $rpc_bind_address"
-
-    [[ -z $rpc_whitelist ]] && export rpc_whitelist='*.*.*.*'
-    echo_log_only "rpc_whitelist = $rpc_whitelist"
-
-    [[ -z $rpc_whitelist_enabled ]] && export rpc_whitelist_enabled='0'
-    echo_log_only "rpc_whitelist_enabled = $rpc_whitelist_enabled"
-
-    . /etc/swizzin/sources/functions/transmission
-    . /etc/swizzin/sources/functions/utils
+    rpc_bind_address=0.0.0.0
+    [[ -f /install/.nginx.lock ]] && rpc_bind_address=127.0.0.1
     # above Jackett's 9117
-    [[ -z $rpc_port ]] && rpc_port=$(port 9118 9490)
-    export rpc_port
-    echo_log_only "rpc_port = $rpc_port"
-
-    [[ -z $peer_port ]] && peer_port=$(transmission_peer_port)
-    export peer_port
-    echo_log_only "peer_port = $peer_port"
-
-    [[ -z $rpc_password ]] && rpc_password=$(_get_user_password "${user}")
-    export rpc_password
-
-    [[ -z $watch_dir ]] && export watch_dir='transmission/watch'
-    [[ -z $watch_dir_enabled ]] && export watch_dir_enabled="true"
-}
-
-_unsetenv_transmission() {
-    unset rpc_port
-    unset peer_port
-    unset rpc_password
+    rpc_port=${rpc_port:-$(port 9118 9490)}
+    peer_port=${peer_port:-$(transmission_peer_port)}
+    rpc_password=${rpc_password:-$(_get_user_password "$user")}
+    echo_log_only "Transmission of ${user}: ${rpc_bind_address}:${rpc_port}, peer port ${peer_port}, folders ${download_dir} ${incomplete_dir} (${incomplete_dir_enabled}) ${watch_dir} (${watch_dir_enabled})"
 }
 
 _mkdir_transmission() {
@@ -209,79 +154,61 @@ EOF
     fi
 }
 
-_nginx_transmission() {
-    echo_progress_start "Creating nginx config"
-    if [[ -f /install/.nginx.lock ]]; then
-        bash /etc/swizzin/scripts/nginx/transmission.sh || exit 1
-        systemctl reload nginx
+# _setup_transmission: the folders, settings and AppArmor rules of $user. Fails when it could not write the first two: a daemon
+# started without its settings.json listens on its defaults, with no login
+_setup_transmission() {
+    local rc=0
+    _setenv_transmission
+    if _mkdir_transmission && _mkconf_transmission; then
+        _apparmor_transmission "/home/${user}/${download_dir}" "/home/${user}/${incomplete_dir}" "/home/${user}/${watch_dir}"
+    else
+        rc=1
     fi
+    # the next user gets their own
+    unset rpc_port peer_port rpc_password
+    return "$rc"
 }
 
-##########################################################################
-# Script Main
-##########################################################################
-
-export DEBIAN_FRONTEND=noninteractive
-
-readarray -t users < <(_get_user_list)
-
-#shellcheck source=sources/functions/localguard
-. /etc/swizzin/sources/functions/localguard
-
-# Extra-user-only functions
 if [[ -n $1 ]]; then
     user=$1
     echo_info "Configuring transmission for $user"
-    _setenv_transmission
-    # a daemon started without its settings.json listens on its defaults, with no login
-    _mkdir_transmission || exit 1
-    _mkconf_transmission || exit 1
-    _apparmor_transmission "/home/${user}/${download_dir}" "/home/${user}/${incomplete_dir}" "/home/${user}/${watch_dir}"
-    _nginx_transmission
-    _unsetenv_transmission
-    # only its owner, nginx and root reach its port from its first start
+    _setup_transmission || exit 1
+    nginx_app_setup transmission Transmission
+    # box adduser starts it next: only its owner, nginx and root reach its port from then on
     local_guard_update
-    _start_transmission
     exit 0
 fi
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
-. /etc/swizzin/sources/functions/transmission
 _install_transmission
-_mkservice_transmission
-failed=()
-for user in "${users[@]}"; do
+# shellcheck disable=SC2016 # $MAINPID is systemd's
+unit_peruser_write transmission@ "Transmission BitTorrent Daemon" \
+    "/usr/bin/transmission-daemon -f --log-error --logfile /home/%i/.config/transmission-daemon/transmission.log" \
+    'ExecReload=/bin/kill -s HUP $MAINPID'
+configured=()
+for user in $(_get_user_list); do
     echo_progress_start "Setting up transmission for $user"
-    _setenv_transmission
-    if ! _mkdir_transmission || ! _mkconf_transmission; then
-        failed+=("$user")
-        _unsetenv_transmission
+    if _setup_transmission; then
+        configured+=("$user")
+        echo_progress_done "Transmission set up for $user"
+    else
         echo_warn "Transmission is not set up for $user and is not started"
-        continue
     fi
-    _apparmor_transmission "/home/${user}/${download_dir}" "/home/${user}/${incomplete_dir}" "/home/${user}/${watch_dir}"
-    _unsetenv_transmission
-    echo_progress_done "Transmission set up for $user"
 done
-
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Creating nginx config"
-    _nginx_transmission
-    echo_progress_done "Nginx configured"
-fi
+nginx_app_setup transmission Transmission
 
 # before their first start: only its owner, nginx and root reach each user's port
 local_guard_update transmission
-for user in "${users[@]}"; do
-    [[ " ${failed[*]} " == *" $user "* ]] && continue
-    _start_transmission
+for user in "${configured[@]}"; do
+    echo_progress_start "Starting transmission instance for $user"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    systemctl enable -q --now "transmission@${user}" 2>> "$log"
+    echo_progress_done "Instance started"
 done
 
 # the master's instance, unless its setup failed above
 master=$(_get_master_username)
-if [[ " ${failed[*]} " != *" $master "* ]] &&
-    ! wait_http "http://127.0.0.1:$(runuser -u "$master" -- jq -r '.["rpc-port"]' "/home/${master}/.config/transmission-daemon/settings.json")/transmission/rpc" 300; then
+if [[ " ${configured[*]} " == *" $master "* ]] &&
+    ! wait_http "http://127.0.0.1:$(transmission_setting "$master" rpc-port)/transmission/rpc" 300; then
     echo_error "Transmission did not start (journalctl -u transmission@${master})"
     exit 1
 fi
