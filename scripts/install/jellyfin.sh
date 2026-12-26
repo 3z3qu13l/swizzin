@@ -44,7 +44,7 @@ chmod 755 /etc/jellyfin
 #
 # Create the network.xml. This is the applications network configuration file. As the folder's owner, jellyfin once it was
 # installed: root would follow a link planted there. A kept one stays, but for the settings below: the ports Jellyfin
-# listens on and the address nginx/jellyfin.sh sets go back to its defaults
+# listens on and the address nginx/jellyfin.sh sets go back to these
 _keep_user_conf "$(stat -c %U /etc/jellyfin)" /etc/jellyfin/network.xml RequireHttps CertificatePath CertificatePassword \
     BaseUrl PublicHttpsPort EnableHttps EnableUPnP EnableRemoteAccess InternalHttpPort InternalHttpsPort \
     LocalNetworkAddresses <<- CONFIG || exit 1
@@ -55,15 +55,13 @@ _keep_user_conf "$(stat -c %U /etc/jellyfin)" /etc/jellyfin/network.xml RequireH
   <CertificatePassword />
   <BaseUrl />
   <PublicHttpsPort>8920</PublicHttpsPort>
-  <HttpServerPortNumber>8096</HttpServerPortNumber>
-  <HttpsPortNumber>8920</HttpsPortNumber>
+  <InternalHttpPort>8096</InternalHttpPort>
+  <InternalHttpsPort>8920</InternalHttpsPort>
   <EnableHttps>true</EnableHttps>
-  <PublicPort>8096</PublicPort>
-  <EnableIPV6>false</EnableIPV6>
-  <EnableIPV4>true</EnableIPV4>
+  <PublicHttpPort>8096</PublicHttpPort>
+  <EnableIPv6>false</EnableIPv6>
+  <EnableIPv4>true</EnableIPv4>
   <IgnoreVirtualInterfaces>true</IgnoreVirtualInterfaces>
-  <VirtualInterfaceNames>vEthernet*</VirtualInterfaceNames>
-  <TrustAllIP6Interfaces>false</TrustAllIP6Interfaces>
   <PublishedServerUriBySubnet />
   <RemoteIPFilter />
   <IsRemoteIPFilterBlacklist>false</IsRemoteIPFilterBlacklist>
