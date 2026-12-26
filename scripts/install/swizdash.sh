@@ -43,10 +43,7 @@ swizdash_token
 swizdash_systemd
 echo_progress_done
 
-echo_progress_start "Configuring nginx"
-bash /etc/swizzin/scripts/nginx/swizdash.sh || exit 1
-systemctl reload nginx
-echo_progress_done
+nginx_app_setup swizdash swizdash
 app_must_start swizdash swizdash _swizdash_answers
 
 touch /install/.swizdash.lock
