@@ -35,3 +35,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # the PHP swizzin ships and runs itself (the share links' plugin): a syntax error breaks it on servers
       - run: php --version && git ls-files -z '*.php' | xargs -0 -n1 php -l
+      - run: php tests/php/test_share_crypt.php
