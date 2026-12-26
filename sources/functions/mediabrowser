@@ -1,0 +1,47 @@
+#!/bin/bash
+# The API Emby and Jellyfin share: their first-run wizard finished with the master as admin, and logging in
+
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
+mediabrowser_client='MediaBrowser Client="swizzin", Device="swizzin", DeviceId="swizzin", Version="1"'
+
+# mediabrowser_login <API URL> <header> <user> <password> [<curl option>...]: logs in and prints the answer: .AccessToken,
+# .User. <header>: the one the app reads its clients' name from (X-Emby-Authorization, Authorization)
+function mediabrowser_login() {
+    # shellcheck disable=SC2016 # the $ is jq's
+    printf '%s' "$4" | jq -Rs --arg n "$3" '{Username: $n, Pw: .}' |
+        curl -sf --max-time 10 "${@:5}" -H "$2: ${mediabrowser_client}" -H 'Content-Type: application/json' --data-binary @- \
+            "$1/Users/AuthenticateByName"
+}
+
+# mediabrowser_wizard <app> <Name> <unit> <port> <API URL> <header> <done> <data folders> [<curl option>...]: finishes the
+# first-run wizard of an app that runs, as whoever does it first becomes its admin. <done>: whether it says that it is
+# finished, true or false. swizdb <app>/new: it had no data before its install, so a wizard already finished was finished by
+# someone else. Fails then, and when the wizard stays open. The password goes on stdin, never on a command line, and only to
+# the app's own port
+function mediabrowser_wizard() {
+    local app=$1 name=$2 unit=$3 port=$4 api=$5 header=$6 finished=$7 data=$8 user pw login call json=(-H 'Content-Type: application/json')
+    shift 8
+    if [[ $finished == true ]]; then
+        swizdb get "$app/new" > /dev/null 2>&1 || return 0
+        echo_warn "Someone else finished ${name}'s setup before swizzin: delete ${data} before you install it again"
+        return 1
+    fi
+    user=$(_get_master_username)
+    pw=$(_get_user_password "$user")
+    call=(curl -sf --max-time 10 "$@" -o /dev/null)
+    # shellcheck disable=SC2016 # the $ is jq's
+    [[ $finished == false && -n $pw ]] && unit_has_port "$unit" "$port" &&
+        "${call[@]}" "${json[@]}" -d '{"UICulture":"en-US","MetadataCountryCode":"US","PreferredMetadataLanguage":"en"}' "$api/Startup/Configuration" &&
+        "${call[@]}" "$api/Startup/User" &&
+        printf '%s' "$pw" | jq -Rs --arg n "$user" '{Name: $n, Password: .}' | "${call[@]}" "${json[@]}" --data @- "$api/Startup/User" &&
+        "${call[@]}" -X POST "$api/Startup/Complete" &&
+        # another account that answered the wizard at the same time could have put its own password last
+        login=$(mediabrowser_login "$api" "$header" "$user" "$pw" "$@") &&
+        jq -e '.User.Policy.IsAdministrator' <<< "$login" > /dev/null || return 1
+    "${call[@]}" -X POST -K <(printf 'header = "%s"\n' "$(_curl_quote "${header}: ${mediabrowser_client}, Token=\"$(jq -r .AccessToken <<< "$login")\"")") \
+        "$api/Sessions/Logout"
+    echo_info "${name}'s admin is ${user}, with the master password"
+    swizdb clear "$app/new" > /dev/null 2>&1
+}

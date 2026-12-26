@@ -14,33 +14,23 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/emby
+. /etc/swizzin/sources/functions/emby
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 disable_rival_apps emby jellyfin
 
-echo_progress_start "Downloading emby installer"
-current=$(github_latest_version MediaBrowser/Emby.Releases) || {
-    echo_error "Failed to query GitHub for the latest Emby version"
-    exit 1
-}
-archive=$(mktemp) || exit 1
-tmp_cleanup_add "$archive"
-url="https://github.com/MediaBrowser/Emby.Releases/releases/download/${current}/emby-server-deb_${current}_$(_os_arch).deb"
-wget --timeout=30 --tries=3 -O "$archive" "$url" >> "$log" 2>&1 || {
-    echo_error "Failed to download"
-    exit 1
-}
-release_digest_ok "$archive" "$url" || {
-    echo_error "The Emby download did not pass its sha256 check, see $log"
-    exit 1
-}
-echo_progress_done "Installer downloaded"
+latest=$(github_latest_or_exit Emby MediaBrowser/Emby.Releases) || exit 1
+emby_mktemp
+release_fetch "Emby ${latest}" "$(emby_deb_url "$latest")" "$emby_tmp/emby.deb" digest
 
 echo_progress_start "Installing emby package"
 # before its first start: an admin found later, unless swizdb already says so, comes from an earlier install
-grep -qs '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' /var/lib/emby/config/system.xml || swizdb set emby/new yes
+grep -qs '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' "$emby_xml" || swizdb set emby/new yes
 # the package starts it: its wizard answers no other machine or local account until the master is its admin
 firststart_offline emby-server 8096 8920
-dpkg -i "$archive" >> "$log" 2>&1 || {
+dpkg -i "$emby_tmp/emby.deb" >> "$log" 2>&1 || {
     echo_error "Failed to install package"
     exit 1
 }
@@ -51,23 +41,17 @@ echo_progress_start "Starting Emby"
 # Enabled too: a failed earlier run disabled it
 systemctl enable -q --now emby-server > /dev/null 2>&1
 echo_progress_done
-#shellcheck source=sources/functions/emby
-. /etc/swizzin/sources/functions/emby
-emby_finish_wizard || install_no_login emby-server Emby emby
+emby_finish_wizard || install_no_login emby-server Emby
 # after the wizard: /emby/ has no site password, and nginx reaches Emby from 127.0.0.1
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Setting up Emby nginx configuration"
-    bash /etc/swizzin/scripts/nginx/emby.sh || exit 1
-    systemctl reload nginx
+if nginx_app_setup emby Emby; then
     # now, not at the end of box install: Emby goes on the network below, and other apps may install after it
     #shellcheck source=sources/functions/localguard
     . /etc/swizzin/sources/functions/localguard
     # shellcheck disable=SC2119 # its arguments are optional, none needed here
     local_guard_update
-    echo_progress_done
 else
     # data kept from an install behind nginx would still refuse every other machine
-    if grep -qs '<EnableRemoteAccess>false</EnableRemoteAccess>' /var/lib/emby/config/system.xml; then
+    if grep -qs '<EnableRemoteAccess>false</EnableRemoteAccess>' "$emby_xml"; then
         emby_remote_filter on || echo_warn "Emby refuses every machine but this server: turn on \"Allow remote connections to this Emby Server\" in its Network settings"
     fi
     echo_info "Emby will run on port 8096"

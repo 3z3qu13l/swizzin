@@ -1,60 +1,50 @@
 #!/bin/bash
-# Jellyfin functions
+# Jellyfin: its first-run wizard, its address with and without nginx
 
-# /jellyfin in nginx has no password (Jellyfin has its own logins): until the first-run wizard is done, anyone who
-# reaches the server can create Jellyfin's admin. This finishes the wizard with the master's credentials, waiting up
-# to 5 minutes for a first start. The password goes to Jellyfin's API on 127.0.0.1 through stdin, never on a command
-# line. swizdb jellyfin/new: Jellyfin had no data before its install, so a wizard already done was done by someone
-# else. Fails then, and when Jellyfin is stopped or the wizard is still open
-function jellyfin_finish_wizard() {
-    local api user pw done='' end=$((SECONDS + 300))
-    systemctl -q is-active jellyfin || return 1
-    api=$(_jellyfin_api)
-    # the certificate is self-signed, and this only talks to 127.0.0.1
-    until done=$(curl -sfk --max-time 10 "$api/System/Info/Public" | jq -r '.StartupWizardCompleted' 2> /dev/null) &&
-        [[ -n $done ]] || ((SECONDS >= end)); do
-        sleep 2
-    done
-    if [[ $done == true ]]; then
-        swizdb get jellyfin/new > /dev/null 2>&1 || return 0
-        echo_warn "Someone else finished Jellyfin's setup before swizzin: delete /var/lib/jellyfin and /etc/jellyfin before you install it again"
-        return 1
-    fi
-    user=$(_get_master_username)
-    pw=$(_get_user_password "$user")
-    if [[ $done == false && -n $pw ]] && unit_has_port jellyfin 8920 &&
-        curl -sfk --max-time 10 -o /dev/null -H 'Content-Type: application/json' \
-            -d '{"UICulture":"en-US","MetadataCountryCode":"US","PreferredMetadataLanguage":"en"}' "$api/Startup/Configuration" &&
-        curl -sfk --max-time 10 -o /dev/null "$api/Startup/User" &&
-        printf '%s' "$pw" | jq -Rs --arg n "$user" '{Name: $n, Password: .}' |
-        curl -sfk --max-time 10 -o /dev/null -H 'Content-Type: application/json' --data @- "$api/Startup/User" &&
-        curl -sfk --max-time 10 -o /dev/null -H 'Content-Type: application/json' \
-            -d '{"EnableRemoteAccess":true,"EnableAutomaticPortMapping":false}' "$api/Startup/RemoteAccess" &&
-        curl -sfk --max-time 10 -o /dev/null -X POST "$api/Startup/Complete" && _jellyfin_admin "$api" "$user" "$pw"; then
-        echo_info "Jellyfin's admin is ${user}, with the master password"
-        swizdb clear jellyfin/new > /dev/null 2>&1
-        return 0
-    fi
-    return 1
-}
-export -f jellyfin_finish_wizard
+#shellcheck source=sources/functions/mediabrowser
+. /etc/swizzin/sources/functions/mediabrowser
+
+jellyfin_xml=/etc/jellyfin/network.xml
+# its certificate, for its own HTTPS port (8920)
+# shellcheck disable=SC2034 # read by the scripts that source this file
+jellyfin_pfx=/etc/jellyfin/swizzin.pfx
 
 # Prints Jellyfin's address on this server, its base URL included
 function _jellyfin_api() {
-    echo "https://127.0.0.1:8920$(xml_value BaseUrl 2> /dev/null < /etc/jellyfin/network.xml)"
+    echo "https://127.0.0.1:8920$(xml_value BaseUrl 2> /dev/null < "$jellyfin_xml")"
 }
-export -f _jellyfin_api
 
-# _jellyfin_admin <API base> <user> <password>: true when they log in as an admin: another account that answered the
-# wizard at the same time could have put its own password last. Logs out again
-function _jellyfin_admin() {
-    local login client='Client="swizzin", Device="swizzin", DeviceId="swizzin", Version="1"'
-    login=$(printf '%s' "$3" | jq -Rs --arg n "$2" '{Username: $n, Pw: .}' |
-        curl -sfk --max-time 10 -H "Authorization: MediaBrowser ${client}" -H 'Content-Type: application/json' --data-binary @- "$1/Users/AuthenticateByName") || return 1
-    curl -sfk --max-time 10 -o /dev/null -X POST -K <(printf 'header = "Authorization: MediaBrowser %s, Token=\\"%s\\""\n' "$(_curl_quote "$client")" "$(jq -r .AccessToken <<< "$login")") "$1/Sessions/Logout"
-    jq -e '.User.Policy.IsAdministrator' <<< "$login" > /dev/null
+# /jellyfin in nginx has no password (Jellyfin has its own logins): until the first-run wizard is done, anyone who
+# reaches the server can create Jellyfin's admin. This finishes it with the master's credentials (mediabrowser_wizard),
+# waiting up to 5 minutes for a first start. Fails when Jellyfin is stopped too
+function jellyfin_finish_wizard() {
+    local api finished='' end=$((SECONDS + 300))
+    systemctl -q is-active jellyfin || return 1
+    api=$(_jellyfin_api)
+    # the certificate is self-signed, and this only talks to 127.0.0.1
+    until finished=$(curl -sfk --max-time 10 "$api/System/Info/Public" | jq -r '.StartupWizardCompleted' 2> /dev/null) &&
+        [[ -n $finished ]] || ((SECONDS >= end)); do
+        sleep 2
+    done
+    mediabrowser_wizard jellyfin Jellyfin jellyfin 8920 "$api" Authorization "$finished" "/var/lib/jellyfin and /etc/jellyfin" -k
 }
-export -f _jellyfin_admin
 
 # jellyfin_chpasswd: box chpasswd
 function jellyfin_chpasswd() { chpasswd_by_hand Jellyfin; }
+
+# jellyfin_off_nginx: box remove nginx: at the same path on its own HTTPS port, once its first-run wizard is done: whoever
+# finishes it is admin. nginx's 127.0.0.1 is no longer one of its known proxies
+function jellyfin_off_nginx() {
+    local base
+    grep -q '<string>127\.0\.0\.1</string>' "$jellyfin_xml" || return 0
+    if ! systemctl -q is-active jellyfin || ! jellyfin_finish_wizard; then
+        echo_warn "Jellyfin stays on 127.0.0.1: it is stopped or its first-run wizard is not done. Start it, finish the wizard through an SSH tunnel (ssh -L 8920:127.0.0.1:8920 <user>@<your server>), then put <LocalNetworkAddresses /> back in ${jellyfin_xml} and restart it"
+        return 0
+    fi
+    base=$(xml_value BaseUrl 2> /dev/null < "$jellyfin_xml")
+    nginx_rewrite_stopped jellyfin "$(stat -c %U /etc/jellyfin)" "$jellyfin_xml" "Jellyfin still only listens on 127.0.0.1" \
+        sed -z -e 's|<LocalNetworkAddresses>\s*<string>127\.0\.0\.1</string>\s*</LocalNetworkAddresses>|<LocalNetworkAddresses />|' \
+        -e 's|\(<KnownProxies>\(\s*<string>[^<]*</string>\)*\)\s*<string>127\.0\.0\.1</string>|\1|' -e 's|<KnownProxies>\s*</KnownProxies>|<KnownProxies />|' &&
+        echo_warn "Jellyfin is now on https://<your server>:8920${base}/, open to the network with a self-signed certificate and its own login. It also answers on http://<your server>:8096${base}/, plain HTTP: a password sent there crosses the network unencrypted, use the HTTPS address"
+    return 0
+}

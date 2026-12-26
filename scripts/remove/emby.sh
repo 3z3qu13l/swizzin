@@ -24,6 +24,5 @@ if ask_purge emby "Delete Emby's library database, metadata and settings in /var
 else
     echo_info "Emby's library and settings stay in /var/lib/emby: a new install uses them again"
 fi
-rm -rf /etc/nginx/apps/emby.conf
-nginx_reload
+nginx_app_remove emby
 rm -rf /install/.emby.lock
