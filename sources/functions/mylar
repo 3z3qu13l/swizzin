@@ -1,40 +1,28 @@
 #!/bin/bash
 #
-# Mylar, run by the master: release download into its venv, systemd unit, the port it listens on, its login
+# Mylar, run by the master: its release download, systemd unit, the port it listens on, its login, its address without nginx
 # Author: Brett
 # Copyright (C) 2022 Swizzin
 
-# _mylar_latest: sets mylar_latest to the tag of Mylar's latest release. Exits when GitHub cannot tell
-function _mylar_latest() {
-    #shellcheck source=sources/functions/utils
-    . /etc/swizzin/sources/functions/utils
-    mylar_latest=$(github_latest_version MylarComics/mylar3) || {
-        echo_error "Failed to grab latest mylar version"
-        exit 1
-    }
-}
+#shellcheck source=sources/functions/node_app
+. /etc/swizzin/sources/functions/node_app
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 
-# _download_latest: after _mylar_latest, unpacks that release into /opt/mylar.new, with its version in .swizzin-version.
-# Exits on a failed download, /opt/mylar untouched
-function _download_latest() {
-    local master archive new=/opt/mylar.new
+# mylar_fetch: unpacks Mylar's latest release into /opt/mylar.new, the master's, with its version in .swizzin-version, and
+# sets mylar_latest to its tag. Exits on failure, /opt/mylar untouched
+function mylar_fetch() {
+    local master new=/opt/mylar.new
     master=$(_get_master_username)
-    echo_progress_start "Grabbing Mylar ${mylar_latest}"
-    archive=$(mktemp) || exit 1
-    tmp_cleanup_add "$archive" "$new"
-    rm -rf "$new"
-    if ! mkdir "$new" ||
-        ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/MylarComics/mylar3/archive/refs/tags/${mylar_latest}.tar.gz" -o "$archive" >> "$log" 2>&1 ||
-        ! tar xzf "$archive" -C "$new" --strip-components=1 --no-same-owner --no-same-permissions >> "$log" 2>&1 ||
-        [[ ! -f $new/Mylar.py ]]; then
-        echo_error "Failed to grab latest mylar version"
-        exit 1
-    fi
+    mylar_latest=$(github_latest_or_exit Mylar MylarComics/mylar3) || exit 1
+    tmp_cleanup_add "$new"
+    node_app_fetch Mylar MylarComics/mylar3 "$mylar_latest" "$new"
     # read by the dashboard: a release archive has no .git
     echo "${mylar_latest#v}" > "$new/.swizzin-version"
+    # the archive's files are group-writable, and the media servers are in the master's group
+    chmod -R go-w "$new"
     # the group named: Ubuntu 26.04's chown (uutils) leaves it root on "user:"
     chown -R "${master}:$(id -gn "$master")" "$new"
-    echo_progress_done
 }
 
 # _service: writes Mylar's systemd unit, run by the master
@@ -78,8 +66,9 @@ function mylar_has_login() {
 # % doubled for its config parser. With "own", only while the login is the master's or nobody's. Stops Mylar while it
 # writes, starts it again if it ran. Fails on an empty password, a missing config.ini, or (own) another user's login
 function mylar_set_login() {
-    local conf="/home/$1/.config/mylar/config.ini" cur active ret=0
+    local conf="/home/$1/.config/mylar/config.ini" cur
     if [[ -z $2 ]]; then
+        # shellcheck disable=SC2154 # log is exported by globals.sh
         echo "Mylar: no password for ${1}, login left as it is" >> "$log"
         return 1
     fi
@@ -90,32 +79,26 @@ function mylar_set_login() {
             return 1
         fi
     fi
-    active=$(systemctl is-active mylar)
     # it writes its config when it stops
-    [[ $active == active ]] && systemctl stop mylar
-    # shellcheck disable=SC2016 # the $ are awk's
-    SWIZ_USER=$1 SWIZ_PASS=${2//\%/%%} _rewrite_file "$1" "$conf" awk '
-        function add() {
-            if (!a) print "authentication = 1"
-            if (!u) print "http_username = " ENVIRON["SWIZ_USER"]
-            if (!p) print "http_password = " ENVIRON["SWIZ_PASS"]
-            a = u = p = 1
-        }
-        in_if && /^\[/ { add(); in_if = 0 }
-        /^\[Interface\]$/ { in_if = seen = 1; print; next }
-        in_if && /^authentication = / { $0 = "authentication = 1"; a = 1 }
-        in_if && /^http_username = / { $0 = "http_username = " ENVIRON["SWIZ_USER"]; u = 1 }
-        in_if && /^http_password = / { $0 = "http_password = " ENVIRON["SWIZ_PASS"]; p = 1 }
-        { print }
-        END {
-            if (in_if) add()
-            if (!seen) { print "[Interface]"; add() }
-        }' || ret=1
-    [[ $active == active ]] && systemctl start mylar
-    return "$ret"
+    SWIZ_TEMPLATE="[Interface]
+authentication = 1
+http_username = $1
+http_password = ${2//\%/%%}" while_stopped mylar _rewrite_file "$1" "$conf" swizpy swizconf authentication http_username http_password 2>> "$log"
 }
 
 # mylar_chpasswd <user> <password>: box chpasswd: the login nginx passes on; one of another name is the admin's
 function mylar_chpasswd() {
     mylar_set_login "$1" "$2" own || echo_warn "Mylar keeps its password: its login may be another user's (see $log)"
+}
+
+# mylar_off_nginx: box remove nginx: back on every address, at the same path, once it has a login of its own: the master's
+# is given to one that has none
+function mylar_off_nginx() {
+    local master
+    master=$(_get_master_username)
+    if mylar_has_login "$master" || mylar_set_login "$master" "$(_get_user_password "$master")" own; then
+        _reopen Mylar "http://<your server>:$(mylar_port "$master")/mylar/" mylar "$master" "/home/${master}/.config/mylar/config.ini" sed 's/^http_host = .*/http_host = 0.0.0.0/'
+    else
+        echo_warn "Mylar has no login of its own, so it stays on 127.0.0.1 (see $log)"
+    fi
 }
