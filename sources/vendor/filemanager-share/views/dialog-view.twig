@@ -4,12 +4,12 @@
 {% block content %}
 
     <label for="FS_downlink" class="form-label fw-semibold">{{ theUILang.FSdlink }}</label>
-    <textarea name="FS_downlink" rows="2" style="width: 100%; min-height: 198px" readonly="readonly" id="FS_downlink">{{ data.formatted.5 }}</textarea>
+    <textarea name="FS_downlink" rows="2" style="width: 100%; min-height: 198px" readonly="readonly" id="FS_downlink">{{ data.formatted.5|e }}</textarea>
 
     <table style="width:100%">
         <tr>
             <td class="fw-semibold">{{ theUILang.FSfile }}:</td>
-            <td class="float-end">{{ data.formatted.0 }}</td>
+            <td class="float-end">{{ data.formatted.0|e }}</td>
         </tr>
         <tr>
             <td class="fw-semibold">{{ theUILang.FScreated }}:</td>

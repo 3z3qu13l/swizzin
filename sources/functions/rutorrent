@@ -1060,7 +1060,30 @@ RUFMC
 # The file manager, at the commit its share and media plugins (box rtx) were tested with: they use its classes
 function rutorrent_fm_clone() {
     git clone -q https://github.com/nelu/rutorrent-filemanager /srv/rutorrent/plugins/filemanager >> "$log" 2>&1 &&
-        git -C /srv/rutorrent/plugins/filemanager checkout -q b88cf1faad2a10203ca916cab2004e50beabdbc8 >> "$log" 2>&1
+        git -C /srv/rutorrent/plugins/filemanager checkout -q b88cf1faad2a10203ca916cab2004e50beabdbc8 >> "$log" 2>&1 || return 1
+    rutorrent_fm_escape filemanager && return 0
+    echo_warn "Could not patch the file manager (see $log): it is not installed"
+    rm -rf /srv/rutorrent/plugins/filemanager
+    return 1
+}
+
+# rutorrent_fm_escape <plugin> [<folder>]: applies swizzin's patch of filemanager or filemanager-media in its folder
+# (plugins/<plugin>): both put file names in their dialogs, console and notices as HTML, so a name in a torrent could
+# run a script in the user's session. Does nothing when it is applied, fails when it does not apply. A released patch
+# file never changes: servers that have it could neither undo nor apply the new one. A later fix goes in another file
+function rutorrent_fm_escape() {
+    local d=${2:-/srv/rutorrent/plugins/$1} f=/etc/swizzin/sources/patches/rutorrent/$1-escape.patch
+    rutorrent_fm_escape_needed "$1" "$d" || return 0
+    # tried first: a patch that fails halfway would leave some files changed
+    patch -d "$d" -p1 -f --dry-run < "$f" >> "$log" 2>&1 &&
+        patch -d "$d" -p1 -f --no-backup-if-mismatch < "$f" >> "$log" 2>&1
+}
+
+# rutorrent_fm_escape_needed <plugin> [<folder>]: true when the plugin is there without that patch
+function rutorrent_fm_escape_needed() {
+    local d=${2:-/srv/rutorrent/plugins/$1}
+    [[ -d $d ]] || return 1
+    ! patch -d "$d" -p1 -R -f --dry-run < "/etc/swizzin/sources/patches/rutorrent/$1-escape.patch" > /dev/null 2>&1
 }
 
 # ruTorrent's geoip plugin reads DB-IP's free IP to City Lite database (CC BY 4.0), which
@@ -1154,12 +1177,14 @@ function _rutorrent_plugin_swap() {
     mv "$2" "$d"
 }
 
-# The file manager's share plugin, swizzin's corrected copy (sources/vendor/README.md), and its public link
+# The file manager's share plugin, swizzin's corrected copy (sources/vendor/README.md), and its public link. The
+# conf.php of an installed one stays: an admin may have set its limits
 function rutorrent_fm_share_install() {
-    local tmp rc=0
+    local tmp rc=0 conf=/srv/rutorrent/plugins/filemanager-share/conf.php
     tmp=$(mktemp -d -p /srv) || return 1
     # box update makes sources/ readable by root only
-    if cp -r /etc/swizzin/sources/vendor/filemanager-share "$tmp/p" && chmod -R u=rwX,go=rX "$tmp/p"; then
+    if cp -r /etc/swizzin/sources/vendor/filemanager-share "$tmp/p" && chmod -R u=rwX,go=rX "$tmp/p" &&
+        { [[ ! -f $conf ]] || cp -p "$conf" "$tmp/p/conf.php"; }; then
         _rutorrent_plugin_swap filemanager-share "$tmp/p" || rc=1
     else
         echo_error "Could not install filemanager-share"
@@ -1203,10 +1228,11 @@ function rutorrent_fm_media_install() {
     local tmp rc=0
     tmp=$(mktemp -d -p /srv) || return 1
     if git clone -q https://github.com/nelu/rutorrent-filemanager-media.git "$tmp/p" >> "$log" 2>&1 &&
-        git -C "$tmp/p" checkout -q cddfd9d4c37a8610ee468e3253dad2b8e7359af4 >> "$log" 2>&1; then
+        git -C "$tmp/p" checkout -q cddfd9d4c37a8610ee468e3253dad2b8e7359af4 >> "$log" 2>&1 &&
+        rutorrent_fm_escape filemanager-media "$tmp/p"; then
         _rutorrent_plugin_swap filemanager-media "$tmp/p" || rc=1
     else
-        echo_warn "Could not download filemanager-media"
+        echo_warn "Could not download or patch filemanager-media (see $log)"
         rc=1
     fi
     rm -rf "$tmp"

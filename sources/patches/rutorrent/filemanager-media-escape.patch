@@ -1,0 +1,50 @@
+diff --git a/src/FileManagerMedia.php b/src/FileManagerMedia.php
+index f900a55..ee82151 100644
+--- a/src/FileManagerMedia.php
++++ b/src/FileManagerMedia.php
+@@ -90,7 +90,7 @@ class FileManagerMedia extends BaseController
+             self::jsonError(18);
+         }
+ 
+-        $this->streamFile($sf);
++        $this->streamFile($sf, null, true);
+ 
+         die();
+     }
+@@ -106,6 +106,8 @@ class FileManagerMedia extends BaseController
+                 header('HTTP/1.0 304 Not Modified');
+             else {
+                 header('Content-Type: ' . (is_null($contentType) ? mime_content_type($filename) : $contentType));
++                // the type comes from the content: HTML in a file named .png opens as a page, whose scripts must not run
++                header('Content-Security-Policy: sandbox');
+ 
+                 if ($mustExit &&
+                     $canUseXSendFile &&
+diff --git a/views/dialog-image-view.twig b/views/dialog-image-view.twig
+index 9a5e14f..3196243 100644
+--- a/views/dialog-image-view.twig
++++ b/views/dialog-image-view.twig
+@@ -7,8 +7,8 @@
+         <div class="flm-media-image-viewer" style="min-height:480px; overflow:scroll">
+             <figure class="zoom" onmousemove="flm.media.zoom(event)" style="
+                     width: 100%;
+-                    background-image: url('{{ mediaEntry.url }}')">
+-                <img alt="{{ mediaEntry.file }}" src="{{ mediaEntry.url }}"/>
++                    background-image: url('{{ mediaEntry.url|e('css') }}')">
++                <img alt="{{ mediaEntry.file|e }}" src="{{ mediaEntry.url|e }}"/>
+             </figure>
+         </div>
+     </div>
+diff --git a/views/dialog-media-player.twig b/views/dialog-media-player.twig
+index 7b04e9e..f28bb05 100644
+--- a/views/dialog-media-player.twig
++++ b/views/dialog-media-player.twig
+@@ -11,7 +11,7 @@
+                    class="ratio ratio-16x9"
+                    poster="{{ plugin.path }}/css/{{ mediaEntry.type }}_file.svg"
+                    controls>
+-                <source src="{{ mediaEntry.url }}" type="video/mp4">
++                <source src="{{ mediaEntry.url|e }}" type="video/mp4">
+                 Your browser does not support the video tag.
+             </video>
+         </div>
