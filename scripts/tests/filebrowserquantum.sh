@@ -18,4 +18,8 @@ check_nginx --open "filebrowserquantum" || BAD=true
 
 check_login_limit "FileBrowser Quantum" filebrowserquantum/api/auth/otp/generate || BAD=true
 
+# their accounts could try the master's password there, where nginx's limit does not apply
+port=$(grep -oP ':\K[0-9]+(?=/)' <<< "$url")
+[[ -z $port || ! -f /install/.nginx.lock ]] || check_local_guard "FileBrowser Quantum" "$port" || BAD=true
+
 evaluate_bad "filebrowserquantum"

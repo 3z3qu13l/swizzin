@@ -19,7 +19,17 @@ ss() {
     echo "LISTEN 0 128 127.0.0.1:$port 0.0.0.0:* users:((\"app\",pid=${listeners[$port]#* },fd=3)) uid:${listeners[$port]% *} ino:1 sk:1"
 }
 declare -A unit_user=()
-systemctl() { echo "${unit_user[${*: -1}]}"; }
+# timeout runs a program, never a function of the test
+timeout() { "${@:2}"; }
+# a unit there is not has no entry; one without User= runs as root
+systemctl() {
+    case "$*" in
+    *LoadState*) [[ -v unit_user[${*: -1}] ]] && echo loaded || echo not-found ;;
+    *-p\ User*) echo "${unit_user[${*: -1}]}" ;;
+    *list-unit-files*) [[ -v unit_user[${*: -2:1}] ]] && echo "${*: -2:1} enabled" ;;
+    *) ;;
+    esac
+}
 
 # kept <entry>...: the ports _local_guard_checked keeps, each with its owner
 kept() { printf '%s\n' "$@" | _local_guard_checked 2>/dev/null | awk '{print $1 ":" $2}' | paste -sd ' '; }
@@ -54,5 +64,35 @@ listeners[8989]="$uid1 999999999"
 check "the unit's, whoever took the port" "$masteruid" "$(_local_guard_service_uid 8989 sonarr)"
 unit_user[a]=user1 unit_user[b]=user2
 check "units of two accounts tell nothing" "" "$(_local_guard_service_uid 8990 a b)"
+
+unit_user[webmin]=
+check "a stopped service of root's" 0 "$(_local_guard_service_uid 10000 webmin)"
+check "a service that is not there" "" "$(_local_guard_service_uid 10000 gone)"
+check "Shell In A Box, by the name of its nginx conf" shellinabox "$(app_units shell)"
+
+# the rules, as they are written
+id rutorrent >/dev/null 2>&1 || useradd --system rutorrent
+nft() { :; }
+rm -f /etc/nginx/apps/* /etc/nginx/conf.d/*
+listeners=()
+echo "proxy_pass http://127.0.0.1:3000;" >/etc/nginx/apps/ombi.conf
+unit_user[ombi.service]=daemon unit_user[ombi]=daemon
+# shellcheck disable=SC2119 # its arguments are optional
+local_guard_update
+connect=$(grep "dport 3000" "$local_guard_file" | grep -oE 'meta skuid.*|reject.*')
+www=$(id -u www-data)
+fetchers=$(for name in rutorrent lounge; do id -u "$name" 2>/dev/null; done | paste -sd, | sed 's/,/, /g')
+min=$(awk '$1 == "UID_MIN" {print $2}' /etc/login.defs) max=$(awk '$1 == "UID_MAX" {print $2}' /etc/login.defs)
+check "the users' accounts, but the master's, do not connect to an app without a limit, nor what fetches their feeds" \
+    "meta skuid { $(printf '%s\n' 0 "$(id -u daemon)" "$www" "$masteruid" | sort -n | paste -sd, | sed 's/,/, /g') } accept
+meta skuid { $fetchers } reject with tcp reset
+meta skuid { 0-$((min - 1)), $((max + 1))-65535 } accept
+reject with tcp reset" "$connect"
+check "only its account answers there" "meta skuid { 0, $(id -u daemon) } accept" "$(grep "sport 3000" "$local_guard_file" | grep -o 'meta skuid.*accept')"
+echo "proxy_pass http://127.0.0.1:8989;" >/etc/nginx/apps/sonarr.conf
+unit_user[sonarr.service]=master1
+# shellcheck disable=SC2119 # its arguments are optional
+local_guard_update
+check "another app: only who answers is checked" "0 1" "$(grep -c "dport 8989" "$local_guard_file") $(grep -c "sport 8989.*accept" "$local_guard_file")"
 
 exit "$fails"

@@ -13,4 +13,7 @@ check_nginx --open "komga" || BAD=true
 
 check_refused_banned "Komga" komga/api/v1/libraries -H $'Authorization:\tBasic eDp4' || BAD=true
 
+# their accounts could try the master's password there, where nginx's limit does not apply
+[[ ! -f /install/.nginx.lock ]] || check_local_guard "Komga" "$(_komga_port)" || BAD=true
+
 evaluate_bad "komga"
