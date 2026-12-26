@@ -16,11 +16,15 @@ nginx_restart_dropin=/etc/systemd/system/nginx.service.d/10-swizzin-restart.conf
 # an admin's swizzin-nginx.local (or jail.local) next to it overrides it
 nginx_f2b_jail=/etc/fail2ban/jail.d/swizzin-nginx.conf
 nginx_login_zone_conf=/etc/nginx/conf.d/swizzin.login-limit.conf
+nginx_f2b_filter=/etc/fail2ban/filter.d/swizzin-refused.conf
+nginx_refused_log=/var/log/nginx/swizzin-refused.log
 
 # nginx_f2b_jail_write: has fail2ban ban for 1 hour an address that gives a wrong site password (nginx's basic auth)
 # 5 times in 10 minutes, from nginx's ports (80, 443, 8444 and the 10001-32001 range of apps on their own HTTPS port)
 # but never SSH's, and never the server's own addresses. Rewrites the jail and reloads fail2ban only when the jail
-# differs; warns when fail2ban is not installed or not running
+# differs; warns when fail2ban is not installed or not running. A second jail does so for the refused logins of the apps
+# whose clients send their password with every request ($nginx_refused_log, nginx_login_zone), after 20: an app left with
+# an old password sends several at once
 function nginx_f2b_jail_write() {
     local conf ports ssh_port
     if [[ ! -d ${nginx_f2b_jail%/*} ]]; then
@@ -28,6 +32,8 @@ function nginx_f2b_jail_write() {
         return 0
     fi
     # a banned address must keep SSH to lift a ban, also when SSH was moved into the apps' range
+    # nginx writes this log once a login is refused, and a jail whose log is missing keeps fail2ban from starting
+    [[ -e $nginx_refused_log ]] || install -o www-data -g adm -m 640 /dev/null "$nginx_refused_log"
     ports=10001:32001
     ssh_port=$(sshd -T 2> /dev/null | awk '$1 == "port" {print $2; exit}')
     if [[ $ssh_port =~ ^[0-9]+$ ]] && ((ssh_port >= 10001 && ssh_port <= 32001)); then
@@ -49,10 +55,22 @@ maxretry = 5
 findtime = 10m
 bantime = 1h
 ignoreself = true
+
+[swizzin-refused]
+enabled = true
+backend = auto
+filter = swizzin-refused
+logpath = ${nginx_refused_log}
+port = http,https,8444,${ports}
+maxretry = 20
+findtime = 10m
+bantime = 1h
+ignoreself = true
 JAIL
     )
-    [[ $(cat "$nginx_f2b_jail" 2> /dev/null) == "$conf" ]] && return 0
+    [[ -f $nginx_f2b_filter && $(cat "$nginx_f2b_jail" 2> /dev/null) == "$conf" ]] && return 0
     printf '%s\n' "$conf" > "$nginx_f2b_jail"
+    printf '%s\n' "# Written by swizzin, with ${nginx_f2b_jail}" '[Definition]' 'failregex = ^\s*<HOST> "' > "$nginx_f2b_filter"
     if systemctl -q is-active fail2ban; then
         # shellcheck disable=SC2154 # log is exported by globals.sh
         fail2ban-client reload >> "$log" 2>&1 || echo_warn "fail2ban did not reload its config, see $log"
@@ -61,10 +79,14 @@ JAIL
     fi
 }
 
-# nginx_login_zone: writes the limit_req zones swizzin_login and swizzin_post (10 requests a minute per address, read in
-# the http block through conf.d), which the login location of an app that checks its own passwords uses: swizzin_post
-# counts the POSTs only, where that location also serves files (ruTorrent's share links). Part of nginx's base config;
-# those apps' nginx scripts also call it, for a server whose nginx was set up before it. Kept when unchanged
+# nginx_login_zone: writes what limits the password tries of the apps that check them themselves, read in the http block
+# through conf.d. The limit_req zones, 10 requests a minute per address: swizzin_login for a location that only takes
+# logins, swizzin_post counts the POSTs only (ruTorrent's share links, whose location also serves files), swizzin_basic
+# the requests with a password in their Authorization header (Gotify, jfa-go, Uptime Kuma: their clients send it once,
+# then a token). And the log of the refused passwords ($nginx_refused_log, read by nginx_f2b_jail_write) of the apps whose
+# clients send it every time, which a limit would slow down: Komga, calibre-web's OPDS, FileBrowser Quantum's shares.
+# Part of nginx's base config; those apps' nginx scripts also call it, for a server whose nginx was set up before it.
+# Kept when unchanged
 function nginx_login_zone() {
     # shellcheck disable=SC2016 # nginx variables, written as they are
     local zone='limit_req_zone $binary_remote_addr zone=swizzin_login:1m rate=10r/m;
@@ -73,15 +95,33 @@ map $request_method $swizzin_post_addr {
     default "";
     POST $binary_remote_addr;
 }
-limit_req_zone $swizzin_post_addr zone=swizzin_post:1m rate=10r/m;'
+limit_req_zone $swizzin_post_addr zone=swizzin_post:1m rate=10r/m;
+# a token is no password. Anything else counts: the apps also take Basic after a tab, or stuck to what follows
+map $http_authorization $swizzin_basic_addr {
+    default $binary_remote_addr;
+    "" "";
+    "~*^bearer " "";
+}
+limit_req_zone $swizzin_basic_addr zone=swizzin_basic:1m rate=10r/m;
+map "$status:$http_authorization:$uri" $swizzin_refused {
+    default 0;
+    "~*^401:.+:/(komga/|calibreweb)" 1;
+}
+map "$status:$http_x_share_password:$uri" $swizzin_refused_share {
+    default 0;
+    "~^401:.+:/filebrowserquantum/public/" 1;
+}
+log_format swizzin_refused '"'"'$time_iso8601 $remote_addr "$request_method $uri"'"'"';
+access_log '"$nginx_refused_log"' swizzin_refused if=$swizzin_refused;
+access_log '"$nginx_refused_log"' swizzin_refused if=$swizzin_refused_share;'
     [[ $(cat "$nginx_login_zone_conf" 2> /dev/null) == "$zone" ]] && return 0
     mkdir -p "${nginx_login_zone_conf%/*}"
     printf '%s\n' "$zone" > "$nginx_login_zone_conf"
 }
 
-# nginx_f2b_jail_remove: deletes that jail, whose log goes with nginx (f2b_jail_remove, of sources/functions/utils)
+# nginx_f2b_jail_remove: deletes these jails, whose logs go with nginx (f2b_jail_remove, of sources/functions/utils)
 function nginx_f2b_jail_remove() {
-    f2b_jail_remove "$nginx_f2b_jail"
+    f2b_jail_remove "$nginx_f2b_jail" "$nginx_f2b_filter"
 }
 
 # nginx_unit_restart: lets systemd start nginx again after a crash (Debian's unit has no Restart=), at most 5 times in a minute.

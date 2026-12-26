@@ -11,4 +11,6 @@ check_own_port "komga" || BAD=true
 check_login_asked "Komga" "$(_komga_api)/api/v1/libraries" || BAD=true
 check_nginx --open "komga" || BAD=true
 
+check_refused_banned "Komga" komga/api/v1/libraries -H $'Authorization:\tBasic eDp4' || BAD=true
+
 evaluate_bad "komga"

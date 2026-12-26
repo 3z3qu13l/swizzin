@@ -30,6 +30,7 @@ else
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${master};"
 fi
 
+nginx_login_zone
 # Seerr takes the client address from X-Client-IP, then X-Forwarded-For: both are nginx's, never the client's
 nginx_app_conf "$seerr_nginx_conf" "Seerr" << NGINX || exit 1
 server {
@@ -45,6 +46,13 @@ ${head}
     proxy_set_header X-Forwarded-For \$remote_addr;
     proxy_set_header X-Forwarded-Proto \$scheme;
     proxy_set_header Authorization "";
+
+    # its logins (its own, Jellyfin's, Emby's), which nothing else slows down
+    location ~* ^/api/v1/auth/(local|jellyfin)/?\$ {
+      limit_req zone=swizzin_login burst=10 nodelay;
+      limit_req_status 429;
+      proxy_pass http://127.0.0.1:${port};
+    }
   }
 }
 NGINX

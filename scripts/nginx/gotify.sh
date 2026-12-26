@@ -27,6 +27,7 @@ if ! grep -q '^GOTIFY_SERVER_LISTENADDR=' "$config"; then
     systemctl try-restart gotify
 fi
 
+nginx_login_zone
 # Gotify checks the Origin of the websocket (/stream) against the Host
 nginx_app_conf /etc/nginx/apps/gotify.conf "Gotify" <<- NGX || exit 1
 	location /gotify/ {
@@ -42,5 +43,8 @@ nginx_app_conf /etc/nginx/apps/gotify.conf "Gotify" <<- NGX || exit 1
 	    proxy_cookie_path / /gotify/;
 	    proxy_buffering off;
 	    auth_basic off;
+	    # its API takes the password anywhere, and nothing else slows down the tries
+	    limit_req zone=swizzin_basic burst=10 nodelay;
+	    limit_req_status 429;
 	}
 NGX

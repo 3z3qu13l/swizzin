@@ -28,6 +28,7 @@ if [[ -f /install/.nginx.lock ]]; then
         echo_warn "Querying https://127.0.0.1:$(nginx_conf_port "$seerr_nginx_conf")/api/v1/status failed"
         BAD=true
     }
+    check_login_limit "Seerr" ":$(nginx_conf_port "$seerr_nginx_conf")/api/v1/auth/"{local,jellyfin} || BAD=true
 fi
 
 evaluate_bad "seerr"
