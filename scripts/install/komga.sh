@@ -7,8 +7,9 @@
 . /etc/swizzin/sources/functions/komga
 
 user=$(_get_master_username)
-port=$(port 10001 32001)
 config=$(_komga_config)
+# the port of the settings box remove kept, if any
+port=$(port_again "$(_komga_port)" 10001 32001)
 
 komga_dependencies
 komga_download_latest
@@ -58,15 +59,10 @@ systemctl enable -q --now komga >> "$log" 2>&1
 app_must_start Komga komga _komga_wait
 komga_claim
 claim=$?
-((claim == 2)) && install_no_login komga Komga komga
+((claim == 2)) && install_no_login komga Komga
 touch /install/.komga.lock
 # not claimed: closed, and why is said above
 ((claim == 0)) || exit 0
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_success "Komga installed, on /komga/"
-else
-    echo_success "Komga installed, on port ${port}"
-    echo_warn_open Komga "http://<your server>:${port}"
-fi
+app_installed_at Komga /komga/ "$port"
 echo_info "Log in as $(komga_login), and add your libraries in Komga's settings: folders under /home/${user} work"

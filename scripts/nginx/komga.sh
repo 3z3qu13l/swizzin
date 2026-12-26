@@ -9,9 +9,7 @@
 . /etc/swizzin/sources/functions/nginx
 
 config=$(_komga_config)
-# the master's file: only a port number goes into nginx's config
-port=$(_as_user "$(_get_master_username)" sed -n 's/^  port: \([0-9]*\)$/\1/p' "$config/application.yml" 2> /dev/null | head -1)
-if ! _valid_port "$port"; then
+if ! port=$(_komga_port); then
     echo_error "No valid port in $config/application.yml: Komga's nginx config is not written"
     exit 1
 fi
@@ -19,17 +17,10 @@ fi
 edit=(sed -e 's|^  address: .*|  address: 127.0.0.1|' -e 's|^    context-path: .*|    context-path: /komga|')
 nginx_rewrite_stopped komga "$(_get_master_username)" "$config/application.yml" "Could not set Komga's address and base URL" "${edit[@]}"
 
-# the master's nginx password stays in front until Komga is claimed (komga_claim)
-if [[ -f $config/.swizzin-open ]]; then
-    auth="auth_basic off;"
-else
-    auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username); proxy_set_header Authorization \"\";"
-fi
-
 nginx_app_conf /etc/nginx/apps/komga.conf "Komga" <<- NGX || exit 1
 	location /komga/ {
 	    proxy_pass http://127.0.0.1:${port};
 	    include /etc/nginx/snippets/proxy-app.conf;
-	    ${auth}
+	    $(first_admin_auth "$config/.swizzin-open")
 	}
 NGX

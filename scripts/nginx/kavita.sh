@@ -18,25 +18,11 @@ if ! _as_user "$(_get_master_username)" jq -e '.IpAddresses == "127.0.0.1" and .
         echo_warn "Could not move Kavita to 127.0.0.1 under /kavita/ (see $log)"
 fi
 
-# the master's nginx password stays in front until Kavita has an admin (kavita_create_admin)
-if [[ -f $kavita_dir/config/.swizzin-open ]]; then
-    auth="auth_basic off;"
-else
-    auth="auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username); proxy_set_header Authorization \"\";"
-fi
-
+# no-login-limit: Kavita locks an account for 10 minutes after 5 wrong passwords
 nginx_app_conf /etc/nginx/apps/kavita.conf "Kavita" <<- NGX || exit 1
 	location /kavita/ {
 	    proxy_pass http://127.0.0.1:${port};
-	    proxy_http_version 1.1;
-	    proxy_set_header Host \$host;
-	    proxy_set_header X-Real-IP \$remote_addr;
-	    proxy_set_header X-Forwarded-For \$remote_addr;
-	    proxy_set_header X-Forwarded-Proto \$scheme;
-	    proxy_set_header Upgrade \$http_upgrade;
-	    proxy_set_header Connection \$http_connection;
-	    proxy_buffering off;
-	    client_max_body_size 0;
-	    ${auth}
+	    include /etc/nginx/snippets/proxy-app.conf;
+	    $(first_admin_auth "$kavita_dir/config/.swizzin-open")
 	}
 NGX
