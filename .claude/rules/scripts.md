@@ -30,6 +30,7 @@ The full audit of December 2026 (97 findings) came down to these five. Before op
 - An app whose own login has no limit gets one on every way in: in nginx (`nginx_login_zone`), and on its local port, closed to the other users' accounts (`login` in `_local_guard_nginx_apps`). A service that connects for a user where they say (an RSS feed, a link's preview, nginx on a port from their file) is a way in too.
 - A uid firewall rule never relies on `meta skuid !=` alone: a packet without a socket (a SYN-ACK sent with a syncookie) matches no uid test and would pass. Accept the allowed uids, then drop. A port read from a user's file is guarded for that user only when it is theirs by a source they cannot edit (their nginx upstream, the register of `port`, their running app): else they would make any port theirs, or take another user's protection away by claiming the same port.
 - `setup.sh` and `box` run under `umask 022`, whatever the admin's: what a script creates is readable by every account. A file that holds a secret gets its own mode (`umask 077` in a subshell, `install -m 600`), never the admin's umask.
+- ruTorrent stays confined: its PHP runs as `rutorrent`, not as nginx's account, and each request only opens its user's folders, links resolved (the prepend file of `rutorrent_php_pool`). A plugin or a setting that needs more gets that one path, never a wider pool.
 - An app account has its own group, never `nogroup` (other services share it). Create the group when an older account lacks it, before writing a unit that names it.
 - sudo rules run as `(root)` only, for fixed commands, with a wildcard only on the argument that varies, and go through `_write_user_sudoers` (a draft checked by visudo).
 - What `box update` runs as a user goes through `runuser` or `setpriv` (`_as_user`, `_test_as`), which `_limit_user_commands` ends after 60 seconds: a user can stop their own processes, or put a FIFO in place of a file. A step that rightly takes longer sets `user_limit`. A `timeout` run as the user does not count, they can stop it too, and a process that outlives the one root ends still holds the output root reads.
@@ -45,6 +46,7 @@ The full audit of December 2026 (97 findings) came down to these five. Before op
 - Never delete a config nginx serves and then write it again: rewrite it in place, and reload nginx once at the end of a batch (`SWIZZIN_NGINX_BATCH`).
 - In a batch that rewrites every app's conf, a step whose `nginx -t` is refused by another file warns and goes on (`nginx_app_conf`, `nginx_edit_confs` for an edit); only the batch's final check fails.
 - The default site serves `/srv` as plain files: data kept under `/srv` also gets a deny in the default server, so a missing app conf never exposes it.
+- An nginx conf is checked by `nginx -t` before nginx reads it, and the former one put back when it is refused (`nginx_app_conf`, `nginx_edit_confs`): one bad file would keep every site down at the next restart.
 - A package whose install starts its service on its defaults (default password, every address) has its units masked during apt (`apt_install_masked`), and unmasked on every path, a failed apt included.
 
 ## Installs and upgrades
@@ -55,6 +57,7 @@ The full audit of December 2026 (97 findings) came down to these five. Before op
 - An upgrade says it succeeded only once the app stays up or answers (`release_swap`, `restart_checked`, `wait_http`).
 - A step that stops an app, or several instances, ignores INT, HUP and TERM until they run again. A check added after an upgrade compares with the state before it: what was already stopped or broken is not its failure.
 - A third-party repository goes through `apt_repo_add`: a source apt cannot read makes every box command that uses apt fail.
+- A download is checked with what there is to check it: the release's sums file (`release_sum_ok`), else the digest GitHub gives for it (`release_digest_ok`); a version pinned in the code carries its sha256, or its commit for a build, and a tag that moved off the pinned commit is refused. The source of the latest tag or branch has nothing to check it with (SABnzbd, Mylar, ruTorrent...): it runs as the app's account, never as root.
 - An install that finds the config `box remove` kept uses it again (`_keep_user_conf`), and a copy it was given back (`*.kept`) is deleted only once the install succeeded.
 - An install can run again after a failure at any step. State that says "done" (swizdb keys, locks, records of what was added) is written only once the step succeeded.
 - swizzin edits only the keys it owns in an app's config file. It never rebuilds the file from a fixed list: the admin's other settings would vanish.
@@ -82,5 +85,6 @@ Never `return` in an nginx location meant to be protected: `return` runs before 
 ## Tests
 
 - A `box test` that finds nothing to check fails or warns; it never passes.
+- A test of a protection tries to get in, from an account with no rights or another user's (`_nobody_get`, `check_login_asked`, `check_local_guard`): reading that the setting is there proves nothing. Where it cannot be tried from this server (The Lounge asks its login over a WebSocket, Emby refuses other machines), the test reads it and says why.
 - A test sends what real clients send: an API client sends no `Origin`, a browser always does.
 - A test never runs `pgrep -f` on a pattern its own command line contains: it always finds itself.
