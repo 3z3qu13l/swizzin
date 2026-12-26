@@ -1,22 +1,11 @@
 #!/bin/bash
 # Listenarr behind nginx: its own HTTPS port, as it cannot run under a sub-path, the app on 127.0.0.1 only
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
-#shellcheck source=sources/functions/nginx
-. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/listenarr
 . /etc/swizzin/sources/functions/listenarr
 
 port=$(listenarr_port)
-# kept across box remove nginx, which deletes the site file
-listen_port=$(nginx_own_port listenarr "$(nginx_conf_port "$listenarr_nginx_conf")" "$port")
-
-# a broken server block would take the whole nginx down
-if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
-    echo_error "Could not find the Listenarr port or the nginx certificate, Listenarr nginx config not written"
-    exit 1
-fi
+nginx_own_head listenarr Listenarr "$listenarr_nginx_conf" "$port"
 
 master=$(_get_master_username)
 # installed before nginx: it listened on every address
@@ -27,6 +16,7 @@ nginx_rewrite_stopped listenarr root "$listenarr_unit" "Could not move Listenarr
 # is missing or damaged, and from its settings. Its login is a cookie: nginx keeps the site password, which the
 # browser sends on every path, from it, API included. The API takes Listenarr's API key instead of the site password, except
 # its routes open without a key (login, session, status), matched case-insensitively as ASP.NET routes them.
+# no-login-limit: its API takes the key only, its login route asks for the site password
 # X-Forwarded-For is required: Listenarr trusts callers from 127.0.0.1 more (its [LocalOrAdmin] diagnostics,
 # secrets left unredacted), though its login or API key still applies to them while AuthenticationRequired is on
 nginx_app_conf "$listenarr_nginx_conf" "Listenarr" << NGINX || exit 1
@@ -37,13 +27,8 @@ ${head}
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${master};
   proxy_set_header Authorization "";
 
-  proxy_http_version 1.1;
-  proxy_set_header Host \$http_host;
+  include /etc/nginx/snippets/proxy-app.conf;
   proxy_set_header X-Forwarded-Host \$http_host;
-  proxy_set_header X-Forwarded-For \$remote_addr;
-  proxy_set_header X-Forwarded-Proto \$scheme;
-  proxy_set_header Upgrade \$http_upgrade;
-  proxy_set_header Connection \$http_connection;
 
   location / {
     proxy_pass http://127.0.0.1:${port};
