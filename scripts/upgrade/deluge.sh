@@ -32,6 +32,8 @@ esac
 # restarted below: also those a user started during the build
 mapfile -t running < <(units_running "${users[@]/#/deluged@}" "${users[@]/#/deluge-web@}")
 
+# a lost SSH session or a Ctrl-C would leave the web interfaces, stopped now, that way
+trap '' INT HUP TERM
 echo_progress_start "Fixing Web Service and Hostlist"
 dweb_check
 echo_progress_done

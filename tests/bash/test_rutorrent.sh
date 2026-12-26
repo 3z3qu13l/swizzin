@@ -42,6 +42,25 @@ mkdir "/home/user1/x:"
 ln -s "/home/user1/x:" /home/user1/torrents/rtorrent
 chown -Rh user1: /home/user1
 check "nor with a ':' in the name of their downloads folder" no "$(opens user1 "$r/share/users/user2/settings/loginmgr.dat")"
+# PHP reads that path again at each file: the user swaps the folder while their request runs
+# shellcheck disable=SC2016 # PHP's variables
+swapped() {
+    php -d realpath_cache_size=0 -r '$_SERVER["REMOTE_USER"] = "user1"; require "/opt/prepend.php"; echo @is_dir($argv[1]) ? "yes " : "no ";
+        exec("mv $argv[1] $argv[1].away && ln -s / $argv[1]");
+        echo @file_exists("/srv/rutorrent/share/users/user2/settings/loginmgr.dat") ? "yes" : "no";' "$1"
+    rm -f "$1" && mv "$1.away" "$1"
+}
+rm -f /home/user1/torrents/rtorrent
+mkdir -p /home/user1/torrents/rtorrent /srv/disk/user1/downloads /srv/open/user1
+chown -R user1:user1 /home/user1 /srv/disk/user1 /srv/open/user1
+check "nor once it is a link to /" "yes no" "$(swapped /home/user1/torrents/rtorrent)"
+rmdir /home/user1/torrents/rtorrent
+ln -s /srv/disk/user1/downloads /home/user1/torrents/rtorrent
+check "on another disk neither" "yes no" "$(swapped /srv/disk/user1/downloads)"
+# there they can replace any folder of theirs
+chmod 777 /srv/open
+ln -sfn /srv/open/user1 /home/user1/torrents/rtorrent
+check "one in a folder open to everyone is left out" "no no" "$(swapped /srv/open/user1)"
 rm -f /home/user1/torrents/rtorrent
 mkdir -p /srv/log
 touch /srv/log/errors.log
@@ -50,6 +69,20 @@ check "each user has a log of their own" "/srv/log/errors-user1.log no yes" "$(p
     $_SERVER["REMOTE_USER"] = "user1"; $log_file = "/srv/log/errors.log"; require "/opt/prepend.php";
     echo $log_file, " ", @file_exists("/srv/log/errors.log") ? "yes" : "no", " ", @file_put_contents($log_file, "x") ? "yes" : "no";')"
 check "a request without a user opens no profile" no "$(opens "" "$r/share/users/user1/settings/loginmgr.dat")"
+
+# box update writes ruTorrent's nginx conf again: the admin's access rules stay
+rutorrent_nginx_conf=/etc/nginx/apps/rutorrent.conf
+_rutorrent_nginx_conf /run/php-fpm-rutorrent.sock | sed -e '/fastcgi_max_temp_file_size/d' -e '/^  auth_basic "/i\  satisfy all;\n  allow 192.0.2.1;\n  deny all;' \
+    -e 's|^  auth_basic_user_file .*|  auth_basic_user_file /etc/htpasswd.d/htpasswd.master1;|' >"$rutorrent_nginx_conf"
+nginx_config_ok() { true; }
+_rutorrent_nginx_write /run/php-fpm-rutorrent.sock >/dev/null
+check "the access rules of the admin stay" "satisfy all; allow 192.0.2.1; deny all; auth_basic_user_file /etc/htpasswd.d/htpasswd.master1;" \
+    "$(grep -E '^  (satisfy|allow|deny|auth_basic_user_file) ' "$rutorrent_nginx_conf" | sed 's/^ *//' | sort -s -k1,1r | sort -s -t' ' -k1,1 | awk '{l[$1] = $0} END {print l["satisfy"], l["allow"], l["deny"], l["auth_basic_user_file"]}')"
+check "with the new line, and no copy to compare" "1 no" "$(grep -c max_temp "$rutorrent_nginx_conf") $([[ -e $rutorrent_nginx_conf.bak ]] && echo yes || echo no)"
+before=$(cat "$rutorrent_nginx_conf")
+check_rc "nothing to do the next time" 1 rutorrent_nginx_needed
+_rutorrent_nginx_write /run/php-fpm-rutorrent.sock >/dev/null
+check "the same conf again" "$before" "$(cat "$rutorrent_nginx_conf")"
 
 # box remove keeps the profiles while a process of the user is still in theirs. It swaps a folder for a link just before
 # root's first chown runs, once find has listed the files

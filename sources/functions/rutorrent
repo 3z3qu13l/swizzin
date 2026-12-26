@@ -689,16 +689,31 @@ function swizzin_rutorrent_confine($user)
         foreach (['/var/run/', '/run/'] as $run) {
             $dirs[] = $run . $user . '/';
         }
+        // their downloads folder, when it was moved out of the home. PHP resolves the path again at each file it opens, and
+        // the user can hold a request while they put a link in its place: only a folder they cannot replace, so their
+        // highest one, no folder above it being open to them (its mode: an ACL or another group is not seen)
         $dl = @realpath($home . '/torrents/rtorrent');
+        $top = '';
+        if ($dl !== false && @fileowner($dl) === $st['uid'] && strpos($dl . '/', @realpath($home) . '/') !== 0) {
+            for ($dir = $dl; $dir !== '/'; $dir = dirname($dir)) {
+                $at = @stat($dir);
+                if ($at !== false && $at['uid'] === $st['uid']) {
+                    $top = $dir;
+                } elseif ($at === false || $at['mode'] & 0002 || ($at['mode'] & 0020 && $at['gid'] === $st['gid'])) {
+                    $top = '';
+                    break;
+                }
+            }
+        }
         // the user names it, and a ":" would add an entry of their choice to the list, "/" included
-        if ($dl !== false && strpos($dl, ':') === false && @fileowner($dl) === $st['uid']) {
-            $dirs[] = rtrim($dl, '/') . '/';
+        if ($top !== '' && strpos($top, ':') === false) {
+            $dirs[] = $top . '/';
         }
     }
     // a log per user: it quotes refused requests, with the keys of their trackers. Made first, as PHP checks the folder of
-    // a file that is not there
+    // a file that is not there. Never in /tmp, where anyone could make it a link to a folder
     global $log_file;
-    if ($named && !empty($log_file)) {
+    if ($named && !empty($log_file) && !(@fileperms(dirname($log_file)) & 0002)) {
         $log_file = preg_replace('/\.log$/', '-' . $user . '.log', $log_file);
         @touch($log_file);
         $dirs[] = $log_file;
@@ -819,6 +834,35 @@ location /rutorrent {
 EOF
 }
 
+# _rutorrent_nginx_wanted <PHP socket>: prints that conf with the access rules an admin added to the present one (allow, deny,
+# satisfy, another password file): without them ruTorrent would be open to more people
+function _rutorrent_nginx_wanted() {
+    if [[ ! -f $rutorrent_nginx_conf ]]; then
+        _rutorrent_nginx_conf "$1"
+        return
+    fi
+    awk '
+        FNR == NR {
+            line = $0
+            sub(/^[ \t]+/, "", line)
+            if (line ~ /^#/) next
+            if (depth == 0 && line ~ /^location \/rutorrent \{/) inside = 1
+            if (line ~ /^(allow|deny|satisfy)[ \t]/) {
+                if (depth == 0) top = top line "\n"
+                if (depth == 1 && inside) rules = rules "  " line "\n"
+            }
+            if (depth == 1 && inside && line ~ /^auth_basic(_user_file)?[ \t]/) auth[$1] = "  " line
+            depth += gsub(/\{/, "{", line) - gsub(/\}/, "}", line)
+            if (depth == 0) inside = 0
+            next
+        }
+        FNR == 1 { printf "%s", top }
+        /^  auth_basic/ && $1 in auth { print auth[$1]; if ($1 == "auth_basic_user_file") printf "%s", rules; next }
+        { print }
+        /^  auth_basic_user_file / { printf "%s", rules }
+    ' "$rutorrent_nginx_conf" <(_rutorrent_nginx_conf "$1")
+}
+
 # _rutorrent_referer_map: prints the map of that Referer. ruTorrent's CSRF check refuses a POST with neither Origin nor
 # Referer naming its host, which is what API clients send (the *arr apps, autobrr, qui, phone apps); a browser always sends an
 # Origin with a cross-site POST ("null" without referrer), so that one stays refused
@@ -853,7 +897,7 @@ function _rutorrent_nginx_lacks() {
 # swizzin's
 function rutorrent_nginx_needed() {
     [[ -f $rutorrent_nginx_conf ]] || return 1
-    _rutorrent_nginx_lacks "$(_rutorrent_nginx_conf "$(_rutorrent_nginx_sock)")" ||
+    _rutorrent_nginx_lacks "$(_rutorrent_nginx_wanted "$(_rutorrent_nginx_sock)")" ||
         [[ $(cat "$rutorrent_referer_map" 2> /dev/null) != "$(_rutorrent_referer_map)" ]] ||
         [[ -f $rutorrent_public_conf && $(< "$rutorrent_public_conf") != "$(_rutorrent_nginx_public)" ]]
 }
@@ -874,7 +918,7 @@ function _rutorrent_nginx_edited() {
 # rutorrent.conf.bak. Reloads nothing
 function _rutorrent_nginx_write() {
     local new edited=""
-    new=$(_rutorrent_nginx_conf "$1")
+    new=$(_rutorrent_nginx_wanted "$1")
     if [[ -f $rutorrent_nginx_conf ]]; then
         if [[ -z $SWIZZIN_NGINX_BATCH ]] && ! _rutorrent_nginx_lacks "$new"; then
             new=$(< "$rutorrent_nginx_conf")
@@ -885,7 +929,7 @@ function _rutorrent_nginx_write() {
     fi
     nginx_edit_confs "ruTorrent's nginx config" "$rutorrent_nginx_conf" "$rutorrent_public_conf" "$rutorrent_referer_map" -- \
         _rutorrent_nginx_files "$1" "$new" || return 1
-    [[ -z $edited ]] || echo_warn "$rutorrent_nginx_conf had changes of yours: swizzin wrote it again, your version is in $rutorrent_nginx_conf.bak. Lines you add to it again stay until swizzin has to change its own"
+    [[ -z $edited ]] || echo_warn "$rutorrent_nginx_conf had changes of yours: swizzin wrote it again and kept its access rules, your version is in $rutorrent_nginx_conf.bak. Lines you add to it again stay until swizzin has to change its own"
 }
 
 function _rutorrent_nginx_files() {
@@ -1000,6 +1044,8 @@ function rutorrent_remove_account() {
     ((${#units[@]})) && systemctl try-restart "${units[@]}" >> "$log" 2>&1
     # once no pool loads it
     rm -f "$RUTORRENT_PHP_PREPEND"
+    # before the account: logrotate would refuse the file
+    rm -rf "$RUTORRENT_LOGROTATE" /var/log/rutorrent
     rutorrent_account_ok || return 0
     for u in $(_get_user_list); do
         id -u "$u" > /dev/null 2>&1 || continue
@@ -1019,8 +1065,6 @@ function rutorrent_remove_account() {
             [[ -S /run/$u/.rtorrent.sock ]] && runuser -u "$u" -- setfacl -P -x u:rutorrent "/run/$u/.rtorrent.sock"
         ) >> "$log" 2>&1
     done
-    # before the account: logrotate would refuse the file
-    rm -rf "$RUTORRENT_LOGROTATE" /var/log/rutorrent
     if ! userdel rutorrent >> "$log" 2>&1; then
         echo_warn "Could not remove the rutorrent account, see $log"
         return 1
