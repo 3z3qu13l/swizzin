@@ -42,17 +42,11 @@ function _decluttarr_build() {
 
     echo_progress_start "Installing the Decluttarr Python packages"
     # upstream's whole list, its test and lint tools included: the code imports packages only they bring (packaging).
-    # Compiled now: the service cannot write next to its code
+    # Compiled now: root then owns the code, and the service cannot write next to it
     if ! (cd "$dir" && runuser -u "$user" -- env HOME="$dir/.build" PIP_CACHE_DIR="$dir/.build/cache" sh -c '
             python3 -m venv venv &&
             venv/bin/pip install -q --disable-pip-version-check -r docker/requirements.txt &&
-            venv/bin/python -m compileall -q main.py src') >> "$log" 2>&1; then
-        rm -rf "$dir"
-        echo_progress_done
-        return 1
-    fi
-    # root owns the code: the service must not be able to change what it runs
-    if ! root_own_tree "$dir"; then
+            venv/bin/python -m compileall -q main.py src') >> "$log" 2>&1 || ! root_own_tree "$dir"; then
         rm -rf "$dir"
         echo_progress_done
         return 1
