@@ -16,4 +16,6 @@ else
 fi
 check_nginx --open "filebrowserquantum" || BAD=true
 
+check_login_limit "FileBrowser Quantum" filebrowserquantum/api/auth/otp/generate || BAD=true
+
 evaluate_bad "filebrowserquantum"

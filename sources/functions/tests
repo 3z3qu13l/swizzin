@@ -146,26 +146,43 @@ check_nginx_auth() {
     return 1
 }
 
-# check_login_limit [-d <data>] <name> <path>...: fails unless nginx slows down the login tries of an app at each https://127.0.0.1/<path>,
-# the ways the app takes to write its login URL (zone swizzin_login: 429 after a burst of 10). GETs without a login: the
-# app counts no refused one; with -d, POSTs of that data. From 127.0.0.2: the visitors of a tunnel on this server share the limit of 127.0.0.1.
-# Passes without nginx
+# check_login_limit [-d <data>|-H <header>] <name> <path>...: fails unless nginx slows down the login tries of an app at
+# each https://127.0.0.1/<path>, the ways the app takes to write its login URL (zone swizzin_login: 429 after a burst of
+# 10). GETs without a login: the app counts no refused one; with -d, POSTs of that data, with -H, that header. A path
+# may start with the port of an app with its own: ":10443/metrics". From 127.0.0.2: the visitors of a tunnel on this
+# server share the limit of 127.0.0.1. Passes without nginx
 check_login_limit() {
-    local path i ret=0 post=()
-    if [[ $1 == -d ]]; then
-        post=(-d "$2")
+    local path i ret=0 opts=()
+    if [[ $1 == -[dH] ]]; then
+        opts=("$1" "$2")
         shift 2
     fi
     [[ -f /install/.nginx.lock ]] || return 0
     for path in "${@:2}"; do
+        [[ $path == :* ]] || path=/$path
         echo_log_only "Checking that nginx limits the login tries on $path"
         for ((i = 0; i < 15; i++)); do
-            [[ $(curl -sk "${post[@]}" --interface 127.0.0.2 --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "https://127.0.0.1/$path") == 429 ]] && continue 2
+            [[ $(curl -sk "${opts[@]}" --interface 127.0.0.2 --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "https://127.0.0.1$path") == 429 ]] && continue 2
         done
-        echo_warn "nginx does not limit the password tries of $1 on https://127.0.0.1/$path: run box upgrade nginx"
+        echo_warn "nginx does not limit the password tries of $1 on https://127.0.0.1$path: run box upgrade nginx"
         ret=1
     done
     return "$ret"
+}
+
+# check_refused_banned <name> <path> <curl option>...: fails unless fail2ban counts a password the app refuses at
+# https://127.0.0.1/<path> (given by the options), from nginx's log of them (nginx_login_zone, jail swizzin-refused).
+# From this server, which fail2ban never bans. Passes without nginx or fail2ban
+check_refused_banned() {
+    local name=$1 path=$2 before logfile=/var/log/nginx/swizzin-refused.log
+    shift 2
+    [[ -f /install/.nginx.lock ]] && systemctl -q is-active fail2ban || return 0
+    echo_log_only "Checking that the passwords $name refuses are counted"
+    before=$(stat -c %s "$logfile" 2> /dev/null)
+    curl -sk "$@" --connect-timeout 10 --max-time 30 -o /dev/null "https://127.0.0.1/$path" 2>> "$log"
+    if [[ $(stat -c %s "$logfile" 2> /dev/null) -gt ${before:-0} ]] && fail2ban-client status swizzin-refused > /dev/null 2>&1; then return 0; fi
+    echo_warn "Nothing bans an address that guesses $name passwords: run box update, then check nginx -t and fail2ban-client status swizzin-refused"
+    return 1
 }
 
 # Attempts to verify that an application accessible at http://localhost:$1  is accessible.

@@ -17,4 +17,7 @@ else
 fi
 check_nginx --open "gotify" || BAD=true
 
+# after a tab, as Gotify also takes it
+check_login_limit -H $'Authorization:\tBasic eDp4' "Gotify" gotify/current/user || BAD=true
+
 evaluate_bad "gotify"

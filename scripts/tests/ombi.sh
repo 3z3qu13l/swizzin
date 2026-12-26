@@ -12,4 +12,6 @@ check_port_curl 3000 || BAD=true
 check_login_asked "Ombi" "$(_ombi_url)/api/v1/Identity/Users" || BAD=true
 check_nginx --open "ombi" || BAD=true
 
+check_login_limit "Ombi" ombi/api/v1/Token{,/} ombi/API/v1/token || BAD=true
+
 evaluate_bad "ombi"

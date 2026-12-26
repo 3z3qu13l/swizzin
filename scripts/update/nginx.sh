@@ -109,7 +109,8 @@ function update_nginx() {
         loc=$(sed -n 's|^location /\([^ ]*\) {$|\1|p' "/etc/nginx/apps/${listing}.conf" 2> /dev/null | head -1)
         [[ -z $loc ]] || nginx_bare_redirect_add "/etc/nginx/apps/${listing}.conf" "$loc"
     done
-    # servers installed before the jail
+    # servers installed before them, or before a change of theirs
+    nginx_login_zone
     nginx_f2b_jail_write
 
     if [[ $(_nginx_conf_sum /etc/php) != "$php_before" ]]; then

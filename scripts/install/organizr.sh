@@ -97,32 +97,6 @@ EOF
         fi
     fi
 }
-function organizr_f2b() {
-    if ! command -v fail2ban-client > /dev/null; then
-        echo_info "Fail2Ban is not installed: Organizr's failed logins are not banned"
-        return
-    fi
-    echo_progress_start "Setting up Fail2Ban for organizr"
-
-    touch /srv/organizr_db/organizrLoginLog.json
-    cat > /etc/fail2ban/filter.d/organizr-auth.conf << EOF
-[Definition]
-failregex = ","username":"\S+","ip":"<HOST>","auth_type":"error"}*
-ignoreregex =
-EOF
-
-    cat > /etc/fail2ban/jail.d/organizr-auth.conf << EOF
-[organizr-auth]
-enabled = true
-port = http,https
-filter = organizr-auth
-logpath = /srv/organizr_db/organizrLoginLog.json
-ignoreself = true
-EOF
-
-    fail2ban-client reload >> "$log" 2>&1
-    echo_progress_done "Fail2Ban configured"
-}
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
@@ -138,6 +112,5 @@ chmod 644 /etc/nginx/apps/organizr.conf
 if ! organizr_setup_done; then
     echo_warn "Organizr's setup is not done (see $log): finish it on /organizr/, behind your site password"
 fi
-organizr_f2b
 echo_success "Organizr installed"
 echo_info "Log in using your master credentials and configure your instance"

@@ -18,4 +18,6 @@ if [[ -f /install/.nginx.lock ]]; then
     }
 fi
 
+[[ ! -f /install/.nginx.lock ]] || check_login_limit -H $'Authorization:\tBasic eDp4' "Uptime Kuma" ":$(nginx_conf_port "$uptimekuma_nginx_conf")/metrics" || BAD=true
+
 evaluate_bad "uptimekuma"

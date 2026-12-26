@@ -22,6 +22,7 @@ fi
 nginx_rewrite_stopped uptimekuma root "$uptimekuma_unit" "Could not move Uptime Kuma to 127.0.0.1" \
     sed 's/^Environment=UPTIME_KUMA_HOST=0\.0\.0\.0$/Environment=UPTIME_KUMA_HOST=127.0.0.1/'
 
+nginx_login_zone
 # no basic auth: Uptime Kuma has its own login, and its status pages, badges and push URLs are public
 nginx_app_conf "$uptimekuma_nginx_conf" "Uptime Kuma" << NGINX || exit 1
 server {
@@ -38,6 +39,13 @@ ${head}
     proxy_set_header X-Forwarded-Proto \$scheme;
     proxy_set_header Upgrade \$http_upgrade;
     proxy_set_header Connection \$http_connection;
+
+    # it takes the password too, without the limit of the login page
+    location ~* ^/metrics {
+      limit_req zone=swizzin_basic burst=10 nodelay;
+      limit_req_status 429;
+      proxy_pass http://127.0.0.1:${port};
+    }
   }
 }
 NGINX

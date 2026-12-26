@@ -23,6 +23,7 @@ if [[ $(nginx_sum root "$jfago_nginx_dropin")$(nginx_sum jfago "$jfago_config") 
 fi
 
 # Create our nginx application conf for jfa-go
+nginx_login_zone
 nginx_app_conf /etc/nginx/apps/jfago.conf "jfa-go" <<- NGINXCONF || exit 1
 location ^~ /jfa-go {
     proxy_pass http://127.0.0.1:8056/jfa-go;
@@ -34,5 +35,8 @@ location ^~ /jfa-go {
     proxy_set_header X-Forwarded-Protocol \$scheme;
     proxy_set_header X-Forwarded-Host \$http_host;
     proxy_buffering off;
+    # its logins, the admin's and the users' own page, which nothing else slows down
+    limit_req zone=swizzin_basic burst=10 nodelay;
+    limit_req_status 429;
 }
 NGINXCONF

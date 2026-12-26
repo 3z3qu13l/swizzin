@@ -10,4 +10,6 @@ check_port_curl 8083 || BAD=true
 check_login_asked "calibre-web" "http://127.0.0.1:8083/" 302 || BAD=true
 check_nginx --open "calibreweb" || BAD=true
 
+check_refused_banned "calibre-web" calibreweb/opds -H $'Authorization:\tBasic eDp4' || BAD=true
+
 evaluate_bad "calibreweb"
