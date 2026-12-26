@@ -25,7 +25,7 @@
 . /etc/swizzin/sources/functions/localguard
 
 mapfile -t users < <(_get_user_list)
-ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
+ip=$(server_ip)
 
 if [[ -n $1 ]]; then
     users=("$1")

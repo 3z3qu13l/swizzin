@@ -79,6 +79,23 @@ function nginx_reload() {
     fi
 }
 
+# nginx_app_remove <app> [<file>...]: deletes the app's nginx confs, the given ones, else /etc/nginx/apps/<app>.conf or its
+# own site when it has a port of its own (nginx_own_port), forgets that port, then reloads nginx
+function nginx_app_remove() {
+    local app=$1
+    shift
+    if (($#)); then
+        rm -f "$@"
+    else
+        rm -f "/etc/nginx/apps/${app}.conf"
+        # without a recorded port, a site of that name is the admin's
+        # shellcheck disable=SC2154 # dbdir is exported by sources/functions/swizdb
+        [[ ! -f $dbdir/$app/nginx-port ]] || rm -f "/etc/nginx/sites-enabled/${app}"
+    fi
+    swizdb clear "$app/nginx-port" > /dev/null 2>&1
+    nginx_reload
+}
+
 # nginx_gzip_conf: writes /etc/nginx/conf.d/swizzin.gzip.conf so nginx also compresses scripts, styles and data,
 # not only HTML. Leaves an existing file, and an http block that already sets these directives, alone. Needs
 # sources/functions/nginx
@@ -280,20 +297,89 @@ function unit_hide_keys() {
         "InaccessiblePaths=-/home/${1}/.ssh -/home/${1}/.gnupg"
 }
 
-# remove_unit <unit>...: stops and disables each service, clears its failed state, deletes
-# /etc/systemd/system/<unit>.service, a drop-in left by firststart_offline and the one of update/nonewprivileges.sh,
-# then reloads systemd once
+# unit_dropin <unit> <name> <setting> <line>...: adds these [Service] lines to a unit of /etc/systemd/system written before
+# them (10-swizzin-<name>.conf, read before the override.conf of systemctl edit), unless the unit, or a drop-in of it or of
+# an instance, already has the setting: the admin's stays. <setting>: a name (NoNewPrivileges), or name=regex for a list,
+# when this start of its value is there. Fails when it wrote nothing. The caller reloads systemd, and restarts nothing: the
+# unit takes the lines at its next start
+function unit_dropin() {
+    local unit=/etc/systemd/system/$1.service name=$1 dropin=$2 key=${3%%=*} value='' files
+    [[ $3 != *=* ]] || value=${3#*=}
+    shift 3
+    [[ -f $unit ]] || return 1
+    files=("$unit" "$unit.d"/*.conf)
+    [[ $name != *@ ]] || files+=("/etc/systemd/system/$name"*.service.d/*.conf)
+    grep -qsE "^\s*${key}\s*=\s*${value}" "${files[@]}" && return 1
+    dropin=$unit.d/10-swizzin-$dropin.conf
+    mkdir -p "$unit.d" && printf '%s\n' '[Service]' "$@" > "$dropin" && return 0
+    rm -f "$dropin"
+    echo_warn "Could not write ${dropin}: ${name} goes on without its ${key}"
+    return 1
+}
+
+# remove_unit <unit>...: stops and disables each unit (a service, unless it has another type's suffix: app.timer; an
+# instance, app@user, goes with its template), clears its failed state, deletes its file and the drop-ins swizzin made,
+# those of a first start included, then reloads systemd once. The admin's own drop-ins stay
 function remove_unit() {
-    local unit
+    local unit file dir
+    # all of them first: an instance cannot be disabled once its template is gone
     for unit in "$@"; do
+        # shellcheck disable=SC2154 # log is exported by globals.sh
         systemctl disable --now -q "$unit" >> "$log" 2>&1
         # a unit that failed, or exited non-zero when stopped, would stay listed in systemctl --failed
         systemctl reset-failed "$unit" >> "$log" 2>&1
-        rm -f /etc/systemd/system/"$unit".service /etc/systemd/system/"$unit".service.d/swizzin-nnp.conf
+    done
+    for unit in "$@"; do
+        file=$unit
+        [[ $unit =~ \.(timer|socket|path|mount)$ ]] || file+=.service
+        for file in "$file" "${file/@*./@.}"; do
+            rm -f "/etc/systemd/system/$file" "/usr/local/lib/systemd/system/$file"
+            dir=/etc/systemd/system/$file.d
+            rm -f "$dir"/{,10-}swizzin-*.conf
+            rmdir "$dir" 2> /dev/null
+        done
         firststart_drop "$unit"
         swizdb clear "release-swap/$unit" > /dev/null 2>&1
     done
     systemctl daemon-reload
+}
+
+# remove_release <folder>: deletes an app's folder, and the .new and .old an interrupted upgrade leaves next to it, each
+# as its owner (rm_owned_dir). For a folder of a root-owned parent (/opt/<app>), a link or a file there
+function remove_release() {
+    local path
+    for path in "$1" "$1.new" "$1.old"; do
+        if [[ -d $path && ! -L $path ]]; then rm_owned_dir "$path"; else rm -f "$path"; fi
+    done
+}
+
+# remove_app <app> <Name> <what its data is> <data folder> <owner> [<code folder>...]: the removal of an app. Asks first
+# whether its data goes (<APP>_PURGE, ask_purge), then removes its unit, <app> unless the script set remove_units=(...)
+# (remove_unit), the data or not, the code (remove_release), its nginx conf (nginx_app_remove) and, last, its lock. The
+# data is "database and settings", "messages, apps and settings"... <owner>: the user whose home holds the folder, deleted
+# as them (rm_as_user), or - for one of a root-owned parent (rm_owned_dir). Data kept inside a code folder stays there alone
+function remove_app() {
+    local app=$1 name=$2 what=$3 data=$4 owner=$5 purge='' code kept
+    shift 5
+    ask_purge "$app" "Delete ${name}'s ${what} in ${data}?" && purge=1
+    remove_unit "${remove_units[@]:-$app}"
+    if [[ -z $purge ]]; then
+        echo_info "${name}'s ${what} stay in ${data}: a new install uses them again"
+    elif [[ $owner == - ]]; then
+        rm_owned_dir "$data"
+    else
+        rm_as_user "$owner" "$data"
+    fi
+    for code in "$@"; do
+        if [[ -z $purge && $data == "$code"/* && -d $code ]]; then
+            kept=${data#"$code"/}
+            _as_user "$(stat -c %U "$code")" find "$code" -mindepth 1 -maxdepth 1 ! -name "${kept%%/*}" -exec rm -rf {} + 2>> "$log"
+        else
+            remove_release "$code"
+        fi
+    done
+    nginx_app_remove "$app"
+    rm -f "/install/.${app}.lock"
 }
 
 # disable_rival_apps <app> <unit>...: disables the running units that cannot run beside <app> once the master agrees
@@ -476,24 +562,41 @@ function _app_has_account() {
     [[ -n $(_as_user "$2" python3 -I -c "$code" "$1" "/home/$2/.config/$1/$1.db" 2>> "$log") ]]
 }
 
-# remove_peruser_app <app> [<file>...]: stops <app>@<user>, deletes ~/.config/<app> of every user only when ask_purge
-# says so (<APP>_PURGE), then the unit, /usr/bin/<app>, the given files, the nginx confs, the release tag and the lock
-function remove_peruser_app() {
-    local app=$1 user purge=
-    shift
-    ask_purge "$app" "Delete the ${app} settings, database and login of its users in ~/.config/${app}?" && purge=1
+# remove_instances <app> <what the data is> <what a new install does with it> <path in the home>...: the first part of the
+# removal of an app each user has an instance of. Asks first whether the users' data goes (<APP>_PURGE, ask_purge), then
+# removes the instances and their template, <app>@ unless the script set remove_units=(...) (remove_unit), then the data as
+# each user, or says that it stays and fails
+function remove_instances() {
+    local app=$1 what=$2 kept=$3 where='' purge='' path user unit units=()
+    shift 3
+    for path in "$@"; do where+=" and ~/${path}"; done
+    where=${where# and }
+    ask_purge "$app" "Delete the users' ${what} in ${where}?" && purge=1
     for user in $(_get_user_list); do
-        systemctl disable --now -q "${app}@${user}"
-        [[ -n $purge ]] && rm_as_user "$user" "/home/${user}/.config/${app}"
+        for unit in "${remove_units[@]:-$app@}"; do units+=("${unit}${user}"); done
     done
-    [[ -z $purge ]] && echo_info "The ${app} settings and database of its users stay in ~/.config/${app}: a new install uses them again"
-    rm -f "/etc/systemd/system/${app}@.service" "/usr/bin/${app}" "/install/.${app}.tag" "$@"
-    systemctl daemon-reload -q
-    if [[ -f /install/.nginx.lock ]]; then
-        rm -f "/etc/nginx/apps/${app}.conf" /etc/nginx/conf.d/swizzin-*."${app}".conf
-        systemctl reload nginx >> "$log" 2>&1
+    remove_unit "${units[@]}"
+    if [[ -z $purge ]]; then
+        echo_info "The users' ${what} stay in ${where}: ${kept}"
+        return 1
     fi
-    rm "/install/.${app}.lock"
+    for user in $(_get_user_list); do rm_as_user "$user" "${@/#//home/$user/}"; done
+}
+
+# remove_peruser_app <app> [<file>...]: the removal of an app of sources/functions/peruser: its instances and, when asked,
+# their settings (remove_instances), /usr/bin/<app>, the given files, its nginx confs, its release tag and its lock
+function remove_peruser_app() {
+    local app=$1
+    shift
+    remove_instances "$app" "${app} settings, database and login" "a new install uses them again" ".config/${app}"
+    rm -f "/usr/bin/${app}" "/install/.${app}.tag" "$@"
+    nginx_app_remove "$app" "/etc/nginx/apps/${app}.conf" /etc/nginx/conf.d/swizzin-*."${app}".conf
+    rm -f "/install/.${app}.lock"
+}
+
+# server_ip: prints the server's IPv4 address, the one its connections to the internet leave from
+function server_ip() {
+    ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p'
 }
 
 # app_docs <app>: prints the docs of <app> for echo_docs: its project page when swizzin.ltd has no page for it, else applications/<app>
