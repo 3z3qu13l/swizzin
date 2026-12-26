@@ -9,23 +9,17 @@
 # <dir>, emptied first, owned by root. Exits on failure, <dir> deleted
 function node_app_fetch() {
     local name=$1 repo=$2 version=$3 dir=$4 tmp
-    echo_progress_start "Downloading ${name} ${version}"
-    tmp=$(mktemp)
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp" "https://github.com/${repo}/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
-        rm -f "$tmp"
-        echo_error "Could not download ${name}"
-        exit 1
-    fi
+    tmp=$(mktemp) || exit 1
+    tmp_cleanup_add "$tmp"
+    release_fetch "${name} ${version}" "https://github.com/${repo}/archive/refs/tags/${version}.tar.gz" "$tmp" source
     rm -rf "$dir"
     mkdir -p "$dir"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! tar -xzf "$tmp" -C "$dir" --strip-components=1 --no-same-owner >> "$log" 2>&1; then
-        rm -rf "$tmp" "$dir"
+        rm -rf "$dir"
         echo_error "The ${name} archive is damaged"
         exit 1
     fi
-    rm -f "$tmp"
-    echo_progress_done
 }
 
 # node_app_build <user> <dir> <sh command> [<VAR=value>...]: gives <dir>, which only root wrote so far, to the user,

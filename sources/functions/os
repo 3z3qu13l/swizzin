@@ -1,5 +1,5 @@
 #!/bin/bash
-# Distribution, codename and architecture of this server (_os_distro, _os_codename, _os_arch)
+# Distribution, codename and architecture of this server (_os_distro, _os_codename, _os_arch, _os_arch_as)
 
 # Returns the distribution of the device as seen in `/etc/os-release`.
 # \
@@ -36,3 +36,10 @@ _os_arch() {
     dpkg --print-architecture
 }
 export -f _os_arch
+
+# _os_arch_as <amd64 name> [<arm64 name>]: prints the name an app's releases give this architecture (arm64 by default for
+# arm64)
+_os_arch_as() {
+    if [[ $(_os_arch) == amd64 ]]; then echo "$1"; else echo "${2:-arm64}"; fi
+}
+export -f _os_arch_as

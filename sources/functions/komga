@@ -32,25 +32,15 @@ function komga_dependencies() {
 # Downloads the latest Komga release, checked against its published sha256, and swaps it in place of $komga_dir
 # (release_swap): a release that does not start goes back, with the database it may have migrated (one way only)
 function komga_download_latest() {
-    local version url new="${komga_dir}.new"
-    version=$(github_latest_version gotson/komga)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest Komga release"
-        exit 1
-    fi
-    echo_progress_start "Downloading Komga ${version}"
+    local version new="${komga_dir}.new"
+    version=$(github_latest_or_exit Komga gotson/komga) || exit 1
     rm -rf "$new"
+    tmp_cleanup_add "$new"
     mkdir -p "$new"
-    url="https://github.com/gotson/komga/releases/download/${version}/komga-${version}.jar"
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$new/komga.jar" >> "$log" 2>&1 || ! release_sum_ok "$new/komga.jar" "$url" checksums_sha256.txt; then
-        rm -rf "$new"
-        echo_error "Could not download Komga"
-        exit 1
-    fi
+    release_fetch "Komga ${version}" "https://github.com/gotson/komga/releases/download/${version}/komga-${version}.jar" \
+        "$new/komga.jar" checksums_sha256.txt
     chmod 644 "$new/komga.jar"
     echo "$version" > "$new/.swizzin-version"
-    echo_progress_done
     release_swap Komga komga "$komga_dir" "$version" "$(cat "$komga_dir/.swizzin-version" 2> /dev/null)" _komga_wait \
         "$(_get_master_username)" "$(_komga_config)" database.sqlite database.sqlite-wal database.sqlite-shm \
         tasks.sqlite tasks.sqlite-wal tasks.sqlite-shm
