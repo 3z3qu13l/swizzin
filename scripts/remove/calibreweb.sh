@@ -13,11 +13,15 @@ remove_unit calibreweb
 # its users, shelves and settings (app.db) stay unless the master asks; CALIBREWEB_PURGE=yes answers without a
 # question. Moved out, root's, as its folder and account go
 if ask_purge calibreweb "Delete calibre-web's users, shelves and settings (/opt/calibreweb/app.db)?"; then
-    rm -f "$calibreweb_kept"
+    rm -f "$calibreweb_kept" "$calibreweb_kept_key"
 else
     if [[ -f /opt/calibreweb/app.db && ! -L /opt/calibreweb/app.db ]] && mv /opt/calibreweb/app.db "$calibreweb_kept"; then
-        chown root:root "$calibreweb_kept"
-        chmod 600 "$calibreweb_kept"
+        rm -f "$calibreweb_kept_key"
+        [[ ! -f /opt/calibreweb/.key || -L /opt/calibreweb/.key ]] || mv /opt/calibreweb/.key "$calibreweb_kept_key" ||
+            echo_warn "Could not keep calibre-web's key: the mail server password in its settings must be typed again"
+        for f in "$calibreweb_kept" "$calibreweb_kept_key"; do
+            [[ ! -f $f ]] || { chown root:root "$f" && chmod 600 "$f"; }
+        done
         echo_info "calibre-web's users, shelves and settings stay in ${calibreweb_kept}: a new install uses them again"
     fi
 fi

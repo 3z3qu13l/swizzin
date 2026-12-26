@@ -91,7 +91,7 @@ function _install_calibreweb() {
         exit 1
     }
     if [[ -f $calibreweb_kept ]]; then
-        if ! cp "$calibreweb_kept" "$calibrewebdir/app.db"; then
+        if ! cp "$calibreweb_kept" "$calibrewebdir/app.db" || { [[ -f $calibreweb_kept_key ]] && ! cp "$calibreweb_kept_key" "$calibrewebdir/.key"; }; then
             rm -rf "$calibrewebdir"
             echo_error "Could not copy $calibreweb_kept, the kept users, shelves and settings"
             exit 1
@@ -218,6 +218,6 @@ systemctl start calibreweb
 wait_http http://127.0.0.1:8083/ 60 || _calibreweb_failed "calibreweb did not start again with its settings, see journalctl -u calibreweb"
 
 touch /install/.calibreweb.lock
-rm -f "$calibreweb_kept"
+rm -f "$calibreweb_kept" "$calibreweb_kept_key"
 echo_success "calibreweb installed"
 echo_docs "applications/calibreweb#post-install"
