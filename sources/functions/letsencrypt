@@ -188,65 +188,49 @@ function le_uninstall() {
     rm -rf "$acme"
 }
 
+# _le_main_cert <app>: sets host to the main site's name, conf to the acme.sh conf of its Let's Encrypt certificate and hook to
+# its post-hook. Fails when it has no such certificate, with a warning when acme.sh does not renew it
+function _le_main_cert() {
+    host=$(nginx_main_host)
+    [[ $host != _ ]] && le_cert_ready "$host" || return 1
+    conf=$(le_conf "$host") && hook=$(le_posthook "$conf") && return 0
+    echo_warn "$1 could not find certificate for ${host}. Certificate will not be installed."
+    return 1
+}
+
+# le_vsftpd_hook: has vsftpd use the main site's certificate, in place of the self-signed one or of the one of an older host
+# name, never of the admin's own, and restart after each renewal
 function le_vsftpd_hook() {
-    local conf hook
-    # Check for LE cert, and copy it if available.
-    chkhost="$(find /etc/nginx/ssl/* -maxdepth 1 -type d 2> /dev/null | cut -f 5 -d '/')"
-    if [[ -n "$chkhost" ]]; then
-        echo_progress_start "Installing certificate into vsftpd"
-        defaulthost=$(grep -m1 "server_name" /etc/nginx/sites-enabled/default | awk '{print $2}' | sed 's/;//g')
-        if [[ ! "${defaulthost}" == "_" ]] && le_cert_ready "${defaulthost}"; then
-            if [[ -d /root/.acme.sh/${defaulthost}_ecc ]]; then
-                defaulthostDir="${defaulthost}_ecc"
-            else
-                defaulthostDir="${defaulthost}"
-            fi
-            conf=/root/.acme.sh/${defaulthostDir}/${defaulthost}.conf
-            hook=$(le_posthook "$conf") || {
-                echo_warn "vsftpd could not find certificate for ${defaulthost}. Certificate will not be installed."
-                return 1
-            }
-            if grep -q snakeoil /etc/vsftpd.conf; then
-                sed -i "s#rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem#rsa_cert_file=/etc/nginx/ssl/${defaulthost}/fullchain.pem#g" /etc/vsftpd.conf
-                sed -i "s#rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key#rsa_private_key_file=/etc/nginx/ssl/${defaulthost}/key.pem#g" /etc/vsftpd.conf
-                systemctl try-restart vsftpd
-            fi
-            [[ $hook == *vsftpd* ]] || le_set_posthook "$conf" "systemctl restart vsftpd${hook:+; $hook}"
-        fi
-        echo_progress_done
-    fi
+    local host conf hook ssl before
+    _le_main_cert vsftpd || return 0
+    echo_progress_start "Installing certificate into vsftpd"
+    ssl=/etc/nginx/ssl/$host
+    before=$(< /etc/vsftpd.conf)
+    sed -i -E -e "s#^rsa_cert_file=(/etc/ssl/certs/ssl-cert-snakeoil\.pem|/etc/nginx/ssl/.*)\$#rsa_cert_file=$ssl/fullchain.pem#" \
+        -e "s#^rsa_private_key_file=(/etc/ssl/private/ssl-cert-snakeoil\.key|/etc/nginx/ssl/.*)\$#rsa_private_key_file=$ssl/key.pem#" /etc/vsftpd.conf
+    [[ $(< /etc/vsftpd.conf) == "$before" ]] || systemctl try-restart vsftpd
+    [[ $hook == *vsftpd* ]] || le_set_posthook "$conf" "systemctl restart vsftpd${hook:+; $hook}"
+    echo_progress_done
 }
 
 # le_znc_hook: copies the main site's certificate into ZNC's znc.pem now, and puts that copy first in the
-# certificate's post-hook, in place of any earlier one (an older host name, or the root write of older versions)
+# certificate's post-hook, in place of any earlier one, that of an older host name's certificate included
 function le_znc_hook() {
-    local conf hook ssl copy rest kept
+    local host conf hook ssl copy rest kept pem=" /home/znc/.znc/znc.pem"
+    _le_main_cert znc || return 0
     echo_progress_start "Installing certificate into ZNC"
-    chkhost="$(find /etc/nginx/ssl/* -maxdepth 1 -type d 2> /dev/null | cut -f 5 -d '/')"
-    if [[ -n ${chkhost} ]]; then
-        defaulthost=$(grep -m1 "server_name" /etc/nginx/sites-enabled/default | awk '{print $2}' | sed 's/;//g')
-        if [[ ! $defaulthost == "_" ]] && le_cert_ready "${defaulthost}"; then
-            if [[ -d /root/.acme.sh/${defaulthost}_ecc ]]; then
-                defaulthostDir="${defaulthost}_ecc"
-            else
-                defaulthostDir="${defaulthost}"
-            fi
-            conf=/root/.acme.sh/${defaulthostDir}/${defaulthost}.conf
-            hook=$(le_posthook "$conf") || {
-                echo_warn "znc could not find certificate for ${defaulthost}. Certificate will not be installed."
-                return 1
-            }
-            ssl=/etc/nginx/ssl/${defaulthost}
-            # written by znc, whose home it is: as root, a link znc put in place of znc.pem would be followed. The files
-            # are checked first: the write empties znc.pem even when cat fails. Full path: cron's PATH lacks /usr/sbin
-            copy="([ -s $ssl/key.pem ] && [ -s $ssl/fullchain.pem ] && umask 077 && cat $ssl/key.pem $ssl/fullchain.pem | /usr/sbin/runuser -u znc -- tee /home/znc/.znc/znc.pem > /dev/null)"
-            rest=$(le_posthook_without "$conf" " /home/znc/.znc/znc.pem")
-            kept=$copy${rest:+; $rest}
-            [[ $kept == "$hook" ]] || le_set_posthook "$conf" "$kept"
-            # run as acme.sh runs it
-            (cd / && sh -c "$copy") ||
-                echo_warn "The certificate could not be copied into /home/znc/.znc/znc.pem: if that file belongs to root (written by an older swizzin), run chown -h znc: /home/znc/.znc/znc.pem"
-        fi
+    ssl=/etc/nginx/ssl/$host
+    # written by znc, whose home it is: as root, a link znc put in place of znc.pem would be followed. The files
+    # are checked first: the write empties znc.pem even when cat fails. Full path: cron's PATH lacks /usr/sbin
+    copy="([ -s $ssl/key.pem ] && [ -s $ssl/fullchain.pem ] && umask 077 && cat $ssl/key.pem $ssl/fullchain.pem | /usr/sbin/runuser -u znc -- tee$pem > /dev/null)"
+    rest=$(le_posthook_without "$conf" "$pem")
+    kept=$copy${rest:+; $rest}
+    if [[ $kept != "$hook" ]]; then
+        le_posthook_drop "$pem"
+        le_set_posthook "$conf" "$kept"
     fi
+    # run as acme.sh runs it
+    (cd / && sh -c "$copy") ||
+        echo_warn "The certificate could not be copied into /home/znc/.znc/znc.pem: if that file belongs to root (written by an older swizzin), run chown -h znc: /home/znc/.znc/znc.pem"
     echo_progress_done
 }
