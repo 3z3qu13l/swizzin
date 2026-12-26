@@ -63,6 +63,24 @@ function sickbeard_set_login() {
     return "$ret"
 }
 
+# sickbeard_port_back <app>: before the start of an app over its kept config.ini, puts it back on port 8081, where swizzin
+# and nginx expect it
+function sickbeard_port_back() {
+    local conf=/opt/$1/config.ini owner port
+    owner=$(stat -c %U "/opt/$1") || return 0
+    port=$(_as_user "$owner" sed -n 's/^[[:space:]]*web_port = //p' "$conf" 2> /dev/null | head -1)
+    [[ -n $port && $port != 8081 ]] || return 0
+    _rewrite_file "$owner" "$conf" sed 's/^\([[:space:]]*web_port = \).*/\18081/' &&
+        echo_warn "${1^} used port ${port} in its kept settings: it is back on 8081, the one swizzin gives it"
+}
+
+# sickbeard_answers <app>: waits up to 5 minutes for the app on port 8081, in HTTPS when its config.ini says so
+function sickbeard_answers() {
+    local scheme=http
+    _as_user "$(stat -c %U "/opt/$1")" grep -qsE '^[[:space:]]*enable_https = (1|True)' "/opt/$1/config.ini" && scheme=https
+    wait_http "$scheme://127.0.0.1:8081/" 300 -k
+}
+
 # sickbeard_has_login <app>: true when the app's config.ini has a web password (SickChill indents its keys)
 function sickbeard_has_login() {
     (cd / && runuser -u "$(stat -c %U "/opt/$1")" -- sed -n 's/^[[:space:]]*web_password = //p' "/opt/$1/config.ini" 2> /dev/null) |

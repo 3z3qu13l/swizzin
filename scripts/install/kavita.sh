@@ -56,10 +56,7 @@ fi
 # until the master is its admin, no other local account reaches it either
 firststart_guard kavita "$port"
 systemctl enable -q --now kavita >> "$log" 2>&1
-if ! _kavita_answers; then
-    echo_error "Kavita did not start (journalctl -u kavita)"
-    exit 1
-fi
+app_must_start Kavita kavita _kavita_answers
 kavita_create_admin
 admin=$?
 ((admin == 2)) && install_no_login kavita Kavita kavita

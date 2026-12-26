@@ -99,6 +99,7 @@ else
     echo_info "Nzbhydra will run on port 5076"
 fi
 firststart_online nzbhydra
+app_must_start NZBHydra nzbhydra _nzbhydra_answers
 
 echo_success "Nzbhydra installed"
 touch /install/.nzbhydra.lock

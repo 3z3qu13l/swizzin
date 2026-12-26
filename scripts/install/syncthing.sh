@@ -52,9 +52,6 @@ else
 fi
 
 # its web page, on 127.0.0.1:8384 (what nginx proxies to)
-if ! wait_http http://127.0.0.1:8384/ 300; then
-    echo_error "Syncthing did not start (journalctl -u syncthing@${MASTER})"
-    exit 1
-fi
+app_must_start Syncthing "syncthing@${MASTER}" wait_http http://127.0.0.1:8384/ 300
 touch /install/.syncthing.lock
 echo_success "Syncthing installed"

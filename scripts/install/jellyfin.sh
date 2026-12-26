@@ -130,6 +130,7 @@ else
     echo_info "Jellyfin will run on port 8920"
 fi
 systemctl start jellyfin
+app_must_start Jellyfin jellyfin wait_http "$(_jellyfin_api)/System/Info/Public" 300 -fk
 #
 # This file is created after installation to prevent reinstalling. You will need to remove the app first which deletes this file.
 touch /install/.jellyfin.lock

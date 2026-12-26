@@ -46,6 +46,7 @@ MSD
 
 # its port answers no other machine or local account until the install has set its login and address
 firststart_offline medusa 8081
+sickbeard_port_back medusa
 systemctl enable -q --now medusa 2>&1 | tee -a "$log"
 echo_progress_done "Medusa started"
 
@@ -67,10 +68,7 @@ else
     echo_warn_open Medusa "http://<your server>:8081"
 fi
 firststart_online medusa
-if ! wait_http http://127.0.0.1:8081/ 300; then
-    echo_error "Medusa did not start (journalctl -u medusa)"
-    exit 1
-fi
+app_must_start Medusa medusa sickbeard_answers medusa
 
 echo_success "Medusa installed"
 touch /install/.medusa.lock

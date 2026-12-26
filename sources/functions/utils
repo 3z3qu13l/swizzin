@@ -95,6 +95,7 @@ function kept_port() {
     kept=$(_user_conf_port "$1" "$file" "$2")
     port=$(port_again "$kept" "$3" "$4" "$1") || return 1
     [[ $port == "$kept" ]] && return 0
+    [[ -n $kept ]] || echo_warn "The kept settings of ${app} of ${1} name no usable port: it now uses ${port}"
     template="$2 = $port"
     [[ -z $5 ]] || template="[$5]"$'\n'"$template"
     # shellcheck disable=SC2154 # log is exported by globals.sh
@@ -720,6 +721,52 @@ function upgrade_peruser_app() {
         echo_error "${app} could not be upgraded: its last release is back${uncopied:+, on the databases the new one opened for: ${uncopied[*]}}"
     fi
     exit 1
+}
+
+# unit_stays_up <unit>: true when the unit just started is still up 15 seconds later (units_stay_up)
+function unit_stays_up() {
+    [[ -z $(units_stay_up "$1") ]]
+}
+
+# app_must_start <name> <unit> <command...>: ends an install with an error, before its lock, unless the command, such as
+# wait_http, succeeds and the unit runs: another program may answer on the app's port
+function app_must_start() {
+    "${@:3}" && systemctl -q is-active "$2" && return 0
+    echo_error "$1 did not start (journalctl -u $2)"
+    exit 1
+}
+
+# peruser_down <app> <users> [<user>...]: at the end of an install that started <app>@<user> for these users (one word
+# list), names those whose instance does not work. Fails when the master's is one of them or was not started
+function peruser_down() {
+    local app=$1 users=$2 master
+    shift 2
+    master=$(_get_master_username)
+    if [[ " $users " != *" $master "* ]]; then
+        echo_error "${app} could not be set up for ${master} (above)"
+        return 1
+    fi
+    (($#)) || return 0
+    if [[ " $* " == *" $master "* ]]; then
+        echo_error "${app} did not start for $* (journalctl -u ${app}@$1)"
+        return 1
+    fi
+    echo_warn "${app} did not start for $* (journalctl -u ${app}@$1), it works for the others"
+}
+
+# peruser_answers <app> [<user>...]: once an install has started <app>@<user> for each of them, waits up to 2 minutes for
+# it to answer where its ~/.config/<app>/config.toml has it listen. Names those that do not, and fails, as peruser_down
+function peruser_answers() {
+    local app=$1 user file host port down=() users
+    shift
+    users=$*
+    for user in "$@"; do
+        file=/home/$user/.config/$app/config.toml
+        # as _user_conf_port: not the host of a PostgreSQL server
+        host=$(_as_user "$user" timeout 5 sed -nE '/^\[database\]/,/^\[/d; s/^[Hh]ost[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$file" 2> /dev/null | head -1)
+        { port=$(_user_conf_port "$user" "$file" '[Pp]ort') && wait_http "$(local_url http "$host" "$port")" 120; } || down+=("$user")
+    done
+    peruser_down "$app" "$users" "${down[@]}"
 }
 
 # _app_has_account <app> <user>: true when the user's database of the app (autobrr, netronome, qui) holds an account:

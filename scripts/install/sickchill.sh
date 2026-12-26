@@ -54,6 +54,7 @@ SCSD
 
 # its port answers no other machine or local account until the install has set its login and address
 firststart_offline sickchill 8081
+sickbeard_port_back sickchill
 systemctl enable -q --now sickchill 2>&1 | tee -a "$log"
 echo_progress_done "Sickchill started"
 
@@ -75,6 +76,7 @@ else
     echo_info "SickChill will run on port 8081"
 fi
 firststart_online sickchill
+app_must_start SickChill sickchill sickbeard_answers sickchill
 
 echo_success "SickChill installed"
 touch /install/.sickchill.lock

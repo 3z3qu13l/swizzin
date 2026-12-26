@@ -110,10 +110,7 @@ echo_progress_done
 echo_progress_start "Starting SABnzbd"
 systemctl enable -q --now sabnzbd 2>&1 | tee -a "${log}"
 # the port the install wrote in sabnzbd.ini
-if ! wait_http http://127.0.0.1:65080/ 300; then
-    echo_error "SABnzbd did not start (journalctl -u sabnzbd)"
-    exit 1
-fi
+app_must_start SABnzbd sabnzbd wait_http http://127.0.0.1:65080/ 300
 echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then

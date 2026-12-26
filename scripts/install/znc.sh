@@ -52,7 +52,6 @@ Restart=always
 [Install]
 WantedBy=multi-user.target
 ZNC
-systemctl enable -q znc
 echo_progress_done
 
 if [[ -f /home/znc/.znc/configs/znc.conf ]]; then
@@ -105,12 +104,18 @@ ZNCCONF
     echo_progress_done "ZNC listens on port ${znc_port} (SSL), log in as ${znc_user} with the master password"
 fi
 
+if ! _as_user znc test -s /home/znc/.znc/configs/znc.conf; then
+    echo_error "ZNC has no configuration, its questions were not answered to the end: it is not installed. Run box install znc again"
+    exit 1
+fi
+
 # Check for LE cert, and copy it if available.
 if [[ -f /install/.nginx.lock ]]; then
     le_znc_hook
 fi
 
-systemctl start znc
+systemctl enable -q --now znc >> "$log" 2>&1
+app_must_start ZNC znc unit_stays_up znc
 grep Port /home/znc/.znc/configs/znc.conf | sed -e 's/^[ \t]*//' > /install/.znc.lock
 grep SSL /home/znc/.znc/configs/znc.conf | sed -e 's/^[ \t]*//' >> /install/.znc.lock
 echo_success "ZNC installed"

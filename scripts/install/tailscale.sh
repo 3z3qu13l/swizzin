@@ -19,7 +19,10 @@ echo_progress_done "Repository added"
 apt_update
 apt_install tailscale
 
-systemctl enable -q --now tailscaled >> "$log" 2>&1
+if ! systemctl enable -q --now tailscaled >> "$log" 2>&1; then
+    echo_error "Tailscale did not start (journalctl -u tailscaled)"
+    exit 1
+fi
 
 # true while the node has never logged in or was logged out; a node logged in, even stopped (tailscale down), is left alone
 function _tailscale_needs_login() {

@@ -59,10 +59,7 @@ echo_progress_start "Installing systemd service"
 _service
 systemctl -q daemon-reload
 systemctl enable -q --now mylar >> "${log}" 2>&1
-if ! wait_http "http://127.0.0.1:${http_port}/" 300; then
-    echo_error "Mylar did not start (journalctl -u mylar)"
-    exit 1
-fi
+app_must_start Mylar mylar wait_http "http://127.0.0.1:${http_port}/" 300
 echo_progress_done "Mylar started"
 echo_success "Mylar installed"
 touch /install/.mylar.lock

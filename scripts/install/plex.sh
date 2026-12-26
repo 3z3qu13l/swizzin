@@ -16,6 +16,9 @@
 #   under the GPL along with build & install instructions.
 #
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 # PLEX_CLAIM answers without a question, empty to leave the server unclaimed
 if [[ -n ${PLEX_CLAIM+set} ]]; then
     claim=$PLEX_CLAIM
@@ -69,6 +72,8 @@ fi
 # shellcheck disable=SC2154 # log is exported by globals.sh
 systemctl -q enable plexmediaserver >> "$log" 2>&1
 systemctl restart plexmediaserver >> "$log" 2>&1
+# any answer: a kept library can be set to refuse plain HTTP
+app_must_start Plex plexmediaserver wait_http http://127.0.0.1:32400/identity 300
 
 touch /install/.plex.lock
 

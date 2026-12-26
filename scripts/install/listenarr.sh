@@ -78,10 +78,7 @@ echo_progress_start "Starting Listenarr, it creates its database"
 [[ -f $datadir/config/database/listenarr.db ]] || swizdb set listenarr/new yes
 firststart_offline listenarr "$port"
 systemctl enable -q --now listenarr >> "$log" 2>&1
-if ! _listenarr_answers; then
-    echo_error "Listenarr did not start (journalctl -u listenarr)"
-    exit 1
-fi
+app_must_start Listenarr listenarr _listenarr_answers
 echo_progress_done
 
 if swizdb get listenarr/new > /dev/null 2>&1 && ! listenarr_no_account; then
@@ -98,6 +95,7 @@ if [[ -f /install/.nginx.lock ]]; then
     echo_progress_done
 fi
 firststart_online listenarr
+app_must_start Listenarr listenarr _listenarr_answers
 touch /install/.listenarr.lock
 
 if [[ -f /install/.nginx.lock ]]; then

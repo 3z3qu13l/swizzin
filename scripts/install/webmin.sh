@@ -38,6 +38,7 @@ else
     echo_warn "Any account with sudo logs in to it as root, outside of sshd's rules (AllowUsers, PermitRootLogin, keys only)"
 fi
 firststart_online webmin
+app_must_start Webmin webmin wait_http https://127.0.0.1:10000/ 60 -k
 
 echo_success "Webmin installed"
 echo_info "Please use any account with sudo permissions to log in"

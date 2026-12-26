@@ -154,10 +154,7 @@ else
 fi
 
 systemctl enable -q --now "jackett@${username}" 2>&1 | tee -a "$log"
-if ! wait_http http://127.0.0.1:9117/ 300; then
-    echo_error "Jackett did not start (journalctl -u jackett@${username})"
-    exit 1
-fi
+app_must_start Jackett "jackett@${username}" wait_http http://127.0.0.1:9117/ 300
 
 touch /install/.jackett.lock
 

@@ -34,6 +34,8 @@ echo_progress_done
 
 echo_progress_start "Starting quassel"
 systemctl enable -q --now quasselcore >> "${log}" 2>&1
+# it stops when it cannot listen on its port
+app_must_start "The quassel core" quasselcore unit_stays_up quasselcore
 echo_progress_done
 
 echo_success "Quassel installed"

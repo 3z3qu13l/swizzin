@@ -127,15 +127,19 @@ else
 fi
 _systemd
 # every swizzin user gets an instance, as box adduser gives one to a user added later; each its own port range
+started=()
 for user in $(_get_user_list); do
     echo_progress_start "Setting up rTorrent for ${user}"
     if rtorrent_port_range && _makedirs && _rconf; then
         systemctl enable -q --now "rtorrent@${user}" 2>> "$log"
+        started+=("$user")
         echo_progress_done "rTorrent set up for ${user}"
     else
         echo_warn "rTorrent is not set up for ${user} and is not started"
     fi
 done
+mapfile -t down < <(units_stay_up "${started[@]/#/rtorrent@}")
+peruser_down rtorrent "${started[*]}" "${down[@]#*@}" || exit 1
 
 echo_success "rTorrent installed"
 touch /install/.rtorrent.lock

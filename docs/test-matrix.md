@@ -37,6 +37,8 @@ Run the server with **two users**: the master and a second one added with `box a
 - [ ] An app that picks a random port (FileBrowser Quantum, Gotify, Uptime Kuma, qBittorrent…): `ls /var/lib/swizzin/db/ports` lists it, the file holds the app's name. Stop another app first (`systemctl stop <unit>`): the new app does not get its port, nor a port named in `/etc/nginx` (`grep -rn 127.0.0.1: /etc/nginx`).
 - [ ] autobrr, qui, netronome, shinkro, NZBGet and ZNC reinstalled over kept settings: the port in them is used again, and `/var/lib/swizzin/db/ports/<port>` names the app when it is in the range swizzin picks from. With something on that port during the install (`python3 -m http.server <port>`): a warning gives the new port, the config, nginx's conf and the register have it, the rest of the config is unchanged, and `box test <app>` passes.
 
+- [ ] An app that cannot start (port 21 in use for vsftpd, `ZNC_PORT` set to a port in use, ZNC's questions left with Ctrl-D, a kept config it cannot read): the install ends with an error naming its journal, `echo $?` is not `0`, `/install/.<app>.lock` does not exist, and `box install <app>` works once the cause is gone. Per-user apps (autobrr, qui, rTorrent) with two users: the other user's instance alone not starting gives a warning and the app is installed.
+
 ### `box upgrade <app>`
 
 - [ ] Ends with SUCCESS, `echo $?` prints `0`, the version shown in the app is the new one.

@@ -104,6 +104,7 @@ _systemd
 user=$(_get_master_username)
 _add_master
 _nginx
+peruser_answers shinkro "$user" || exit 1
 
 touch "/install/.shinkro.lock"
 echo_success "shinkro installed"

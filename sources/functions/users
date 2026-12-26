@@ -493,7 +493,7 @@ export -f _as_user
 # writes the file, and the value goes into nginx or a curl call
 function _user_conf_port() {
     local port
-    port=$(_as_user "$1" timeout 5 sed -nE "/^\[database\]/,/^\[/d; s/^$3[[:space:]]*=[[:space:]]*\"?([0-9]+)\"?[[:space:]]*$/\1/p" "$2" 2> /dev/null | head -1)
+    port=$(_as_user "$1" timeout 5 sed -nE "/^\[database\]/,/^\[/d; s/^$3[[:space:]]*=[[:space:]]*\"?([0-9]+)\"?[[:space:]]*(#.*)?$/\1/p" "$2" 2> /dev/null | head -1)
     _valid_port "$port" || return 1
     echo "$port"
 }

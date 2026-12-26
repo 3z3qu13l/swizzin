@@ -53,6 +53,7 @@ fi
 echo_progress_start "Starting shellinabox"
 systemctl start shellinabox >> "$log" 2>&1
 firststart_online shellinabox
+app_must_start "Shell In A Box" shellinabox unit_stays_up shellinabox
 echo_progress_done "Started"
 
 if [[ ! -f /install/.nginx.lock ]]; then

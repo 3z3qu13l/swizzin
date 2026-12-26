@@ -71,6 +71,7 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 systemctl enable -q --now uptimekuma >> "$log" 2>&1
+app_must_start "Uptime Kuma" uptimekuma _uptimekuma_answers
 touch /install/.uptimekuma.lock
 
 if [[ -f /install/.nginx.lock ]]; then

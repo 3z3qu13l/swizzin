@@ -215,6 +215,7 @@ _nginx_calibreweb
 # while it is stopped: a restart right after a start waits for its stop timeout, then kills it
 firststart_online calibreweb
 systemctl start calibreweb
+wait_http http://127.0.0.1:8083/ 60 || _calibreweb_failed "calibreweb did not start again with its settings, see journalctl -u calibreweb"
 
 touch /install/.calibreweb.lock
 rm -f "$calibreweb_kept"

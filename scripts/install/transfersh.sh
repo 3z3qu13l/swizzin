@@ -78,6 +78,7 @@ systemctl reload nginx
 echo_progress_done
 
 systemctl enable -q --now transfersh >> "$log" 2>&1
+app_must_start transfer.sh transfersh _transfersh_wait
 touch /install/.transfersh.lock
 
 echo_success "transfer.sh installed, on /transfersh/"

@@ -83,6 +83,7 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 systemctl enable -q --now superstation >> "$log" 2>&1
+app_must_start Superstation superstation _superstation_answers
 touch /install/.superstation.lock
 
 if [[ -f /install/.nginx.lock ]]; then

@@ -86,10 +86,7 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 systemctl enable -q --now gotify >> "$log" 2>&1
-if ! _gotify_answers; then
-    echo_error "Gotify did not start (journalctl -u gotify)"
-    exit 1
-fi
+app_must_start Gotify gotify _gotify_answers
 touch /install/.gotify.lock
 
 if [[ -f /install/.nginx.lock ]]; then

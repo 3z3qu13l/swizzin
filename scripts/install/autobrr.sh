@@ -43,6 +43,7 @@ _nginx() {
 
 # This method will perform all logic related to user accounts. For each user when installed, and for only one user when via box adduser
 _add_users() {
+    started=()
     for user in "${users[@]}"; do
         echo_progress_start "Enabling autobrr for $user"
         if [[ -z $(_get_user_password "$user") ]]; then
@@ -136,6 +137,7 @@ CFG
         # before its first start: only its owner, nginx and root reach its port
         local_guard_update autobrr
         systemctl enable -q --now autobrr@"${user}" 2>&1 | tee -a "$log"
+        started+=("$user")
         echo_progress_done "Started autobrr for $user"
         [[ -f /install/.nginx.lock ]] || echo_warn_open "autobrr of $user" "http://<your server>:${port}"
 
@@ -150,6 +152,10 @@ if [ -n "$1" ]; then
     users=("$1")
     _add_users || exit 1
     _nginx
+    peruser_answers autobrr "$1" || {
+        systemctl disable -q --now "autobrr@$1" >> "$log" 2>&1
+        exit 1
+    }
     exit 0
 fi
 
@@ -159,6 +165,7 @@ _systemd
 readarray -t users < <(_get_user_list)
 _add_users
 _nginx
+peruser_answers autobrr "${started[@]}" || exit 1
 
 touch "/install/.autobrr.lock"
 echo_success "autobrr installed"

@@ -73,6 +73,7 @@ else
     echo_info "Emby will run on port 8096"
 fi
 firststart_online emby-server
+app_must_start Emby emby-server wait_http http://127.0.0.1:8096/emby/System/Info/Public 300 -f
 touch /install/.emby.lock
 echo_success "Emby installed"
 echo_info "Emby reads none of your folders yet. For each library folder, run: box media-access emby <folder>"

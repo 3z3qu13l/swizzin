@@ -124,6 +124,7 @@ _systemd
 user=$(_get_master_username)
 _add_master
 _nginx
+peruser_answers netronome "$user" || exit 1
 
 touch "/install/.netronome.lock"
 echo_success "netronome installed"

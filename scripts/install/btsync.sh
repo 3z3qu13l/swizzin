@@ -91,10 +91,7 @@ function _installBTSync6() {
     systemctl restart resilio-sync >> "$log" 2>&1
     # its web UI only answers https, where config.json has it listen
     listen=$(btsync_listen)
-    if ! wait_http "$(local_url https "${listen%:*}" "${listen##*:}")gui/" 300 -k; then
-        echo_error "Resilio Sync did not start (journalctl -u resilio-sync)"
-        exit 1
-    fi
+    app_must_start "Resilio Sync" resilio-sync wait_http "$(local_url https "${listen%:*}" "${listen##*:}")gui/" 300 -k
     touch /install/.btsync.lock
 }
 

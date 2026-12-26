@@ -81,10 +81,7 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 systemctl enable -q --now filebrowserquantum >> "$log" 2>&1
-if ! _fbq_answers; then
-    echo_error "FileBrowser Quantum did not start (journalctl -u filebrowserquantum)"
-    exit 1
-fi
+app_must_start "FileBrowser Quantum" filebrowserquantum _fbq_answers
 touch /install/.filebrowserquantum.lock
 
 if [[ -f /install/.nginx.lock ]]; then

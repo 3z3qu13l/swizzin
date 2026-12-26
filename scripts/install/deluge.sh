@@ -70,10 +70,7 @@ _dservice
 master=$(_get_master_username)
 scheme=http
 _as_user "$master" grep -qP '"https":\s*true' "/home/${master}/.config/deluge/web.conf" && scheme=https
-if ! wait_http "${scheme}://127.0.0.1:$(_as_user "$master" grep -oP '"port":\s*\K[0-9]+' "/home/${master}/.config/deluge/web.conf" | head -n 1)/" 300 -k; then
-    echo_error "Deluge did not start (journalctl -u deluge-web@${master})"
-    exit 1
-fi
+app_must_start Deluge "deluge-web@${master}" wait_http "${scheme}://127.0.0.1:$(_as_user "$master" grep -oP '"port":\s*\K[0-9]+' "/home/${master}/.config/deluge/web.conf" | head -n 1)/" 300 -k
 
 touch /install/.deluge.lock
 touch /install/.delugeweb.lock
