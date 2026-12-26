@@ -21,13 +21,16 @@ target=$rtorrentver
 [[ $target == repo ]] && target=$(get_candidate_version rtorrent)
 if [[ -n $target ]] && dpkg --compare-versions "$target" ge 0.16 && rutorrent_too_old_for_016; then
     echo_info "Upgrading ruTorrent first: rTorrent ${target} needs ruTorrent ${rutorrent_rtorrent016_min} or newer"
-    if ! bash /etc/swizzin/scripts/upgrade/rutorrent.sh || rutorrent_too_old_for_016; then
+    # its version decides: that script also fails when a user's rTorrent, which this upgrade may repair, does not answer
+    bash /etc/swizzin/scripts/upgrade/rutorrent.sh
+    if rutorrent_too_old_for_016; then
         echo_error "ruTorrent could not be upgraded to ${rutorrent_rtorrent016_min} or newer, so rTorrent stays as it is: fix that (box upgrade rutorrent), then run box upgrade rtorrent again"
         exit 1
     fi
 fi
 
 readarray -t users < <(_get_user_list)
+mapfile -t running < <(units_running "${users[@]/#/rtorrent@}")
 
 # its EXIT trap is replaced by restore_old_rtorrent, which calls tmp_exit, once the old rTorrent is removed
 tmp_exec
@@ -95,7 +98,6 @@ tmp_exec_restore
 for u in "${users[@]}"; do
     rtorrent_rc_convert "$u"
     rtorrent_session_acl "$u" >> "$log" 2>&1
-    systemctl try-restart "rtorrent@${u}"
 done
 
 if rtorrent_installed_atleast 0.16; then
@@ -106,4 +108,5 @@ if rtorrent_installed_atleast 0.16; then
     fi
 fi
 
+restart_checked rTorrent "${running[@]}" || exit 1
 echo_success "rTorrent upgraded"

@@ -444,6 +444,33 @@ function _write_user_file() {
 }
 export -f _write_user_file
 
+# _keep_user_copy <owner> <file>: copies a kept config that cannot be used again to <file>.kept, before a fresh one
+# replaces it, and says so. Does nothing when it is missing or empty, fails when the copy does
+function _keep_user_copy() {
+    _as_user "$1" test -s "$2" || return 0
+    _as_user "$1" cp -p -- "$2" "$2.kept" || return 1
+    echo_warn "The settings kept in ${2} could not be used again (see $log): they are in ${2}.kept"
+}
+export -f _keep_user_copy
+
+# _keep_user_conf <owner> <file> <key>...: writes an app's fresh config, on stdin, to a file of a user. When box remove
+# kept one there, it stays, and only the <key>s, the ones swizzin imposes, are taken from the fresh one (swizconf.py; a
+# +<key> only when it is missing); when that fails, the kept file is copied to <file>.kept. Fails when it cannot be written
+function _keep_user_conf() {
+    local owner=$1 file=$2 new
+    shift 2
+    new=$(cat)
+    if _as_user "$owner" test -s "$file"; then
+        if SWIZ_TEMPLATE=$new _rewrite_file "$owner" "$file" swizpy swizconf "$@" 2>> "$log"; then
+            echo_info "The settings kept in ${file} are used again"
+            return 0
+        fi
+        _keep_user_copy "$owner" "$file" || return 1
+    fi
+    printf '%s\n' "$new" | _write_user_file "$owner" "$file"
+}
+export -f _keep_user_conf
+
 # _bcrypt [<cost>]: prints the bcrypt hash (cost 10 by default) of the password on stdin, its first line. Through
 # htpasswd, which reads it there: it stays out of the process list
 function _bcrypt() {

@@ -58,7 +58,16 @@ _add_users() {
             echo_info "qui of $user uses its kept settings and database again"
             port=$(_user_conf_port "$user" "/home/$user/.config/qui/config.toml" port)
             printf '%s\n' "$password" | _as_user "$user" /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 ||
+                # an install that stopped before the account: whoever opened it first would be its admin
+                printf '%s\n' "$password" | _as_user "$user" /usr/bin/qui create-user --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 ||
                 echo_warn "Could not give qui of $user its current password (see $log)"
+            if ! _app_has_account qui "$user"; then
+                systemctl disable -q --now "qui@$user" >> "$log" 2>&1
+                echo_warn "qui of $user has no account and is not started (see $log)"
+                echo_progress_done
+                skipped=1
+                continue
+            fi
         else
             # get random available port
             port=$(port 10300 10500)

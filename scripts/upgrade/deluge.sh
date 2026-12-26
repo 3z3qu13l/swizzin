@@ -17,6 +17,7 @@ fi
 
 whiptail_deluge
 mapfile -t users < <(_get_user_list)
+mapfile -t running < <(units_running "${users[@]/#/deluged@}" "${users[@]/#/deluge-web@}")
 
 case ${DELUGE_VERSION} in
     [Rr][Ee][Pp][Oo])
@@ -56,7 +57,6 @@ for u in "${users[@]}"; do
     echo_progress_start "Running ltconfig check ..."
     ltconfig
     echo_progress_done
-    systemctl try-restart "deluged@${u}"
-    systemctl try-restart "deluge-web@${u}"
 done
+restart_checked Deluge "${running[@]}" || exit 1
 echo_success "Deluge upgraded"

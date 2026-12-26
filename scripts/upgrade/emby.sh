@@ -58,6 +58,13 @@ if dpkg --compare-versions "${latest}" gt "${current}"; then
         fi
         exit 1
     fi
+    # its first start on a new version can migrate its database, which the previous one could not read any more
+    port=$(xml_value HttpServerPortNumber 2> /dev/null < /var/lib/emby/config/system.xml)
+    _valid_port "$port" || port=8096
+    if [[ $was_active == active ]] && ! wait_http "http://127.0.0.1:${port}/emby/System/Info/Public" 300 -f; then
+        echo_error "Emby was upgraded to ${latest} but does not answer (journalctl -u emby-server)"
+        exit 1
+    fi
     echo_success "Emby upgraded to ${latest}"
 else
     echo_info "Emby is already up to date!"

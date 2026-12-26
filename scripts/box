@@ -185,12 +185,28 @@ function _remove() {
     _function
 }
 
+# _stop_leftover_units <app>: stops the units of an app that is not installed, left running by an install that failed
+# after their start: the new install gives the app another port, which it would then wait for in vain. Only units
+# swizzin wrote: a package's (nginx, Webmin...) is stopped or restarted by its own install
+function _stop_leftover_units() {
+    local unit
+    for unit in $(app_units "$1"); do
+        [[ $unit == *@ ]] && unit+='*'
+        while read -r unit _; do
+            [[ $(systemctl show -p FragmentPath --value "$unit") =~ ^/(etc|usr/local/lib)/systemd/system/ ]] || continue
+            echo_info "Stopping ${unit%.service}, left running by an install that did not finish"
+            systemctl stop "$unit"
+        done < <(systemctl list-units --state=active,activating --no-legend --plain "$unit.service" 2> /dev/null)
+    done
+}
 function _cli() {
     arg=("$@")
     packages=("${arg[@]:1}")
     local failed=()
     #shellcheck source=sources/functions/utils
     . /etc/swizzin/sources/functions/utils
+    #shellcheck source=sources/functions/units
+    . /etc/swizzin/sources/functions/units
     #shellcheck source=sources/functions/localguard
     . /etc/swizzin/sources/functions/localguard
     for app in "${packages[@]}"; do
@@ -203,6 +219,7 @@ function _cli() {
             if [[ -f /usr/local/bin/swizzin/install/$app.sh ]]; then
                 echo_info "Installing $app"
                 echo_docs "$(app_docs "$app")"
+                _stop_leftover_units "$app"
                 if ! bash "/usr/local/bin/swizzin/install/$app.sh"; then
                     failed+=("$app")
                     # not installed: the ports it was handed are free again

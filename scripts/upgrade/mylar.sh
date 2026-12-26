@@ -68,6 +68,8 @@ cp -a /opt/.venv/mylar "$venv_bak" || {
 _download_latest
 
 was_active=$(systemctl is-active mylar)
+# a lost SSH session or a Ctrl-C would leave it stopped, between two versions
+trap '' INT HUP TERM
 # stopped only now, so a failed download leaves it running; it writes config.ini when it stops
 systemctl -q stop mylar
 echo_progress_start "Backing up config.ini and mylar.db to $backup"

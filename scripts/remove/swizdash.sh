@@ -15,6 +15,7 @@ systemctl daemon-reload
 rm -f /etc/nginx/sites-enabled/swizdash /etc/nginx/swizdash-token.conf
 nginx_reload
 swizdb clear swizdash/nginx-port
+swizdb clear release-swap/swizdash.socket > /dev/null 2>&1
 rm -f /etc/sudoers.d/swizdash /usr/local/sbin/swizdash-helper /run/swizdash-helper.lock
 rm -rf /opt/swizdash /etc/swizdash /var/log/swizdash
 # its history stays unless the master asks; SWIZDASH_PURGE=yes answers without a question. Its account stays with it:

@@ -42,8 +42,12 @@ out=$(_as_user "${username}" setfacl -P -m g::- "/home/${username}/.ssl/${userna
 mkdir -p /etc/jellyfin
 chmod 755 /etc/jellyfin
 #
-# Create the network.xml. This is the applications network configuration file.
-cat > /etc/jellyfin/network.xml <<- CONFIG
+# Create the network.xml. This is the applications network configuration file. As the folder's owner, jellyfin once it was
+# installed: root would follow a link planted there. A kept one stays, but for the settings below: the ports Jellyfin
+# listens on and the address nginx/jellyfin.sh sets go back to its defaults
+_keep_user_conf "$(stat -c %U /etc/jellyfin)" /etc/jellyfin/network.xml RequireHttps CertificatePath CertificatePassword \
+    BaseUrl PublicHttpsPort EnableHttps EnableUPnP EnableRemoteAccess InternalHttpPort InternalHttpsPort \
+    LocalNetworkAddresses <<- CONFIG || exit 1
 <?xml version="1.0" encoding="utf-8"?>
 <NetworkConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <RequireHttps>true</RequireHttps>
@@ -91,7 +95,7 @@ apt_install jellyfin
 out=$(_media_acl jellyfin "/home/${username}/.ssl" rX 2>&1) || echo_warn "Jellyfin cannot read its certificate in /home/${username}/.ssl: $out"
 #
 
-chown jellyfin:jellyfin /etc/jellyfin/network.xml
+chown -h jellyfin:jellyfin /etc/jellyfin/network.xml
 chown jellyfin:adm /etc/jellyfin
 #
 # Restarted to read its certificate through the ACL above, which needs the jellyfin account the package makes. Enabled

@@ -93,7 +93,7 @@ _navidromedirectories() {
 
 _navidromeconfig() {
     echo_progress_start "Installing configuration file"
-    _as_user "$user" tee "/home/${user}/.config/navidrome/navidrome.toml" > /dev/null <<- SERV
+    _keep_user_conf "$user" "/home/${user}/.config/navidrome/navidrome.toml" Port Address BaseUrl +EnableInsightsCollector <<- SERV || exit 1
 		MusicFolder = "/home/$user/music"
 		Port = "${http_port}"
 		Address = "127.0.0.1"

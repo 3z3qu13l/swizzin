@@ -211,6 +211,8 @@ function dispatcharr_download_latest() {
         exit 1
     fi
 
+    # a lost SSH session or a Ctrl-C would leave it stopped, between two versions
+    trap '' INT HUP TERM
     systemctl -q is-active dispatcharr && active=1 && systemctl stop dispatcharr
     # a broken venv leaves it stopped: the rebuilt release is started and checked as for a running one
     [[ -n $rebuild ]] && systemctl -q is-enabled dispatcharr && active=1
@@ -234,6 +236,7 @@ function dispatcharr_download_latest() {
         echo_progress_done
         if [[ -z $active ]] || { systemctl start dispatcharr && _dispatcharr_answers; }; then
             [[ -n $old ]] && rm -rf "$old"
+            trap - INT HUP TERM
             return 0
         fi
         systemctl stop dispatcharr

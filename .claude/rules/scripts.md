@@ -37,6 +37,9 @@ swizzin runs as root on servers shared by several users. These rules come from b
 - A script that rewrites the unit of a running service keeps the old one and puts it back when the service no longer answers, its socket included when it has one (a service that keeps failing leaves it failed).
 - An upgrade goes through `release_swap`: it backs up what the new release may migrate and everything it runs from (code, venv, `node_modules`), and puts the old release back when the new one does not answer. A failed upgrade never leaves the service stopped.
 - A migration drop-in never overrides a setting the admin made: check the unit and every drop-in of it (and of its instances) first.
+- An upgrade says it succeeded only once the app stays up or answers (`release_swap`, `restart_checked`, `wait_http`).
+- A step that stops an app, or several instances, ignores INT, HUP and TERM until they run again. A check added after an upgrade compares with the state before it: what was already stopped or broken is not its failure.
+- An install that finds the config `box remove` kept uses it again (`_keep_user_conf`), and a copy it was given back (`*.kept`) is deleted only once the install succeeded.
 - An install can run again after a failure at any step. State that says "done" (swizdb keys, locks, records of what was added) is written only once the step succeeded.
 - swizzin edits only the keys it owns in an app's config file. It never rebuilds the file from a fixed list: the admin's other settings would vanish.
 - Before purging packages an install recorded as added, check `apt_dependants`: when other packages need them, keep them and print the manual command.

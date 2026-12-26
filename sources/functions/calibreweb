@@ -24,8 +24,9 @@ function calibreweb_change_admin() {
     _as_user calibreweb /opt/.venv/calibreweb/bin/python3 -I -c "$code" calibreweb-change-admin /opt/calibreweb/app.db
 }
 
-# calibreweb_admin_state: prints "default" while calibre-web's admin still has its default password, admin123, and
-# "changed" once it has another. Anything else (nothing, an error in $log) means the check failed. Read only
+# calibreweb_admin_state: prints "default" while calibre-web's admin, or an administrator when no account has that name,
+# still has its default password, admin123, else "changed", or "renamed" without an account named admin. Anything else
+# (nothing, an error in $log) means the check failed. Read only
 function calibreweb_admin_state() {
     local code
     code=$(swizpy_code swizlogin) || return 1

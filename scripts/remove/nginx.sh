@@ -1,7 +1,5 @@
 #!/bin/bash
 
-systemctl stop -q nginx
-
 # Nextcloud stays, out of reach without nginx, and no script of scripts/nginx writes its config: box install nginx puts
 # this copy back
 if [[ -f /install/.nextcloud.lock && -f /etc/nginx/apps/nextcloud.conf ]]; then
@@ -11,14 +9,6 @@ fi
 
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
-# vsftpd reads the Let's Encrypt certificate in /etc/nginx/ssl, deleted below: it would no longer start. Back to the
-# snakeoil one, which box install letsencrypt replaces again
-if grep -qs '^rsa_cert_file=/etc/nginx/ssl/' /etc/vsftpd.conf; then
-    sed -i -e 's|^rsa_cert_file=/etc/nginx/ssl/.*|rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem|' \
-        -e 's|^rsa_private_key_file=/etc/nginx/ssl/.*|rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key|' /etc/vsftpd.conf
-    systemctl try-restart vsftpd
-    echo_warn "vsftpd now uses a self-signed certificate for FTPS: run box install letsencrypt after box install nginx to give it back the Let's Encrypt one"
-fi
 # ZNC keeps its own copy, in znc.pem, but the renewals no longer reach it
 if [[ -f /install/.znc.lock ]] && le_cert_ready "$(awk '/server_name/ {sub(/;/, "", $2); print $2; exit}' /etc/nginx/sites-enabled/default 2> /dev/null)"; then
     echo_warn "ZNC keeps its copy of the Let's Encrypt certificate, no longer renewed: run box install letsencrypt after box install nginx before it expires"
@@ -29,6 +19,16 @@ nginx_dependants=$(apt_dependants nginx libnginx-mod-http-fancyindex | grep -vE 
 [[ -n $nginx_dependants ]] && echo_warn "Removing nginx also removes: ${nginx_dependants//$'\n'/ }"
 apt_remove nginx libnginx-mod-http-fancyindex
 apt_remove --purge 'nginx-*'
+# not before apt agreed to remove it: a removal it refuses would leave every site down
+systemctl stop -q nginx 2> /dev/null
+# vsftpd reads the Let's Encrypt certificate in /etc/nginx/ssl, deleted below: it would no longer start. Back to the
+# snakeoil one, which box install letsencrypt replaces again
+if grep -qs '^rsa_cert_file=/etc/nginx/ssl/' /etc/vsftpd.conf; then
+    sed -i -e 's|^rsa_cert_file=/etc/nginx/ssl/.*|rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem|' \
+        -e 's|^rsa_private_key_file=/etc/nginx/ssl/.*|rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key|' /etc/vsftpd.conf
+    systemctl try-restart vsftpd
+    echo_warn "vsftpd now uses a self-signed certificate for FTPS: run box install letsencrypt after box install nginx to give it back the Let's Encrypt one"
+fi
 # apt would also remove every package that depends on PHP (php-common is under all of them); pkg-php-tools and
 # dh-php come with php-dev, a recommends of it
 php_dependants=$(apt_dependants php-common | grep -vE '^(php([0-9.]+)?(-|$)|pkg-php-tools$|dh-php$)')
@@ -75,15 +75,26 @@ systemctl daemon-reload
 # rm would empty the profiles through the mount
 if rutorrent_profiles_unmount; then
     # the users' settings and share links stay unless the master asks; RUTORRENT_PURGE=yes answers without a question
-    [[ -f /install/.rutorrent.lock ]] && rutorrent_keep_profiles
-    unmounted=1
+    if [[ ! -f /install/.rutorrent.lock ]] || rutorrent_keep_profiles; then
+        rutorrent_gone=1
+    else
+        echo_warn "Could not move the users' ruTorrent settings to ${rutorrent_kept} (full disk? see $log): they stay in /srv/rutorrent/share/users"
+    fi
+else
+    echo_warn "/srv/rutorrent/share/users is still mounted, /srv/rutorrent was kept"
 fi
-rutorrent_remove_account
+if [[ -n $rutorrent_gone ]]; then
+    rutorrent_remove_account
+else
+    # a later box install nginx serves /srv as plain files: closed until ruTorrent is installed again, which opens it.
+    # Its account stays, as it owns files there
+    chmod 700 /srv/rutorrent
+fi
 rtorrent_socket_acl_sync
 rm_if_exists "/install/.rutorrent.nosymfollow.failed"
 rm -f /install/.rutorrent.nginx-php.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign
 [[ -f /install/.rutorrent.lock ]] && echo_warn "ruTorrent needs nginx and was removed with it: run box install rutorrent after box install nginx to get it back"
-if [[ -n $unmounted ]]; then rm_if_exists "/srv/rutorrent"; else echo_warn "/srv/rutorrent/share/users is still mounted, /srv/rutorrent was kept"; fi
+if [[ -n $rutorrent_gone ]]; then rm_if_exists "/srv/rutorrent"; fi
 rm_if_exists "/install/.rutorrent.lock"
 
 # share.php is ruTorrent's
@@ -525,7 +536,7 @@ if [[ -f /install/.calibreweb.lock ]] && grep -q '^ExecStart=.* -i 127\.0\.0\.1'
     . /etc/swizzin/sources/functions/calibreweb
     # only on a sure answer: calibre-web creates app.db with admin123 when it starts without one
     cw_state=$(calibreweb_admin_state)
-    if [[ $cw_state == changed ]]; then
+    if [[ $cw_state =~ ^(changed|renamed)$ ]]; then
         sed -i '/^ExecStart=/ s/ -i 127\.0\.0\.1//g' /etc/systemd/system/calibreweb.service
         systemctl daemon-reload
         systemctl try-restart calibreweb

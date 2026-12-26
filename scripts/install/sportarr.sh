@@ -24,7 +24,8 @@ echo_progress_start "Configuring Sportarr"
 runuser -u "$user" -- mkdir -p -m 700 "$datadir"
 # Sportarr fills in the other settings on its first start. Basic: the master's login, which nginx passes on.
 # Its updates only check GitHub, box upgrade sportarr installs them
-sportarr_write_config "$user" "$datadir/config.xml" <<- XML || exit 1
+_keep_user_conf "$user" "$datadir/config.xml" BindAddress Port UrlBase AuthenticationMethod AuthenticationRequired \
+    UpdateMechanism +SendAnonymousUsageData <<- XML || exit 1
 	<Config>
 	  <BindAddress>*</BindAddress>
 	  <Port>${port}</Port>

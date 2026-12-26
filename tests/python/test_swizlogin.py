@@ -197,7 +197,7 @@ class ShinkroTest(TmpDirTest):
 
 
 class CalibrewebStateTest(TmpDirTest):
-    """calibreweb-admin-state prints default or changed, nothing when the check fails: only changed opens it."""
+    """calibreweb-admin-state prints default, changed or renamed, nothing when the check fails."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -213,11 +213,12 @@ class CalibrewebStateTest(TmpDirTest):
             swizlogin.main(["calibreweb-admin-state", str(db)])
         return out.getvalue()
 
-    def make_db(self, password: str) -> Path:
+    def make_db(self, password: str, name: str = "admin") -> Path:
         db = self.dir / "app.db"
         con = sqlite3.connect(db)
-        con.execute("CREATE TABLE user (name TEXT, password TEXT)")
-        con.execute("INSERT INTO user VALUES ('admin', ?)", (password,))
+        con.execute("CREATE TABLE user (name TEXT, password TEXT, role INTEGER)")
+        con.execute("INSERT INTO user VALUES (?, ?, 479)", (name, password))
+        con.execute("INSERT INTO user VALUES ('guest', 'hash:admin123', 32)")
         con.commit()
         con.close()
         return db
@@ -227,6 +228,12 @@ class CalibrewebStateTest(TmpDirTest):
 
     def test_changed_password(self) -> None:
         self.assertEqual(self.state(self.make_db("hash:s3cret")), "changed\n")
+
+    def test_renamed_admin(self) -> None:
+        self.assertEqual(self.state(self.make_db("hash:s3cret", "boss")), "renamed\n")
+
+    def test_renamed_admin_with_the_default_password(self) -> None:
+        self.assertEqual(self.state(self.make_db("hash:admin123", "boss")), "default\n")
 
     def test_failed_check_prints_nothing(self) -> None:
         out = io.StringIO()

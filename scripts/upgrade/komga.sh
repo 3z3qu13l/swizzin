@@ -13,7 +13,7 @@ fi
 
 komga_dependencies
 up_to_date=
-release_up_to_date Komga gotson/komga "$(cat "$komga_dir/.swizzin-version" 2> /dev/null)" && up_to_date=1
+release_up_to_date Komga gotson/komga "$(cat "$komga_dir/.swizzin-version" 2> /dev/null)" "$komga_dir" && up_to_date=1
 [[ -n $up_to_date ]] || komga_download_latest
 # an install that could not claim Komga left it closed: retried here, also when up to date
 komga_claim

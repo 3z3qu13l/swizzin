@@ -18,9 +18,10 @@ _as_user "$user" mkdir -p -m 700 "$confdir" || {
     echo_error "Could not create $confdir"
     exit 1
 }
-# written as the master: root never follows a link planted in their home
-# shellcheck disable=SC2016 # $1 expands in that shell
-runuser -u "$user" -- sh -c 'umask 077 && cat > "$1"' sh "$confdir/gotify-server.env" <<- ENV
+# the last three are nginx/gotify.sh's: a kept file goes back to every address, until that script runs
+_keep_user_conf "$user" "$confdir/gotify-server.env" GOTIFY_SERVER_PORT GOTIFY_UPLOADEDIMAGESDIR \
+    GOTIFY_PLUGINSDIR GOTIFY_DEFAULTUSER_NAME GOTIFY_DEFAULTUSER_PASS GOTIFY_SERVER_LISTENADDR \
+    GOTIFY_SERVER_TRUSTEDPROXIES GOTIFY_SERVER_SECURECOOKIE <<- ENV || exit 1
 	# Settings: https://github.com/gotify/server/blob/master/gotify-server.env.example
 	GOTIFY_SERVER_PORT=${port}
 	GOTIFY_DATABASE_CONNECTION=${confdir}/gotify.db

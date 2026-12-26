@@ -13,7 +13,7 @@ datadir=$(_sportarr_datadir)
 if ask_purge sportarr "Delete Sportarr's database and settings in ${datadir}?"; then
     rm_as_user "$(_get_master_username)" "$datadir"
 else
-    echo_info "Sportarr's data stays in ${datadir}: a new install keeps its database, but writes a new config.xml (a new API key for the apps that use it)"
+    echo_info "Sportarr's data stays in ${datadir}: a new install uses it again"
 fi
 if [[ -f /install/.nginx.lock ]]; then
     rm -f /etc/nginx/apps/sportarr.conf

@@ -177,16 +177,21 @@ def calibreweb_change_admin(db: str, old: str, new: str) -> None:
         con.close()
 
 
-def calibreweb_admin_default(db: str) -> bool:
-    """True while calibre-web's admin still has its default password, admin123. Read only, with its venv python."""
+def calibreweb_admin_state(db: str) -> str:
+    """The state of calibre-web's admin: "default" while it still has its default password, admin123, "changed" once
+    it has another. With no account named admin: "renamed", or "default" when one of its administrators has that
+    password. Read only, with its venv python."""
     from werkzeug.security import check_password_hash
 
     con = sqlite3.connect("file:" + db + "?mode=ro", uri=True, timeout=30)
     try:
-        row = con.execute("SELECT password FROM user WHERE name = ?", ("admin",)).fetchone()
+        rows = con.execute("SELECT password FROM user WHERE name = ?", ("admin",)).fetchall()
+        state = "changed" if rows else "renamed"
+        # the first bit of the role is the administrator's
+        rows = rows or con.execute("SELECT password FROM user WHERE role & 1").fetchall()
     finally:
         con.close()
-    return bool(row and check_password_hash(row[0] or "", "admin123"))
+    return "default" if any(check_password_hash(row[0] or "", "admin123") for row in rows) else state
 
 
 def configobj_login(path: str, section: str, ukey: str, pkey: str, user: str, mode: str, password: str) -> None:
@@ -230,7 +235,7 @@ COMMANDS: dict[str, tuple[int, Callable[[list[str]], None]]] = {
     "shinkro": (2, lambda a: shinkro_login(a[0], a[1], _stdin().decode("utf-8"))),
     "calibreweb-set-admin": (2, lambda a: calibreweb_set_admin(a[0], a[1], _stdin().decode("utf-8"))),
     "calibreweb-change-admin": (1, lambda a: calibreweb_change_admin(a[0], *_stdin().decode("utf-8").split("\0", 1))),
-    "calibreweb-admin-state": (1, lambda a: print("default" if calibreweb_admin_default(a[0]) else "changed")),
+    "calibreweb-admin-state": (1, lambda a: print(calibreweb_admin_state(a[0]))),
     "configobj": (6, lambda a: configobj_login(a[0], a[1], a[2], a[3], a[4], a[5], _stdin().decode("utf-8"))),
 }
 
