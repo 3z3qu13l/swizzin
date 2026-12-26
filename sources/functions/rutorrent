@@ -72,11 +72,7 @@ function rutorrent_install() {
     fi
 
     if [[ ! -d /srv/rutorrent/plugins/ratiocolor ]]; then
-        if git clone https://github.com/Gyran/rutorrent-ratiocolor /srv/rutorrent/plugins/ratiocolor >> "$log" 2>&1; then
-            sed -i "s/changeWhat = \"cell-background\";/changeWhat = \"font\";/g" /srv/rutorrent/plugins/ratiocolor/init.js
-        else
-            echo_error "Could not clone the ratiocolor plugin, see $log. To retry: box rtx"
-        fi
+        rutorrent_ratiocolor_install
     fi
 
     if rutorrent_geoip_wanted; then
@@ -1061,6 +1057,15 @@ function rutorrent_fm_config() {
    $config['archive']['type']['tar.xz']['multipass'] = ['tar', 'xz'];        
 RUFMC
     fi
+}
+
+# The ratiocolor plugin, set to colour the ratio's text rather than its cell
+function rutorrent_ratiocolor_install() {
+    git clone --depth 1 https://github.com/Gyran/rutorrent-ratiocolor /srv/rutorrent/plugins/ratiocolor >> "$log" 2>&1 || {
+        echo_error "Could not download ratiocolor (see $log). To retry: box rtx install-plugin ratiocolor"
+        return 1
+    }
+    sed -i "s/changeWhat = \"cell-background\";/changeWhat = \"font\";/g" /srv/rutorrent/plugins/ratiocolor/init.js
 }
 
 # The file manager, at the commit its share and media plugins (box rtx) were tested with: they use its classes
