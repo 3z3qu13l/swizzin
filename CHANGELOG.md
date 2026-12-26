@@ -14,6 +14,8 @@
 - A user can no longer type commands in root's terminal while a `box` command runs (Debian 12), nor read what root types there (Debian 13). `box` starts small programs under the user's account in that terminal, and Debian lets a user take over any program of their account. `box update` sets `kernel.yama.ptrace_scope` to 1, Ubuntu's default (`/etc/sysctl.d/60-swizzin-ptrace.conf`); swizdash already did, for its own needs, and its file is replaced. To debug a program that already runs (`gdb -p`, `strace -p`), use root.
 - The limit on login tries of Emby, Jellyfin and Requestrr could be avoided by writing the address another way: a slash at its end, or for Jellyfin `/emby` in the middle or its older login address. Every known form is limited now, their password reset too, and `box test` checks it. Existing servers: `box upgrade nginx`; until then `box test emby`, `jellyfin` and `requestrr` fail.
 - When nginx refused the config of an app being installed (a location of the same name already in your site, for example), the install announced a success, and the app could stay open to the network without the site password. The app now goes to 127.0.0.1 before its nginx config is written, and the install stops with an error. To check an existing server: `ss -ltnp` shows 127.0.0.1 for the ports of the apps behind nginx, 10000 for Webmin and 4200 for Shell In A Box included. If not, fix the nginx error, then `box upgrade nginx`.
+- The password of a ruTorrent share link can no longer be tried without limit: nginx refuses an address after 10 tries, then lets one through every 6 seconds. Downloads are not slowed down. `box update` applies it.
+- acme.sh, which root runs to renew the certificates, now gets its security fixes: `box update` brings it to the version swizzin pins, where a server kept for good the one of its first `box install letsencrypt`. A newer one you installed yourself stays.
 
 ### Changed
 - `box adduser` waits 15 seconds at its end, to check that the user's apps stay up.
@@ -28,6 +30,7 @@
   ```
 - swizdash 0.1.36 (`box update`, then `box upgrade swizdash`), from a third audit of the dashboard's code: it starts with a damaged usage history; the window that follows an install or a removal stays and says how it ended; Restart and Shut down are refused while box installs, removes or upgrades an app; long service logs can be read, and no other account can glimpse them; a service that fails shows systemd's reason; the home page warns about reallocated sectors, for as long as the disk has any, and uncorrected memory errors; reading SMART no longer wakes a sleeping disk; Copy diagnostics leaves the server's name out of the disks' names.
 - The club-QuickBox theme of ruTorrent no longer has each user's browser ask GitHub once a day for a newer version, nor shows that notice: `box update` keeps the theme up to date. Reload ruTorrent after `box update`.
+- `box remove rtorrent` keeps each user's `~/.rtorrent.rc` (folders, limits, scripts) as `~/.rtorrent.rc.bak`, or `.bak-<date>` when there is one already, and says so: it deleted it without a word. A new install still writes its own; copy back the lines you want.
 
 ### Fixed
 - `box adduser` can be run again after a failure or a lost connection, with no password to give: it sets up only what is missing (an app, the disk quota, the user's sudo rule). It answered that the user already exists, and only `box deluser`, which deletes their home, got out of it. It also exits with an error and names what is missing when an app or the quota could not be set up, where it announced a success. A user whose `box adduser` failed before this update still gets "User already exists": run `bash /usr/local/bin/swizzin/install/<app>.sh <user>` for each missing app, then `systemctl enable --now <app>@<user>`.
@@ -64,6 +67,10 @@
 - `box update` no longer points your own PHP sites at the PHP every app shares. A site with a PHP pool of its own ran as `www-data` after each update. If it happened to you, put your socket back in the site's `fastcgi_pass` line, then `systemctl reload nginx`.
 - `box update` lets PHP take requests of 100 MB, above its limit of 92 MB for one file, where 64 MB applied to both. nginx's own limit still comes first: 40 MB on the main site, 512 MB for Nextcloud.
 - `box install` says how to give up an app whose install failed after its service was made: `box remove` refused it.
+- `box test duckdns` fails when the last answer of DuckDNS is over 15 minutes old: it passed for as long as the last answer received was good, even with cron stopped for weeks.
+- `box install duckdns` suggests Let's Encrypt when nginx is installed, which it needs; it did so only without nginx.
+- `box remove nginx` puts Organizr's files in a new folder each time (`/root/organizr-saved-<date>-<random>`), and says when they could not be moved: with a copy from an earlier removal there, it left them in `/srv` and announced that they were saved.
+- Building qBittorrent or Deluge works when `archives.boost.io` is down: the second address for Boost, SourceForge, was always refused.
 
 ## [4.1.0] (Dec 24 2026)
 

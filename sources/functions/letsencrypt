@@ -2,12 +2,13 @@
 # Let's Encrypt helpers: acme.sh's checked install, certificate check, Cloudflare API calls, renewal hooks giving the new certificate to vsftpd and ZNC, taking them away, and removing acme.sh
 
 # acme.sh, pinned: root runs it, so a new release reaches a server only once its version and the sha256 of its GitHub
-# archive are changed here (CONTRIBUTING)
+# archive are changed here (CONTRIBUTING), at its next box update
 le_acme_version=3.1.8
 le_acme_sha256=86aaff8ad8b4fd1c93a3fd376d2f7a90640d904fd84ccb28fdb60bdd72a1a3a7
 
-# le_acme_install: installs acme.sh $le_acme_version, with its DNS API scripts and its cron job, in /root/.acme.sh
-# (over an older one too), from its GitHub archive checked against $le_acme_sha256. False when a step fails
+# le_acme_install [<acme.sh --install option>...]: installs acme.sh $le_acme_version, with its DNS API scripts and its cron
+# job, in /root/.acme.sh (over an older one too), from its GitHub archive checked against $le_acme_sha256. False when a
+# step fails
 function le_acme_install() {
     local tmp rc=1
     # cleans up itself: install/letsencrypt.sh sets its own exit trap
@@ -19,12 +20,32 @@ function le_acme_install() {
             echo_log_only "The acme.sh ${le_acme_version} archive does not match its sha256: not run"
         # sh: /tmp may be mounted noexec
         elif tar -xzf "$tmp/acme.tar.gz" -C "$tmp" --no-same-owner >> "$log" 2>&1 &&
-            (cd "$tmp/acme.sh-${le_acme_version}" && sh ./acme.sh --install --home /root/.acme.sh) >> "$log" 2>&1; then
+            (cd "$tmp/acme.sh-${le_acme_version}" && sh ./acme.sh --install --home /root/.acme.sh "$@") >> "$log" 2>&1; then
             rc=0
         fi
     fi
     rm -rf "$tmp"
     return "$rc"
+}
+
+# le_acme_update: replaces the acme.sh box install letsencrypt uses when it is older than $le_acme_version (a newer one is
+# the admin's), without touching its cron job, as acme.sh upgrades itself. The old one goes back, with a warning, when
+# that fails: it goes on renewing the certificates
+function le_acme_update() {
+    local acme=/root/.acme.sh/acme.sh version
+    version=$(sed -n 's/^VER=//p' "$acme" 2> /dev/null | head -1)
+    [[ -f $acme ]] && dpkg --compare-versions "${version:-0}" lt "$le_acme_version" || return 0
+    echo_progress_start "Updating acme.sh to ${le_acme_version}"
+    if ! cp -p "$acme" "$acme.old"; then
+        rm -f "$acme.old"
+    elif le_acme_install --nocron --noprofile; then
+        rm -f "$acme.old"
+        echo_progress_done "acme.sh is updated"
+        return 0
+    else
+        mv -f "$acme.old" "$acme"
+    fi
+    echo_warn "acme.sh could not be updated from ${version:-an unknown version} to ${le_acme_version} (see $log): the one in place goes on renewing the certificates, box update tries again"
 }
 
 # le_cert_ready <host>: true when /etc/nginx/ssl/<host>/ holds a non-empty fullchain.pem and key.pem

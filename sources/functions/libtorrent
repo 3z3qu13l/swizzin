@@ -108,40 +108,22 @@ function booststrap() {
             exit 1
         }
         tmp_cleanup_add "$boost_tmp"
-        declare -A boost_mirror_urls=(
-            ["boost.io"]="https://archives.boost.io/release/${BOOST_VERSION//_/.}/source/boost_${BOOST_VERSION}.tar.gz"
-            ["sourceforge"]="https://deac-ams.dl.sourceforge.net/project/boost/boost/${BOOST_VERSION//_/.}/boost_${BOOST_VERSION}.tar.gz"
-        )
-
-        boost_failed_downloads=0
-        boost_valid_mime_types=("application/octet-stream" "application/x-gzip")
-
-        for boost_mirror in "${!boost_mirror_urls[@]}"; do
-            boost_url="${boost_mirror_urls[${boost_mirror}]}"
-
-            boost_response=$(wget --timeout=30 --tries=3 --spider -S --max-redirect=2 --server-response "${boost_url}" 2>&1)
-            boost_content_type=$(echo "${boost_response}" | awk '/Content-Type/ {print $2}')
-
-            if [[ " ${boost_valid_mime_types[*]} " == *" ${boost_content_type} "* ]]; then
-                # shellcheck disable=SC2154 # log is exported by globals.sh
-                echo "Downloading from ${boost_mirror}: ${boost_url}..." >> "${log}" 2>&1
-                if ! wget --timeout=30 --tries=3 --max-redirect=2 -O "$boost_tmp/boost.tar.gz" "${boost_url}" >> "${log}" 2>&1; then
-                    echo_info "Download from ${boost_mirror}. Trying next mirror..." >> "${log}"
-                    ((boost_failed_downloads++))
-                elif ! sha256sum -c --status <<< "${boost_sha256}  $boost_tmp/boost.tar.gz"; then
-                    echo "Download from ${boost_mirror} does not match boost's sha256. Trying next mirror..." >> "${log}"
-                    ((boost_failed_downloads++))
-                else
-                    echo_info "Download from ${boost_mirror} successful, extracting files."
-                    break
-                fi
+        boost_ok=
+        # what they send is only checked by its sha256: the type SourceForge gives changes at each of its redirects
+        for boost_url in "https://archives.boost.io/release/${BOOST_VERSION//_/.}/source/boost_${BOOST_VERSION}.tar.gz" \
+            "https://deac-ams.dl.sourceforge.net/project/boost/boost/${BOOST_VERSION//_/.}/boost_${BOOST_VERSION}.tar.gz"; do
+            # shellcheck disable=SC2154 # log is exported by globals.sh
+            echo "Downloading ${boost_url}" >> "$log"
+            if ! wget --timeout=30 --tries=3 --max-redirect=5 -O "$boost_tmp/boost.tar.gz" "$boost_url" >> "$log" 2>&1; then
+                echo_info "Could not download boost from $(cut -d/ -f3 <<< "$boost_url")"
+            elif ! sha256sum -c --status <<< "${boost_sha256}  $boost_tmp/boost.tar.gz"; then
+                echo_info "The boost of $(cut -d/ -f3 <<< "$boost_url") does not match its sha256"
             else
-                echo_info "Skipping mirror ${boost_mirror}. Not a gzip file or offline" >> "${log}" 2>&1
-                ((boost_failed_downloads++))
+                boost_ok=1
+                break
             fi
         done
-
-        if [ "${boost_failed_downloads}" -eq "${#boost_mirror_urls[@]}" ]; then
+        if [[ -z $boost_ok ]]; then
             echo_error "No download mirror gave boost with its sha256, see ${log}"
             exit 1
         fi

@@ -167,6 +167,8 @@ if [[ ! -f /root/.acme.sh/acme.sh ]]; then
         exit 1
     }
     echo_progress_done
+else
+    le_acme_update
 fi
 
 mkdir -p "/etc/nginx/ssl/${hostname}"

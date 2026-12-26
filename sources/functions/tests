@@ -146,19 +146,23 @@ check_nginx_auth() {
     return 1
 }
 
-# check_login_limit <name> <path>...: fails unless nginx slows down the login tries of an app at each https://127.0.0.1/<path>,
+# check_login_limit [-d <data>] <name> <path>...: fails unless nginx slows down the login tries of an app at each https://127.0.0.1/<path>,
 # the ways the app takes to write its login URL (zone swizzin_login: 429 after a burst of 10). GETs without a login: the
-# app counts no refused one. From 127.0.0.2: the visitors of a tunnel on this server share the limit of 127.0.0.1.
+# app counts no refused one; with -d, POSTs of that data. From 127.0.0.2: the visitors of a tunnel on this server share the limit of 127.0.0.1.
 # Passes without nginx
 check_login_limit() {
-    local path i ret=0
+    local path i ret=0 post=()
+    if [[ $1 == -d ]]; then
+        post=(-d "$2")
+        shift 2
+    fi
     [[ -f /install/.nginx.lock ]] || return 0
     for path in "${@:2}"; do
         echo_log_only "Checking that nginx limits the login tries on $path"
         for ((i = 0; i < 15; i++)); do
-            [[ $(curl -sk --interface 127.0.0.2 --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "https://127.0.0.1/$path") == 429 ]] && continue 2
+            [[ $(curl -sk "${post[@]}" --interface 127.0.0.2 --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "https://127.0.0.1/$path") == 429 ]] && continue 2
         done
-        echo_warn "nginx does not limit the login tries of $1 on https://127.0.0.1/$path: run box upgrade nginx"
+        echo_warn "nginx does not limit the password tries of $1 on https://127.0.0.1/$path: run box upgrade nginx"
         ret=1
     done
     return "$ret"
