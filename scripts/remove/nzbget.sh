@@ -11,7 +11,7 @@ purge=
 ask_purge nzbget "Delete NZBGet's settings, queue and history in ${dir}?" && purge=1
 
 remove_unit "nzbget@$user"
-rm_as_user "$user" "$dir.new" "$dir.old"
+rm_as_user "$user" "/home/$user/.nzbget.swizzin-new" "/home/$user/.nzbget.swizzin-old"
 if [[ -z $purge ]]; then
     echo_info "NZBGet stays in ${dir}, its settings and downloads included: a new install uses them again"
 # NZBGet keeps its downloads in ~/nzbget/downloads: removing the program must not take them with it.

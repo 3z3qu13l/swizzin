@@ -9,15 +9,15 @@ master=$(_get_master_username)
 latest=$(github_latest_or_exit NZBGet nzbgetcom/nzbget) || exit 1
 latest=${latest#v}
 current=$(nzbget_version "$master" "/home/$master/nzbget")
-# nzbget.old: left by an upgrade that was cut, installed again
-if [[ -n $current && ! -d /home/$master/nzbget.old ]] && dpkg --compare-versions "$current" ge "$latest"; then
+# .nzbget.swizzin-old: left by an upgrade that was cut, installed again
+if [[ -n $current && ! -d /home/$master/.nzbget.swizzin-old ]] && dpkg --compare-versions "$current" ge "$latest"; then
     echo_info "NZBGet ${current} is the latest version"
     exit 0
 fi
 
-rm_as_user "$master" "/home/$master/nzbget.new"
-if ! nzbget_unpack "$master" "/home/$master/nzbget.new" || [[ -z $(nzbget_version "$master" "/home/$master/nzbget.new") ]]; then
-    rm_as_user "$master" "/home/$master/nzbget.new"
+rm_as_user "$master" "/home/$master/.nzbget.swizzin-new"
+if ! nzbget_unpack "$master" "/home/$master/.nzbget.swizzin-new" || [[ -z $(nzbget_version "$master" "/home/$master/.nzbget.swizzin-new") ]]; then
+    rm_as_user "$master" "/home/$master/.nzbget.swizzin-new"
     echo_error "The NZBGet installer failed (see $log), the current version stays"
     exit 1
 fi

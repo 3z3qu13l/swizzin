@@ -93,38 +93,38 @@ function nzbget_version() {
     _as_user "$1" "$2/nzbget" --version 2>> "$log" | cut -d: -f2 | tr -d ' '
 }
 
-# _nzbget_save <user>: as the user, copies to ~/nzbget.old what the release of ~/nzbget.new replaces in ~/nzbget, with
+# _nzbget_save <user>: as the user, copies to ~/.nzbget.swizzin-old what the release of ~/.nzbget.swizzin-new replaces in ~/nzbget, with
 # nzbget.conf and the queue, which the new release may write in a format of its own
 function _nzbget_save() {
     # shellcheck disable=SC2016 # expanded by the user's sh
     _as_user "$1" sh -c '
-        cd "/home/$1" && rm -rf nzbget.old && mkdir -m 700 nzbget.old || exit 1
-        for f in nzbget.new/* nzbget/downloads/queue; do
+        cd "/home/$1" && rm -rf .nzbget.swizzin-old && mkdir -m 700 .nzbget.swizzin-old || exit 1
+        for f in .nzbget.swizzin-new/* nzbget/downloads/queue; do
             f=${f#*/}
-            [ ! -e "nzbget/$f" ] || (cd nzbget && cp -a --parents "$f" ../nzbget.old/) || exit 1
+            [ ! -e "nzbget/$f" ] || (cd nzbget && cp -a --parents "$f" ../.nzbget.swizzin-old/) || exit 1
         done' sh "$1" >> "$log" 2>&1
 }
 
-# _nzbget_put <user>: as the user, copies the release of ~/nzbget.new over ~/nzbget, whose config and added scripts stay
+# _nzbget_put <user>: as the user, copies the release of ~/.nzbget.swizzin-new over ~/nzbget, whose config and added scripts stay
 function _nzbget_put() {
     # shellcheck disable=SC2016 # expanded by the user's sh
-    _as_user "$1" sh -c 'cd "/home/$1" && rm -f nzbget.new/nzbget.conf && cp -a --remove-destination nzbget.new/. nzbget/' \
+    _as_user "$1" sh -c 'cd "/home/$1" && rm -f .nzbget.swizzin-new/nzbget.conf && cp -a --remove-destination .nzbget.swizzin-new/. nzbget/' \
         sh "$1" >> "$log" 2>&1
 }
 
-# _nzbget_put_back <user>: as the user, puts back what _nzbget_save copied to ~/nzbget.old. By renames: a full disk or
+# _nzbget_put_back <user>: as the user, puts back what _nzbget_save copied to ~/.nzbget.swizzin-old. By renames: a full disk or
 # quota may be why
 function _nzbget_put_back() {
     # shellcheck disable=SC2016 # expanded by the user's sh
     _as_user "$1" sh -c '
-        cd "/home/$1/nzbget.old" || exit 1
+        cd "/home/$1/.nzbget.swizzin-old" || exit 1
         for f in *; do
             [ "$f" != downloads ] || f=downloads/queue
             rm -rf "../nzbget/$f" && mv "$f" "../nzbget/$f" || exit 1
         done' sh "$1" >> "$log" 2>&1
 }
 
-# nzbget_swap <user> <version>: puts the release unpacked in the user's ~/nzbget.new in ~/nzbget, NZBGet, if it runs,
+# nzbget_swap <user> <version>: puts the release unpacked in the user's ~/.nzbget.swizzin-new in ~/nzbget, NZBGet, if it runs,
 # stopped for the swap only. Not release_swap: root never moves folders of a home. When the new release does not answer,
 # the last one is put back with its config and queue. Exits on failure
 function nzbget_swap() {
@@ -133,7 +133,7 @@ function nzbget_swap() {
     trap '' INT HUP TERM
     systemctl -q is-active "$unit" && active=1 && systemctl stop "$unit"
     if ! _nzbget_save "$user"; then
-        rm_as_user "$user" "/home/$user/nzbget.old" "/home/$user/nzbget.new"
+        rm_as_user "$user" "/home/$user/.nzbget.swizzin-old" "/home/$user/.nzbget.swizzin-new"
         [[ -z $active ]] || systemctl start "$unit"
         echo_error "Could not copy the current NZBGet aside (full disk or quota? see $log), nothing changed"
         exit 1
@@ -148,14 +148,14 @@ function nzbget_swap() {
     if [[ -n $why ]]; then
         systemctl stop "$unit"
         if ! _nzbget_put_back "$user"; then
-            echo_error "NZBGet ${version} ${why}, and the previous version could not be put back: as ${user}, move what is left in /home/${user}/nzbget.old over /home/${user}/nzbget, then systemctl start ${unit}"
+            echo_error "NZBGet ${version} ${why}, and the previous version could not be put back: as ${user}, move what is left in /home/${user}/.nzbget.swizzin-old over /home/${user}/nzbget, then systemctl start ${unit}"
             exit 1
         fi
         # a crash loop of the new release hits the unit's start limit, which would refuse this start
         systemctl reset-failed "$unit" 2> /dev/null
         [[ -z $active ]] || systemctl start "$unit"
     fi
-    rm_as_user "$user" "/home/$user/nzbget.old" "/home/$user/nzbget.new"
+    rm_as_user "$user" "/home/$user/.nzbget.swizzin-old" "/home/$user/.nzbget.swizzin-new"
     trap - INT HUP TERM
     [[ -n $why ]] || return 0
     echo_error "NZBGet ${version} ${why}: the previous version is back, with its config and queue"
