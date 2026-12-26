@@ -37,18 +37,6 @@ else
 fi
 echo_progress_done
 
-if ! added=$(swizdb get wireguard/packages 2> /dev/null); then
-    echo_info "WireGuard's packages stay: this install did not record which ones swizzin added. If nothing else uses them: apt purge wireguard wireguard-tools qrencode"
-elif [[ -n $added ]]; then
-    # shellcheck disable=SC2086 # one package per word
-    others=$(apt_dependants $added)
-    if [[ -n $others ]]; then
-        echo_warn "WireGuard's packages ($added) stay, removing them would also remove: ${others//$'\n'/ }"
-    else
-        # shellcheck disable=SC2086
-        apt_remove --purge $added
-    fi
-fi
-swizdb clear wireguard/packages > /dev/null 2>&1
+apt_remove_added wireguard/packages "WireGuard's packages stay: this install did not record which ones swizzin added. If nothing else uses them: apt purge wireguard wireguard-tools qrencode"
 
 rm /install/.wireguard.lock

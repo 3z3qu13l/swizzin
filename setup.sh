@@ -402,7 +402,9 @@ function _post() {
 
     user=$(_get_master_username)
 
-    ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
+    #shellcheck source=sources/functions/utils
+    . /etc/swizzin/sources/functions/utils
+    ip=$(server_ip)
     # shellcheck disable=SC2016 # matches the literal line $PATH:...
     if ! grep -q -ow '^export PATH=$PATH:/usr/local/bin/swizzin$' ~/.bashrc; then
         echo "export PATH=\$PATH:/usr/local/bin/swizzin" >> /root/.bashrc
