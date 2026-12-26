@@ -74,7 +74,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
    - Root using a fixed name in `/tmp` (a local user can create it first): downloads, build trees, packages. They belong in `mktemp`, registered with `tmp_cleanup_add` so failed runs clean up too.
    - Secrets as command arguments (visible in `/proc` to other accounts), world-readable secret files, passwords in logs.
    - Services exposed on `0.0.0.0` instead of `127.0.0.1` behind nginx; access without authentication during an install window; nginx locations that skip the password for more paths than intended.
-   - A release file (binary, archive, package) downloaded and installed unchecked. When its release publishes a sums file (goreleaser `checksums.txt`, `<asset>.sha256`), the download goes through `release_sum_ok` (`sources/functions/releases`, #318); a pinned version carries its sha256 in the code (Listenarr, swizdash). Source tarballs (`archive/refs/tags`) have none. List the other downloads of the diff's apps in the app table, with whether their upstream publishes sums.
+   - A release file (binary, archive, package) downloaded and installed unchecked. When its release publishes a sums file (goreleaser `checksums.txt`, `<asset>.sha256`), the download goes through `release_fetch` (`sources/functions/releases`), which checks it; a pinned version carries its sha256 in the code (Listenarr, swizdash). Source tarballs (`archive/refs/tags`) have none. List the other downloads of the diff's apps in the app table, with whether their upstream publishes sums.
 2. **Data loss / broken server**
    - `rm -rf` before the replacement is ready, unchecked `mv`, staging in `/tmp` (tmpfs on Debian 13).
    - Ignored return codes: `a && b || c`, `{ a; b; } || err` (only `b` counts: `box update` reported a failed `git fetch` as an update, #320), `| tee`, `local x=$(cmd)`, no `pipefail`, `sed -i` whose anchor is not found.
@@ -87,7 +87,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
    - A server already in service (older version, settings changed by hand, several users) goes through `update`/`upgrade`, not only through a fresh install. Settings the admin changed by hand must survive.
 4. **Compatibility**
    - Each supported codename and architecture, packages missing or renamed depending on the distribution, apt keys refused (SHA1 on Debian 13), Rust coreutils on recent Ubuntu.
-   - Tools assumed present on a fresh server (`jq`, `lsof`, `gpg`, `curl`, `iostat`).
+   - Tools assumed present on a fresh server (`jq`, `gpg`, `curl`, `iostat`).
 5. **Bugs and consistency**: logic, edge cases, departures from the conventions of neighbouring scripts and existing shared functions.
    - Two checks of the same input must accept the same values: a user name `box adduser` accepts and `box deluser` refuses cannot be deleted (#320). Find the other checks of that input and compare them.
    - Shell parsing a structured format (`grep -oP '<Tag>…'`, `grep "key":`, `cut -d '"'`) or computing a hash: it breaks silently on a comment, an entity, a reordered key or an empty answer. Point to the Python or `jq` helper that replaces it. For a module of `sources/python`: standard library only, Python 3.11 syntax (app venvs, made from the system Python, run it), a test in `tests/python` for each command, and run through `swizpy` / `swizpy_code`, never with the path of the file under another account (it cannot read `/etc/swizzin`).

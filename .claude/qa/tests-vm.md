@@ -35,7 +35,7 @@ What "fresh install that succeeds" tests do not see. Drawn from the checklists o
 - [ ] **Full disk** during a config rewrite: the config must not end up empty. [config_rewrite]
 - [ ] **`acl` package missing or disk without ACLs**: the user must not lose access (no nginx 500 error). [sudoers_acl, shared_profile_perm_walks]
 - [ ] **No terminal**: `ssh server 'box …'`, cron job, unattended install (`setup.sh --env`, see `unattended.example.env`): the error message must stay readable. [password_plumbing]
-- [ ] **`lsof` missing** on a fresh server + `apt` running (apt-daily): waiting for the lock still works. [apt_lock_wait]
+- [ ] **Fresh server + `apt` running** (apt-daily): `box install` waits for the lock, then goes on; still held after 10 minutes, it stops and names who holds it. [apt_lock_wait]
 - [ ] **The script fails**: `echo $?` after `box install|update` must be non-zero. [apt_lock_wait, first_run_wizard]
 
 ## 4. Booby-trapped data
