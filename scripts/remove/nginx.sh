@@ -93,6 +93,9 @@ rmdir --ignore-fail-on-non-empty /srv/fancyindex 2> /dev/null
 
 # Organizr needs nginx and goes with it; its files (config and database included) stay out of /srv, which a later
 # box install nginx serves to anyone without a password
+#shellcheck source=sources/functions/organizr
+. /etc/swizzin/sources/functions/organizr
+organizr_f2b_remove
 if [[ -d /srv/organizr || -d /srv/organizr_db ]]; then
     install -d -m 700 /root/organizr-saved
     for d in /srv/organizr /srv/organizr_db; do
