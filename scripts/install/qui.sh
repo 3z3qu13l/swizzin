@@ -26,12 +26,6 @@ sessionSecret = "$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
 CFG
 }
 
-_peruser_account() {
-    local command=change-password
-    [[ $1 == create ]] && command=create-user
-    _as_user "$2" /usr/bin/qui "$command" --config-dir "/home/$2/.config/qui/" --username "$2"
-}
-
 # checked before anything is written: qui would start with no account
 _peruser_password_ok() {
     qui_password_ok "$2" && return 0

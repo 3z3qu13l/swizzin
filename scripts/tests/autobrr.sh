@@ -2,31 +2,7 @@
 
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
+#shellcheck source=sources/functions/peruser
+. /etc/swizzin/sources/functions/peruser
 
-readarray -t users < <(_get_user_list)
-for user in "${users[@]}"; do
-    confpath="/home/${user}/.config/autobrr/config.toml"
-    set_up_for autobrr "$user" "$confpath" || continue
-
-    check_service "autobrr@$user" || {
-        BAD=true
-        continue
-    }
-
-    port=$(_user_conf_port "$user" "$confpath" port) || {
-        echo_warn "No valid autobrr port in $confpath"
-        BAD=true
-        continue
-    }
-    check_user_url "$user" "$port" "$confpath" baseUrl || BAD=true
-    check_local_guard "The autobrr of $user" "$port" || BAD=true
-    # one login per run: autobrr throttles refused ones. Its API answers at the root, not under baseUrl
-    check_own_login "The autobrr of $user" login_json "$(local_base_url "$port")api/auth/login" "$user" || BAD=true
-    # without a session it answers 403, which its throttle of refused logins does not count
-    check_login_asked "The autobrr of $user" "$(local_base_url "$port")api/auth/validate" 403 || BAD=true
-    db_accounts autobrr "$user" "/home/$user/.config/autobrr/autobrr.db" | check_accounts "The autobrr of $user" "$user" || BAD=true
-done
-
-check_nginx "autobrr" || BAD=true
-
-evaluate_bad "autobrr"
+peruser_test autobrr api/auth/validate

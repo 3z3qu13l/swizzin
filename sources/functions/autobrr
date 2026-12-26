@@ -1,14 +1,26 @@
 #!/bin/bash
-# autobrr: download its latest release for this architecture
+# autobrr: download its latest release for this architecture, the account of a user's instance
 
 function autobrr_download_latest() {
     # the archive contains both autobrr and autobrrctl to easily setup the user
     release_bins_latest autobrr autobrr/autobrr x86_64 '\.tar\.gz$' "autobrr_{version}_checksums.txt" autobrr autobrrctl
 }
 
+# autobrr_account create-user|change-password <user>: the account of the user's instance, its password on stdin
+function autobrr_account() {
+    _as_user "$2" /usr/bin/autobrrctl --config "/home/$2/.config/autobrr" "$1" "$2"
+}
+
 # autobrr_chpasswd <user> <password>: box chpasswd
 function autobrr_chpasswd() {
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    printf %s "$2" | _as_user "$1" /usr/bin/autobrrctl --config "/home/$1/.config/autobrr" change-password "$1" >> "$log" 2>&1 ||
+    printf '%s\n' "$2" | autobrr_account change-password "$1" >> "$log" 2>&1 ||
         echo_warn "Could not change the autobrr password (see $log)"
+}
+
+# autobrr_off_nginx: box remove nginx
+function autobrr_off_nginx() {
+    #shellcheck source=sources/functions/peruser
+    . /etc/swizzin/sources/functions/peruser
+    peruser_reopen autobrr autobrr /
 }

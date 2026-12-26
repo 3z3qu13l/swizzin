@@ -1,12 +1,13 @@
 #!/bin/bash
-# The install of autobrr, qui, Netronome and shinkro: <app>@<user>, its settings in ~/.config/<app>/config.toml, on a
-# free port, behind nginx when it is there. Their upgrade and removal are in sources/functions/utils. The install script
-# of the app sets, before it calls peruser_install or peruser_adduser:
+# The install, nginx setup and box test of autobrr, qui, Netronome and shinkro: <app>@<user>, its settings in
+# ~/.config/<app>/config.toml, on a free port, behind nginx when it is there. Their upgrade and removal are in
+# sources/functions/utils. sources/functions/<app> holds
+#   <app>_account create-user|change-password <user>: makes the user's account, or changes its password, given on stdin
+# The install script of the app sets, before it calls peruser_install or peruser_adduser:
 #   peruser_ports=(<low> <high> <port key of config.toml> [<its section>]), peruser_exec=<ExecStart>,
 #   peruser_path=<path of its page without nginx>, peruser_unit_extra=<more [Service] lines>,
 #   peruser_writes=(<folder>...): the only folders the app writes in (unit_sandbox), left out for one that writes elsewhere
 #   _peruser_conf: prints a new config.toml from $user, $host and $port
-#   _peruser_account create|change <user>: makes the user's account, or changes its password, given on stdin
 #   _peruser_password_ok <user> <password>: optional, refuses with a message a password the app cannot take
 
 #shellcheck source=sources/functions/utils
@@ -35,9 +36,9 @@ function _peruser_setup() {
         echo_info "$app of $user uses its kept settings and database again"
         # kept_port sets port
         kept_port "$user" "${peruser_ports[2]}" "${peruser_ports[@]:0:2}" "${peruser_ports[3]}" || return 1
-        printf '%s\n' "$password" | _peruser_account change "$user" >> "$log" 2>&1 ||
+        printf '%s\n' "$password" | "${app}_account" change-password "$user" >> "$log" 2>&1 ||
             # an install that stopped before the account: whoever opened it first would be its admin
-            printf '%s\n' "$password" | _peruser_account create "$user" >> "$log" 2>&1 ||
+            printf '%s\n' "$password" | "${app}_account" create-user "$user" >> "$log" 2>&1 ||
             echo_warn "Could not give $app of $user its current password (see $log)"
         if ! _app_has_account "$app" "$user"; then
             systemctl disable -q --now "${app}@${user}" >> "$log" 2>&1
@@ -59,7 +60,7 @@ function _peruser_setup() {
             echo_warn "Could not write $dir/config.toml: $app is not set up for $user"
             return 1
         fi
-        if ! printf '%s\n' "$password" | _peruser_account create "$user" >> "$log" 2>&1; then
+        if ! printf '%s\n' "$password" | "${app}_account" create-user "$user" >> "$log" 2>&1; then
             echo_warn "$app could not make the account of $user (see $log): it is not started"
             return 1
         fi
@@ -102,4 +103,64 @@ function peruser_install() {
     peruser_answers "$app" "${started[@]}" || exit 1
     touch "/install/.${app}.lock"
     echo_success "$app installed"
+}
+
+# peruser_port <app> <user>: sets port to the one of the user's instance, or fails with a warning
+function peruser_port() {
+    local conf=/home/$2/.config/$1/config.toml
+    port=$(_user_conf_port "$2" "$conf" '[Pp]ort') && return 0
+    echo_warn "No valid $1 port in ${conf}: $1 of $2 is left out of nginx"
+    return 1
+}
+
+# peruser_local <app> <user> [<sed option>...]: once nginx is in front of the user's instance, has it listen on 127.0.0.1
+# only, its settings also edited with these sed options, and restarts it when that changed them
+function peruser_local() {
+    nginx_rewrite_restart "$1@$2" "$2" "/home/$2/.config/$1/config.toml" "Could not move $1 of $2 to 127.0.0.1, it may still answer on its own port" \
+        sed -E -e 's/([Hh]ost) = "0\.0\.0\.0"/\1 = "127.0.0.1"/g' "${@:3}"
+}
+
+# peruser_reopen <app> <Name> <path>: the <app>_off_nginx of these apps: each instance back on every address, its page at
+# this path: it has had its login since its install
+function peruser_reopen() {
+    local app=$1 name=$2 path=$3 user conf
+    peruser_open_filter "$app"
+    for user in $(_get_user_list); do
+        conf=/home/${user}/.config/${app}/config.toml
+        _as_user "$user" timeout 5 grep -qsxE '[Hh]ost = "127\.0\.0\.1"' "$conf" || continue
+        # shellcheck disable=SC2154 # peruser_open is set by peruser_open_filter
+        _reopen "$name of $user" "http://<your server>:$(_user_conf_port "$user" "$conf" '[Pp]ort')${path}" "${app}@${user}" "$user" "$conf" "${peruser_open[@]}"
+    done
+}
+
+# peruser_test <app> <path>: the box test of an app each user has an instance of: it answers with their login, keeps the
+# other accounts off its port and holds their account only. The path, of its API, answers 403 without a session, which its
+# throttle of refused logins does not count. Needs sources/functions/tests
+function peruser_test() {
+    local app=$1 path=$2 user conf port url
+    for user in $(_get_user_list); do
+        conf=/home/${user}/.config/${app}/config.toml
+        set_up_for "$app" "$user" "$conf" || continue
+        check_service "${app}@${user}" || {
+            BAD=true
+            continue
+        }
+        port=$(_user_conf_port "$user" "$conf" port) || {
+            echo_warn "No valid ${app} port in ${conf}"
+            BAD=true
+            continue
+        }
+        check_user_url "$user" "$port" "$conf" baseUrl || BAD=true
+        check_local_guard "The ${app} of $user" "$port" || BAD=true
+        url=$(user_local_url "$user" "$port" "$conf" baseUrl)
+        # autobrr's API answers at the root, not under baseUrl
+        [[ $app != autobrr ]] || url=$(local_base_url "$port")
+        # one login per run: these apps throttle the refused ones
+        check_own_login "The ${app} of $user" login_json "${url}api/auth/login" "$user" || BAD=true
+        check_login_asked "The ${app} of $user" "${url}${path}" 403 || BAD=true
+        db_accounts "$app" "$user" "/home/${user}/.config/${app}/${app}.db" | check_accounts "The ${app} of $user" "$user" || BAD=true
+    done
+    # shellcheck disable=SC2034 # read by evaluate_bad (sources/functions/tests)
+    check_nginx "$app" || BAD=true
+    evaluate_bad "$app"
 }

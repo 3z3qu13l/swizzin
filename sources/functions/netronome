@@ -1,13 +1,25 @@
 #!/bin/bash
-# Netronome: download its latest release for this architecture
+# Netronome: download its latest release for this architecture, the master's account
 
 function netronome_download_latest() {
     release_bins_latest netronome autobrr/netronome x86_64 '\.tar\.gz$' checksums.txt netronome
 }
 
+# netronome_account create-user|change-password <user>: the account of the user's instance, its password on stdin
+function netronome_account() {
+    _as_user "$2" /usr/bin/netronome --config "/home/$2/.config/netronome/config.toml" "$1" "$2"
+}
+
 # netronome_chpasswd <user> <password>: box chpasswd
 function netronome_chpasswd() {
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    printf %s "$2" | _as_user "$1" /usr/bin/netronome --config "/home/$1/.config/netronome/config.toml" change-password "$1" >> "$log" 2>&1 ||
+    printf '%s\n' "$2" | netronome_account change-password "$1" >> "$log" 2>&1 ||
         echo_warn "Could not change the netronome password (see $log)"
+}
+
+# netronome_off_nginx: box remove nginx
+function netronome_off_nginx() {
+    #shellcheck source=sources/functions/peruser
+    . /etc/swizzin/sources/functions/peruser
+    peruser_reopen netronome Netronome /netronome/
 }
