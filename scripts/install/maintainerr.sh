@@ -2,8 +2,8 @@
 # Maintainerr installer: rules that clean unwatched media out of Plex, Jellyfin and Emby through Sonarr and Radarr,
 # under /maintainerr/ behind nginx, built from its release
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/maintainerr
 . /etc/swizzin/sources/functions/maintainerr
 
@@ -12,13 +12,6 @@ if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "Maintainerr needs nginx: it has no login of its own, nginx's site password guards it. Install nginx first"
     exit 1
 fi
-case "$(_os_arch)" in
-    amd64 | arm64) ;;
-    *)
-        echo_error "$(_os_arch) is not supported by Maintainerr"
-        exit 1
-        ;;
-esac
 user=$(_get_master_username)
 datadir=$(_maintainerr_datadir)
 
@@ -68,10 +61,7 @@ SERV
 systemctl daemon-reload
 echo_progress_done
 
-echo_progress_start "Configuring nginx for Maintainerr"
-bash /etc/swizzin/scripts/nginx/maintainerr.sh || exit 1
-systemctl reload nginx
-echo_progress_done
+nginx_app_setup maintainerr Maintainerr
 
 # restart: a second run picks up the unit it just wrote
 systemctl enable -q maintainerr >> "$log" 2>&1
