@@ -13,11 +13,7 @@ for user in "${users[@]}"; do
         echo_warn "No valid autobrr port in /home/${user}/.config/autobrr/config.toml, autobrr skipped for ${user}"
         continue
     }
-    cat > "$(_user_nginx_conf "$user" autobrr)" << AUTOBRRUC
-upstream ${user}.autobrr {
-  server 127.0.0.1:${port};
-}
-AUTOBRRUC
+    nginx_user_upstream "$user" autobrr "$port"
 
     # change listening addr to 127.0.0.1, and the base URL box remove nginx set to the root back to /autobrr/
     nginx_rewrite_restart "autobrr@${user}" "$user" "/home/${user}/.config/autobrr/config.toml" "Could not move autobrr of ${user} to 127.0.0.1, it may still answer on its own port" \

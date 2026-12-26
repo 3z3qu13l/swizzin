@@ -13,11 +13,7 @@ for user in "${users[@]}"; do
         echo_warn "No valid qui port in /home/${user}/.config/qui/config.toml, qui skipped for ${user}"
         continue
     }
-    cat > "$(_user_nginx_conf "$user" qui)" << quiUC
-upstream ${user}.qui {
-  server 127.0.0.1:${port};
-}
-quiUC
+    nginx_user_upstream "$user" qui "$port"
 
     # change listening addr to 127.0.0.1
     nginx_rewrite_restart "qui@${user}" "$user" "/home/${user}/.config/qui/config.toml" "Could not move qui of ${user} to 127.0.0.1, it may still answer on its own port" \

@@ -3,8 +3,8 @@
 # the default site and snippets box install and box upgrade nginx write, whether a script changed the config of an app
 # behind it, that config or its unit rewritten with the app stopped, confs edited or written and checked by nginx -t, the
 # port an app's server block listens on, turning an app's site password off, whether an app still listens on every
-# address, whether nginx accepts its config, the head of an app's server block on its own HTTPS port, the fail2ban jail
-# that bans wrong site passwords, the request limit of the apps' own login pages, the HSTS line of a site with a Let's
+# address, whether nginx accepts its config, the upstream of a user's app, the head of an app's server block on its own HTTPS
+# port, the fail2ban jail that bans wrong site passwords, the request limit of the apps' own login pages, the HSTS line of a site with a Let's
 # Encrypt certificate, the redirect of a protected bare path to its trailing slash
 
 # for while_stopped. Not followed by shellcheck: most callers read it too, and twice slows the CI down by half
@@ -412,6 +412,31 @@ function _nginx_confs_put() {
         fi
     done
     return "$rc"
+}
+
+# nginx_user_upstream <user> <app> <port>: writes the nginx upstream of the user's instance of a per-user app, on the port
+# their settings give. They can write any there, and nginx connects to the ports kept from their account: one that nginx
+# hands to something else, that port gave to another app, or another account listens on, takes the upstream away instead,
+# with a warning
+function nginx_user_upstream() {
+    local user=$1 app=$2 port=$((10#$3)) conf listener uid f confs=() own=()
+    conf=$(_user_nginx_conf "$user" "$app")
+    uid=$(id -u "$user") || return 1
+    listener=$(port_listener_uid "$port")
+    for f in /etc/nginx/apps/*.conf /etc/nginx/conf.d/*.conf /etc/nginx/sites-enabled/*; do
+        [[ $f == /etc/nginx/conf.d/swizzin-"$user".*.conf ]] && continue
+        # a site of the admin's own may lead to the user's app too
+        if [[ $f == */sites-enabled/* && ! -f /install/.${f##*/}.lock ]]; then own+=("$f"); else confs+=("$f"); fi
+    done
+    [[ $listener == "$uid" ]] || confs+=("${own[@]}")
+    # shellcheck disable=SC2154 # dbdir is exported by sources/functions/swizdb
+    if ((port < 1024)) || [[ -n $listener && $listener != "$uid" ]] || grep -sqvxF "$app" "$dbdir/ports/$port" ||
+        grep -shoE '(127\.0\.0\.1|localhost|\[::1\]):[0-9]+' "${confs[@]}" /dev/null | grep -qE ":0*$port\$"; then
+        rm -f "$conf"
+        echo_warn "Port ${port}, in the ${app} settings of ${user}, is another program's or another account's: ${app} of ${user} has no web address until it has a port of its own, then run bash /etc/swizzin/scripts/nginx/${app}.sh"
+        return 1
+    fi
+    printf 'upstream %s.%s {\n  server 127.0.0.1:%s;\n}\n' "$user" "$app" "$port" > "$conf"
 }
 
 # nginx_app_conf <file> <app name>: writes stdin to <file>, an app's conf in /etc/nginx/apps or its own site in

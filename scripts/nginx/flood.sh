@@ -14,11 +14,7 @@ for user in "${users[@]}"; do
         echo_warn "Could not determine flood port for ${user}, skipped"
         continue
     fi
-    cat > "$(_user_nginx_conf "$user" flood)" << FLUPS
-upstream $user.flood {
-  server 127.0.0.1:${FLOOD_PORT};
-}
-FLUPS
+    nginx_user_upstream "$user" flood "$FLOOD_PORT"
 done
 
 # back on 127.0.0.1 (Flood's default) when it was installed without nginx
