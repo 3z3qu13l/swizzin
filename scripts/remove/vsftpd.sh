@@ -1,6 +1,8 @@
 #!/bin/bash
 #VSFTPd deyeeter by flying sausages for swizzin 2020
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
 

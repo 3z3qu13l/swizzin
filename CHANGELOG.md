@@ -35,6 +35,7 @@
 - `box remove rtorrent` keeps each user's `~/.rtorrent.rc` (folders, limits, scripts) as `~/.rtorrent.rc.bak`, or `.bak-<date>` when there is one already, and says so: it deleted it without a word. A new install still writes its own; copy back the lines you want.
 
 ### Fixed
+- `box remove vsftpd` deletes its fail2ban jail again: with its log file gone, fail2ban no longer started at the next reboot, and nothing banned password guessing. If you removed vsftpd since the last update: `rm -f /etc/fail2ban/jail.d/swizzin-vsftpd.conf && systemctl restart fail2ban`.
 - `box adduser` can be run again after a failure or a lost connection, with no password to give: it sets up only what is missing (an app, the disk quota, the user's sudo rule). It answered that the user already exists, and only `box deluser`, which deletes their home, got out of it. It also exits with an error and names what is missing when an app or the quota could not be set up, where it announced a success. A user whose `box adduser` failed before this update still gets "User already exists": run `bash /usr/local/bin/swizzin/install/<app>.sh <user>` for each missing app, then `systemctl enable --now <app>@<user>`.
 - `box adduser` sets up autobrr and qui again: since the last update it stopped them each time, saying that they could not be set up for the master.
 - `setup.sh` exits with an error when an app could not be installed or when the `--post-command` failed: a script that ran it saw a success.

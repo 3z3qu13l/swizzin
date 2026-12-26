@@ -77,6 +77,7 @@ Run `pre-commit run --all-files` before every `git push`, not only before openin
 - `bash -n` and `shfmt` alone do not replace it: they miss what shellcheck reports.
 - It fails on every shellcheck finding, info and style notes included, and on the optional checks `.shellcheckrc` turns on (#342). Quote every expansion that holds one value, and put a list (packages, options) in an array rather than a string split on spaces. Fix the code; a `# shellcheck disable=SCxxxx` goes on the line, with the reason, only for a false positive or a pattern meant as it is (#342). For `$log` and the other variables box exports, put `# shellcheck disable=SC2154 # log is exported by globals.sh` on the first line that uses it.
 - The hook versions are pinned by commit (`# frozen:` comments) and nothing updates them on its own: `pre-commit autoupdate --freeze` moves them, then update `pre-commit==` in `.github/workflows/lint.yml` to the same release of pre-commit. The workflows run on a fixed runner image (`runs-on: ubuntu-26.04`, not `ubuntu-latest`), so a new Ubuntu never changes the CI's tools under you: move it by hand, in every workflow, when GitHub retires it.
+- `tests/python/test_sourced.py` fails when a script calls a helper of `sources/functions` without reading its file: bash only says so on the server, and goes on.
 - On Windows, `pip install pre-commit` and run it as `python -m pre_commit ...`; the hooks install their own shellcheck and shfmt.
 
 ### Shellcheck

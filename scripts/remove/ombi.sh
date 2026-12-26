@@ -1,5 +1,8 @@
 #!/bin/bash
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 systemctl disable -q --now ombi
 if [[ -f /install/.nginx.lock ]]; then
     rm -f /etc/nginx/apps/ombi.conf
