@@ -21,6 +21,8 @@ elif [[ -f /install/.nginx.lock ]]; then
         echo_warn "Querying https://127.0.0.1:$(nginx_conf_port "$dispatcharr_nginx_conf")/ failed"
         BAD=true
     }
+    # without their trailing slash: with it, Dispatcharr would count these as failed logins, and tell the admin
+    check_login_limit "Dispatcharr" ":$(nginx_conf_port "$dispatcharr_nginx_conf")/api/accounts/"{token,auth/login} || BAD=true
 else
     echo_warn "Dispatcharr is only reached through nginx, which is not installed: box install nginx"
     BAD=true

@@ -18,11 +18,18 @@ edit=(sed -e '/http_root = "\?\/\?tautulli\/\?"\?$/!s/http_root.*/http_root = "t
 # it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
 nginx_rewrite_stopped tautulli tautulli "$conf" "Could not set Tautulli's address and base URL" "${edit[@]}"
 
+nginx_login_zone
 nginx_app_conf /etc/nginx/apps/tautulli.conf "Tautulli" << RAD || exit 1
 location /tautulli {
   include /etc/nginx/snippets/proxy.conf;
   # Tautulli builds its addresses with it: never the one a visitor sends
   proxy_set_header  X-Forwarded-Host \$http_host;
   proxy_pass        http://127.0.0.1:8181/tautulli;
+
+  # its login, which itself counts each IPv6 address apart
+  location ~* ^/tautulli/(.*/)?auth/signin {
+    $(nginx_login_limit login)
+    proxy_pass http://127.0.0.1:8181;
+  }
 }
 RAD

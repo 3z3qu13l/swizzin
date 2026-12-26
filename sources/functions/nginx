@@ -80,29 +80,53 @@ JAIL
 }
 
 # nginx_login_zone: writes what limits the password tries of the apps that check them themselves, read in the http block
-# through conf.d. The limit_req zones, 10 requests a minute per address: swizzin_login for a location that only takes
-# logins, swizzin_post counts the POSTs only (ruTorrent's share links, whose location also serves files), swizzin_basic
-# the requests with a password in their Authorization header (Gotify, jfa-go, Uptime Kuma: their clients send it once,
-# then a token). And the log of the refused passwords ($nginx_refused_log, read by nginx_f2b_jail_write) of the apps whose
+# through conf.d. The limit_req zones, 10 requests a minute per visitor (an IPv4 address, an IPv6 /64), which
+# nginx_login_limit puts on a location: swizzin_login for one that only takes logins, swizzin_post counts the POSTs only
+# (ruTorrent's share links, whose location also serves files), swizzin_basic the requests with a password in their
+# Authorization header (Gotify, jfa-go, Uptime Kuma: their clients send it once, then a token). Each has a _48 zone, 60 a
+# minute per IPv6 /48. And the log of the refused passwords ($nginx_refused_log, read by nginx_f2b_jail_write) of the apps whose
 # clients send it every time, which a limit would slow down: Komga, calibre-web's OPDS, FileBrowser Quantum's shares.
 # Part of nginx's base config; those apps' nginx scripts also call it, for a server whose nginx was set up before it.
 # Kept when unchanged
 function nginx_login_zone() {
     # shellcheck disable=SC2016 # nginx variables, written as they are
-    local zone='limit_req_zone $binary_remote_addr zone=swizzin_login:1m rate=10r/m;
-# an empty key is not counted
+    local zone='# one IPv6 connection has a /64 at least, and could take another of its addresses at each try: it counts as one
+# visitor. Whoever has many /64 shares the wider limit of their /48. An empty key is not counted: IPv4 has no /48.
+# An IPv4 address written in IPv6 (::ffff:..., a listen of the admin with ipv6only=off) stays one address
+map $binary_remote_addr $swizzin_visitor {
+    default $binary_remote_addr;
+    "~^(?s)(?!\x00{10}\xFF\xFF)(?<swizzin_n64>.{8}).{8}$" $swizzin_n64;
+}
+map $binary_remote_addr $swizzin_visitor_48 {
+    default "";
+    "~^(?s)(?!\x00{10}\xFF\xFF)(?<swizzin_n48>.{6}).{10}$" $swizzin_n48;
+}
+# 2m: nginx refuses to reload a zone whose key changed (it was the address) and whose size did not
+limit_req_zone $swizzin_visitor zone=swizzin_login:2m rate=10r/m;
+limit_req_zone $swizzin_visitor_48 zone=swizzin_login_48:1m rate=60r/m;
 map $request_method $swizzin_post_addr {
     default "";
-    POST $binary_remote_addr;
+    POST $swizzin_visitor;
+}
+map $request_method $swizzin_post_48 {
+    default "";
+    POST $swizzin_visitor_48;
 }
 limit_req_zone $swizzin_post_addr zone=swizzin_post:1m rate=10r/m;
+limit_req_zone $swizzin_post_48 zone=swizzin_post_48:1m rate=60r/m;
 # a token is no password. Anything else counts: the apps also take Basic after a tab, or stuck to what follows
 map $http_authorization $swizzin_basic_addr {
-    default $binary_remote_addr;
+    default $swizzin_visitor;
+    "" "";
+    "~*^bearer " "";
+}
+map $http_authorization $swizzin_basic_48 {
+    default $swizzin_visitor_48;
     "" "";
     "~*^bearer " "";
 }
 limit_req_zone $swizzin_basic_addr zone=swizzin_basic:1m rate=10r/m;
+limit_req_zone $swizzin_basic_48 zone=swizzin_basic_48:1m rate=60r/m;
 map "$status:$http_authorization:$uri" $swizzin_refused {
     default 0;
     "~*^401:.+:/(komga/|calibreweb)" 1;
@@ -117,6 +141,11 @@ access_log '"$nginx_refused_log"' swizzin_refused if=$swizzin_refused_share;'
     [[ $(cat "$nginx_login_zone_conf" 2> /dev/null) == "$zone" ]] && return 0
     mkdir -p "${nginx_login_zone_conf%/*}"
     printf '%s\n' "$zone" > "$nginx_login_zone_conf"
+}
+
+# nginx_login_limit <login|post|basic>: prints the line that puts these limits on a location (429 beyond a burst)
+function nginx_login_limit() {
+    echo "limit_req zone=swizzin_$1 burst=10 nodelay; limit_req zone=swizzin_${1}_48 burst=60 nodelay; limit_req_status 429;"
 }
 
 # nginx_f2b_jail_remove: deletes these jails, whose logs go with nginx (f2b_jail_remove, of sources/functions/utils)

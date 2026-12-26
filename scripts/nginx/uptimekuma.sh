@@ -42,8 +42,7 @@ ${head}
 
     # it takes the password too, without the limit of the login page
     location ~* ^/metrics {
-      limit_req zone=swizzin_basic burst=10 nodelay;
-      limit_req_status 429;
+      $(nginx_login_limit basic)
       proxy_pass http://127.0.0.1:${port};
     }
   }

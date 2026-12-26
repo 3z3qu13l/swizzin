@@ -731,9 +731,8 @@ location ^~ /fancyindex/share.php {
     fastcgi_param HTTP_AUTHORIZATION "";
     fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
     # the tries on a share's password, sent by POST; the downloads are not slowed down
-    limit_req zone=swizzin_post burst=10 nodelay;
-    limit_req_status 429;
 EOF
+    nginx_login_limit post
     printf '    fastcgi_pass unix:/run/php-fpm-%s.sock;\n}\n' "$name"
 }
 

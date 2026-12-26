@@ -20,6 +20,7 @@ if [[ -z $port || -z $ws_port ]] || ! head=$(nginx_ssl_server_head "$listen_port
     exit 1
 fi
 
+nginx_login_zone
 # No basic auth: the web interface sends its own Authorization header (a JWT), which basic auth would refuse, and
 # players cannot answer it. Dispatcharr checks its users itself: the interface and API need a login, Xtream Codes
 # clients a user's XC password, and the M3U and EPG links answer no address until allowed in its settings
@@ -46,6 +47,12 @@ ${head}
     proxy_buffering off;
     proxy_read_timeout 1d;
     proxy_send_timeout 600s;
+  }
+
+  # its logins, which it limits itself, but for each IPv6 address apart
+  location ~ ^/api/accounts/(?:token|auth/login)/?$ {
+    $(nginx_login_limit login)
+    proxy_pass http://127.0.0.1:${port};
   }
 
   # Xtream Codes clients put the user's XC password in these addresses: kept out of nginx's access log

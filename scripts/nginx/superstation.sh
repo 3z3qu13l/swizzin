@@ -24,10 +24,16 @@ if grep -q '^Environment=HOST=0.0.0.0$' "$superstation_unit"; then
         sed -e 's/^Environment=HOST=.*/Environment=HOST=127.0.0.1/' -e 's/^Environment=TRUST_PROXY=.*/Environment=TRUST_PROXY=1/'
 fi
 
+nginx_login_zone
 # no basic auth: Superstation has its own site password, and TVs and players fetch its signed stream links
 nginx_app_conf "$superstation_nginx_conf" "Superstation" << NGINX || exit 1
 server {
 ${head}
+
+  # Superstation reads what follows // as a host, and a backslash as /: its login, written so, would not match the location below
+  if (\$request_uri ~ "^//|^[^?]*\x5C") {
+    return 400;
+  }
 
   location / {
     proxy_pass http://127.0.0.1:${port};
@@ -43,6 +49,12 @@ ${head}
     proxy_buffering off;
     proxy_read_timeout 1d;
     client_max_body_size 0;
+
+    # its login, which it limits itself, but for each IPv6 address apart
+    location ~* ^/api/login/?\$ {
+      $(nginx_login_limit login)
+      proxy_pass http://127.0.0.1:${port};
+    }
   }
 }
 NGINX

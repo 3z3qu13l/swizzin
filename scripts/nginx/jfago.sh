@@ -36,7 +36,6 @@ location ^~ /jfa-go {
     proxy_set_header X-Forwarded-Host \$http_host;
     proxy_buffering off;
     # its logins, the admin's and the users' own page, which nothing else slows down
-    limit_req zone=swizzin_basic burst=10 nodelay;
-    limit_req_status 429;
+    $(nginx_login_limit basic)
 }
 NGINXCONF
