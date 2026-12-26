@@ -25,16 +25,14 @@ def off_nginx() -> dict[str, list[str]]:
 
 
 def array(name: str) -> set[str]:
-    """The apps in a bash array of scripts/remove/nginx.sh: its keys, or its words. Empty without it."""
-    match = re.search(rf"^(?:declare -A )?{name}=\((.*?)\)$", REMOVE, re.MULTILINE | re.DOTALL)
-    if not match:
-        return set()
-    return set(re.findall(r"\[(\w+)\]=", match[1])) or set(match[1].split())
+    """The keys of an associative array of scripts/remove/nginx.sh. Empty without it."""
+    match = re.search(rf"^declare -A {name}=\((.*?)\)$", REMOVE, re.MULTILINE | re.DOTALL)
+    return set(re.findall(r"\[(\w+)\]=", match[1])) if match else set()
 
 
 class OffNginx(unittest.TestCase):
     def test_each_app_once(self) -> None:
-        cases = [set(off_nginx()) | array("not_moved"), array("nginx_only"), GONE]
+        cases = [set(off_nginx()), array("nginx_only"), GONE]
         self.assertTrue(array("nginx_only"))
         for app in sorted(behind_nginx().union(*cases)):
             with self.subTest(app):

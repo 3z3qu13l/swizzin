@@ -12,7 +12,7 @@ from collections import defaultdict
 from pathlib import Path
 
 BLOCK = 8
-LIMIT = 0
+LIMIT = 22
 SKIPPED = re.compile(r"#|\. /etc/swizzin/|$")
 
 Line = tuple[int, str]

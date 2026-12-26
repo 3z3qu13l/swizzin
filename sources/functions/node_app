@@ -28,7 +28,7 @@ function node_app_fetch() {
 function node_app_build() {
     local user=$1 dir=$2 cmd=$3
     shift 3
-    chown -R "$user:" "$dir"
+    chown -R "$user:$user" "$dir"
     (cd "$dir" && runuser -u "$user" -- env HOME="$dir" npm_config_cache="$dir/.npm-cache" "$@" sh -c "$cmd") >> "$log" 2>&1
 }
 

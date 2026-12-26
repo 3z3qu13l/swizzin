@@ -28,7 +28,7 @@ function install_fpm() {
     user=$(_get_master_username)
     rm -rf "$new"
     mkdir -p "$new"
-    chown "$user:" "$new"
+    chown "$user:$user" "$new"
     # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! (cd "$new" && runuser -u "$user" -- env HOME="$new" GEM_HOME="$new" GEM_PATH="$new" \
         gem install --install-dir "$new" --bindir "$new/bin" --no-document --ignore-dependencies "${fpm_gems[@]}") >> "$log" 2>&1 ||

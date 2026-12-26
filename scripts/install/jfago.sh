@@ -29,7 +29,7 @@ useradd -r jfago -s /usr/sbin/nologin > /dev/null 2>&1
 # Create systemd service
 echo_progress_start "Setting up systemd service"
 mkdir -p "$jfago_dir"
-chown jfago: /opt/jfago -R
+chown -R jfago:jfago /opt/jfago
 # its config.ini holds the Jellyfin admin login and its database the invites
 chmod 700 /opt/jfago
 

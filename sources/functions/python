@@ -13,11 +13,11 @@ function python3_venv() {
     echo_progress_start "Setting up the ${app} venv"
     # root-owned: a user owning it could swap the venv of another app, whose code root or that app runs
     mkdir -p /opt/.venv
-    chown root: /opt/.venv
+    chown root:root /opt/.venv
     chmod 755 /opt/.venv
     mkdir -p "/opt/.venv/${app}"
     # the folder only: the user writes what goes in it, and root never walks a tree they can change
-    chown "${user}:" "/opt/.venv/${app}"
+    chown "${user}:${user}" "/opt/.venv/${app}"
     # shellcheck disable=SC2154 # log is exported by globals.sh
     (cd / && runuser -u "${user}" -- python3 -m venv --clear "/opt/.venv/${app}") >> "${log}" 2>&1 || {
         echo_error "Could not create the ${app} venv, see ${log}"

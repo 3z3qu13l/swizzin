@@ -222,18 +222,21 @@ check_f2b_jails() {
     f2b_jails_run "$@"
 }
 
+# _port_of <port or app>: sets port to that number, or to the port get_port finds for the app. Fails with a warning
+_port_of() {
+    if [[ $1 =~ ^[0-9]+$ ]]; then
+        port=$1
+    elif ! port=$(get_port "$1"); then
+        echo_warn "Couldn't guess port of $1"
+        return 1
+    fi
+}
+
 # Attempts to verify that an application accessible at http://localhost:$1  is accessible.
 # If $1 is not a number sequence, the ports are guessed off of the application name supplied via $1
 check_port_curl() {
     echo_log_only "Checking if port $1 is reachable via curl"
-    if [ "$1" -eq "$1" ] 2> /dev/null; then
-        port=$1
-    else
-        port=$(get_port "$1") || {
-            echo_warn "Couldn't guess port of $1"
-            return 1
-        }
-    fi
+    _port_of "$1" || return 1
     extra_params="$2"
     local cfg=
     # the login piped in for -K - is read once, and given again to each try
@@ -249,14 +252,7 @@ check_port_curl() {
 # If $1 is not a number sequence, the ports are guessed off of the application name supplied via $1
 check_port() {
     echo_log_only "Checking if port $1 is open and listened to"
-    if [ "$1" -eq "$1" ] 2> /dev/null; then
-        port=$1
-    else
-        port=$(get_port "$1") || {
-            echo_warn "Couldn't guess port of $1"
-            return 1
-        }
-    fi
+    _port_of "$1" || return 1
 
     _retry_fresh _listens "$port" || {
         echo_warn "Port $port does not seem to be open"

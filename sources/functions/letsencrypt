@@ -231,6 +231,6 @@ function le_znc_hook() {
     fi
     # run as acme.sh runs it
     (cd / && sh -c "$copy") ||
-        echo_warn "The certificate could not be copied into /home/znc/.znc/znc.pem: if that file belongs to root (written by an older swizzin), run chown -h znc: /home/znc/.znc/znc.pem"
+        echo_warn "The certificate could not be copied into /home/znc/.znc/znc.pem: if that file belongs to root (written by an older swizzin), run chown -h znc:znc /home/znc/.znc/znc.pem"
     echo_progress_done
 }

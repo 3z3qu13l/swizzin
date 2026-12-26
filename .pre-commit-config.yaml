@@ -39,3 +39,15 @@ repos:
         entry: python .github/scripts/check_units.py
         files: ^(scripts/|sources/|setup\.sh$|\.github/scripts/check_units\.py$)
         pass_filenames: false
+      - id: check-apps
+        name: every app has the protections of the others
+        language: python
+        entry: python .github/scripts/check_apps.py
+        files: ^(scripts/|sources/|setup\.sh$|\.github/scripts/check_apps\.py$)
+        pass_filenames: false
+      - id: check-copies
+        name: no new copied block
+        language: python
+        entry: python .github/scripts/check_copies.py
+        files: ^(scripts/|sources/|setup\.sh$|\.github/scripts/check_copies\.py$)
+        pass_filenames: false

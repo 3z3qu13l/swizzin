@@ -40,15 +40,15 @@ _install() {
         exit 1
     }
     # the kept data is already the master's, who could have put links in it: root never walks it
-    find /opt/bazarr.new -mindepth 1 -execdir chown -h "${user}": {} +
+    find /opt/bazarr.new -mindepth 1 -execdir chown -h "${user}:${user}" {} +
     [[ -L /opt/bazarr ]] && rm -f /opt/bazarr
     mkdir -p /opt/bazarr
     # root's while its content changes: the master could put a link there, which mv would follow
-    chown root: /opt/bazarr
+    chown root:root /opt/bazarr
     chmod 755 /opt/bazarr
     find /opt/bazarr -mindepth 1 -maxdepth 1 ! \( -name data -type d \) -exec rm -rf {} +
     find /opt/bazarr.new -mindepth 1 -maxdepth 1 ! -name data -exec mv -t /opt/bazarr {} + || exit 1
-    chown "${user}": /opt/bazarr
+    chown "${user}:${user}" /opt/bazarr
     echo_progress_done "Zip extracted"
 
     echo_progress_start "Installing python dependencies"

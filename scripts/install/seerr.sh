@@ -25,32 +25,8 @@ if ! runuser -u "$user" -- mkdir -p -m 700 "$datadir"; then
     exit 1
 fi
 
-cat > "$seerr_unit" <<- SERV
-	[Unit]
-	Description=Seerr, media requests
-	After=network-online.target
-	Wants=network-online.target
-
-	[Service]
-	User=${user}
-	Group=${user}
-	WorkingDirectory=${seerr_dir}
-	Environment=NODE_ENV=production
-	Environment=NEXT_TELEMETRY_DISABLED=1
-	Environment=CONFIG_DIRECTORY=${datadir}
-	Environment=HOST=127.0.0.1
-	Environment=PORT=${port}
-	ExecStart=${seerr_node} dist/index.js
-	Restart=on-failure
-	RestartSec=5
-	TimeoutStopSec=20
-	$(unit_sandbox "${datadir}")
-	$(unit_hide_keys "$user")
-
-	[Install]
-	WantedBy=multi-user.target
-SERV
-systemctl daemon-reload
+node_app_unit seerr "Seerr, media requests" "$seerr_dir" "$datadir" dist/index.js \
+    NEXT_TELEMETRY_DISABLED=1 "CONFIG_DIRECTORY=${datadir}" HOST=127.0.0.1 "PORT=${port}"
 
 # only the master, nginx and root reach its port: its first visitor would become its admin
 local_guard_update seerr

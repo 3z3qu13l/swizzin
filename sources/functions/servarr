@@ -258,7 +258,7 @@ function servarr_install() {
         echo_error "Failed to extract"
         return 1
     fi
-    chown -R "${user}": "/opt/${app^}"
+    chown -R "${user}:${user}" "/opt/${app^}"
     echo_progress_done "Archive extracted"
 
     echo_progress_start "Installing Systemd service"

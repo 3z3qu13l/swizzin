@@ -124,7 +124,7 @@ function sickbeard_checkout() {
     # its owner's only before the app starts: its first config.ini would be readable until sickbeard_set_login
     chmod 700 "/opt/$app"
     # only root wrote the clone: the kept checkout above is already the user's, and root never walks it
-    chown -R "$user:" "/opt/$app"
+    chown -R "$user:$user" "/opt/$app"
 }
 
 # sickbeard_no_rival <app>: exits, naming it, when another of Medusa, SickChill and SickGear is installed: all three
