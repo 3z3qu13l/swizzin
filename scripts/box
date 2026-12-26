@@ -363,17 +363,17 @@ function _upgrade() {
         _upgrade_all
         return
     fi
-    local missing=()
+    local failed=()
     for app in "${packages[@]}"; do
         if [[ $app =~ ^[A-Za-z0-9_-]+$ && -f /usr/local/bin/swizzin/upgrade/"$app".sh ]]; then
-            bash /usr/local/bin/swizzin/upgrade/"$app".sh || exit 1
+            bash /usr/local/bin/swizzin/upgrade/"$app".sh || failed+=("$app")
         else
             echo_warn "Upgrade script for $app does not exist"
-            missing+=("$app")
+            failed+=("$app")
         fi
     done
-    if ((${#missing[@]})); then
-        echo_error "Not upgraded: ${missing[*]}"
+    if ((${#failed[@]})); then
+        echo_error "Not upgraded: ${failed[*]}"
         return 1
     fi
 }
