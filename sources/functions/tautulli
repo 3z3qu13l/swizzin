@@ -2,6 +2,10 @@
 # Tautulli helpers: its login, kept in its config.ini as Tautulli's own PBKDF2 hash
 
 tautulli_config=/opt/tautulli/config.ini
+# puts a config.ini from behind nginx back on every address, at the root. http_proxy off: without nginx, anyone would
+# choose the address its limit on tries counts
+# shellcheck disable=SC2034 # read by the scripts that source this file
+tautulli_open=(sed -e 's/^http_host = "\?127\.0\.0\.1"\?$/http_host = 0.0.0.0/' -e 's/^http_root = .*/http_root = ""/' -e 's/^http_proxy = .*/http_proxy = 0/')
 
 # _tautulli_set <key> <value>: sets that key, added to the [General] section when missing, as the tautulli user. The
 # value goes through the environment, off the command lines

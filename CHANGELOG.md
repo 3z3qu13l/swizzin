@@ -48,6 +48,7 @@
 - `box upgrade mylar` keeps the last copy of `config.ini` and `mylar.db` next to them (`.bak`). Delete the older `~/.config/mylar/swizzin-backup-*` folders: they hold the password.
 
 ### Fixed
+- `box install tautulli` without nginx, over settings kept from when it was there, opens it on its port: it stayed on `127.0.0.1`.
 - autobrr, qui, Netronome and shinkro, installed again without nginx over settings kept from when it was there, open on their own port: they stayed on `127.0.0.1`, where nobody could reach them, while the install gave their address.
 - calibre-web keeps the password of its mail server through `box remove` and `box install`: only its settings were kept, not the key that password is stored with, and calibre-web emptied it.
 - `box install calibre` no longer announces a library it could not create, when the sample books could not be downloaded for example. The library is made by the master: a folder on its way (`~/media/books`) belonged to root, and they could add nothing to it.

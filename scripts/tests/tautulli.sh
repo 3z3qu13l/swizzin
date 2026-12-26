@@ -12,5 +12,11 @@ check_port_curl 8181 || BAD=true
 root=$(sed -n 's/^http_root = //p' "$tautulli_config" 2> /dev/null | head -1)
 check_login_asked "Tautulli" "$(local_base_url 8181 "$root")home" 303 || BAD=true
 check_nginx --open "tautulli" || BAD=true
+# its limit on tries counts the address nginx sends (http_proxy), which another account could make up on its port
+check_login_guard "Tautulli" 8181 || BAD=true
+if [[ -f /install/.nginx.lock ]] && ! _as_user tautulli grep -qx 'http_proxy = 1' "$tautulli_config"; then
+    echo_warn "Tautulli takes every visitor for one: ten wrong passwords lock everyone out. Run box upgrade nginx"
+    BAD=true
+fi
 
 evaluate_bad "tautulli"

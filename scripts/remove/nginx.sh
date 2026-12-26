@@ -332,7 +332,7 @@ if [[ -f /install/.tautulli.lock ]]; then
     #shellcheck source=sources/functions/tautulli
     . /etc/swizzin/sources/functions/tautulli
     if [[ -n $(tautulli_username) ]]; then
-        _reopen Tautulli "http://<your server>:8181" tautulli tautulli "$tautulli_config" sed -e 's/^http_host = .*/http_host = 0.0.0.0/' -e 's/^http_root = .*/http_root = ""/'
+        _reopen Tautulli "http://<your server>:8181" tautulli tautulli "$tautulli_config" "${tautulli_open[@]}"
     else
         echo_warn "Tautulli has no login, so it stays on 127.0.0.1: set one in its Settings > Web Interface (port 8181 through an SSH tunnel), then run box install nginx and box remove nginx again"
     fi

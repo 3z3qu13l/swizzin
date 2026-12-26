@@ -61,12 +61,17 @@ echo_progress_start "Setting up Tautulli"
 # its config holds the Plex token and API key, its database the watch history
 chmod 700 /opt/tautulli
 # behind nginx from its first start: nginx/tautulli.sh only moves a Tautulli installed before nginx
-host=0.0.0.0
-[[ -f /install/.nginx.lock ]] && host=127.0.0.1
+host=0.0.0.0 proxy=0
+[[ -f /install/.nginx.lock ]] && host=127.0.0.1 proxy=1
 # the master's login from the first start: Tautulli has none, or a random one it only writes in its log
 #shellcheck source=sources/functions/tautulli
 . /etc/swizzin/sources/functions/tautulli
-[[ -f $tautulli_config ]] || printf '[General]\nhttp_host = %s\nhttp_port = 8181\nhttp_root = ""\n' "$host" | runuser -u tautulli -- tee "$tautulli_config" > /dev/null
+if [[ ! -f $tautulli_config ]]; then
+    printf '[General]\nhttp_host = %s\nhttp_port = 8181\nhttp_root = ""\nhttp_proxy = %s\n' "$host" "$proxy" | runuser -u tautulli -- tee "$tautulli_config" > /dev/null
+elif [[ $proxy == 0 ]]; then
+    # settings kept from when nginx was there
+    _rewrite_file tautulli "$tautulli_config" "${tautulli_open[@]}" || echo_warn "Could not write $tautulli_config: Tautulli may only answer on 127.0.0.1"
+fi
 if ! tautulli_set_password "$user" "$(_get_user_password "$user")"; then
     echo_error "Could not set Tautulli's login (see $log)"
     exit 1
