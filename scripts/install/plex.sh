@@ -50,8 +50,9 @@ if [[ ! -d /var/lib/plexmediaserver ]]; then
 fi
 perm=$(stat -c '%U' /var/lib/plexmediaserver/)
 if [[ ! $perm == plex ]]; then
-    # a library kept by box remove: links in it are never followed
-    find /var/lib/plexmediaserver -exec chown -h plex:plex {} +
+    # a library kept by box remove. Links in it are never followed, and -execdir names each file from its own folder: its
+    # owner can change the tree while root walks it
+    find /var/lib/plexmediaserver -execdir chown -h plex:plex {} +
 fi
 
 #shellcheck source=sources/functions/plex
