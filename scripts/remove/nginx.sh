@@ -92,7 +92,7 @@ else
 fi
 rtorrent_socket_acl_sync
 rm_if_exists "/install/.rutorrent.nosymfollow.failed"
-rm -f /install/.rutorrent.nginx-php.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign
+rm -f /install/.rutorrent.tag /install/.rutorrent.account.foreign
 [[ -f /install/.rutorrent.lock ]] && echo_warn "ruTorrent needs nginx and was removed with it: run box install rutorrent after box install nginx to get it back"
 if [[ -n $rutorrent_gone ]]; then rm_if_exists "/srv/rutorrent"; fi
 rm_if_exists "/install/.rutorrent.lock"

@@ -21,7 +21,7 @@ if ! rutorrent_keep_profiles; then
     echo_error "Could not move the users' ruTorrent settings to ${rutorrent_kept} (full disk? see $log), ruTorrent was not removed. RUTORRENT_PURGE=yes deletes them"
     exit 1
 fi
-rm -f /install/.rutorrent.nosymfollow.failed /install/.rutorrent.nginx-php.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign /install/.rutorrent.nginx-media.failed
+rm -f /install/.rutorrent.nosymfollow.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign
 rm -rf /etc/nginx/apps/rutorrent.conf "$rutorrent_referer_map"
 nginx_reload
 rutorrent_remove_account

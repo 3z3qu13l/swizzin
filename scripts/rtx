@@ -181,9 +181,11 @@ function _itplugs() {
             filemanager-media)
                 if [[ -e /srv/rutorrent/plugins/filemanager-media ]]; then
                     echo_warn "filemanager-media is already installed"
-                elif rutorrent_fm_media_install && rutorrent_nginx_media_needed && rutorrent_nginx_media; then
-                    systemctl reload nginx
+                elif ! rutorrent_fm_media_install; then
+                    rc=1
+                    continue
                 fi
+                rutorrent_nginx_media || rc=1
                 ;;
             pausewebui)
                 # its buttons pass ruTorrent a string, which ruTorrent 5 no longer runs
