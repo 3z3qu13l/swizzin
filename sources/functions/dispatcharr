@@ -176,7 +176,7 @@ for dep in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
 # database is dumped first, and the previous release and the dump come back if the new one does not answer. Exits on
 # failure
 function dispatcharr_download_latest() {
-    local user datadir version dir old backup='' active='' rebuild=''
+    local user datadir version dir old backup from tables='' active='' rebuild=''
     user=$(_get_master_username)
     datadir=$(_dispatcharr_datadir)
     _dispatcharr_node_ok || npm_install
@@ -216,10 +216,16 @@ function dispatcharr_download_latest() {
     systemctl -q is-active dispatcharr && active=1 && systemctl stop dispatcharr
     # a broken venv leaves it stopped: the rebuilt release is started and checked as for a running one
     [[ -n $rebuild ]] && systemctl -q is-enabled dispatcharr && active=1
-    if [[ -n $old ]]; then
+    # none installed: the database is new, or one box remove kept, with tables in it
+    from=${old##*/}
+    if [[ -z $old ]]; then
+        tables=$(runuser -u "$user" -- psql -h /var/run/postgresql -tAq -d "$dispatcharr_db" <<< "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'" 2>> "$log")
+        [[ $tables == 0 ]] || from=kept
+    fi
+    if [[ -n $from ]]; then
         # the migrations change the database for good: a dump of it stays next to the data, the last one only,
         # replaced once the new one is written
-        backup="$datadir/backups/dispatcharr.${old##*/}.dump"
+        backup="$datadir/backups/dispatcharr.${from}.dump"
         if ! runuser -u "$user" -- pg_dump -h /var/run/postgresql -Fc -f "${backup}.new" "$dispatcharr_db" >> "$log" 2>&1; then
             rm -f "${backup}.new"
             rm -rf "$dir"
@@ -229,6 +235,7 @@ function dispatcharr_download_latest() {
         fi
         rm -f "$datadir"/backups/dispatcharr.*.dump
         runuser -u "$user" -- mv "${backup}.new" "$backup"
+        [[ $from != kept ]] || echo_info "A copy of the kept database, as it was, is in ${backup}"
     fi
     echo_progress_start "Updating the Dispatcharr database"
     if _dispatcharr_manage "$dir" migrate --noinput >> "$log" 2>&1; then
@@ -241,15 +248,21 @@ function dispatcharr_download_latest() {
         fi
         systemctl stop dispatcharr
     fi
-    if [[ -z $old ]]; then
-        rm -rf "$dir"
+    rm -rf "$dir"
+    if [[ -z $from ]]; then
         echo_error "Could not create the Dispatcharr database (see $log)"
         exit 1
     fi
-    ln -sfn "$old" "$dispatcharr_current"
-    rm -rf "$dir"
+    [[ -z $old ]] || ln -sfn "$old" "$dispatcharr_current"
     if ! _dispatcharr_restore "$backup"; then
-        echo_error "Dispatcharr ${version} did not start, and its database could not be restored from ${backup} (see $log): ${old##*/} is back but stopped, restore the dump before starting it"
+        # a name no later dump takes: the database may be half filled now, and the next try would copy that
+        from=${backup}.$(date +%Y%m%d-%H%M%S).keep
+        runuser -u "$user" -- mv "$backup" "$from" && backup=$from
+        echo_error "Dispatcharr ${version} did not start, and its database could not be restored from ${backup} (see $log)$([[ -z $old ]] || echo ": ${old##*/} is back but stopped, restore the dump before starting it")"
+        exit 1
+    fi
+    if [[ -z $old ]]; then
+        echo_error "Dispatcharr ${version} could not convert the kept database (see $log): it is back as it was, and a copy of it is in ${backup}"
         exit 1
     fi
     [[ -n $active ]] && systemctl start dispatcharr

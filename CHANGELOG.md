@@ -49,6 +49,7 @@
 
 ### Fixed
 - An install whose repository apt cannot read (none yet for a new Debian or Ubuntu, a repository down) takes it back: it stayed, and every other `box install` or `box upgrade` that uses apt then failed. This covers Jellyfin, Plex, Netdata, jfa-go, Syncthing, Tailscale, Webmin, Resilio Sync and Node.js. A server where one was left: delete its file in `/etc/apt/sources.list.d`.
+- `box install dispatcharr` over a database `box remove` kept copies it first, to `~/.config/dispatcharr/backups/dispatcharr.kept.dump`: the new version converts it for good, and nothing could bring it back when that failed. It is now put back as it was.
 - `box install tautulli` without nginx, over settings kept from when it was there, opens it on its port: it stayed on `127.0.0.1`.
 - autobrr, qui, Netronome and shinkro, installed again without nginx over settings kept from when it was there, open on their own port: they stayed on `127.0.0.1`, where nobody could reach them, while the install gave their address.
 - calibre-web keeps the password of its mail server through `box remove` and `box install`: only its settings were kept, not the key that password is stored with, and calibre-web emptied it.
