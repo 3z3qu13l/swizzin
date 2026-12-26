@@ -485,7 +485,7 @@ function rutorrent_keep_profiles() {
     setfacl -b "$rutorrent_kept"
     # no new process can reach it now, but one already inside (working folder or open folder) can still swap a folder for
     # a link while root walks it: -execdir names each file from its own folder, never through that link. A file with other
-    # hard links stays root's
+    # hard links stays root's: the kernel (fs.protected_hardlinks) refuses one to a file they could not write
     if rutorrent_account_ok; then
         for p in "$rutorrent_kept"/*; do
             u=${p##*/}
@@ -658,7 +658,7 @@ RUTORRENT_GEOIP_BIN=/usr/local/sbin/swizzin-rutorrent-geoip
 # code and what it reads. open_basedir can only be narrowed: the public share link (filemanager-share) loads
 # ruTorrent and calls swizzin_rutorrent_confine itself once it knows its user. A defence in depth, not a wall: a link swapped in
 # between PHP's check and its open() still wins a race, and programs ruTorrent's account runs itself are not
-# confined (rTorrent runs the plugins' tasks as the user). Only a pool per user would be a wall
+# confined (rTorrent runs the plugins' tasks as the user), and /tmp is shared. Only a pool per user would be a wall
 function _rutorrent_php_prepend() {
     cat << 'EOF'
 <?php
@@ -678,7 +678,7 @@ function swizzin_rutorrent_confine($user)
     $others = [$r . 'plugins/', $r . 'php/', $r . 'share/', $r . 'conf/', $r . 'conf/users/'];
     $dirs = array_merge($dirs, array_diff(glob($r . '{,conf/}*', GLOB_BRACE | GLOB_MARK), $others));
     // /proc/self would give the worker's memory, other users' requests
-    array_push($dirs, '/tmp/', '/var/tmp/', '/usr/', '/bin/', '/proc/loadavg', '/var/log/rutorrent/',
+    array_push($dirs, '/tmp/', '/var/tmp/', '/usr/', '/bin/', '/proc/loadavg',
         '/install/.quota.lock', '/install/.rutorrent.share.key', '/var/lib/swizzin-geoip/');
     $home = '/home/' . $user;
     $st = $named ? @stat($home) : false;
@@ -688,9 +688,18 @@ function swizzin_rutorrent_confine($user)
             $dirs[] = $run . $user . '/';
         }
         $dl = @realpath($home . '/torrents/rtorrent');
-        if ($dl !== false && @fileowner($dl) === $st['uid']) {
+        // the user names it, and a ":" would add an entry of their choice to the list, "/" included
+        if ($dl !== false && strpos($dl, ':') === false && @fileowner($dl) === $st['uid']) {
             $dirs[] = rtrim($dl, '/') . '/';
         }
+    }
+    // a log per user: it quotes refused requests, with the keys of their trackers. Made first, as PHP checks the folder of
+    // a file that is not there
+    global $log_file;
+    if ($named && !empty($log_file)) {
+        $log_file = preg_replace('/\.log$/', '-' . $user . '.log', $log_file);
+        @touch($log_file);
+        $dirs[] = $log_file;
     }
     if (ini_set('open_basedir', implode(':', $dirs)) === false) {
         http_response_code(500);

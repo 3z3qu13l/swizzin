@@ -36,6 +36,19 @@ for path in share/users share/users/user2/settings/loginmgr.dat share/users/user
 done
 ln -s "$r/share/users/user2/settings/loginmgr.dat" /home/user1/torrents/rtorrent/link
 check "nor through a link in their downloads" no "$(opens user1 /home/user1/torrents/rtorrent/link)"
+# PHP reads the list of folders as separated by ":", and the user chooses this name
+rm -rf /home/user1/torrents/rtorrent
+mkdir "/home/user1/x:"
+ln -s "/home/user1/x:" /home/user1/torrents/rtorrent
+chown -Rh user1: /home/user1
+check "nor with a ':' in the name of their downloads folder" no "$(opens user1 "$r/share/users/user2/settings/loginmgr.dat")"
+rm -f /home/user1/torrents/rtorrent
+mkdir -p /srv/log
+touch /srv/log/errors.log
+# shellcheck disable=SC2016 # PHP's variables
+check "each user has a log of their own" "/srv/log/errors-user1.log no yes" "$(php -r '
+    $_SERVER["REMOTE_USER"] = "user1"; $log_file = "/srv/log/errors.log"; require "/opt/prepend.php";
+    echo $log_file, " ", @file_exists("/srv/log/errors.log") ? "yes" : "no", " ", @file_put_contents($log_file, "x") ? "yes" : "no";')"
 check "a request without a user opens no profile" no "$(opens "" "$r/share/users/user1/settings/loginmgr.dat")"
 
 # box remove keeps the profiles while a process of the user is still in theirs. It swaps a folder for a link just before
@@ -48,7 +61,7 @@ chown -R user1:user1 "$r/share/users/user1"
 chown rutorrent: "$r/share/users/user1/settings/file"
 mkfifo -m 666 /opt/swap /opt/swapped
 # shellcheck disable=SC2016 # the user's sh expands it
-runuser -u user1 -- sh -c 'cd /srv/rutorrent/share/users/user1 && echo in >/opt/swapped && read -r _ </opt/swap && mv settings moved && ln -s /srv/system settings; echo done >/opt/swapped' &
+timeout 30 runuser -u user1 -- sh -c 'cd /srv/rutorrent/share/users/user1 && echo in >/opt/swapped && read -r _ </opt/swap && mv settings moved && ln -s /srv/system settings; echo done >/opt/swapped' &
 read -r _ </opt/swapped
 cat >/opt/bin/chown <<'CHOWN'
 #!/bin/bash

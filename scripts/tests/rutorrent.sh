@@ -69,7 +69,7 @@ if [[ -f /install/.nginx.lock ]]; then
             Flm\Share\Crypt::setEncryptionKey((include "/srv/rutorrent/plugins/filemanager-share/conf.php")["key"]);
             echo Flm\Share\Crypt::encrypt(json_encode([$argv[1], str_repeat("0", 32)]));' "$(_get_master_username)" 2>> "$log")
         if [[ -z $link || $(_share_page "$link") != $'File not found\n404' ]]; then
-            echo_warn "ruTorrent's public share links do not open (see $log and /var/log/rutorrent/errors.log): run box update, or install their plugin again with box rtx"
+            echo_warn "ruTorrent's public share links do not open (see $log and /var/log/rutorrent): run box update, or install their plugin again with box rtx"
             BAD="true"
         fi
         if [[ $(_share_page invented) != $'No such file or it expired\n404' ]]; then

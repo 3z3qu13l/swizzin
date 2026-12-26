@@ -26,7 +26,7 @@ fi
 # Root's first, so no link planted in it is followed, then the account's, before the release swap copies it as swizdash
 if [[ -d /var/lib/swizdash && $(stat -c %U /var/lib/swizdash) != swizdash ]]; then
     if ! root_own_tree /var/lib/swizdash || ! chmod 700 /var/lib/swizdash ||
-        ! find /var/lib/swizdash -exec chown -h swizdash:swizdash {} +; then
+        ! find /var/lib/swizdash -execdir chown -h swizdash:swizdash {} +; then
         echo_error "Could not give the kept /var/lib/swizdash to the swizdash account (see $log)"
         exit 1
     fi
