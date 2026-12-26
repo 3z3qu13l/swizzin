@@ -21,21 +21,5 @@ if ! rutorrent_keep_profiles; then
     echo_error "Could not move the users' ruTorrent settings to ${rutorrent_kept} (full disk? see $log), ruTorrent was not removed. RUTORRENT_PURGE=yes deletes them"
     exit 1
 fi
-rm -f /install/.rutorrent.nosymfollow.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign
-rm -rf /etc/nginx/apps/rutorrent.conf "$rutorrent_referer_map"
-nginx_reload
-rutorrent_remove_account
-rtorrent_socket_acl_sync
-rutorrent_geoip_remove
-rm -rf /srv/rutorrent
-# the public pages of its file manager's plugins
-rm -f /srv/fancyindex/share.php /srv/fancyindex/stream.php
-
-# the download listing: only ruTorrent's nginx script writes it
-served=$(_served_rel /etc/nginx/apps/rindex.conf torrents/rtorrent)
-rm -f /etc/nginx/apps/rindex.conf
-for u in $(_get_user_list); do
-    _www_acl_drop "$u" "$served" >> "$log" 2>&1
-done
-rm -rf /install/.rutorrent.lock
-nginx_reload
+# shellcheck disable=SC2119 # its argument is optional, not needed here
+rutorrent_teardown

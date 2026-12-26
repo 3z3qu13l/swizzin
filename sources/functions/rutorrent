@@ -995,7 +995,7 @@ function rutorrent_setup_needed() {
 # elsewhere got its entries on its target
 function rutorrent_remove_account() {
     local u p r units=()
-    rm -f /etc/php/*/fpm/pool.d/rutorrent.conf /etc/php/*/fpm/conf.d/99-swizzin-rutorrent.ini "$rutorrent_public_conf"
+    rm -f /etc/php/*/fpm/pool.d/rutorrent.conf /etc/php/*/fpm/conf.d/99-swizzin-rutorrent.ini
     readarray -t units < <(systemctl list-units --all --no-legend --plain 'php*-fpm.service' 2> /dev/null | awk '{print $1}')
     ((${#units[@]})) && systemctl try-restart "${units[@]}" >> "$log" 2>&1
     # once no pool loads it
@@ -1031,6 +1031,26 @@ function rutorrent_remove_account() {
         . /etc/swizzin/sources/functions/quota
         quota_sudoers
     fi
+}
+
+# rutorrent_teardown [keep-files]: what box remove rutorrent and box remove nginx take away besides the users' settings, once
+# rutorrent_profiles_unmount and rutorrent_keep_profiles did theirs: the confs, the download listing, the account, the code, the
+# lock. With keep-files, when one of those failed: /srv/rutorrent stays, closed until ruTorrent is installed again, as a
+# later box install nginx serves /srv as plain files, and so does the account, which owns files there
+function rutorrent_teardown() {
+    _download_listing_drop rindex torrents/rtorrent
+    nginx_app_remove rutorrent "$rutorrent_nginx_conf"{,.bak} "$rutorrent_public_conf" "$rutorrent_referer_map"
+    rutorrent_geoip_remove
+    # the public pages of its file manager's plugins
+    rm -f /srv/fancyindex/share.php /srv/fancyindex/stream.php
+    if [[ $1 == keep-files ]]; then
+        chmod 700 /srv/rutorrent
+    else
+        rutorrent_remove_account
+        rm -rf /srv/rutorrent
+    fi
+    rtorrent_socket_acl_sync
+    rm -f /install/.rutorrent.nosymfollow.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign /install/.rutorrent.lock
 }
 
 # True when rutorrent_perms has something to do
