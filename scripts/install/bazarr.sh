@@ -44,29 +44,25 @@ _install() {
     echo_progress_done "Souce downloaded"
 
     echo_progress_start "Extracting zip"
-    # the data box remove kept moves aside, by a rename, then back into the new release
-    kept_data=
-    if [[ -d /opt/bazarr/data && ! -L /opt/bazarr/data ]]; then
-        kept_data=$(mktemp -d /opt/bazarr-data.XXXXXX) || exit 1
-        mv /opt/bazarr/data "$kept_data/" || exit 1
-    fi
-    rm -rf /opt/bazarr
-    mkdir /opt/bazarr
-    unzip "$archive" -d /opt/bazarr >> "$log" 2>&1 || {
+    # next to it first: the data box remove kept in /opt/bazarr/data never moves, whatever stops this
+    rm -rf /opt/bazarr.new
+    mkdir /opt/bazarr.new || exit 1
+    tmp_cleanup_add /opt/bazarr.new
+    unzip "$archive" -d /opt/bazarr.new >> "$log" 2>&1 || {
         echo_error "Failed to extract zip"
-        [[ -n $kept_data ]] && echo_info "The kept data of Bazarr is in ${kept_data}/data"
         exit 1
     }
-    if [[ -n $kept_data ]]; then
-        mv "$kept_data/data" /opt/bazarr/data && rmdir "$kept_data"
-    fi
-    echo_progress_done "Zip extracted"
-
     # the kept data is already the master's, who could have put links in it: root never walks it
-    skip=()
-    [[ -n $kept_data ]] && skip=(-path /opt/bazarr/data -prune -o)
-    find /opt/bazarr -mindepth 1 "${skip[@]}" -exec chown -h "${user}": {} +
+    find /opt/bazarr.new -mindepth 1 -exec chown -h "${user}": {} +
+    [[ -L /opt/bazarr ]] && rm -f /opt/bazarr
+    mkdir -p /opt/bazarr
+    # root's while its content changes: the master could put a link there, which mv would follow
+    chown root: /opt/bazarr
+    chmod 755 /opt/bazarr
+    find /opt/bazarr -mindepth 1 -maxdepth 1 ! \( -name data -type d \) -exec rm -rf {} +
+    find /opt/bazarr.new -mindepth 1 -maxdepth 1 ! -name data -exec mv -t /opt/bazarr {} + || exit 1
     chown "${user}": /opt/bazarr
+    echo_progress_done "Zip extracted"
 
     echo_progress_start "Installing python dependencies"
     python3_app_packages bazarr || {
