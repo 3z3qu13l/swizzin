@@ -348,24 +348,36 @@ function _htpasswd_perms() {
 }
 export -f _htpasswd_perms
 
+# _htpasswd_line <file> <user> [<hash>]: replaces the user's line of a web login file, or deletes it without a hash.
+# Written aside with the file's owner, mode and ACL, then renamed over it: a stop halfway never leaves it empty, which
+# would lock everyone out of the site. A new file is root's only, until _htpasswd_perms
+function _htpasswd_line() {
+    local tmp
+    [[ -f $1 || -n $3 ]] || return 0
+    # left by a killed one: every user's hash. Old ones only, never one being written
+    find /etc -maxdepth 1 -name '.htpasswd.??????' -mmin +60 -delete
+    tmp=$(umask 077 && mktemp /etc/.htpasswd.XXXXXX) || return 1
+    # in one go: a file written in two steps, deleted in between, would come back with its end only
+    if {
+        { [[ ! -f $1 ]] || awk -F: -v u="$2" '$1 != u' "$1"; } && { [[ -z $3 ]] || printf '%s\n' "$2:$3"; }
+    } > "$tmp" && { [[ ! -f $1 ]] || { chown --reference="$1" "$tmp" && chmod --reference="$1" "$tmp"; }; }; then
+        # without ACLs on this disk, the mode is enough
+        if [[ -f $1 ]]; then getfacl -cE -- "$1" 2>> "$log" | setfacl --set-file=- "$tmp" 2>> "$log"; fi
+        mv -f "$tmp" "$1" && return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+export -f _htpasswd_line
+
 # _htpasswd_set <file> <user>: adds or replaces the user's line of a web login file with the SHA-512 crypt hash of the
-# password on stdin (openssl reads it there: it stays out of the process list). The new content is built aside, then
-# copied over the file only once complete, so the file keeps its mode and ACL; a new one is root's only, until
-# _htpasswd_perms
+# password on stdin (openssl reads it there: it stays out of the process list), through _htpasswd_line
 function _htpasswd_set() {
-    local hash tmp rc=0
+    local hash
     hash=$(openssl passwd -6 -stdin 2>> "$log") || return 1
     # shellcheck disable=SC2016 # a literal hash prefix
     [[ $hash == '$6$'* ]] || return 1
-    tmp=$(umask 077 && mktemp /etc/.htpasswd.XXXXXX) || return 1
-    if [[ -f $1 ]]; then awk -F: -v u="$2" '$1 != u' "$1" > "$tmp" || rc=1; fi
-    if ((rc == 0)) && printf '%s\n' "$2:$hash" >> "$tmp"; then
-        (umask 077 && cat "$tmp" > "$1") || rc=1
-    else
-        rc=1
-    fi
-    rm -f "$tmp"
-    return "$rc"
+    _htpasswd_line "$1" "$2" "$hash"
 }
 export -f _htpasswd_set
 

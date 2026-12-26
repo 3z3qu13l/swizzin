@@ -562,7 +562,7 @@ function _adduser() {
     if [[ -n $webfail ]]; then
         # only the system account stays, which box adduser takes again
         rm -f "$info" /etc/htpasswd.d/htpasswd."${user}"
-        htpasswd -D /etc/htpasswd "$user" >> "$log" 2>&1
+        _htpasswd_line /etc/htpasswd "$user"
         echo_error "Could not write the web login of ${user} (see $log): run box adduser ${user} again"
         exit 1
     fi
@@ -733,7 +733,11 @@ function _deluser() {
     rm -f /var/mail/"${user}"
     groupdel "${user}" >> "$log" 2>&1
     rm -f "/etc/htpasswd.d/htpasswd.${user}"
-    htpasswd -D /etc/htpasswd "${user}" >> "$log" 2>&1
+    if _htpasswd_line /etc/htpasswd "$user"; then
+        _htpasswd_perms /etc/htpasswd
+    else
+        echo_warn "Could not delete the web login of $user from /etc/htpasswd (see $log)"
+    fi
     rm -f "$(_user_tmpfiles "$user")"
     #shellcheck source=sources/functions/utils
     . /etc/swizzin/sources/functions/utils
