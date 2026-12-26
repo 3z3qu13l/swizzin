@@ -18,9 +18,10 @@ function reload_php_fpm() {
     systemctl reload "$serv" >> "$log" 2>&1
 }
 
+# reload_php_opcache: has PHP-FPM read again the files of an app that changed, whose former ones it would serve for minutes
 function reload_php_opcache() {
     echo_log_only "Reloading OPcache"
-    /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset() ?>'
+    /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset() ?>' >> "$log" 2>&1
 }
 
 #returns for example '8.4'
