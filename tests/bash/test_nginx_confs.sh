@@ -1,0 +1,64 @@
+#!/bin/bash
+# A conf nginx refuses goes back as it was (sources/functions/nginx), and what box update edits in every site stays a site
+# (scripts/update/nginx.sh)
+# shellcheck disable=SC2329 # the commands it stands in for are called by the functions tested
+
+# shellcheck source=tests/bash/lib.sh
+. /etc/swizzin/tests/bash/lib.sh
+# shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+
+apps=/etc/nginx/apps/test
+mkdir -p "$apps"
+# nginx -t: refuses the config while one of the files says "bad"
+nginx_config_ok() { ! grep -rqs bad "$apps"; }
+write() {
+    echo "$1" >"$apps/one.conf"
+    echo "$1" >"$apps/two.conf"
+}
+# edit <text>: writes it in both confs through nginx_edit_confs; prints its exit code, then the confs
+edit() {
+    nginx_edit_confs "the test" "$apps/one.conf" "$apps/two.conf" -- write "$1" >/dev/null 2>&1
+    echo "$? $(cat "$apps/one.conf" "$apps/two.conf" 2>/dev/null | paste -sd ' ')"
+}
+
+check "new confs nginx refuses are deleted" "1 " "$(edit bad)"
+check "accepted ones are written" "0 old old" "$(edit old)"
+chmod 640 "$apps/one.conf"
+check "refused ones go back as they were" "1 old old" "$(edit bad)"
+check "with their mode" 640 "$(stat -c %a "$apps/one.conf")"
+half() { echo new >"$apps/one.conf" && return 1; }
+check_rc "a command that fails halfway" 1 nginx_edit_confs "the test" "$apps/one.conf" -- half
+check "changes nothing" old "$(cat "$apps/one.conf")"
+echo bad >"$apps/other.conf"
+check "refused because of another file, before too: the change stays" "0 new new" "$(edit new)"
+rm -f "$apps/other.conf"
+check "no copy left behind" "" "$(find /root -maxdepth 1 -name '.swizzin-nginx.*')"
+
+nginx_app_conf "$apps/one.conf" App <<<"from stdin"
+check "an app's conf from stdin" "from stdin" "$(cat "$apps/one.conf")"
+check_rc "an empty one is refused" 1 nginx_app_conf "$apps/one.conf" App </dev/null
+check "and changes nothing" "from stdin" "$(cat "$apps/one.conf")"
+
+# its functions only: without the lock it updates nothing
+rm -f /install/.nginx.lock
+# shellcheck source=scripts/update/nginx.sh
+. /etc/swizzin/scripts/update/nginx.sh
+site=/etc/nginx/test-site
+link=/etc/nginx/sites-enabled/test-site
+# shellcheck disable=SC2016 # nginx's variables
+printf '%s\n' 'server {' '  listen 80;' '  return 301 https://$host$request_uri;' '}' 'server { # one {' \
+    '  listen 443 ssl http2;' '  listen [::]:443 ssl http2 default_server;' '  location / {' '  }' '}' >"$site"
+ln -sf "$site" "$link"
+check_rc "http2 moves off the listen lines" 0 _nginx_http2_edit "$link"
+check "to one line of its server block" "listen 80; listen 443 ssl; http2 on; listen [::]:443 ssl default_server;" \
+    "$(grep -E '^ *(listen|http2)' "$site" | sed 's/^ *//' | paste -sd ' ')"
+check "the site stays a link" "$site" "$(readlink "$link")"
+printf '%s\n' 'server {' '  listen 443 ssl http2;' >"$site"
+check_rc "a site whose braces do not match" 1 _nginx_http2_edit "$site"
+check "is left alone" 1 "$(grep -c 'ssl http2;' "$site")"
+# the tests that follow share this /etc
+rm -f "$apps/one.conf" "$apps/two.conf" "$site" "$link"
+rmdir "$apps"
+
+exit "$fails"

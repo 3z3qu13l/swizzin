@@ -14,10 +14,23 @@ jobs:
         with:
           python-version: "3.x"
       - run: pip install pre-commit==4.7.0
-      # the bash functions that carry the security, on throwaway copies of /etc and /home
-      - run: sudo bash tests/bash/run.sh
       # every file, not only the changed ones: a change to .shellcheckrc or a shared helper can break a file it leaves alone
       - run: pre-commit run --all-files --show-diff-on-failure --color always
+  # the bash functions that carry the security, with the bash, awk, coreutils and sudo of each supported release
+  bash:
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "debian:13", "ubuntu:24.04", "ubuntu:26.04"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # privileged: run.sh mounts its throwaway /etc and /home in a mount namespace of its own
+      - run: |
+          docker run --rm --privileged -e DEBIAN_FRONTEND=noninteractive -v "$PWD:/repo:ro" ${{ matrix.image }} bash -ec '
+            apt-get update -q
+            apt-get install -qy --no-install-recommends acl curl iproute2 jq openssl php-cli procps python3 sudo systemd
+            bash /repo/tests/bash/run.sh'
   python:
     runs-on: ubuntu-26.04
     steps:
