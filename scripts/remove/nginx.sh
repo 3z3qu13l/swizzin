@@ -108,11 +108,22 @@ rmdir --ignore-fail-on-non-empty /srv/fancyindex 2> /dev/null
 . /etc/swizzin/sources/functions/organizr
 organizr_f2b_remove
 if [[ -d /srv/organizr || -d /srv/organizr_db ]]; then
-    install -d -m 700 /root/organizr-saved
+    # a folder of its own each time: an earlier copy may still be there. mktemp makes it root's only
+    organizr_saved=$(mktemp -d "/root/organizr-saved-$(date +%Y%m%d)-XXXXXX") || organizr_saved=
     for d in /srv/organizr /srv/organizr_db; do
-        [[ -d $d ]] && mv "$d" /root/organizr-saved/
+        [[ -d $d ]] || continue
+        if [[ -n $organizr_saved ]] && mv "$d" "$organizr_saved/" 2>> "$log"; then
+            organizr_moved=1
+        else
+            # a later box install nginx serves /srv as plain files, as www-data, which owns these
+            chown -h root:root "$d"
+            chmod 700 "$d"
+            echo_warn "Could not move ${d} out of the web folder (full disk? see $log): it stays there, closed to nginx, and the copy in ${organizr_saved:-/root} is not complete. Move or delete it before box install organizr"
+        fi
     done
-    echo_warn "Organizr was removed with nginx: its files, settings and database included, are in /root/organizr-saved (delete it if you do not need them)"
+    if [[ -n $organizr_moved ]]; then
+        echo_warn "Organizr was removed with nginx: its files, settings and database included, are in ${organizr_saved} (delete it if you do not need them)"
+    fi
 fi
 rm_if_exists "/install/.organizr.lock"
 
