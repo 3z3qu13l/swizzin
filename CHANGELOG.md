@@ -81,6 +81,7 @@
 - Mylar starts again after a crash. Installed before this update: `sed -i 's/^Restart=.*/Restart=always\nRestartSec=10/' /etc/systemd/system/mylar.service && systemctl daemon-reload`.
 - `box install bazarr`, after a removal that kept its data, no longer loses track of them when it fails half-way.
 - `box remove jfago` works when an apt repository of the server is broken, and can be run again.
+- `box test decluttarr` fails when Decluttarr stops and starts again without working: it passed three times out of four.
 - Seerr's timer waits for a running `box` command before it changes nginx's config.
 
 ## [4.1.0] (Dec 24 2026)
