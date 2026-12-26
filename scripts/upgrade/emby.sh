@@ -37,8 +37,15 @@ if ! dpkg -i --force-confdef --force-confold "$emby_tmp/emby.deb" >> "${log}" 2>
         exit 1
     }
     # GitHub has a sha256 for the releases since June 2025 only. It comes from where the installed one came from
-    release_digest_ok "$emby_tmp/emby-previous.deb" "$previous_url" ||
-        echo_warn "Emby ${current} goes back without that check, as it does not work now"
+    release_digest_ok "$emby_tmp/emby-previous.deb" "$previous_url"
+    case $? in
+        0) ;;
+        2) echo_warn "Emby ${current} goes back without that check, as it does not work now" ;;
+        *)
+            echo_error "Emby could not be upgraded nor restored to ${current}: its download is not the release's"
+            exit 1
+            ;;
+    esac
     if ! dpkg -i --force-confdef --force-confold "$emby_tmp/emby-previous.deb" >> "${log}" 2>&1; then
         echo_error "Emby could not be upgraded nor restored to ${current}, see ${log}"
     elif [[ $was_active == active ]] && ! { sleep 15 && systemctl is-active -q emby-server; }; then

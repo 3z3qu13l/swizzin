@@ -375,6 +375,8 @@ function remove_app() {
         if [[ -z $purge && $data == "$code"/* && -d $code ]]; then
             kept=${data#"$code"/}
             _as_user "$(stat -c %U "$code")" find "$code" -mindepth 1 -maxdepth 1 ! -name "${kept%%/*}" -exec rm -rf {} + 2>> "$log"
+            rm_owned_dir "$code.new"
+            rm_owned_dir "$code.old"
         else
             remove_release "$code"
         fi

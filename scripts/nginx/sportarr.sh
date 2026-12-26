@@ -14,6 +14,9 @@ fi
 sportarr_listen 127.0.0.1 /sportarr
 
 noauth=$(servarr_noauth sportarr)
+# with its login page, it never sees the site password the browser sends along: its 401s are no wrong password
+access_log=
+[[ -z $noauth ]] || access_log=$'\n\t    access_log /var/log/nginx/access.log;'
 nginx_login_zone
 nginx_app_conf /etc/nginx/apps/sportarr.conf "Sportarr" <<- NGX || exit 1
 	$(servarr_location sportarr "$port" "$noauth" "^~")
@@ -24,7 +27,7 @@ nginx_app_conf /etc/nginx/apps/sportarr.conf "Sportarr" <<- NGX || exit 1
 	    proxy_pass http://127.0.0.1:${port};
 	    # the client's own address, never one it sent (the nested locations below inherit it)
 	    proxy_set_header X-Forwarded-For \$remote_addr;
-	    proxy_set_header X-Real-IP \$remote_addr;${noauth}
+	    proxy_set_header X-Real-IP \$remote_addr;${noauth}${access_log}
 
 	    # its login page sends the password in the body, which fail2ban does not see (nginx_login_zone)
 	    location ~* ^/sportarr/api/login {

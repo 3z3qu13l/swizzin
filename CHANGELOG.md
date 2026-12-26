@@ -75,7 +75,7 @@
 - **SABnzbd: `box upgrade nginx`, `box install nginx`, `box remove nginx`, or a reinstall replaced the address of all its news servers with 127.0.0.1 or 0.0.0.0, and nothing downloaded any more.** Check Config > Servers in SABnzbd: type each address again, the rest is kept. `~/.config/sabnzbd/sabnzbd.ini.<version>.bak`, left by `box upgrade sabnzbd`, may still have them.
 - A download through ruTorrent no longer fills the system disk with a temporary file of up to 1 GB. ruTorrent's logs are rotated.
 - `box upgrade nzbget`, `box upgrade rutorrent` and `box upgrade rclone` put the former version back when the new one does not work.
-- vsftpd kept the certificate of the old domain after a change of domain. `box update` applies it.
+- vsftpd kept the certificate of the old domain after a change of domain: it follows it now, and `box update` replaces one that has expired. The certificate of another name you chose for FTP stays.
 - A new install keeps the settings of FileBrowser Quantum and The Lounge that `box remove` said it kept.
 - A new install over kept data keeps the port of Kavita, Komga, Gotify, FileBrowser Quantum, Superstation, Uptime Kuma, Dispatcharr, Listenarr, Seerr and swizdash.
 - `box upgrade kavita`, cut midway, is recovered by the next run, and `box remove kavita` keeps the data a failed upgrade left aside.

@@ -100,12 +100,12 @@ function release_digest_ok() {
     # unauthenticated, api.github.com answers 60 requests an hour per address, then 403
     if ! release=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "https://api.github.com/repos/${BASH_REMATCH[1]}/releases/tags/${BASH_REMATCH[2]}" 2>> "$log"); then
         echo_warn "Could not reach GitHub's API (offline, or its limit of 60 requests an hour reached) to check ${name}: try again later"
-        return 1
+        return 2
     fi
     digest=$(jq -r --arg name "$name" '.assets[]? | select(.name == $name) | .digest // empty' <<< "$release" 2>> "$log")
     if [[ ! $digest =~ ^sha256:[0-9a-fA-F]{64}$ ]]; then
         echo_warn "GitHub gives no sha256 for $2"
-        return 1
+        return 2
     fi
     sha256sum -c --status <<< "${digest#sha256:}  $1" || {
         echo_warn "The downloaded $name does not match the sha256 GitHub gives for $2"

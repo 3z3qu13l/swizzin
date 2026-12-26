@@ -16,7 +16,9 @@ _valid_port "$port" || port=8096
 # plain HTTP inside this server: a video is not encrypted twice. Jellyfin only sends plain HTTP to its HTTPS port when no
 # proxy it knows says that the visitor came over HTTPS
 upstream=http://127.0.0.1:${port}
-nginx_rewrite_stopped jellyfin "$owner" "$jellyfin_xml" "Could not set Jellyfin's address, base URL and known proxy" "${edit[@]}" ||
+nginx_rewrite_stopped jellyfin "$owner" "$jellyfin_xml" "Could not set Jellyfin's address, base URL and known proxy" "${edit[@]}" &&
+    # a network.xml edited by hand may have no list to add it to: it would then send plain HTTP to its own HTTPS port
+    _as_user "$owner" grep -qzP '<KnownProxies>(\s*<string>[^<]*</string>)*\s*<string>127\.0\.0\.1</string>' "$jellyfin_xml" ||
     upstream=https://127.0.0.1:8920
 #
 # Create our nginx application conf for jellyfin
