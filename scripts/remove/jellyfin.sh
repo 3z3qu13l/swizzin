@@ -15,7 +15,7 @@ if [[ $(dpkg-query -W -f='${db:Status-Status}' jellyfin-server 2> /dev/null) == 
     echo_error "jellyfin could not be removed, see $log"
     exit 1
 fi
-# before the purge: it may delete the account, and its entries would stay under its uid, for the next account to get it
+# the first line: older installs let it read the master's ~/.ssl. Before the purge: it may delete the account, and its entries would stay under its uid, for the next account to get it
 _media_acl_drop jellyfin "/home/$(_get_master_username)/.ssl" >> "$log" 2>&1
 _media_access_drop jellyfin >> "$log" 2>&1
 #
@@ -34,14 +34,6 @@ rm_if_exists /var/log/jellyfin
 rm_if_exists /var/cache/jellyfin
 rm_if_exists /usr/share/jellyfin/web
 # without them apt keeps querying the Jellyfin repository on every update
-rm_if_exists /etc/apt/sources.list.d/jellyfin.list
-rm_if_exists /etc/apt/preferences.d/swizzin-jellyfin
-rm_if_exists /usr/share/keyrings/jellyfin-archive-keyring.gpg
-#
-# Remove the nginx conf and reload nginx.
-if [[ -f /install/.nginx.lock ]]; then
-    rm_if_exists /etc/nginx/apps/jellyfin.conf
-    systemctl -q reload nginx.service
-fi
-#
+apt_repo_remove jellyfin /usr/share/keyrings/jellyfin-archive-keyring.gpg /etc/apt/sources.list.d/jellyfin.list
+nginx_app_remove jellyfin
 rm_if_exists /install/.jellyfin.lock
