@@ -22,6 +22,7 @@ sportarr_listen 127.0.0.1 /sportarr
 # another login, nginx keeps it, on the API too: the browser sends the site password to every path under /sportarr/
 noauth=$'\n    proxy_set_header Authorization "";'
 [[ $(sportarr_login_method) != Basic ]] || noauth=
+nginx_login_zone
 nginx_app_conf /etc/nginx/apps/sportarr.conf "Sportarr" <<- NGX || exit 1
 	$(nginx_bare_redirect sportarr)
 
@@ -44,9 +45,15 @@ nginx_app_conf /etc/nginx/apps/sportarr.conf "Sportarr" <<- NGX || exit 1
 	location ^~ /sportarr/api/ {
 	    auth_basic off;
 	    proxy_pass http://127.0.0.1:${port};
-	    # the client's own address, never one it sent (the nested location below inherits it)
+	    # the client's own address, never one it sent (the nested locations below inherit it)
 	    proxy_set_header X-Forwarded-For \$remote_addr;
 	    proxy_set_header X-Real-IP \$remote_addr;${noauth}
+
+	    # its login page's, which takes the password in the body: fail2ban cannot tell a refused one (nginx_login_zone)
+	    location ~* ^/sportarr/api/login {
+	        $(nginx_login_limit login)
+	        proxy_pass http://127.0.0.1:${port};
+	    }
 
 	    # Sportarr serves these without its API key (stream proxy, media server agents): the site password stays
 	    location ~* ^/sportarr/api/(iptv/stream|v1/stream|metadata|images)/ {
