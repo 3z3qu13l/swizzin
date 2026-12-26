@@ -92,27 +92,38 @@ action = swizzin-net6[type=multiport, name=${jail}-net6, port=\"%(port)s\", prot
     [[ -e $f2b_log ]] || install -g adm -m 640 /dev/null "$f2b_log"
     if systemctl -q is-active fail2ban; then
         # also when an earlier reload failed
-        if [[ -n $f2b_changed ]] || ! f2b_jails_run "${@:3}" > /dev/null 2>&1; then _f2b_reload; fi
-        f2b_jails_run "${@:3}"
+        if [[ -n $f2b_changed ]] || ! f2b_jails_run "${@:3}" > /dev/null 2>&1; then
+            _f2b_reload
+            f2b_jails_run "${@:3}"
+        fi
     elif [[ -n $f2b_changed ]]; then
         echo_warn "fail2ban is not running: wrong passwords are banned once it starts"
     fi
     f2b_changed=
 }
 
-# _f2b_runs <jail>: whether a jail runs, with something to look for: one whose filter is empty runs too
-function _f2b_runs() {
-    [[ $(fail2ban-client get "$1" failregex 2> /dev/null) == *'[0]: '* ]]
+# _f2b_ask <question>...: prints what fail2ban-client answers to each ("get sshd failregex"), one line each. One process for
+# all of them: each takes up to half a second to start
+function _f2b_ask() {
+    printf '%s\n' "$@" exit | fail2ban-client -i 2> /dev/null | awk -v RS='fail2ban> ' 'NR > 1 {gsub(/\n/, " "); print}'
 }
 
 # f2b_jails_run <jail>...: fails, with a warning, when one of these jails or its -net6 one does not run, unless the admin
 # turned one off, or when the -net6 ones cannot work: fail2ban does not log what they read, or nftables does not work,
 # which fail2ban only sees at the first ban
 function f2b_jails_run() {
-    local jail ret=0
+    local jail ret=0 questions=("get logtarget" "get loglevel") answers
+    for jail in "$@"; do questions+=("get $jail failregex" "get ${jail}-net6 failregex"); done
+    mapfile -t answers < <(_f2b_ask "${questions[@]}")
+    if [[ ${answers[0]} != *"$f2b_log"* || ${answers[1]} != *@(INFO|DEBUG)* ]]; then
+        echo_warn "fail2ban does not log to ${f2b_log} at the INFO level: over IPv6, changing address avoids its bans"
+        ret=1
+    fi
     for jail in "$@"; do
-        if _f2b_runs "$jail"; then
-            _f2b_runs "${jail}-net6" && continue
+        answers=("${answers[@]:2}")
+        # a jail with something to look for: one whose filter is empty runs too
+        if [[ ${answers[0]} == *'[0]: '* ]]; then
+            [[ ${answers[1]} == *'[0]: '* ]] && continue
             echo_warn "fail2ban runs without its jail ${jail}-net6 (see ${f2b_log}): over IPv6, changing address avoids the ban of ${jail}"
             ret=1
         # sshd is fail2ban's own jail, not swizzin's
@@ -121,10 +132,6 @@ function f2b_jails_run() {
             ret=1
         fi
     done
-    if [[ $(fail2ban-client get logtarget 2> /dev/null) != *"$f2b_log"* || $(fail2ban-client get loglevel 2> /dev/null) != *@(INFO|DEBUG)* ]]; then
-        echo_warn "fail2ban does not log to ${f2b_log} at the INFO level: over IPv6, changing address avoids its bans"
-        ret=1
-    fi
     if ! nft list tables > /dev/null 2>&1; then
         echo_warn "nftables does not work on this server: over IPv6, changing address avoids fail2ban's bans"
         ret=1
