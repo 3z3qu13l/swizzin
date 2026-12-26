@@ -155,6 +155,11 @@ $(nginx_ssl_listen 443 default_server)
   location ~ ^/organizr(_db|/data/config)(/|$) {
     deny all;
   }
+
+  # Nextcloud's settings and files, for the same reason. Its own config (^~ /nextcloud) goes before this
+  location ~ ^/nextcloud(/|$) {
+    deny all;
+  }
 }
 NGC
 

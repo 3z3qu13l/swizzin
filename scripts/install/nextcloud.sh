@@ -48,6 +48,8 @@ _nextcloud_db_found() {
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
 if [[ ! -f /install/.nginx.lock ]]; then
@@ -105,6 +107,11 @@ else
     }
     if [[ $found != 0 ]]; then
         echo_error "The database already has a nextcloud database or user (left by an earlier install?): drop them (DROP DATABASE nextcloud; DROP USER nextcloud@localhost;), then install Nextcloud again"
+        exit 1
+    fi
+    # before its nginx config is touched: without it, the default site would serve these files
+    if [[ -e /srv/nextcloud ]]; then
+        echo_error "/srv/nextcloud is already there (left by an earlier install?): move it out of /srv, then install Nextcloud again"
         exit 1
     fi
     #Depends
@@ -237,7 +244,11 @@ location ^~ /nextcloud {
 EOF
     # before the files are in /srv, which the default site serves: autoconfig.php must never be served as a plain file,
     # nor index.php before the setup, and the setup request needs PHP
-    systemctl reload nginx
+    if ! nginx_config_ok || ! systemctl reload nginx; then
+        rm -f /etc/nginx/apps/nextcloud.conf
+        echo_error "nginx did not take Nextcloud's config (above): fix it, then install Nextcloud again"
+        exit 1
+    fi
     echo_progress_done
 
     echo_progress_start "Downloading and extracting Nextcloud"
@@ -246,10 +257,10 @@ EOF
     [[ $(_os_codename) == bookworm ]] && zip='latest-34.zip'
     nc_url="https://download.nextcloud.com/server/releases/$zip"
     if ! wget --timeout=30 --tries=3 "$nc_url" >> "${log}" 2>&1 || ! release_sum_ok "$zip" "$nc_url" "${zip}.sha256" ||
-        ! unzip "$zip" >> "${log}" 2>&1 || [[ -e /srv/nextcloud ]] || ! mv nextcloud /srv; then
+        ! unzip "$zip" >> "${log}" 2>&1 || ! mv -T nextcloud /srv/nextcloud; then
         rm -f /etc/nginx/apps/nextcloud.conf
         systemctl reload nginx
-        echo_error "Could not download, check (sha256), extract or move Nextcloud to /srv/nextcloud (left by an earlier install? remove it first), see $log"
+        echo_error "Could not download, check (sha256), extract or move Nextcloud to /srv/nextcloud, see $log"
         exit 1
     fi
     cd /tmp || exit 1
