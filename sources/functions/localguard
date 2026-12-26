@@ -4,7 +4,7 @@
 # of an app nginx hands requests to answers on its local port. No other account logs in there, or takes the port while
 # the app restarts to receive the logins sent through nginx. The users' accounts do not connect to the apps that take the
 # master's password without a limit of their own: nginx, in front of them, has one. Emby, which listens on every
-# address, is reached on its port behind nginx from this server only
+# address, is reached on its port behind nginx from this server only, and so is a Plex not claimed yet
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
@@ -38,6 +38,7 @@ function _local_guard_ports() {
 function _local_guard_running() {
     local units=("$1@*.service" "$1.service")
     [[ $1 == deluge ]] && units=("deluged@*.service" "deluge-web@*.service")
+    [[ $1 == plex ]] && units=(plexmediaserver.service)
     [[ -n $(systemctl list-units --state=active --no-legend --plain "${units[@]}" 2> /dev/null) ]]
 }
 
@@ -111,16 +112,16 @@ function _local_guard_nginx_apps() {
 # each port of the apps installed, running, or being installed (<app>), and of _local_guard_nginx_apps. guard: only
 # <owner> answers on it, only <owner>, root, www-data and the <account>s connect to it. answer: only <owner> answers on
 # it. login: answer, and of the users' accounts, only <owner> and the <account>s connect to it; the system's do too (a
-# media server's webhook). loopback: login, and only this server connects to it.
+# media server's webhook). loopback: login, and only this server connects to it (Emby, a Plex not claimed yet).
 # user: the port comes from a file of <owner>, system: from root's or the master's. A subshell: the app helpers it
 # sources stay out of the caller
 function _local_guard_entries() (
     local app u p master
     master=$(_get_master_username)
-    for app in qbittorrent transmission deluge flood qui autobrr seerr jfago; do
+    for app in qbittorrent transmission deluge flood qui autobrr seerr jfago plex; do
         [[ -f /install/.$app.lock || " $* " == *" $app "* ]] || _local_guard_running "$app" || continue
         case $app in
-            qbittorrent | flood | seerr)
+            qbittorrent | flood | seerr | plex)
                 # shellcheck source=/dev/null
                 . "/etc/swizzin/sources/functions/$app"
                 ;;
@@ -134,6 +135,14 @@ function _local_guard_entries() (
                 ;;
             # the port its install starts it on
             jfago) echo "8056 jfago jfago guard system $master" ;;
+            # it listens on every address, and on 127.0.0.1 only for its second port
+            plex)
+                if plex_unclaimed; then
+                    # the account of its unit, which an admin can change
+                    u=$(_local_guard_service_uid 32400 plexmediaserver) || u=plex
+                    printf '%s\n' {32400,32401}" $u plex loopback system $master"
+                fi
+                ;;
             *)
                 for u in $(_get_user_list); do
                     for p in $(_local_guard_ports "$app" "$u"); do
