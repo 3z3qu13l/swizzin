@@ -123,6 +123,34 @@ check_nginx() {
     [[ -n $open ]] || check_nginx_auth "$1"
 }
 
+# check_nginx_port [--open] <Name> <app> <conf> [<path>]: fails unless an app on its own HTTPS port, the one of its site
+# file <conf>, answers there with the master's login, and asks for the site password without one (check_nginx_auth).
+# --open: nginx lets visitors in (the app has a login of its own), and gets no login. Passes without nginx, fails without
+# the conf. Needs sources/functions/nginx
+check_nginx_port() {
+    local open='' url
+    if [[ $1 == --open ]]; then
+        open=true
+        shift
+    fi
+    [[ -f /install/.nginx.lock ]] || return 0
+    if [[ ! -f $3 ]]; then
+        echo_warn "$1 has no nginx config: run bash /etc/swizzin/scripts/nginx/$2.sh, then systemctl reload nginx"
+        return 1
+    fi
+    url=https://127.0.0.1:$(nginx_conf_port "$3")/$4
+    echo_log_only "Checking if $2 is reachable via nginx"
+    if [[ -n $open ]]; then
+        _retry_fresh curl -sSfk --connect-timeout 10 --max-time 30 "$url" -o /dev/null >> "$log" 2>&1
+    else
+        _retry_fresh _curl_user_url "$(_get_master_username)" "$url" >> "$log" 2>&1
+    fi || {
+        echo_warn "Querying $url failed"
+        return 1
+    }
+    [[ -n $open ]] || check_nginx_auth "$url"
+}
+
 # require_nginx <name>: fails, with a warning, without nginx: for an app only nginx serves, which check_nginx would skip
 require_nginx() {
     [[ -f /install/.nginx.lock ]] && return 0

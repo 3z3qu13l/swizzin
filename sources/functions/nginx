@@ -1,11 +1,12 @@
 #!/bin/bash
 # nginx helpers: HTTPS listen lines with HTTP/2 in the form the installed nginx expects, its systemd restart policy,
-# the default site and snippets box install and box upgrade nginx write, whether a script changed the config of an app
+# the default site and snippets box install and box upgrade nginx write, the main site's host name, whether a script changed the config of an app
 # behind it, that config or its unit rewritten with the app stopped, confs edited or written and checked by nginx -t, the
 # port an app's server block listens on, turning an app's site password off, whether an app still listens on every
 # address, whether nginx accepts its config, the upstream of a user's app, the head of an app's server block on its own HTTPS
 # port, the fail2ban jail that bans wrong site passwords, the request limit of the apps' own login pages, the HSTS line of a site with a Let's
-# Encrypt certificate, the redirect of a protected bare path to its trailing slash
+# Encrypt certificate, the redirect of a protected bare path to its trailing slash, a location behind the site password, an
+# app's nginx set up by its install, and the app put back on its own port by box remove nginx
 
 # for while_stopped. Not followed by shellcheck: most callers read it too, and twice slows the CI down by half
 # shellcheck source=/dev/null
@@ -189,6 +190,28 @@ function nginx_ssl_listen() {
     fi
 }
 
+# nginx_proxy_app_snippet: writes /etc/nginx/snippets/proxy-app.conf, what a location that proxies to an app with live pages
+# (WebSockets, streams, uploads of any size) includes. It cannot set one of these directives again: nginx refuses
+# proxy_buffering, client_max_body_size or proxy_http_version twice, and sends a header set twice both times. Part of nginx's
+# base config; box update writes it on a server whose nginx is older. Kept when unchanged
+function nginx_proxy_app_snippet() {
+    # shellcheck disable=SC2016 # nginx variables, written as they are
+    local conf=/etc/nginx/snippets/proxy-app.conf snippet='proxy_http_version 1.1;
+# with its port, as the browser wrote it: apps compare it to the Origin of a WebSocket, and build links with it
+proxy_set_header Host $http_host;
+# the visitor'"'"'s own address only, never a list they sent
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header Upgrade $http_upgrade;
+proxy_set_header Connection $http_connection;
+proxy_buffering off;
+client_max_body_size 0;'
+    [[ $(cat "$conf" 2> /dev/null) == "$snippet" ]] && return 0
+    mkdir -p "${conf%/*}"
+    printf '%s\n' "$snippet" > "$conf"
+}
+
 # nginx_base_conf <php-fpm service>: writes the configs every app relies on: the default site (snakeoil certificate,
 # server_name _), the SSL and proxy snippets, the PHP location of the fancyindex listings, which uses that pool, and
 # the login request limit (nginx_login_zone)
@@ -291,7 +314,15 @@ location /fancyindex {
     }
 }
 FIAC
+    nginx_proxy_app_snippet
     nginx_login_zone
+}
+
+# nginx_main_host: prints the main site's host name, _ when it has none
+function nginx_main_host() {
+    local host
+    host=$(awk '$1 == "server_name" {sub(/;.*/, "", $2); print $2; exit}' /etc/nginx/sites-enabled/default 2> /dev/null)
+    echo "${host:-_}"
 }
 
 # nginx_sum <owner> <file>...: prints one checksum of the files, read as the owner (a missing one counts as empty).
@@ -333,6 +364,29 @@ function nginx_drop_site_password() {
 function nginx_bare_redirect() {
     # shellcheck disable=SC2016 # nginx's variables, written as they are
     printf 'location = /%s {\n    absolute_redirect off;\n    return 301 /%s/$is_args$args;\n}\n\n' "$1" "$1"
+}
+
+# nginx_app_location <path> <upstream URL> [pass-login]: prints the location /<path>/ of an app behind the master's site
+# password, proxied to that URL (its path, if any, ends with a slash too), and the redirect of its bare path. nginx keeps the password from the app, unless pass-login:
+# only for an app whose own basic login checks that same password. Not for one with WebSockets, or paths open to clients
+function nginx_app_location() {
+    nginx_bare_redirect "$1"
+    printf 'location ^~ /%s/ {\n    include /etc/nginx/snippets/proxy.conf;\n    proxy_pass %s;\n' "$1" "$2"
+    printf '    auth_basic "What'"'"'s the password?";\n    auth_basic_user_file /etc/htpasswd.d/htpasswd.%s;\n' "$(_get_master_username)"
+    [[ $3 == pass-login ]] || printf '    proxy_set_header Authorization "";\n'
+    printf '}\n'
+}
+
+# nginx_app_setup <app> <Name>: the nginx step of the app's install: runs scripts/nginx/<app>.sh, whose failure ends the
+# install, then reloads nginx, or warns when it cannot. Fails without nginx, which the caller then says something about
+# (echo_warn_open)
+function nginx_app_setup() {
+    [[ -f /install/.nginx.lock ]] || return 1
+    echo_progress_start "Configuring nginx for $2"
+    bash "/etc/swizzin/scripts/nginx/$1.sh" || exit 1
+    nginx_reload ||
+        echo_warn "nginx was not reloaded, so $2 has no web address yet: see nginx -t, then run systemctl reload nginx"
+    echo_progress_done "nginx configured for $2"
 }
 
 # nginx_bare_redirect_add <conf> <path>: puts that location at the top of a download listing conf, written only once
@@ -510,6 +564,24 @@ function nginx_ssl_server_head() {
     nginx_hsts "$cert"
 }
 
+# nginx_own_head <app> <Name> <conf> <app port>...: sets head to the start of the server block of an app on its own HTTPS port
+# (nginx_ssl_server_head), the one of its site file <conf>, or another (nginx_own_port). Ends the script with an error when
+# one of the app's ports is empty or the main site has no certificate: a broken server block would take all of nginx down
+function nginx_own_head() {
+    local app=$1 name=$2 conf=$3 port
+    shift 3
+    for port in "$@"; do
+        [[ -z $port ]] || continue
+        echo_error "Could not find the port of ${name}: its nginx config is not written"
+        exit 1
+    done
+    # shellcheck disable=SC2034 # read by the caller
+    if ! head=$(nginx_ssl_server_head "$(nginx_own_port "$app" "$(nginx_conf_port "$conf")" "$@")"); then
+        echo_error "The main site of nginx has no certificate: the nginx config of ${name} is not written"
+        exit 1
+    fi
+}
+
 # nginx_hsts <certificate>: prints the line that has browsers come back to this host over HTTPS only, for 6 months
 # (no subdomains, no preload), when the certificate is Let's Encrypt's (under /etc/nginx/ssl). Nothing with the
 # self-signed one: browsers would then refuse the site with no way past their warning
@@ -530,4 +602,29 @@ function nginx_hsts_default() {
         h != "" && !done && /^[ \t]*ssl_certificate_key / { print h; done = 1 }
     ' "$f") || return 1
     printf '%s\n' "$new" > "$f"
+}
+
+# For <app>_off_nginx (sources/functions/<app>), which box remove nginx calls to put an app back on its own port:
+
+# _now_open <app> <url>: says where the app is now
+function _now_open() {
+    echo_warn "${1} is now on ${2}, plain HTTP: passwords cross the network unencrypted"
+}
+
+# _stays_closed <app> <port>: says that an app whose own login is off stays out of reach
+function _stays_closed() {
+    echo_warn "${1} asks for no login, so it stays on 127.0.0.1, or anyone could use it: turn its login on again in its settings (ssh -L ${2}:127.0.0.1:${2} <user>@<your server>, then http://localhost:${2}), then run box install nginx and box remove nginx again"
+}
+
+# _reopen <app> <url> <unit> <owner> <file> <filter...>: puts an app back on every address: its config or unit rewritten
+# through the filter (nginx_rewrite_stopped), then says where it is now. It says so when the file did not change: the
+# address in it is the admin's own, or already open
+function _reopen() {
+    local app=$1 url=$2 unit=$3 owner=$4 file=$5
+    shift 5
+    if ! nginx_filter_changes "$owner" "$file" "$@"; then
+        echo_warn "${app} keeps the address set in ${file}, which is not the one swizzin sets behind nginx"
+    elif nginx_rewrite_stopped "$unit" "$owner" "$file" "${app} still only listens on 127.0.0.1" "$@"; then
+        _now_open "$app" "$url"
+    fi
 }

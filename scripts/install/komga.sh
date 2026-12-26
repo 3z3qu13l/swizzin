@@ -50,12 +50,7 @@ SERV
 systemctl daemon-reload
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for Komga"
-    bash /etc/swizzin/scripts/nginx/komga.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup komga Komga
 
 # until the master has claimed it, no other local account reaches it either
 firststart_guard komga "$port"

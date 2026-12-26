@@ -16,14 +16,4 @@ edit=(sed -e "s/web_root.*/web_root = \/sickgear/g" -e "s/web_host.*/web_host = 
 # it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
 nginx_rewrite_stopped sickgear "$user" "$conf" "Could not set SickGear's address and base URL" "${edit[@]}"
 
-nginx_app_conf /etc/nginx/apps/sickgear.conf "SickGear" << SGC || exit 1
-$(nginx_bare_redirect sickgear)
-
-location /sickgear {
-    include /etc/nginx/snippets/proxy.conf;
-    proxy_pass        http://127.0.0.1:8081/sickgear;
-    auth_basic "What's the password?";
-    auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
-    proxy_set_header Authorization "";
-}
-SGC
+nginx_app_location sickgear http://127.0.0.1:8081/sickgear/ | nginx_app_conf /etc/nginx/apps/sickgear.conf SickGear || exit 1

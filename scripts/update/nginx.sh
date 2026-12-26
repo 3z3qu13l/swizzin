@@ -51,6 +51,8 @@ function update_nginx() {
     . /etc/swizzin/sources/functions/nginx
     php_before=$(_nginx_conf_sum /etc/php)
     nginx_before=$(_nginx_conf_sum /etc/nginx)
+    # first, whatever fails below: the apps' new confs include it
+    nginx_proxy_app_snippet
     # Install missing nginx packages
     LIST=(php-fpm php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring php-zip)
     apt_install "${LIST[@]}"

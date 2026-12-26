@@ -9,14 +9,7 @@
 . /etc/swizzin/sources/functions/superstation
 
 port=$(superstation_port)
-# kept across box remove nginx, which deletes the site file
-listen_port=$(nginx_own_port superstation "$(nginx_conf_port "$superstation_nginx_conf")" "$port")
-
-# a broken server block would take the whole nginx down
-if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
-    echo_error "Could not find the Superstation port or the nginx certificate, Superstation nginx config not written"
-    exit 1
-fi
+nginx_own_head superstation Superstation "$superstation_nginx_conf" "$port"
 
 # installed before nginx: it listened on every address and did not trust the forwarded client address
 if grep -q '^Environment=HOST=0.0.0.0$' "$superstation_unit"; then

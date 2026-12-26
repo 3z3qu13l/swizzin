@@ -29,15 +29,7 @@ fi
 nginx_app_conf /etc/nginx/apps/komga.conf "Komga" <<- NGX || exit 1
 	location /komga/ {
 	    proxy_pass http://127.0.0.1:${port};
-	    proxy_http_version 1.1;
-	    proxy_set_header Host \$host;
-	    proxy_set_header X-Real-IP \$remote_addr;
-	    proxy_set_header X-Forwarded-For \$remote_addr;
-	    proxy_set_header X-Forwarded-Proto \$scheme;
-	    proxy_set_header Upgrade \$http_upgrade;
-	    proxy_set_header Connection \$http_connection;
-	    proxy_buffering off;
-	    client_max_body_size 0;
+	    include /etc/nginx/snippets/proxy-app.conf;
 	    ${auth}
 	}
 NGX

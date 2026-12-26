@@ -238,7 +238,7 @@ if [[ $main == yes ]]; then
     nginx_hsts_default
     # the apps on their own HTTPS port copy the main site's certificate when their server block is written
     for app in /etc/swizzin/scripts/nginx/*.sh; do
-        grep -q 'nginx_ssl_server_head ' "$app" || continue
+        grep -qE 'nginx_(ssl_server|own)_head ' "$app" || continue
         app=${app##*/}
         app=${app%.sh}
         if [[ -f /install/.$app.lock ]]; then

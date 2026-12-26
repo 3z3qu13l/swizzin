@@ -11,6 +11,8 @@
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/localguard
 . /etc/swizzin/sources/functions/localguard
 
@@ -40,16 +42,6 @@ WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
     echo_progress_done "Service installed"
-}
-
-# _peruser_nginx <app>
-function _peruser_nginx() {
-    [[ -f /install/.nginx.lock ]] || return 0
-    echo_progress_start "Configuring nginx for $1"
-    bash "/etc/swizzin/scripts/nginx/$1.sh" || exit 1
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    systemctl reload nginx >> "$log" 2>&1
-    echo_progress_done "Nginx configured for $1"
 }
 
 # _peruser_setup <app> <user>: gives the user a config, or the one box remove kept, and an account with their swizzin
@@ -109,7 +101,7 @@ function _peruser_setup() {
 # peruser_adduser <app> <user>: the app for the user box adduser adds, then ends the script
 function peruser_adduser() {
     _peruser_setup "$1" "$2" || exit 1
-    _peruser_nginx "$1"
+    nginx_app_setup "$1" "$1"
     user_app_answers "$1" "$2" && exit 0
     echo_error "$1 did not start for $2 (journalctl -u $1@$2)"
     systemctl disable -q --now "$1@$2" >> "$log" 2>&1
@@ -129,7 +121,7 @@ function peruser_install() {
         peruser_down "$app" "${started[*]}"
         exit 1
     }
-    _peruser_nginx "$app"
+    nginx_app_setup "$app" "$app"
     peruser_answers "$app" "${started[@]}" || exit 1
     touch "/install/.${app}.lock"
     echo_success "$app installed"
