@@ -85,10 +85,7 @@ echo_progress_done
 # restart: a second run picks up the unit it just wrote
 systemctl enable -q maintainerr >> "$log" 2>&1
 systemctl restart maintainerr
-if ! _maintainerr_answers; then
-    echo_error "Maintainerr did not start (journalctl -u maintainerr)"
-    exit 1
-fi
+app_must_start Maintainerr maintainerr _maintainerr_answers
 touch /install/.maintainerr.lock
 
 echo_success "Maintainerr installed, on https://<your server>/maintainerr/"

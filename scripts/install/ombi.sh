@@ -28,6 +28,7 @@ ombi_create_admin || install_no_login ombi Ombi ombi
 firststart_drop ombi
 systemctl daemon-reload
 ombi_publish || exit 1
+app_must_start Ombi ombi _ombi_answers
 touch /install/.ombi.lock
 echo_success "Ombi installed"
 echo_info "Connect your media server and request apps in Ombi's settings"

@@ -72,6 +72,7 @@ le_vsftpd_hook
 
 systemctl enable -q vsftpd >> "$log" 2>&1
 systemctl restart vsftpd
+app_must_start vsftpd vsftpd unit_stays_up vsftpd
 echo_progress_done "Configured vsftpd"
 
 # the master's FTP password is also their SSH one: wrong ones are banned as the site's are (nginx_f2b_jail_write),

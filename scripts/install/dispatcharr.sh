@@ -218,10 +218,7 @@ echo_progress_done
 
 systemctl enable -q dispatcharr >> "$log" 2>&1
 systemctl restart dispatcharr >> "$log" 2>&1
-if ! _dispatcharr_answers; then
-    echo_error "Dispatcharr did not start (journalctl -u dispatcharr)"
-    exit 1
-fi
+app_must_start Dispatcharr dispatcharr _dispatcharr_answers
 touch /install/.dispatcharr.lock
 
 echo_success "Dispatcharr installed, on https://<your server>:$(nginx_conf_port "$dispatcharr_nginx_conf")"

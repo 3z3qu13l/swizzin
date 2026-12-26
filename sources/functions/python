@@ -1,12 +1,12 @@
 #!/bin/bash
-# Python: the venvs the Python apps run in (python3_venv, python3_venv_run), their requirements, the login in their ConfigObj ini
+# Python: the venvs the Python apps run in, their packages, made again after a release upgrade, the login in the apps' ConfigObj ini
 
 # Creates a `venv` with `python3`, using the right system binary
 # \
 # Parameters:
 # - `$1` = The user to install the `venv` for
 # - `$2` = The name of the app to install it for
-#    - This will create `/opt/.venv/$2`, owned and built by `$1`
+#    - This will create `/opt/.venv/$2`, owned and built by `$1`, emptied first when it exists
 function python3_venv() {
     # local: the installs keep their own $user (Tautulli's, the master, is not the venv's owner)
     local user=$1 app=$2
@@ -19,16 +19,20 @@ function python3_venv() {
     # the folder only: the user writes what goes in it, and root never walks a tree they can change
     chown "${user}:" "/opt/.venv/${app}"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    (cd / && runuser -u "${user}" -- python3 -m venv "/opt/.venv/${app}") >> "${log}" 2>&1 || {
+    (cd / && runuser -u "${user}" -- python3 -m venv --clear "/opt/.venv/${app}") >> "${log}" 2>&1 || {
         echo_error "Could not create the ${app} venv, see ${log}"
         exit 1
     }
     echo_progress_done "Venv set up"
 }
 
-# python3_venv_remove <app>: deletes /opt/.venv/<app>, its content as its owner (rm_owned_dir), then /opt/.venv once empty
+# python3_venv_remove <app>: deletes /opt/.venv/<app>, and those a repair left, their content as their owner
+# (rm_owned_dir), then /opt/.venv once empty
 function python3_venv_remove() {
-    rm_owned_dir "/opt/.venv/$1"
+    local venv
+    for venv in "/opt/.venv/$1" "/opt/.venv/$1.old" "/opt/.venv/$1".trash.*; do
+        rm_owned_dir "$venv"
+    done
     rmdir /opt/.venv 2> /dev/null || true
 }
 
@@ -40,6 +44,72 @@ function python3_venv_run() {
         return 1
     }
     (cd / && runuser -u "$(stat -c %U "$venv")" -- "$venv/bin/$2" "${@:3}")
+}
+
+# python3_app_packages <app> [<code folder>]: installs in the app's venv the Python packages its code, in /opt/<app> or
+# that folder, needs, pip's output in $log. Fails when pip does. Medusa and Tautulli need none: their code brings its
+# libraries
+function python3_app_packages() {
+    local app=$1 dir=${2:-/opt/$1}
+    case $app in
+        bazarr) python3_venv_run "$app" pip install -r "$dir/requirements.txt" ;;
+        calibreweb)
+            # held to requirements.txt: the optional ones moved certifi out of its range, which box update then reinstalled
+            python3_venv_run "$app" pip install -r "$dir/requirements.txt" &&
+                python3_venv_run "$app" pip install -r "$dir/optional-requirements.txt" -c "$dir/requirements.txt"
+            ;;
+        mylar)
+            python3_venv_run "$app" pip install --upgrade pip
+            # Mylar puts its own lib/ first, and its old bundled natsort needs distutils (gone in Python 3.12): setuptools
+            # brings it back
+            python3_venv_run "$app" pip install setuptools &&
+                python3_venv_run "$app" pip install -r "$dir/requirements.txt"
+            ;;
+        sabnzbd)
+            python3_venv_run "$app" pip install --upgrade pip wheel
+            python3_venv_run "$app" pip install -r "$dir/requirements.txt"
+            ;;
+        sickchill)
+            python3_venv_run "$app" pip install 'setuptools<71' &&
+                python3_venv_run "$app" pip install 'stevedore<5.2' &&
+                python3_venv_run "$app" pip install appdirs "$dir/"
+            ;;
+        # what its code imports and does not bring
+        sickgear) python3_venv_run "$app" pip install lxml regex CT3 ;;
+        *) return 1 ;;
+    esac >> "$log" 2>&1
+}
+
+# python3_venv_ok <app>: true when the system's Python finds the app's packages in its venv. After a Debian or Ubuntu
+# release upgrade it does not: they are in the folder of the older version (lib/python3.11). False too for a venv
+# python3_venv_repair did not finish
+function python3_venv_ok() {
+    [[ ! -d /opt/.venv/$1.old ]] && python3_venv_run "$1" python3 -I -c '
+from importlib.metadata import distributions
+raise SystemExit(not {str(d.metadata["Name"]).lower() for d in distributions()} - {"pip", "setuptools", "wheel"})' > /dev/null 2>&1
+}
+
+# python3_venv_repair <app>: makes the app's venv again for the system's Python, with its packages (python3_app_packages),
+# the app being stopped. Fails with the old venv back
+function python3_venv_repair() {
+    local app=$1 venv=/opt/.venv/$1
+    # .old: a repair that was killed, whose new venv is not complete
+    [[ -d $venv.old ]] || mv -T "$venv" "$venv.old" >> "$log" 2>&1 || return 1
+    if (python3_venv "$(stat -c %U "$venv.old")" "$app") && python3_app_packages "$app"; then
+        python3_venv_drop_old "$app"
+        return 0
+    fi
+    rm_owned_dir "$venv"
+    mv -T "$venv.old" "$venv" >> "$log" 2>&1
+    return 1
+}
+
+# python3_venv_drop_old <app>: deletes the venv of before a repair, once the new one is complete. Renamed first: .old left
+# in part (files root's pip put there) would say again that the repair is not finished
+function python3_venv_drop_old() {
+    local trash
+    [[ -d /opt/.venv/$1.old ]] || return 0
+    trash=$(mktemp -d "/opt/.venv/$1.trash.XXXXXX") && mv -T "/opt/.venv/$1.old" "$trash" && rm_owned_dir "$trash"
 }
 
 # python3_configobj_login <app> <file> <section> <user key> <password key> <user> <password> [own]: writes the login

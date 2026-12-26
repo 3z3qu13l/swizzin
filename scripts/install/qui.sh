@@ -43,6 +43,7 @@ _nginx() {
 
 # This method will perform all logic related to user accounts. For each user when installed, and for only one user when via box adduser
 _add_users() {
+    started=()
     for user in "${users[@]}"; do
         password=$(_get_user_password "$user")
         # checked before anything is written: qui would start with no account
@@ -56,7 +57,11 @@ _add_users() {
         # a config kept by box remove, with its database and the account in it, is used again as it is
         if _as_user "$user" test -f "/home/$user/.config/qui/config.toml"; then
             echo_info "qui of $user uses its kept settings and database again"
-            port=$(_user_conf_port "$user" "/home/$user/.config/qui/config.toml" port)
+            if ! kept_port "$user" port 10300 10500; then
+                echo_progress_done
+                skipped=1
+                continue
+            fi
             printf '%s\n' "$password" | _as_user "$user" /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 ||
                 # an install that stopped before the account: whoever opened it first would be its admin
                 printf '%s\n' "$password" | _as_user "$user" /usr/bin/qui create-user --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 ||
@@ -99,6 +104,7 @@ CFG
         # before its first start: only its owner, nginx and root reach its port
         local_guard_update qui
         systemctl enable -q --now qui@"${user}" 2>&1 | tee -a "$log"
+        started+=("$user")
         echo_progress_done "Started qui for $user"
         [[ -f /install/.nginx.lock ]] || echo_warn_open "qui of $user" "http://<your server>:${port}/qui/"
 
@@ -113,6 +119,10 @@ if [ -n "$1" ]; then
     users=("$1")
     _add_users || exit 1
     _nginx
+    peruser_answers qui "$1" || {
+        systemctl disable -q --now "qui@$1" >> "$log" 2>&1
+        exit 1
+    }
     exit 0
 fi
 
@@ -124,6 +134,7 @@ _systemd
 readarray -t users < <(_get_user_list)
 _add_users
 _nginx
+peruser_answers qui "${started[@]}" || exit 1
 
 touch "/install/.qui.lock"
 echo_success "qui installed"

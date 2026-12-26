@@ -60,10 +60,7 @@ fi
 # until the master has claimed it, no other local account reaches it either
 firststart_guard komga "$port"
 systemctl enable -q --now komga >> "$log" 2>&1
-if ! _komga_wait; then
-    echo_error "Komga did not start (journalctl -u komga)"
-    exit 1
-fi
+app_must_start Komga komga _komga_wait
 komga_claim
 claim=$?
 ((claim == 2)) && install_no_login komga Komga komga

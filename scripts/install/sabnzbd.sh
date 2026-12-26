@@ -23,7 +23,7 @@ latestversion=$(github_latest_version sabnzbd/sabnzbd) || {
 }
 latest="https://github.com/sabnzbd/sabnzbd/archive/refs/tags/${latestversion}.tar.gz"
 
-apt_install par2 p7zip-full python3-dev python3-setuptools python3-pip python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev
+apt_install par2 p7zip-full python3-dev python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev
 install_rar
 python3_venv "${user}" sabnzbd
 
@@ -49,9 +49,7 @@ chown -R "${user}:" /opt/sabnzbd
 echo_progress_done
 
 echo_progress_start "Installing pip requirements"
-
-python3_venv_run sabnzbd pip install --upgrade pip wheel >> "${log}" 2>&1
-python3_venv_run sabnzbd pip install -r /opt/sabnzbd/requirements.txt >> "${log}" 2>&1 || {
+python3_app_packages sabnzbd || {
     echo_error "SABnzbd's python dependencies failed to install, see ${log}"
     exit 1
 }
@@ -112,10 +110,7 @@ echo_progress_done
 echo_progress_start "Starting SABnzbd"
 systemctl enable -q --now sabnzbd 2>&1 | tee -a "${log}"
 # the port the install wrote in sabnzbd.ini
-if ! wait_http http://127.0.0.1:65080/ 300; then
-    echo_error "SABnzbd did not start (journalctl -u sabnzbd)"
-    exit 1
-fi
+app_must_start SABnzbd sabnzbd wait_http http://127.0.0.1:65080/ 300
 echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then

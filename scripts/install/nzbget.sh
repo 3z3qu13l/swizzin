@@ -17,7 +17,7 @@
 . /etc/swizzin/sources/functions/utils
 
 function _install() {
-    local u=$master conf=/home/$master/nzbget/nzbget.conf kept_conf='' p rc
+    local u=$master conf=/home/$master/nzbget/nzbget.conf kept_conf='' p rc port
     echo_progress_start "Installing nzbget for $u"
     # a nzbget.conf box remove kept goes back in place after the installer, with its servers, categories and login
     if (cd / && runuser -u "$u" -- test -f "$conf"); then
@@ -34,9 +34,10 @@ function _install() {
     fi
     . /etc/swizzin/sources/functions/ssl
     create_self_ssl "$u"
+    port=$(port_again "$(_user_conf_port "$u" "$conf" ControlPort)" 10001 32001 "$u") || return 1
     # only empty values: a kept conf already has its own. AuthorizedIP always empty: NZBGet's default 127.0.0.1, kept
     # or not, lets every local account in without the login
-    (cd / && runuser -u "$u" -- sed -i -e "s/^SecureControl=no$/SecureControl=yes/" -e "s/^AuthorizedIP=.*/AuthorizedIP=/" -e "s|^SecureCert=$|SecureCert=/home/$u/.ssl/$u-self-signed.crt|" -e "s|^SecureKey=$|SecureKey=/home/$u/.ssl/$u-self-signed.key|" "$conf")
+    (cd / && runuser -u "$u" -- sed -i -e "s/^SecureControl=no$/SecureControl=yes/" -e "s/^AuthorizedIP=.*/AuthorizedIP=/" -e "s/^ControlPort=.*/ControlPort=${port}/" -e "s|^SecureCert=$|SecureCert=/home/$u/.ssl/$u-self-signed.crt|" -e "s|^SecureKey=$|SecureKey=/home/$u/.ssl/$u-self-signed.key|" "$conf")
     # the home private first: nzbget.conf keeps the password in clear
     _home_private "$u" >> "$log" 2>&1
     # NZBGet's published default login (nzbget/tegbzn6789) would let anyone in; a kept random one stays, so the
@@ -56,14 +57,14 @@ function _install() {
         systemctl reload nginx
         echo_progress_done
     else
-        echo_warn_open NZBGet "http://<your server>:6789"
+        echo_warn_open NZBGet "http://<your server>:${port}"
     fi
     echo_info "NZBGet's login is ${master} and a random password, ControlPassword in ~/nzbget/nzbget.conf (readable by ${master} and root only): enter both in the NZBGet download client of Sonarr, Radarr, Prowlarr or nzbhydra. Do not change it in NZBGet's Settings > Security: nginx would keep sending the old one (if done, run . /etc/swizzin/sources/globals.sh; bash /etc/swizzin/scripts/nginx/nzbget.sh && nginx -t && systemctl reload nginx)"
 
     echo_progress_start "Enabling nzbget"
     systemctl enable -q "nzbget@$u" 2>&1 | tee -a "$log"
     systemctl start "nzbget@$u"
-    if ! wait_http "http://127.0.0.1:$(_user_conf_port "$u" "$conf" ControlPort)/" 300; then
+    if ! wait_http "http://127.0.0.1:${port}/" 300; then
         echo_error "NZBGet did not start (journalctl -u nzbget@${u})"
         return 1
     fi

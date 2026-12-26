@@ -13,8 +13,7 @@ user=$(_get_master_username)
 
 sickbeard_no_rival sickchill
 
-LIST=(git python3-dev python3-venv python3-pip)
-apt_install "${LIST[@]}"
+apt_install git python3-dev python3-venv
 python3_venv "${user}" sickchill
 
 echo_progress_start "Cloning SickChill"
@@ -22,11 +21,7 @@ sickbeard_checkout sickchill SickChill https://github.com/SickChill/SickChill.gi
 echo_progress_done
 
 echo_progress_start "Installing SickChill dependencies with pip"
-{
-    sudo -u "${user}" bash -c "/opt/.venv/sickchill/bin/pip3 install 'setuptools<71'" &&
-        sudo -u "${user}" bash -c "/opt/.venv/sickchill/bin/pip3 install 'stevedore<5.2'" &&
-        sudo -u "${user}" bash -c "/opt/.venv/sickchill/bin/pip3 install appdirs /opt/sickchill/"
-} >> "$log" 2>&1 || {
+python3_app_packages sickchill || {
     echo_error "SickChill's python dependencies failed to install, see $log"
     exit 1
 }
@@ -59,6 +54,7 @@ SCSD
 
 # its port answers no other machine or local account until the install has set its login and address
 firststart_offline sickchill 8081
+sickbeard_port_back sickchill
 systemctl enable -q --now sickchill 2>&1 | tee -a "$log"
 echo_progress_done "Sickchill started"
 
@@ -80,6 +76,7 @@ else
     echo_info "SickChill will run on port 8081"
 fi
 firststart_online sickchill
+app_must_start SickChill sickchill sickbeard_answers sickchill
 
 echo_success "SickChill installed"
 touch /install/.sickchill.lock

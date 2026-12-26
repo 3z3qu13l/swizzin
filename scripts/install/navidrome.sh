@@ -119,5 +119,6 @@ navidrome_create_admin || install_no_login navidrome Navidrome navidrome
 firststart_drop navidrome
 systemctl daemon-reload
 _nginx
+app_must_start Navidrome navidrome _navidrome_answers
 touch "/install/.navidrome.lock"
 echo_success "navidrome installed"

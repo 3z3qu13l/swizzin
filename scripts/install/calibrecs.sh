@@ -62,10 +62,7 @@ if _test_as "$master" -f "$CALIBRE_LIBRARY_PATH/metadata.db"; then
     echo_progress_start "Enabling Calibre Content Server"
     systemctl enable --now -q calibrecs
     # any answer: its login asks first
-    if ! wait_http http://127.0.0.1:8089/ 300; then
-        echo_error "The Calibre content server did not start (journalctl -u calibrecs)"
-        exit 1
-    fi
+    app_must_start "The Calibre content server" calibrecs wait_http http://127.0.0.1:8089/ 300
     echo_progress_done "Calibre CS enabled"
 else
     echo_warn "There is no Calibre library in ${CALIBRE_LIBRARY_PATH} yet, so the content server is not started. Once it exists (calibredb add <book> --with-library \"${CALIBRE_LIBRARY_PATH}\", as ${master}), run: systemctl enable --now calibrecs"

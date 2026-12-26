@@ -90,10 +90,7 @@ fi
 
 echo_progress_start "Starting Sportarr"
 systemctl enable -q --now sportarr >> "$log" 2>&1
-if ! sportarr_answers; then
-    echo_error "Sportarr did not start (journalctl -u sportarr)"
-    exit 1
-fi
+app_must_start Sportarr sportarr sportarr_answers
 echo_progress_done
 touch /install/.sportarr.lock
 

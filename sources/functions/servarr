@@ -350,6 +350,7 @@ EOF
         echo_warn_open "${app^}" "http://<your server>:${servarr_port}"
     fi
     firststart_online "$app"
+    app_must_start "${app^}" "$app" wait_http "http://127.0.0.1:${servarr_port}" 300 -IL
 
     touch "/install/.${app}.lock"
     echo_success "${app^} installed"

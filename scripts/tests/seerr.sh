@@ -15,7 +15,7 @@ curl -sSf --connect-timeout 10 --max-time 30 "http://127.0.0.1:$(seerr_port)/api
 # its setup page would make another local account its admin
 check_local_guard "Seerr" "$(seerr_port)" || BAD=true
 # its own login is the only one once its setup is done, nginx then asks none
-check_login_asked "Seerr" "http://127.0.0.1:$(seerr_port)/api/v1/auth/me" 403 || BAD=true
+check_login_asked "Seerr" "http://127.0.0.1:$(seerr_port)/api/v1/auth/me" login || BAD=true
 if [[ -f /install/.nginx.lock ]]; then
     echo_log_only "Checking if seerr is reachable via nginx"
     # its setup page would make the first visitor the admin

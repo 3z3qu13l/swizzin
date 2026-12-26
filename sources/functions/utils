@@ -1,7 +1,7 @@
 #!/bin/bash
 # Small shared helpers: rar, rm_if_exists, free ports and their register, RAM and swap checks, installed apps, latest GitHub release and whether
 # it is installed, nginx reload and compression, root-owned build trees, build resources, wait for an HTTP answer,
-# release swap with rollback and data copies, deletion as a user or as a folder's owner, kept git checkouts updated,
+# release swap with rollback and data copies, deletion as a user or as a folder's owner, git lock files left behind, kept git checkouts updated,
 # unit removal, rival apps, per-user binary apps, release
 # binaries in /usr/bin and their download, app docs links, exec /tmp for builds, temporary paths and swap removed on exit,
 # apps kept off the network during their first start
@@ -49,13 +49,59 @@ function port() {
     echo "$p"
 }
 
-# _ports_taken: prints the TCP ports in use, those port handed out, and those nginx's configs name (its listen lines,
-# the 127.0.0.1 addresses of proxy_pass and upstreams)
+# _nginx_ports [<grep option>...]: prints the ports nginx's configs name (its listen lines, the 127.0.0.1 addresses of
+# proxy_pass and upstreams)
+function _nginx_ports() {
+    grep -rhoE "$@" '(127\.0\.0\.1|localhost|\[::1\]):[0-9]+|^\s*listen\s+[^;[:space:]]+' /etc/nginx 2> /dev/null | grep -oE '[0-9]+$'
+}
+
+# _ports_taken: prints the TCP ports in use, those port handed out, and those nginx's configs name
 # shellcheck disable=SC2154 # dbdir is exported by sources/functions/swizdb
 function _ports_taken() {
     ss -Htan | awk '{sub(/.*:/, "", $4); print $4}'
     find "$dbdir/ports" -maxdepth 1 -type f -printf '%f\n' 2> /dev/null
-    grep -rhoE '(127\.0\.0\.1|localhost|\[::1\]):[0-9]+|^\s*listen\s+[^;[:space:]]+' /etc/nginx 2> /dev/null | grep -oE '[0-9]+$'
+    _nginx_ports
+}
+
+# port_again <port> <low> <high> [<user>]: prints the port a kept config gives the app of the running script (its name
+# without .sh), or <user>'s instance of it, stopped first, when it is still free: nothing listens on it, port did not
+# hand it out to another app, and no nginx config but this app's own names it. Else, with a warning, a new one of that
+# range (port), which the caller writes in the config. A port of the range is recorded, as port does
+function port_again() {
+    local app p=$1
+    app=$(basename "$0" .sh)
+    [[ -z $4 ]] || systemctl -q stop "${app}@${4}" 2> /dev/null
+    if _valid_port "$p" && ((10#$p >= 1024)); then
+        p=$((10#$p))
+        if [[ -z $(ss -Htln "sport = :$p") ]] && ! grep -sqvxF "$app" "$dbdir/ports/$p" &&
+            ! _nginx_ports --exclude="$app.conf" --exclude="*$4.$app.conf" | grep -qxF "$p"; then
+            ((p < $2 || p > $3)) || swizdb set "ports/$p" "$app"
+            echo "$p"
+            return 0
+        fi
+    fi
+    p=$(port "$2" "$3") || return 1
+    [[ -z $1 ]] || echo_warn "Port ${1}, in the kept settings of ${app}${4:+ of $4}, is no longer free: it now uses ${p}" >&2
+    echo "$p"
+}
+
+# kept_port <user> <key> <low> <high> [<section>]: sets port to the one <key> gives in the config.toml that box remove
+# kept for <user>'s instance of the running script's app, or to a new one, written there, when it is no longer free
+# (port_again). Fails with a warning when it cannot be written
+function kept_port() {
+    local app file kept template
+    app=$(basename "$0" .sh)
+    file=/home/$1/.config/$app/config.toml
+    kept=$(_user_conf_port "$1" "$file" "$2")
+    port=$(port_again "$kept" "$3" "$4" "$1") || return 1
+    [[ $port == "$kept" ]] && return 0
+    [[ -n $kept ]] || echo_warn "The kept settings of ${app} of ${1} name no usable port: it now uses ${port}"
+    template="$2 = $port"
+    [[ -z $5 ]] || template="[$5]"$'\n'"$template"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    SWIZ_TEMPLATE=$template _rewrite_file "$1" "$file" swizpy swizconf "$2" 2>> "$log" && return 0
+    echo_warn "Could not write the port ${port} in ${file} (see $log)"
+    return 1
 }
 
 # port_release <app> [<port>...]: forgets the ports port handed out to that app's scripts, only the given ones if any:
@@ -513,9 +559,28 @@ function rm_owned_dir() {
     rmdir "$1" 2>> "$log" || echo_warn "Could not fully remove ${1} (see $log)"
 }
 
+# git_unlock <dir>: deletes the lock files a git killed in that checkout (power cut, out of memory) left in its .git, which
+# fail every later git there; leaves them, with a warning, while a git still runs in it. Deletes them as the folder's
+# owner. Call it under box's lock
+function git_unlock() {
+    local pid owner
+    owner=$(stat -c %U "$1") || return 0
+    [[ -n $(_as_user "$owner" find "$1/.git" -name '*.lock' -type f -print -quit 2> /dev/null) ]] || return 0
+    for pid in $(pgrep -x git); do
+        # git moves to the top of its checkout before it changes it
+        if [[ $(readlink "/proc/$pid/cwd")/ == "$(readlink -f "$1")"/* ]]; then
+            echo_warn "A git command (process ${pid}) still runs in ${1}: its lock files stay"
+            return 0
+        fi
+    done
+    echo_info "Deleting the lock files a git stopped midway left in ${1}/.git"
+    _as_user "$owner" find "$1/.git" -name '*.lock' -type f -delete >> "$log" 2>&1
+}
+
 # git_update_kept <dir>: updates a git checkout that box remove kept, as its owner (git pull --ff-only); warns and goes
 # on with the kept version when that fails (local changes, network)
 function git_update_kept() {
+    git_unlock "$1"
     _as_user "$(stat -c %U "$1")" git -C "$1" pull --ff-only >> "$log" 2>&1 ||
         echo_warn "Could not update the kept ${1} (git pull --ff-only, see $log): it stays at its version"
 }
@@ -656,6 +721,52 @@ function upgrade_peruser_app() {
         echo_error "${app} could not be upgraded: its last release is back${uncopied:+, on the databases the new one opened for: ${uncopied[*]}}"
     fi
     exit 1
+}
+
+# unit_stays_up <unit>: true when the unit just started is still up 15 seconds later (units_stay_up)
+function unit_stays_up() {
+    [[ -z $(units_stay_up "$1") ]]
+}
+
+# app_must_start <name> <unit> <command...>: ends an install with an error, before its lock, unless the command, such as
+# wait_http, succeeds and the unit runs: another program may answer on the app's port
+function app_must_start() {
+    "${@:3}" && systemctl -q is-active "$2" && return 0
+    echo_error "$1 did not start (journalctl -u $2)"
+    exit 1
+}
+
+# peruser_down <app> <users> [<user>...]: at the end of an install that started <app>@<user> for these users (one word
+# list), names those whose instance does not work. Fails when the master's is one of them or was not started
+function peruser_down() {
+    local app=$1 users=$2 master
+    shift 2
+    master=$(_get_master_username)
+    if [[ " $users " != *" $master "* ]]; then
+        echo_error "${app} could not be set up for ${master} (above)"
+        return 1
+    fi
+    (($#)) || return 0
+    if [[ " $* " == *" $master "* ]]; then
+        echo_error "${app} did not start for $* (journalctl -u ${app}@$1)"
+        return 1
+    fi
+    echo_warn "${app} did not start for $* (journalctl -u ${app}@$1), it works for the others"
+}
+
+# peruser_answers <app> [<user>...]: once an install has started <app>@<user> for each of them, waits up to 2 minutes for
+# it to answer where its ~/.config/<app>/config.toml has it listen. Names those that do not, and fails, as peruser_down
+function peruser_answers() {
+    local app=$1 user file host port down=() users
+    shift
+    users=$*
+    for user in "$@"; do
+        file=/home/$user/.config/$app/config.toml
+        # as _user_conf_port: not the host of a PostgreSQL server
+        host=$(_as_user "$user" timeout 5 sed -nE '/^\[database\]/,/^\[/d; s/^[Hh]ost[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$file" 2> /dev/null | head -1)
+        { port=$(_user_conf_port "$user" "$file" '[Pp]ort') && wait_http "$(local_url http "$host" "$port")" 120; } || down+=("$user")
+    done
+    peruser_down "$app" "$users" "${down[@]}"
 }
 
 # _app_has_account <app> <user>: true when the user's database of the app (autobrr, netronome, qui) holds an account:

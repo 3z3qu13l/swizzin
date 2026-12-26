@@ -76,6 +76,7 @@ if [[ -f /install/.nginx.lock ]]; then
 fi
 
 systemctl enable -q --now requestrr >> "$log" 2>&1
+app_must_start Requestrr requestrr _requestrr_answers
 touch /install/.requestrr.lock
 
 if [[ -f /install/.nginx.lock ]]; then

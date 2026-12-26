@@ -10,14 +10,14 @@ fi
 #shellcheck source=sources/functions/python
 . /etc/swizzin/sources/functions/python
 user=$(_get_master_username)
-localversion=$(python3_venv_run sabnzbd python /opt/sabnzbd/SABnzbd.py --version | grep -m1 SABnzbd | cut -d- -f2)
+localversion=$(python3_venv_run sabnzbd python /opt/sabnzbd/SABnzbd.py --version 2>> "$log" | grep -m1 SABnzbd | cut -d- -f2)
 latestversion=$(github_latest_version sabnzbd/sabnzbd) || {
     echo_error "Failed to query GitHub for latest sabnzbd version"
     exit 1
 }
 latest="https://github.com/sabnzbd/sabnzbd/archive/refs/tags/${latestversion}.tar.gz"
 
-apt_install par2 p7zip-full python3-dev python3-setuptools python3-pip python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev
+apt_install par2 p7zip-full python3-dev python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev
 
 # _sab_answers: waits up to 2 minutes for SABnzbd to answer where sabnzbd.ini has it listen ([misc] host, port,
 # https). When the new release does not and release_swap is to put the previous one back, first puts back the venv
@@ -84,7 +84,6 @@ if dpkg --compare-versions "${localversion:-0.0}" lt "${latestversion}"; then
     chown -R "${user}:" "$new"
     echo_progress_done
 
-    echo_progress_start "Checking pip requirements"
     venv=/opt/.venv/sabnzbd
     venv_bak=/opt/.venv/sabnzbd.bak
     rm -rf "$venv_bak"
@@ -97,7 +96,14 @@ if dpkg --compare-versions "${localversion:-0.0}" lt "${latestversion}"; then
     new_ino=$(stat -c %i "$new")
     venv_swap=1
     trap _sab_exit EXIT
-    if ! python3_venv_run sabnzbd pip install -r "$new/requirements.txt" >> "$log" 2>&1; then
+    # a distribution upgrade changed the Python version, and box update could not repair the installed release
+    rebuild=
+    if ! python3_venv_ok sabnzbd; then
+        rebuild=1
+        python3_venv "$user" sabnzbd
+    fi
+    echo_progress_start "Checking pip requirements"
+    if ! python3_app_packages sabnzbd "$new"; then
         rm -rf "$new"
         echo_error "SABnzbd's python dependencies failed to install, the current version stays (see $log)"
         exit 1
@@ -110,6 +116,11 @@ if dpkg --compare-versions "${localversion:-0.0}" lt "${latestversion}"; then
     release_swap SABnzbd sabnzbd /opt/sabnzbd "$latestversion" "$localversion" _sab_answers "$user" \
         "/home/${user}/.config/sabnzbd" sabnzbd.ini admin/history1.db
     venv_swap=
+    python3_venv_drop_old sabnzbd
+    # the broken venv had left it stopped: release_swap did not start it
+    if [[ -n $rebuild ]] && systemctl -q is-enabled sabnzbd; then
+        restart_checked SABnzbd sabnzbd || exit 1
+    fi
     echo_success "SABnzbd upgraded to ${latestversion}"
 else
     echo_info "Nothing to do! Current version (${localversion}) matches the remote version (${latestversion})"

@@ -33,9 +33,9 @@ _nginx() {
 }
 
 # _flood_port: gives $user's Flood its port, the one it has when it is set up already (a rerun: nginx's upstream and the
-# owner-only rule name it, and a running Flood listens on it)
+# owner-only rule name it) and that port is still free
 _flood_port() {
-    flood_port=$(flood_port "$user") || flood_port=$(port 3300 3400)
+    flood_port=$(port_again "$(flood_port "$user")" 3300 3400 "$user")
     { _as_user "${user}" mkdir -p "/home/${user}/.config/flood" &&
         flood_set_port "$user" "$flood_port"; } || {
         echo_warn "Could not write Flood's port for ${user}: Flood is not started for ${user}"
@@ -77,16 +77,17 @@ for user in "${users[@]}"; do
 done
 # before their first start: no other local account makes a user's account first
 local_guard_update flood
+down=()
 for user in "${ported[@]}"; do
     echo_progress_start "Starting Flood for $user"
-    if systemctl enable --now "flood@${user}" >> "${log}" 2>&1; then
-        if ! flood_register "$user"; then
-            systemctl disable -q flood@"${user}"
-            echo_warn "Could not set up the Flood account of ${user} (see $log): Flood of ${user} is stopped and disabled, to retry, in a root shell: . /etc/swizzin/sources/globals.sh && bash /usr/local/bin/swizzin/install/flood.sh ${user} && systemctl enable --now flood@${user}"
-        fi
+    if ! systemctl enable --now "flood@${user}" >> "${log}" 2>&1 || ! flood_register "$user"; then
+        down+=("$user")
+        systemctl disable -q --now flood@"${user}"
+        echo_warn "Could not set up the Flood account of ${user} (see $log): Flood of ${user} is stopped and disabled, to retry, in a root shell: . /etc/swizzin/sources/globals.sh && bash /usr/local/bin/swizzin/install/flood.sh ${user} && systemctl enable --now flood@${user}"
     fi
     echo_progress_done "Done"
 done
+peruser_down flood "${ported[*]}" "${down[@]}" || exit 1
 
 _nginx
 

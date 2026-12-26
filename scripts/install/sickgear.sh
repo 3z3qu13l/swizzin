@@ -14,11 +14,11 @@ user=$(_get_master_username)
 sickbeard_no_rival sickgear
 
 #minver 3.7.2
-apt_install git openssl libssl-dev python3 python3-pip python3-dev python3-venv
+apt_install git openssl libssl-dev python3 python3-dev python3-venv
 python3_venv "${user}" sickgear
 
 echo_progress_start "Installing python requirements"
-python3_venv_run sickgear pip3 install lxml regex scandir soupsieve CT3 >> "$log" 2>&1 || {
+python3_app_packages sickgear || {
     echo_error "SickGear's python dependencies failed to install, see $log"
     exit 1
 }
@@ -51,6 +51,7 @@ WantedBy=multi-user.target
 SRS
 # its port answers no other machine or local account until the install has set its login and address
 firststart_offline sickgear 8081
+sickbeard_port_back sickgear
 systemctl enable -q --now sickgear 2>&1 | tee -a "$log"
 sleep 5
 # Restart because first start doesn't always generate the config.ini
@@ -77,6 +78,7 @@ else
     echo_info "SickGear will run on port 8081"
 fi
 firststart_online sickgear
+app_must_start SickGear sickgear sickbeard_answers sickgear
 
 echo_success "Sickgear installed"
 touch /install/.sickgear.lock

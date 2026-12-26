@@ -43,6 +43,7 @@ _nginx() {
 
 # This method will perform all logic related to user accounts. For each user when installed, and for only one user when via box adduser
 _add_users() {
+    started=()
     for user in "${users[@]}"; do
         echo_progress_start "Enabling autobrr for $user"
         if [[ -z $(_get_user_password "$user") ]]; then
@@ -55,7 +56,11 @@ _add_users() {
         # a config kept by box remove, with its database and the account in it, is used again as it is
         if _as_user "$user" test -f "/home/$user/.config/autobrr/config.toml"; then
             echo_info "autobrr of $user uses its kept settings and database again"
-            port=$(_user_conf_port "$user" "/home/$user/.config/autobrr/config.toml" port)
+            if ! kept_port "$user" port 10000 12000; then
+                echo_progress_done
+                skipped=1
+                continue
+            fi
             _get_user_password "$user" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user" >> "$log" 2>&1 ||
                 # an install that stopped before the account: whoever opened it first would be its admin
                 _get_user_password "$user" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" create-user "$user" >> "$log" 2>&1 ||
@@ -132,6 +137,7 @@ CFG
         # before its first start: only its owner, nginx and root reach its port
         local_guard_update autobrr
         systemctl enable -q --now autobrr@"${user}" 2>&1 | tee -a "$log"
+        started+=("$user")
         echo_progress_done "Started autobrr for $user"
         [[ -f /install/.nginx.lock ]] || echo_warn_open "autobrr of $user" "http://<your server>:${port}"
 
@@ -146,6 +152,10 @@ if [ -n "$1" ]; then
     users=("$1")
     _add_users || exit 1
     _nginx
+    peruser_answers autobrr "$1" || {
+        systemctl disable -q --now "autobrr@$1" >> "$log" 2>&1
+        exit 1
+    }
     exit 0
 fi
 
@@ -155,6 +165,7 @@ _systemd
 readarray -t users < <(_get_user_list)
 _add_users
 _nginx
+peruser_answers autobrr "${started[@]}" || exit 1
 
 touch "/install/.autobrr.lock"
 echo_success "autobrr installed"

@@ -7,10 +7,9 @@
 # line. swizdb jellyfin/new: Jellyfin had no data before its install, so a wizard already done was done by someone
 # else. Fails then, and when Jellyfin is stopped or the wizard is still open
 function jellyfin_finish_wizard() {
-    local base api user pw done='' end=$((SECONDS + 300))
+    local api user pw done='' end=$((SECONDS + 300))
     systemctl -q is-active jellyfin || return 1
-    base=$(xml_value BaseUrl 2> /dev/null < /etc/jellyfin/network.xml)
-    api="https://127.0.0.1:8920${base}"
+    api=$(_jellyfin_api)
     # the certificate is self-signed, and this only talks to 127.0.0.1
     until done=$(curl -sfk --max-time 10 "$api/System/Info/Public" | jq -r '.StartupWizardCompleted' 2> /dev/null) &&
         [[ -n $done ]] || ((SECONDS >= end)); do
@@ -39,6 +38,12 @@ function jellyfin_finish_wizard() {
     return 1
 }
 export -f jellyfin_finish_wizard
+
+# Prints Jellyfin's address on this server, its base URL included
+function _jellyfin_api() {
+    echo "https://127.0.0.1:8920$(xml_value BaseUrl 2> /dev/null < /etc/jellyfin/network.xml)"
+}
+export -f _jellyfin_api
 
 # _jellyfin_admin <API base> <user> <password>: true when they log in as an admin: another account that answered the
 # wizard at the same time could have put its own password last. Logs out again

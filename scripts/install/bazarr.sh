@@ -18,11 +18,11 @@ _install() {
     #shellcheck source=sources/functions/python
     . /etc/swizzin/sources/functions/python
 
-    apt_install python3-pip python3-dev python3-venv
+    apt_install python3-dev python3-venv
     python3_venv "${user}" bazarr
 
     if [[ $(_os_arch) == arm64 ]]; then
-        apt_install libxml2-dev libxslt1-dev python3-libxml2 python3-lxml unrar-free ffmpeg
+        apt_install libxml2-dev libxslt1-dev unrar-free ffmpeg
     fi
 
     echo_progress_start "Downloading bazarr source"
@@ -69,8 +69,7 @@ _install() {
     chown "${user}": /opt/bazarr
 
     echo_progress_start "Installing python dependencies"
-    # shellcheck disable=SC2024 # root writes its own log: the app account must not
-    sudo -u "${user}" bash -c "/opt/.venv/bazarr/bin/pip3 install -r /opt/bazarr/requirements.txt" >> "$log" 2>&1 || {
+    python3_app_packages bazarr || {
         echo_error "Dependencies failed to install"
         exit 1
     }
@@ -238,10 +237,7 @@ _config
 _nginx
 _systemd
 # any answer: its first start turns config.ini into config.yaml
-if ! wait_http http://127.0.0.1:6767/ 300; then
-    echo_error "Bazarr did not start (journalctl -u bazarr)"
-    exit 1
-fi
+app_must_start Bazarr bazarr wait_http http://127.0.0.1:6767/ 300
 
 touch /install/.bazarr.lock
 

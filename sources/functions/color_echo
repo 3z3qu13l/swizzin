@@ -22,9 +22,8 @@ nc="$(tput sgr0 2> /dev/null)"
 # modifiers
 bold=$(tput bold 2> /dev/null || tput md 2> /dev/null)   # Start bold
 dim=$(tput dim 2> /dev/null)                             # Start dim
-under=$(tput smul 2> /dev/null || tput us 2> /dev/null)  # Start under
 italic=$(tput sitm 2> /dev/null || tput ZH 2> /dev/null) # Start italic
-export red green yellow blue cyan nc bold dim under italic
+export red green yellow blue cyan nc bold dim italic
 
 ring_the_bell() {
     [[ $bell == "true" ]] && tput bel 2> /dev/null
@@ -90,7 +89,7 @@ export -f echo_info
 echo_docs() {
     local url=$1
     [[ $url == https://* ]] || url="https://swizzin.ltd/$1"
-    colorprint "${cyan}${bold}DOCS" "${nc}${cyan}${italic}Further reference: ${under}${url}"
+    colorprint "${cyan}${bold}DOCS" "Further reference: ${url}" "${nc}${cyan}${italic}"
 }
 export -f echo_docs
 
@@ -116,7 +115,7 @@ echo_progress_done() {
     else
         message="$1"
     fi
-    colorprint "" "${green}${dim}✔   ${italic}$message"
+    colorprint "" "✔   $message" "${green}${dim}${italic}"
 }
 export -f echo_progress_done
 
@@ -140,13 +139,13 @@ export -f echo_success
 # - `$1` = Query string
 # - `$2` = Default or hint printed in parentheses on the second line before the caret.
 echo_query() {
-    colorprint "${blue}${bold}INPUT" "${italic}$1"
+    colorprint "${blue}${bold}INPUT" "$1" "${italic}"
     if [[ -n $2 ]]; then
         options="($2) "
     else
         options=""
     fi
-    echo -en "${blue}${bold}${options}>${nc} "
+    printf '%s' "${blue}${bold}${options}>${nc} "
 }
 export -f echo_query
 
@@ -164,13 +163,17 @@ export -f echo_log_only
 # \
 # Parameters:
 # - `$1` = "Heading" (Include colours and other non-printing chars here)
-# - `$2` = "Body" (Message, can contain non-printing chars but they will be counted into the fold)
+# - `$2` = "Body" (Message). Its control characters, but line breaks and tabs, print as ?: a file or user name in it
+#    could otherwise rewrite the screen, or fake a message of box
+# - `$3` = Colours of the body (optional)
 # $log = location of the file to log into
 function colorprint() {
-    heading="$1\t"
-    # \n and \t only: the body can hold a file or user name, whose other \ sequences would reach the terminal as codes
-    body=${2//\\n/$'\n'}
-    body=${body//\\t/$'\t'}
+    local heading="$1\t" body
+    # bytes, whatever the locale: \xc2 starts U+0080 to U+009F, control codes too in a UTF-8 terminal
+    body=$(printf '%s' "$2" | LC_ALL=C sed 's/\xc2[\x80-\x9f]/?/g; s/[\x01-\x08\x0b-\x1f\x7f]/?/g')
+    # \n and \t only: its other \ sequences would reach the terminal as codes
+    body=${body//\\n/$'\n'}
+    body=$3${body//\\t/$'\t'}
     # If the optional logfile was specified...
     if [[ -n $log ]]; then
         printf '%b' "${dim}[$(LANG=en_US date +"%a %b %d %T")]${nc} " | strip_ansi >> "$log"

@@ -74,10 +74,7 @@ systemctl daemon-reload
 local_guard_update seerr
 # The first start writes settings.json. Seerr then trusts nginx's X-Forwarded-Proto, so its session cookie is HTTPS only
 systemctl start seerr
-if ! _seerr_answers; then
-    echo_error "Seerr did not start (journalctl -u seerr)"
-    exit 1
-fi
+app_must_start Seerr seerr _seerr_answers
 systemctl stop seerr
 if ! runuser -u "$user" -- "$seerr_node" -e '
     const fs = require("fs");
@@ -124,6 +121,7 @@ systemctl reload nginx
 echo_progress_done
 
 systemctl enable -q --now seerr >> "$log" 2>&1
+app_must_start Seerr seerr _seerr_answers
 seerr_setup_done || systemctl enable -q --now seerr-setup.timer >> "$log" 2>&1
 touch /install/.seerr.lock
 

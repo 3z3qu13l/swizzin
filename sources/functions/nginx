@@ -90,13 +90,13 @@ function nginx_http2_directive() {
 
 # nginx_own_port <app> <port of its site file> <app port>...: prints the HTTPS port of an app nginx serves on a port
 # of its own: the one of its site file, else the one it had before box remove nginx deleted that file (swizdb
-# <app>/nginx-port) while nothing listens there, else a random free one; never one of the app's own ports, free until
+# <app>/nginx-port) while it is free (port_again), else a random free one; never one of the app's own ports, free until
 # it starts. Records it in swizdb
 function nginx_own_port() {
     local app=$1 p=$2 saved
     shift 2
-    if [[ -z $p ]] && saved=$(swizdb get "$app/nginx-port" 2> /dev/null) && _valid_port "$saved" && ! ss -Htln "sport = :$saved" | grep -q .; then
-        p=$saved
+    if [[ -z $p ]] && saved=$(swizdb get "$app/nginx-port" 2> /dev/null); then
+        p=$(port_again "$saved" 10001 32001)
     fi
     while [[ -z $p || " $* " == *" $p "* ]]; do
         p=$(port 10001 32001)
