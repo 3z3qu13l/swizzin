@@ -19,14 +19,18 @@ python3_venv "${master}" mylar
 
 _mylar_latest
 _download_latest
+echo_progress_start "Installing Mylar's Python packages"
+python3_app_packages mylar /opt/mylar.new || {
+    echo_error "Mylar's Python packages failed to install, see ${log}"
+    exit 1
+}
+echo_progress_done
 # a leftover of an earlier install holds only code: Mylar's data is in the master's home
 rm -rf /opt/mylar
-mv "$mylar_tmp/new" /opt/mylar || {
-    rm -rf "$mylar_tmp"
+mv /opt/mylar.new /opt/mylar || {
     echo_error "Could not move Mylar to /opt/mylar"
     exit 1
 }
-rm -rf "$mylar_tmp"
 
 echo_progress_start "Configuring Mylar"
 _as_user "${master}" mkdir -p "/home/${master}/.config/mylar/" || {

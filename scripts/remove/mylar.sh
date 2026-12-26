@@ -11,7 +11,7 @@
 
 remove_unit mylar
 
-rm_if_exists /opt/mylar
+rm_if_exists /opt/mylar /opt/mylar.old /opt/mylar.new
 python3_venv_remove mylar
 rm_if_exists /install/.mylar.lock
 master=$(_get_master_username)

@@ -13,6 +13,7 @@ uptimekuma_unit=/etc/systemd/system/uptimekuma.service
 uptimekuma_node=/usr/bin/node
 # shellcheck disable=SC2034 # read by the scripts that source this file
 uptimekuma_nginx_conf=/etc/nginx/sites-enabled/uptimekuma
+uptimekuma_ping_conf=/etc/sysctl.d/60-swizzin-ping.conf
 
 function _uptimekuma_datadir() {
     echo "/home/$(_get_master_username)/.config/uptimekuma"
@@ -121,6 +122,18 @@ function uptimekuma_set_password() {
         });' "$user") >> "$log" 2>&1 || ret=1
     [[ $active == active ]] && systemctl start uptimekuma >> "$log" 2>&1
     return "$ret"
+}
+
+# uptimekuma_open_ping: lets every account ping where the system does not (Debian 12), as systemd does on the other
+# releases: Uptime Kuma runs ping, whose own right to it NoNewPrivileges takes away. Only its own packets (ICMP echo),
+# where CAP_NET_RAW would let it read and forge any
+function uptimekuma_open_ping() {
+    local low high
+    read -r low high < /proc/sys/net/ipv4/ping_group_range
+    ((low > high)) || return 0
+    echo "net.ipv4.ping_group_range = 0 2147483647" > "$uptimekuma_ping_conf"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    sysctl -q -p "$uptimekuma_ping_conf" >> "$log" 2>&1 || echo_warn "The Ping monitors of Uptime Kuma will not work: could not set net.ipv4.ping_group_range (see $log)"
 }
 
 # uptimekuma_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's

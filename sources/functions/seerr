@@ -47,10 +47,17 @@ function seerr_setup_done() {
 }
 
 # seerr_open_when_setup: run by seerr-setup.timer. Once the setup is done, writes the nginx conf without the site
-# password (nginx/seerr.sh, which also stops the timer) and reloads nginx
+# password (nginx/seerr.sh, which also stops the timer) and reloads nginx, under box's lock (scripts/box): when a box
+# command runs, which may be rewriting the confs, the timer tries again a minute later
 function seerr_open_when_setup() {
     seerr_setup_done || return 0
-    bash /etc/swizzin/scripts/nginx/seerr.sh && systemctl reload nginx
+    (
+        umask 077
+        exec 9>> /run/swizzin-box.lock
+        flock -n 9 || exit 0
+        umask 022
+        bash /etc/swizzin/scripts/nginx/seerr.sh 9>&- && systemctl reload nginx 9>&-
+    )
 }
 
 # Waits up to 3 minutes, a long database migration included, for Seerr to answer on its port

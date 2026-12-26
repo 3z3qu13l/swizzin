@@ -2,40 +2,20 @@
 # Transmission: source menu (repo or PPA), install, per-user RPC ports, AppArmor profile
 # Author Flying_sausages for Swizzin 2020
 
-# _get_next_port_from_json <key> <default>: prints the port after the highest <key> found in the swizzin users'
-# settings.json, or <default> when none is higher. Read as each user: the file is theirs, so only a plain number
-# reaches the comparison, where bash would run a command hidden in a value such as x[$(cmd)]
-function _get_next_port_from_json() {
-    local key="$1" highestvalue="$2" wasincreased=false u value
-    local relpath=".config/transmission-daemon/settings.json"
-    while read -r u; do
-        [[ -n $u && -f /home/$u/$relpath ]] || continue
-        # shellcheck disable=SC2016 # the $ are jq's
-        value=$(_as_user "$u" timeout 5 jq -r --arg k "$key" '.[$k] // empty' "/home/$u/$relpath" 2> /dev/null)
-        _valid_port "$value" || continue
-        if ((10#$value >= highestvalue)); then
-            highestvalue=$((10#$value))
-            wasincreased=true
-        fi
-    done < <(_get_user_list)
-
-    if [[ $wasincreased = true ]]; then
-        ((highestvalue++))
-    fi
-
-    echo "$highestvalue"
-}
-
-# transmission_peer_port: prints the peer port of a new user: after the users' highest one, past the ports a
-# socket listens on and each user's WireGuard port (50000 + uid), UDP like Transmission's uTP, even if not set up yet
+# transmission_peer_port: prints the peer port of a new user, from 51314 up: none a socket listens on, none another
+# user's settings.json names (read as them: only a plain number counts), nor a user's WireGuard port (50000 + uid), UDP
+# like Transmission's uTP, even if not set up yet. Fails when none is left
 function transmission_peer_port() {
-    local p u uid wg=" "
-    p=$(_get_next_port_from_json peer-port 51314)
-    for u in $(_get_user_list); do
-        uid=$(id -u "$u" 2> /dev/null) && wg+="$((50000 + uid)) "
+    local p u uid value taken=" "
+    while read -r u; do
+        uid=$(id -u "$u" 2> /dev/null) && taken+="$((50000 + uid)) "
+        value=$(_as_user "$u" timeout 5 jq -r '.["peer-port"] // empty' "/home/$u/.config/transmission-daemon/settings.json" 2> /dev/null)
+        _valid_port "$value" && taken+="$((10#$value)) "
+    done < <(_get_user_list)
+    for ((p = 51314; p <= 65535; p++)); do
+        [[ $taken == *" $p "* || -n $(ss -Htuln "sport = :$p") ]] || break
     done
-    while ((p < 65535)) && [[ $wg == *" $p "* || -n $(ss -Htuln "sport = :$p") ]]; do ((p++)); done
-    echo "$p"
+    ((p <= 65535)) && echo "$p"
 }
 
 # True when a user's Transmission web interface only listens on 127.0.0.1, for nginx. Transmission 4.1+ may

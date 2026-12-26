@@ -27,6 +27,8 @@ if ! uptimekuma_set_password "$user" "$(_get_user_password "$user")"; then
     exit 1
 fi
 
+uptimekuma_open_ping
+
 cat > "$uptimekuma_unit" <<- SERV
 	[Unit]
 	Description=Uptime Kuma, monitoring and alerting

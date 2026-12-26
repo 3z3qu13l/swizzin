@@ -14,13 +14,16 @@ else
     echo_info "jfa-go's data stays in /opt/jfago: a new install uses it again"
 fi
 
-apt_remove jfa-go crudini
+# those still there: run again after a failure, apt no longer knows jfa-go, whose repository is gone
+packages=()
+for package in jfa-go crudini; do
+    check_installed "$package" && packages+=("$package")
+done
+((${#packages[@]})) && apt_remove "${packages[@]}"
 
 rm_if_exists /usr/share/keyrings/jfa-go-archive-keyring.gpg
 rm_if_exists /etc/apt/sources.list.d/jfa-go.list
 rm_if_exists /etc/apt/preferences.d/swizzin-jfago
-
-apt_update
 
 if [[ -f /install/.nginx.lock ]]; then
     rm_if_exists /etc/nginx/apps/jfago.conf

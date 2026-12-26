@@ -33,6 +33,8 @@
 - swizdash 0.1.36 (`box update`, then `box upgrade swizdash`), from a third audit of the dashboard's code: it starts with a damaged usage history; the window that follows an install or a removal stays and says how it ended; Restart and Shut down are refused while box installs, removes or upgrades an app; long service logs can be read, and no other account can glimpse them; a service that fails shows systemd's reason; the home page warns about reallocated sectors, for as long as the disk has any, and uncorrected memory errors; reading SMART no longer wakes a sleeping disk; Copy diagnostics leaves the server's name out of the disks' names.
 - The club-QuickBox theme of ruTorrent no longer has each user's browser ask GitHub once a day for a newer version, nor shows that notice: `box update` keeps the theme up to date. Reload ruTorrent after `box update`.
 - `box remove rtorrent` keeps each user's `~/.rtorrent.rc` (folders, limits, scripts) as `~/.rtorrent.rc.bak`, or `.bak-<date>` when there is one already, and says so: it deleted it without a word. A new install still writes its own; copy back the lines you want.
+- Transmission's web interface gets a free port from 9118 to 9490, no longer the one after the highest in use. Existing users keep theirs.
+- `box upgrade mylar` keeps the last copy of `config.ini` and `mylar.db` next to them (`.bak`). Delete the older `~/.config/mylar/swizzin-backup-*` folders: they hold the password.
 
 ### Fixed
 - `box remove vsftpd` deletes its fail2ban jail again: with its log file gone, fail2ban no longer started at the next reboot, and nothing banned password guessing. If you removed vsftpd since the last update: `rm -f /etc/fail2ban/jail.d/swizzin-vsftpd.conf && systemctl restart fail2ban`.
@@ -74,6 +76,16 @@
 - `box install duckdns` suggests Let's Encrypt when nginx is installed, which it needs; it did so only without nginx.
 - `box remove nginx` puts Organizr's files in a new folder each time (`/root/organizr-saved-<date>-<random>`), and says when they could not be moved: with a copy from an earlier removal there, it left them in `/srv` and announced that they were saved.
 - Building qBittorrent or Deluge works when `archives.boost.io` is down: the second address for Boost, SourceForge, was always refused.
+- Transmission's install no longer fails when another program has port 9091, and a user can no longer give the next one a port that does not exist.
+- The Ping monitors of Uptime Kuma work on Debian 12. Installed before this update: `box test uptimekuma` gives the command to run.
+- `box install calibre` works on Debian 12, with the older version of the distribution: it stopped after a long download, as calibre's own release no longer runs there.
+- `box upgrade calibre` does nothing when calibre is up to date: it downloaded and installed it again each time.
+- `box upgrade mylar` goes back to the old version when the new one only answers errors, and no longer goes on when its Python packages could not be installed.
+- Mylar starts again after a crash. Installed before this update: `sed -i 's/^Restart=.*/Restart=always\nRestartSec=10/' /etc/systemd/system/mylar.service && systemctl daemon-reload`.
+- `box install bazarr`, after a removal that kept its data, no longer loses track of them when it fails half-way.
+- `box remove jfago` works when an apt repository of the server is broken, and can be run again.
+- `box test decluttarr` fails when Decluttarr stops and starts again without working: it passed three times out of four.
+- Seerr's timer waits for a running `box` command before it changes nginx's config.
 
 ## [4.1.0] (Dec 24 2026)
 

@@ -13,10 +13,19 @@ function calibre_library_path() {
     swizdb set calibre/library_path "$CALIBRE_LIBRARY_PATH"
 }
 
+# what calibre's archives need since 9.20
+calibre_glibc=2.38
+
+# calibre_archive_runs: true when this server can run calibre's own archive (amd64, a recent enough glibc): Debian 12 cannot
+function calibre_archive_runs() {
+    local glibc
+    glibc=$(getconf GNU_LIBC_VERSION) && [[ $(_os_arch) == amd64 ]] && dpkg --compare-versions "${glibc##* }" ge "$calibre_glibc"
+}
+
 # calibre_run_installer: installs or upgrades calibre in /opt/calibre (amd64 only) from its latest GitHub release,
 # checked against the sha256 GitHub gives for it, then runs its calibre_postinstall (the /usr/bin links), as calibre's
-# own installer does. The installed calibre stays when the new one does not run here: calibre 9.20 and later need
-# glibc 2.38. Output to $log; false when a step fails
+# own installer does. Its version goes in /opt/calibre/.swizzin-version. The installed calibre stays when the new one does
+# not run here. Output to $log; false when a step fails
 function calibre_run_installer() {
     local url tmp new=/opt/calibre.new old=/opt/calibre.old
     url=$(github_release_asset kovidgoyal/calibre '/calibre-[0-9][0-9.]*-x86_64\.txz$') || {
@@ -38,9 +47,11 @@ function calibre_run_installer() {
     fi
     if ! "$new/calibredb" --version >> "$log" 2>&1; then
         rm -rf "$new"
-        echo_warn "calibre ${url##*/} does not run on this server: calibre 9.20 and later need glibc 2.38 (see $log)"
+        echo_warn "calibre ${url##*/} does not run on this server (see $log)"
         return 1
     fi
+    url=${url##*/calibre-}
+    echo "${url%-x86_64.txz}" > "$new/.swizzin-version"
     if [[ -e /opt/calibre ]] && ! mv /opt/calibre "$old"; then
         rm -rf "$new"
         return 1

@@ -14,33 +14,26 @@ function _mylar_latest() {
     }
 }
 
-# _download_latest: after _mylar_latest, unpacks that release into $mylar_tmp/new, a folder next to /opt/mylar, with
-# its version in .swizzin-version, and installs its requirements into Mylar's venv. Sets mylar_tmp. Exits on a failed
-# download, /opt/mylar untouched. Needs sources/functions/python
+# _download_latest: after _mylar_latest, unpacks that release into /opt/mylar.new, with its version in .swizzin-version.
+# Exits on a failed download, /opt/mylar untouched
 function _download_latest() {
-    local master
+    local master archive new=/opt/mylar.new
     master=$(_get_master_username)
     echo_progress_start "Grabbing Mylar ${mylar_latest}"
-    # next to /opt/mylar: the swap renames. Root's 700 until the new tree is the master's
-    mylar_tmp=$(mktemp -d /opt/mylar.XXXXXX) || exit 1
-    mkdir "$mylar_tmp/new"
-    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/MylarComics/mylar3/archive/refs/tags/${mylar_latest}.tar.gz" -o "$mylar_tmp/mylar.tar.gz" >> "$log" 2>&1 ||
-        ! tar xzf "$mylar_tmp/mylar.tar.gz" -C "$mylar_tmp/new" --strip-components=1 --no-same-owner --no-same-permissions >> "$log" 2>&1 ||
-        [[ ! -f $mylar_tmp/new/Mylar.py ]]; then
-        rm -rf "$mylar_tmp"
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive" "$new"
+    rm -rf "$new"
+    if ! mkdir "$new" ||
+        ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/MylarComics/mylar3/archive/refs/tags/${mylar_latest}.tar.gz" -o "$archive" >> "$log" 2>&1 ||
+        ! tar xzf "$archive" -C "$new" --strip-components=1 --no-same-owner --no-same-permissions >> "$log" 2>&1 ||
+        [[ ! -f $new/Mylar.py ]]; then
         echo_error "Failed to grab latest mylar version"
         exit 1
     fi
-    rm -f "$mylar_tmp/mylar.tar.gz"
     # read by the dashboard: a release archive has no .git
-    echo "${mylar_latest#v}" > "$mylar_tmp/new/.swizzin-version"
+    echo "${mylar_latest#v}" > "$new/.swizzin-version"
     # the group named: Ubuntu 26.04's chown (uutils) leaves it root on "user:"
-    chown -R "${master}:$(id -gn "$master")" "$mylar_tmp/new"
-    # pip runs as the master and reads requirements.txt there
-    chmod 755 "$mylar_tmp"
-    echo_progress_done
-    echo_progress_start "Fixing dependencies"
-    python3_app_packages mylar "$mylar_tmp/new" || echo_warn "Mylar's requirements failed to install, see ${log}"
+    chown -R "${master}:$(id -gn "$master")" "$new"
     echo_progress_done
 }
 
@@ -61,7 +54,9 @@ $(unit_hide_keys "$master")
 ExecStart=/opt/.venv/mylar/bin/python3 /opt/mylar/Mylar.py --datadir /home/${master}/.config/mylar/ -v --daemon  --nolaunch --quiet
 WorkingDirectory=/opt/mylar
 GuessMainPID=no
-Restart=on-failure
+# always: with no main process known, systemd takes a crash for a normal end
+Restart=always
+RestartSec=10
 
 [Install]
 WantedBy=multi-user.target

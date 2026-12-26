@@ -62,13 +62,17 @@ function _decluttarr_build() {
     echo_progress_done
 }
 
-# _decluttarr_runs: called right after a start, succeeds when the same run of Decluttarr is still active 40 seconds
-# later (each automatic restart gets a new invocation ID). When every *arr app refuses its settings, it waits 30
-# seconds after its checks, then exits
+# _decluttarr_runs: succeeds when the same run of Decluttarr is still active 40 seconds after its start, waited for when
+# it has just started (each automatic restart gets a new invocation ID). When every *arr app refuses its settings, it
+# waits 30 seconds after its checks, then exits
 function _decluttarr_runs() {
-    local id
+    local id since
     id=$(systemctl show -p InvocationID --value decluttarr)
-    sleep 40
+    # the wall clock: /proc/uptime is not systemd's in a container, nor after a suspend
+    since=$(systemctl show --timestamp=unix -p ActiveEnterTimestamp --value decluttarr)
+    since=$(($(date +%s) - ${since#@}))
+    ((since >= 0)) || since=0
+    ((since >= 40)) || sleep $((40 - since))
     systemctl -q is-active decluttarr && [[ -n $id && $(systemctl show -p InvocationID --value decluttarr) == "$id" ]]
 }
 
