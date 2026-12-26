@@ -58,8 +58,10 @@ function organizr_set_password() {
 }
 
 # organizr_f2b_remove: deletes the fail2ban jail earlier installs made: it read a file Organizr no longer writes, and
-# only who gave the master's site password reaches Organizr's login (needs sources/functions/utils)
+# only who gave the master's site password reaches Organizr's login
 function organizr_f2b_remove() {
+    #shellcheck source=sources/functions/fail2ban
+    . /etc/swizzin/sources/functions/fail2ban
     f2b_jail_remove /etc/fail2ban/jail.d/organizr-auth.conf /etc/fail2ban/filter.d/organizr-auth.conf
 }
 

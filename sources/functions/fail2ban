@@ -1,0 +1,147 @@
+#!/bin/bash
+# fail2ban: its jails written, reloaded and removed, one over IPv6 beside each that counts one address (<jail>-net6), and
+# whether they run
+
+f2b_net6_filter=/etc/fail2ban/filter.d/swizzin-net6.conf
+f2b_net6_action=/etc/fail2ban/action.d/swizzin-net6.conf
+# shellcheck disable=SC2034 # used by box update and box uninstall
+f2b_sshd_jail=/etc/fail2ban/jail.d/swizzin-sshd.conf
+# fail2ban's own log, where the -net6 jails read what the others found
+f2b_log=/var/log/fail2ban.log
+
+# f2b_file <file> <content>: writes a file of fail2ban when it differs, for the next f2b_jails_write to reload it. Does
+# nothing without fail2ban, which f2b_jails_write says
+function f2b_file() {
+    [[ ! -d ${1%/*} || $(cat "$1" 2> /dev/null) == "$2" ]] && return 0
+    printf '%s\n' "$2" > "$1"
+    f2b_changed=1
+}
+
+# _f2b_reload: has fail2ban read its files again. Warns when it does not
+# shellcheck disable=SC2154 # log is exported by globals.sh
+function _f2b_reload() {
+    fail2ban-client reload >> "$log" 2>&1 || echo_warn "fail2ban did not reload its config, see $log"
+}
+
+# _f2b_net6_files: writes the filter and the action the -net6 jails share. The filter reads "[<jail>] Found <address>",
+# which fail2ban writes for each failure but those of ignoreself and ignoreip, in an address's one short form. Its id is
+# the /64 up to its last group that is not 0, with a ":" ("2001:db8:0:5:"), to which the action adds ":/64". An address
+# with 0 in its 2nd and 3rd groups only has none: its own jail still counts it. The action is fail2ban's nftables one,
+# whose set does not take networks, whatever the admin's banaction. Not on lo: a ban of the server's own network, a home
+# one, would cut it from its own services
+function _f2b_net6_files() {
+    f2b_file "$f2b_net6_filter" '# Written by swizzin (box update)
+[Definition]
+_h = [0-9a-f]{1,4}
+_n = [1-9a-f][0-9a-f]{0,3}
+_pre = \s*fail2ban\.filter\s+\[\d+\]:\s+INFO\s+\[<from>\] Found
+failregex = ^%(_pre)s (?!fe80:)<F-ID>(?:%(_h)s:){3}%(_n)s:</F-ID>\S+ -
+            ^%(_pre)s (?!fe80:)<F-ID>(?:%(_h)s:){2}%(_n)s:</F-ID>0?:\S* -
+            ^%(_pre)s (?!fe80:)<F-ID>%(_h)s:%(_n)s:</F-ID>(?:0:0)?:\S* -
+            ^%(_pre)s (?!fe80:)<F-ID>%(_n)s:</F-ID>:(?:%(_h)s(?::%(_h)s){0,3})? -
+datepattern = ^{DATE}
+[Init]
+from = sshd'
+    f2b_file "$f2b_net6_action" '# Written by swizzin (box update)
+[INCLUDES]
+before = nftables.conf
+[Definition]
+rule_stat = iifname != lo %(match)s <addr_family> saddr @<addr_set> <blocktype>
+actionban = <nftables> add element <table_family> <table> <addr_set> \{ <fid>:/64 \}
+actionunban = <nftables> delete element <table_family> <table> <addr_set> \{ <fid>:/64 \}
+# the id is no address: fail2ban runs the commands of both families, and once only when they are the same
+[Init]
+addr_family = ip6
+addr_type = ipv6_addr\; flags interval
+addr_set = addr6-set-<name>
+[Init?family=inet6]
+addr_family = ip6
+addr_type = ipv6_addr\; flags interval
+addr_set = addr6-set-<name>'
+}
+
+# f2b_jails_write <file> <content> <jail>...: writes a jail file, with a jail <jail>-net6 for each jail named, and has
+# fail2ban read it. An IPv6 connection holds a /64 at least, and could take another address before the last try: the
+# -net6 jail counts and bans the /64 as a whole, with the settings of <jail>, the admin's .local included. Warns when
+# fail2ban is missing or not running, or runs without one of them: it skips a jail it cannot read
+function f2b_jails_write() {
+    local jail content=$2
+    if [[ ! -d ${1%/*} ]]; then
+        echo_warn "fail2ban is not installed: who guesses passwords is not banned (${*:3})"
+        return 0
+    fi
+    # masked: its own unit, started, would load /etc/nftables.conf, which flushes every table
+    command -v nft > /dev/null || (apt_install_masked nftables -- nftables)
+    for jail in "${@:3}"; do
+        content+="
+
+[${jail}-net6]
+enabled = %(${jail}/enabled)s
+backend = auto
+filter = swizzin-net6[from=${jail}]
+logpath = ${f2b_log}
+port = %(${jail}/port)s
+maxretry = %(${jail}/maxretry)s
+findtime = %(${jail}/findtime)s
+bantime = %(${jail}/bantime)s
+action = swizzin-net6[type=multiport, name=${jail}-net6, port=\"%(port)s\", protocol=tcp]"
+    done
+    _f2b_net6_files
+    f2b_file "$1" "$content"
+    # a jail whose log is missing keeps fail2ban from starting
+    [[ -e $f2b_log ]] || install -g adm -m 640 /dev/null "$f2b_log"
+    if systemctl -q is-active fail2ban; then
+        # also when an earlier reload failed
+        if [[ -n $f2b_changed ]] || ! f2b_jails_run "${@:3}" > /dev/null 2>&1; then _f2b_reload; fi
+        f2b_jails_run "${@:3}"
+    elif [[ -n $f2b_changed ]]; then
+        echo_warn "fail2ban is not running: wrong passwords are banned once it starts"
+    fi
+    f2b_changed=
+}
+
+# _f2b_runs <jail>: whether a jail runs, with something to look for: one whose filter is empty runs too
+function _f2b_runs() {
+    [[ $(fail2ban-client get "$1" failregex 2> /dev/null) == *'[0]: '* ]]
+}
+
+# f2b_jails_run <jail>...: fails, with a warning, when one of these jails or its -net6 one does not run, unless the admin
+# turned one off, or when the -net6 ones cannot work: fail2ban does not log what they read, or nftables does not work,
+# which fail2ban only sees at the first ban
+function f2b_jails_run() {
+    local jail ret=0
+    for jail in "$@"; do
+        if _f2b_runs "$jail"; then
+            _f2b_runs "${jail}-net6" && continue
+            echo_warn "fail2ban runs without its jail ${jail}-net6 (see ${f2b_log}): over IPv6, changing address avoids the ban of ${jail}"
+            ret=1
+        # sshd is fail2ban's own jail, not swizzin's
+        elif [[ $jail != sshd ]] && ! grep -qsiE '^\s*enabled\s*=\s*(false|no|off|0)\s*$' /etc/fail2ban/jail.local /etc/fail2ban/jail.d/*.local; then
+            echo_warn "fail2ban runs without its jail ${jail} (see ${f2b_log}): who guesses these passwords is not banned"
+            ret=1
+        fi
+    done
+    if [[ $(fail2ban-client get logtarget 2> /dev/null) != *"$f2b_log"* || $(fail2ban-client get loglevel 2> /dev/null) != *@(INFO|DEBUG)* ]]; then
+        echo_warn "fail2ban does not log to ${f2b_log} at the INFO level: over IPv6, changing address avoids its bans"
+        ret=1
+    fi
+    if ! nft list tables > /dev/null 2>&1; then
+        echo_warn "nftables does not work on this server: over IPv6, changing address avoids fail2ban's bans"
+        ret=1
+    fi
+    return "$ret"
+}
+
+# f2b_jail_remove <jail file> [<its filter or action>...]: deletes a jail file and what it alone uses, then reloads
+# fail2ban, which no longer starts once the log file a jail reads is gone. Starts it when it had failed, maybe on that jail
+# shellcheck disable=SC2154 # log is exported by globals.sh
+function f2b_jail_remove() {
+    [[ -f $1 ]] || return 0
+    rm -f "$@"
+    if systemctl -q is-active fail2ban; then
+        _f2b_reload
+    elif systemctl -q is-failed fail2ban; then
+        systemctl reset-failed fail2ban
+        systemctl start fail2ban >> "$log" 2>&1 || echo_warn "fail2ban does not start (journalctl -u fail2ban): nothing bans addresses that guess passwords"
+    fi
+}

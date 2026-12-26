@@ -185,6 +185,15 @@ check_refused_banned() {
     return 1
 }
 
+# check_f2b_jails <jail>...: fails when fail2ban runs one of these jails without the one that counts IPv6 networks
+# (f2b_jails_write), or bans nobody over IPv6 (f2b_jails_run). Passes without fail2ban
+check_f2b_jails() {
+    systemctl -q is-active fail2ban || return 0
+    #shellcheck source=sources/functions/fail2ban
+    . /etc/swizzin/sources/functions/fail2ban
+    f2b_jails_run "$@"
+}
+
 # Attempts to verify that an application accessible at http://localhost:$1  is accessible.
 # If $1 is not a number sequence, the ports are guessed off of the application name supplied via $1
 check_port_curl() {

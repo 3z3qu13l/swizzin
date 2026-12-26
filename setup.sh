@@ -252,6 +252,7 @@ function _preparation() {
 
     bash /etc/swizzin/scripts/update/07-ptrace.sh
     bash /etc/swizzin/scripts/update/08-bbr.sh
+    bash /etc/swizzin/scripts/update/11-fail2ban.sh
 
     # with its own section: /etc/systemd/system.conf may be missing, and a line added there outside [Manager] is ignored
     mkdir -p /etc/systemd/system.conf.d

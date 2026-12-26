@@ -5,5 +5,6 @@
 
 check_service "vsftpd" || BAD=true
 check_port "21" || BAD=true
+check_f2b_jails vsftpd || BAD=true
 
 evaluate_bad "vsftpd"
