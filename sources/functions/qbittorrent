@@ -198,7 +198,8 @@ function build_libtorrent_qbittorrent() {
         echo_error "The cmake build of libtorrent did not complete successfully"
         exit 1
     }
-    PATH=/opt/local/bin:${PATH} cmake --build build >> "${log}" 2>&1 || {
+    # shellcheck disable=SC2154 # build_jobs is set by build_prepare (sources/functions/utils)
+    TMPDIR=$libtorrent_tmp PATH=/opt/local/bin:${PATH} cmake --build build --parallel "$build_jobs" >> "${log}" 2>&1 || {
         echo_error "The cmake build of libtorrent did not complete successfully"
         exit 1
     }
@@ -230,8 +231,7 @@ function build_qbittorrent() {
     LIST=(build-essential pkg-config git zlib1g-dev libssl-dev libgeoip-dev python3 'libstdc++-*-dev' libicu-dev libiconv-hook-dev)
     apt_install --no-recommends "${LIST[@]}" "${OS_DEPS[@]}"
     install_qt
-    # private to root: a local user could create a fixed /tmp path first and swap what root builds and installs
-    { qbittorrent_tmp=$(mktemp -d) && mkdir "$qbittorrent_tmp/src"; } || {
+    { qbittorrent_tmp=$(build_mktemp) && mkdir "$qbittorrent_tmp/src"; } || {
         echo_error "Could not create a build folder for qBittorrent"
         exit 1
     }
@@ -260,7 +260,7 @@ function build_qbittorrent() {
         echo_error "The cmake build of qbittorrent did not complete successfully"
         exit 1
     }
-    PATH=/opt/local/bin:${PATH} cmake --build build >> "${log}" 2>&1 || {
+    TMPDIR=$qbittorrent_tmp PATH=/opt/local/bin:${PATH} cmake --build build --parallel "$build_jobs" >> "${log}" 2>&1 || {
         echo_error "The cmake build of qbittorrent did not complete successfully"
         exit 1
     }

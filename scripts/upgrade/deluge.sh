@@ -30,6 +30,7 @@ case ${DELUGE_VERSION} in
         install_fpm
         if ! skip_libtorrent_deluge; then
             check_swap_on
+            build_prepare Deluge 2048
             echo_progress_start "Rebuilding libtorrent"
             build_libtorrent_deluge
             check_swap_off

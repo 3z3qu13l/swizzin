@@ -171,9 +171,10 @@ function rtorrent_unit_startlimit() {
 }
 
 function configure_rtorrent() {
+    build_prepare rTorrent 1024
     # Link time optimizations for 4 plus threads
     if [ "$(nproc)" -ge 4 ]; then
-        rtorrentflto="-flto=$(nproc)"
+        rtorrentflto="-flto=${build_jobs}"
     else
         rtorrentflto=""
     fi
@@ -227,7 +228,7 @@ function build_libtorrent_rakshasa() {
         echo_error "Something went wrong while configuring libtorrent"
         exit 1
     }
-    make -j"$(nproc)" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> "$log" 2>&1 || {
+    TMPDIR=$libtorrent_tmp make -j"$build_jobs" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> "$log" 2>&1 || {
         echo_error "Something went wrong while making libtorrent"
         exit 1
     }
@@ -237,8 +238,7 @@ function build_libtorrent_rakshasa() {
 
 function download_libtorrent_rakshasa() {
     libtorrentloc="https://github.com/rakshasa/libtorrent/archive/refs/tags/v${libtorrentver}.tar.gz"
-    # private to root: a local user could create a fixed /tmp path first and swap what root builds and installs
-    { libtorrent_tmp=$(mktemp -d) && mkdir "$libtorrent_tmp/src"; } || {
+    { libtorrent_tmp=$(build_mktemp) && mkdir "$libtorrent_tmp/src"; } || {
         echo_error "Could not create a build folder for libtorrent"
         exit 1
     }
@@ -280,7 +280,7 @@ function build_rtorrent() {
         echo_error "Something went wrong while configuring rtorrent with tinyxml2"
         exit 1
     }
-    make -j"$(nproc)" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> "$log" 2>&1 || {
+    TMPDIR=$rtorrent_tmp make -j"$build_jobs" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> "$log" 2>&1 || {
         echo_error "Something went wrong while making rtorrent"
         exit 1
     }
@@ -290,7 +290,7 @@ function build_rtorrent() {
 
 function download_rtorrent() {
     rtorrentloc="https://github.com/rakshasa/rtorrent/archive/refs/tags/v${rtorrentver}.tar.gz"
-    { rtorrent_tmp=$(mktemp -d) && mkdir "$rtorrent_tmp/src"; } || {
+    { rtorrent_tmp=$(build_mktemp) && mkdir "$rtorrent_tmp/src"; } || {
         echo_error "Could not create a build folder for rtorrent"
         exit 1
     }

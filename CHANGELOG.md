@@ -32,6 +32,7 @@
 - A user can no longer hold up a `box update` for good, and every other `box` command with it: a special file in place of one of their settings, or a process of theirs they stop, made it wait without end. What `box update` runs as a user now ends after 60 seconds (1 hour for the access rights of a whole download folder).
 
 ### Changed
+- Building Deluge, qBittorrent or rTorrent on the server compiles one file per 1.5 GB of available memory, and no more than one per core: one per core could fill the memory of a server with many cores, and the kernel then killed another user's app. It warns first when memory or disk is short, and no longer builds in `/tmp` where that is in memory (Debian 13). A server short of memory builds more slowly.
 - Organizr's install no longer makes a fail2ban jail: it read a file Organizr no longer writes, so it never banned anyone. Only who gives the master's site password reaches Organizr, and wrong ones are banned there.
 - `box adduser` waits 15 seconds at its end, to check that the user's apps stay up.
 - New installs of FileBrowser Quantum leave `~/.cache` out of the index and the search; the folder can still be browsed. They also no longer show `~/.ssh` and `~/.gnupg`, which it cannot open. Existing servers: in `~/.config/filebrowserquantum/config.yaml`, add these lines under `name: Home`, `config:` lined up with `name:`, then `systemctl restart filebrowserquantum`:
