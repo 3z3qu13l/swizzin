@@ -43,7 +43,8 @@ check "no line for the file" "1 " "$(fetch sums.txt)"
 reachable=
 check "no answer" "1 " "$(fetch "$sum")"
 
-mkdir -p /opt/app
+rm -rf /opt/app /opt/app.*
+mkdir /opt/app
 check "no version known" "" "$(release_installed_version /opt/app)"
 echo '{"name": "app", "version": "1.2"}' >/opt/app/package.json
 check "the version of a Node.js app" 1.2 "$(release_installed_version /opt/app)"
