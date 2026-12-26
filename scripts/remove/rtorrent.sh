@@ -1,5 +1,4 @@
 #!/bin/bash
-# sources utils (rm_as_user) too
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
 readarray -t users < <(_get_user_list)
@@ -23,7 +22,17 @@ done
 for u in "${users[@]}"; do
     systemctl disable -q "rtorrent@${u}"
     systemctl stop -q "rtorrent@${u}"
-    rm_as_user "$u" "/home/${u}/.rtorrent.rc"
+    # their folders, limits and scripts: out of the way of the next install, which writes its own, and never over an
+    # earlier copy
+    rc=/home/${u}/.rtorrent.rc
+    [[ -e $rc || -L $rc ]] || continue
+    bak=${rc}.bak
+    [[ -e $bak || -L $bak ]] && bak+=-$(date +%Y%m%d-%H%M%S)
+    if _as_user "$u" mv -nT "$rc" "$bak" 2>> "$log"; then
+        echo_info "The rTorrent settings of ${u} are kept in ${bak}"
+    else
+        echo_warn "Could not move ${rc} to ${bak} (see $log), it stays there"
+    fi
 done
 
 echo_progress_start "Removing old rTorrent binaries and libraries ... "
