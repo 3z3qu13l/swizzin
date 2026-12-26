@@ -1,7 +1,5 @@
 #!/bin/bash
 
-systemctl stop -q nginx
-
 # Nextcloud stays, out of reach without nginx, and no script of scripts/nginx writes its config: box install nginx puts
 # this copy back
 if [[ -f /install/.nextcloud.lock && -f /etc/nginx/apps/nextcloud.conf ]]; then
@@ -11,14 +9,6 @@ fi
 
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
-# vsftpd reads the Let's Encrypt certificate in /etc/nginx/ssl, deleted below: it would no longer start. Back to the
-# snakeoil one, which box install letsencrypt replaces again
-if grep -qs '^rsa_cert_file=/etc/nginx/ssl/' /etc/vsftpd.conf; then
-    sed -i -e 's|^rsa_cert_file=/etc/nginx/ssl/.*|rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem|' \
-        -e 's|^rsa_private_key_file=/etc/nginx/ssl/.*|rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key|' /etc/vsftpd.conf
-    systemctl try-restart vsftpd
-    echo_warn "vsftpd now uses a self-signed certificate for FTPS: run box install letsencrypt after box install nginx to give it back the Let's Encrypt one"
-fi
 # ZNC keeps its own copy, in znc.pem, but the renewals no longer reach it
 if [[ -f /install/.znc.lock ]] && le_cert_ready "$(awk '/server_name/ {sub(/;/, "", $2); print $2; exit}' /etc/nginx/sites-enabled/default 2> /dev/null)"; then
     echo_warn "ZNC keeps its copy of the Let's Encrypt certificate, no longer renewed: run box install letsencrypt after box install nginx before it expires"
@@ -29,6 +19,16 @@ nginx_dependants=$(apt_dependants nginx libnginx-mod-http-fancyindex | grep -vE 
 [[ -n $nginx_dependants ]] && echo_warn "Removing nginx also removes: ${nginx_dependants//$'\n'/ }"
 apt_remove nginx libnginx-mod-http-fancyindex
 apt_remove --purge 'nginx-*'
+# not before apt agreed to remove it: a removal it refuses would leave every site down
+systemctl stop -q nginx 2> /dev/null
+# vsftpd reads the Let's Encrypt certificate in /etc/nginx/ssl, deleted below: it would no longer start. Back to the
+# snakeoil one, which box install letsencrypt replaces again
+if grep -qs '^rsa_cert_file=/etc/nginx/ssl/' /etc/vsftpd.conf; then
+    sed -i -e 's|^rsa_cert_file=/etc/nginx/ssl/.*|rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem|' \
+        -e 's|^rsa_private_key_file=/etc/nginx/ssl/.*|rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key|' /etc/vsftpd.conf
+    systemctl try-restart vsftpd
+    echo_warn "vsftpd now uses a self-signed certificate for FTPS: run box install letsencrypt after box install nginx to give it back the Let's Encrypt one"
+fi
 # apt would also remove every package that depends on PHP (php-common is under all of them); pkg-php-tools and
 # dh-php come with php-dev, a recommends of it
 php_dependants=$(apt_dependants php-common | grep -vE '^(php([0-9.]+)?(-|$)|pkg-php-tools$|dh-php$)')
