@@ -16,8 +16,5 @@ location /calibreweb {
 }
 EOF
 
-if grep '^ExecStart=' /etc/systemd/system/calibreweb.service | grep -qv ' -i 127\.0\.0\.1$'; then
-    sed '/ExecStart=/ {/ -i 127\.0\.0\.1$/! s/$/ -i 127.0.0.1/}' -i /etc/systemd/system/calibreweb.service
-    systemctl daemon-reload
-    systemctl try-restart calibreweb
-fi
+nginx_rewrite_stopped calibreweb root /etc/systemd/system/calibreweb.service "Could not move calibre-web to 127.0.0.1" \
+    sed '/ExecStart=/ {/ -i 127\.0\.0\.1$/! s/$/ -i 127.0.0.1/}'

@@ -14,16 +14,6 @@ function notifiarr_port() {
     grep -oP '^Environment=DN_BIND_ADDR=[^:]+:\K[0-9]+' "$notifiarr_unit"
 }
 
-# notifiarr_listen <host>: makes Notifiarr listen on <host>, restarting it if it runs and the address changed
-function notifiarr_listen() {
-    local host=$1
-    grep -q "^Environment=DN_BIND_ADDR=${host}:" "$notifiarr_unit" && return 0
-    sed -i "s/^Environment=DN_BIND_ADDR=[^:]*:/Environment=DN_BIND_ADDR=${host}:/" "$notifiarr_unit"
-    systemctl daemon-reload
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    systemctl try-restart notifiarr >> "$log" 2>&1
-}
-
 # Waits up to a minute for Notifiarr to answer on its port
 function _notifiarr_answers() {
     wait_http "http://127.0.0.1:$(notifiarr_port)/notifiarr/" 60 -f
@@ -52,6 +42,7 @@ function notifiarr_download_latest() {
 
     echo_progress_start "Downloading Notifiarr ${version}"
     tmp=$(mktemp -d)
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp/$asset" "$url/$asset" >> "$log" 2>&1; then
         rm -rf "$tmp"
         echo_error "Could not download Notifiarr"

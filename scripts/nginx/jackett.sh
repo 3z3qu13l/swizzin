@@ -27,11 +27,7 @@ RAD
 . /etc/swizzin/sources/functions/jackett
 # on 127.0.0.1 only: its own port would skip nginx's password. It writes its config when it stops: stopped only for a change
 if ! _as_user "$MASTER" jq -e '.BasePathOverride == "/jackett" and .AllowExternal == false' "$(jackett_config)" > /dev/null 2>&1; then
-    isactive=$(systemctl is-active "jackett@$MASTER")
-    [[ $isactive == "active" ]] && systemctl stop "jackett@$MASTER"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    _jackett_set '.BasePathOverride = "/jackett" | .AllowExternal = false' || echo_warn "Could not move Jackett to 127.0.0.1 under /jackett (see $log)"
-    if [[ $isactive == "active" ]]; then
-        systemctl start "jackett@$MASTER"
-    fi
+    nginx_while_stopped "jackett@$MASTER" _jackett_set '.BasePathOverride = "/jackett" | .AllowExternal = false' ||
+        echo_warn "Could not move Jackett to 127.0.0.1 under /jackett (see $log)"
 fi

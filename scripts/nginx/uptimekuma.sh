@@ -38,8 +38,5 @@ ${head}
 }
 NGINX
 # installed before nginx: it listened on every address
-if grep -q '^Environment=UPTIME_KUMA_HOST=0.0.0.0$' "$uptimekuma_unit"; then
-    sed -i 's/^Environment=UPTIME_KUMA_HOST=.*/Environment=UPTIME_KUMA_HOST=127.0.0.1/' "$uptimekuma_unit"
-    systemctl daemon-reload
-    systemctl -q is-active uptimekuma && systemctl restart uptimekuma
-fi
+nginx_rewrite_stopped uptimekuma root "$uptimekuma_unit" "Could not move Uptime Kuma to 127.0.0.1" \
+    sed 's/^Environment=UPTIME_KUMA_HOST=0\.0\.0\.0$/Environment=UPTIME_KUMA_HOST=127.0.0.1/'

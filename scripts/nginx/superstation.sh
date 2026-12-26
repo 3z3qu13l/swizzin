@@ -42,8 +42,6 @@ ${head}
 NGINX
 # installed before nginx: it listened on every address and did not trust the forwarded client address
 if grep -q '^Environment=HOST=0.0.0.0$' "$superstation_unit"; then
-    sed -i -e 's/^Environment=HOST=.*/Environment=HOST=127.0.0.1/' \
-        -e 's/^Environment=TRUST_PROXY=.*/Environment=TRUST_PROXY=1/' "$superstation_unit"
-    systemctl daemon-reload
-    systemctl -q is-active superstation && systemctl restart superstation
+    nginx_rewrite_stopped superstation root "$superstation_unit" "Could not move Superstation to 127.0.0.1" \
+        sed -e 's/^Environment=HOST=.*/Environment=HOST=127.0.0.1/' -e 's/^Environment=TRUST_PROXY=.*/Environment=TRUST_PROXY=1/'
 fi

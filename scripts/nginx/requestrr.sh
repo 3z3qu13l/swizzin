@@ -38,8 +38,7 @@ NGX
 
 # installed before nginx: it listened on every address, at the root
 if grep -q '^Environment=Kestrel__Endpoints__Http__Url=http://0\.0\.0\.0:' "$requestrr_unit"; then
-    sed -i -e 's|^Environment=Kestrel__Endpoints__Http__Url=http://0\.0\.0\.0:|Environment=Kestrel__Endpoints__Http__Url=http://127.0.0.1:|' \
-        -e 's|^Environment=REQUESTRR_BASE_URL=.*|Environment=REQUESTRR_BASE_URL=/requestrr|' "$requestrr_unit"
-    systemctl daemon-reload
-    systemctl try-restart requestrr
+    nginx_rewrite_stopped requestrr root "$requestrr_unit" "Could not move Requestrr to 127.0.0.1 under /requestrr" \
+        sed -e 's|^Environment=Kestrel__Endpoints__Http__Url=http://0\.0\.0\.0:|Environment=Kestrel__Endpoints__Http__Url=http://127.0.0.1:|' \
+        -e 's|^Environment=REQUESTRR_BASE_URL=.*|Environment=REQUESTRR_BASE_URL=/requestrr|'
 fi

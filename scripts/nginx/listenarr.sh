@@ -57,8 +57,5 @@ ${head}
 }
 NGINX
 # installed before nginx: it listened on every address
-if grep -q '^Environment=ASPNETCORE_URLS=http://0.0.0.0:' "$listenarr_unit"; then
-    sed -i 's|^Environment=ASPNETCORE_URLS=http://0.0.0.0:|Environment=ASPNETCORE_URLS=http://127.0.0.1:|' "$listenarr_unit"
-    systemctl daemon-reload
-    systemctl -q is-active listenarr && systemctl restart listenarr
-fi
+nginx_rewrite_stopped listenarr root "$listenarr_unit" "Could not move Listenarr to 127.0.0.1" \
+    sed 's|^Environment=ASPNETCORE_URLS=http://0\.0\.0\.0:|Environment=ASPNETCORE_URLS=http://127.0.0.1:|'

@@ -16,20 +16,11 @@ if ! _valid_port "$port"; then
     exit 1
 fi
 
-_rewrite_config() {
-    # the forwarded headers are trusted from nginx only
-    _rewrite_file "$(_get_master_username)" "$config" sed -e 's|^  listen: .*|  listen: 127.0.0.1|' \
-        -e 's|^  baseURL: .*|  baseURL: /filebrowserquantum/\n  trustProxyHeaders: true\n  trustedProxies:\n    - 127.0.0.1|' ||
-        echo_warn "Could not move FileBrowser Quantum to 127.0.0.1 under /filebrowserquantum, see $log"
-}
-
 if ! grep -q '^  trustProxyHeaders:' "$config"; then
-    active=$(systemctl is-active filebrowserquantum)
-    [[ $active == "active" ]] && systemctl stop filebrowserquantum
-    _rewrite_config
-    if [[ $active == "active" ]]; then
-        systemctl start filebrowserquantum
-    fi
+    # the forwarded headers are trusted from nginx only
+    nginx_rewrite_stopped filebrowserquantum "$(_get_master_username)" "$config" "Could not move FileBrowser Quantum to 127.0.0.1 under /filebrowserquantum" \
+        sed -e 's|^  listen: .*|  listen: 127.0.0.1|' \
+        -e 's|^  baseURL: .*|  baseURL: /filebrowserquantum/\n  trustProxyHeaders: true\n  trustedProxies:\n    - 127.0.0.1|'
 fi
 
 nginx_app_conf /etc/nginx/apps/filebrowserquantum.conf "FileBrowser Quantum" <<- NGX || exit 1

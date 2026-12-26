@@ -18,11 +18,6 @@ EOF
 
 # Basic login: nginx passes on the one it asked, which the content server checks against its own accounts, so the
 # browser asks once. What an earlier run added goes first
-before=$(nginx_sum root /etc/systemd/system/calibrecs.service)
-sed -E -e '/ExecStart=/ s/ --listen-on 127\.0\.0\.1 --url-prefix \/calibrecs( --auth-mode basic)?//g' \
-    -e '/ExecStart=/ s/$/ --listen-on 127.0.0.1 --url-prefix \/calibrecs --auth-mode basic/' -i /etc/systemd/system/calibrecs.service
-
-if [[ $(nginx_sum root /etc/systemd/system/calibrecs.service) != "$before" ]]; then
-    systemctl daemon-reload
-    systemctl try-restart calibrecs
-fi
+nginx_rewrite_stopped calibrecs root /etc/systemd/system/calibrecs.service "Could not move the Calibre content server to 127.0.0.1 under /calibrecs" \
+    sed -E -e '/ExecStart=/ s/ --listen-on 127\.0\.0\.1 --url-prefix \/calibrecs( --auth-mode basic)?//g' \
+    -e '/ExecStart=/ s/$/ --listen-on 127.0.0.1 --url-prefix \/calibrecs --auth-mode basic/'

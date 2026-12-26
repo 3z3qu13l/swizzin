@@ -13,9 +13,8 @@ conf=/home/$u/nzbget/nzbget.conf
 # it, so the browser asks for the site password only. Root only: it holds the password
 auth=/etc/nginx/conf.d/0-nzbget-auth.conf
 
-before=$(nginx_sum "$u" "$conf")
-# as the master: the config is in their home, a root sed or grep would follow a link they put there
-(cd / && runuser -u "$u" -- sed -i -e "s/SecureControl=yes/SecureControl=no/g" -e "s/ControlIP=0.0.0.0/ControlIP=127.0.0.1/g" "$conf")
+nginx_rewrite_restart "nzbget@$u" "$u" "$conf" "Could not move NZBGet to 127.0.0.1, it may still answer on its own port" \
+    sed -e "s/SecureControl=yes/SecureControl=no/g" -e "s/ControlIP=0.0.0.0/ControlIP=127.0.0.1/g"
 # the master can edit their config: only a port number goes into nginx
 if ! port=$(_user_conf_port "$u" "$conf" ControlPort); then
     echo_error "NZBGet has no valid ControlPort in ${conf}: its nginx config is not written"
@@ -45,7 +44,3 @@ location /nzbget/ {
   proxy_pass http://127.0.0.1:${port};
 }
 NRP
-
-if [[ $(nginx_sum "$u" "$conf") != "$before" ]]; then
-    systemctl try-restart nzbget@"$u"
-fi

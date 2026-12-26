@@ -33,4 +33,5 @@ location /notifiarr/ {
 }
 NGX
 
-notifiarr_listen 127.0.0.1
+nginx_rewrite_stopped notifiarr root "$notifiarr_unit" "Could not move Notifiarr to 127.0.0.1" \
+    sed 's/^Environment=DN_BIND_ADDR=[^:]*:/Environment=DN_BIND_ADDR=127.0.0.1:/'
