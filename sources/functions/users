@@ -562,7 +562,7 @@ location /$2 {
   }
 }
 DIN
-    } > "/etc/nginx/apps/$1.conf"
+    } | nginx_app_conf "/etc/nginx/apps/$1.conf" "/$2"
 }
 export -f _download_listing_conf
 

@@ -2,6 +2,13 @@
 
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
+#shellcheck source=sources/functions/rtorrent
+. /etc/swizzin/sources/functions/rtorrent
+
+# _share_page <link>: prints the page of a public share link, then its status on its own line
+_share_page() {
+    curl -sk --connect-timeout 10 --max-time 30 -w '\n%{http_code}' "https://127.0.0.1/fancyindex/share.php/$1" 2>> "$log"
+}
 
 require_nginx "ruTorrent" || BAD="true"
 check_nginx "rutorrent" || BAD="true"
@@ -23,6 +30,45 @@ if [[ -f /install/.nginx.lock ]]; then
             BAD="true"
         fi
     done
+
+    # the requests above ran ruTorrent's PHP, whose process stays a minute: its account tells what the running nginx does,
+    # which the conf alone does not
+    if [[ ! -f /etc/nginx/apps/rutorrent.conf ]]; then
+        echo_warn "ruTorrent is not served by /etc/nginx/apps/rutorrent.conf: the account its PHP runs under is not checked"
+    elif [[ $(rutorrent_web_account) != rutorrent ]]; then
+        echo_warn "ruTorrent runs as www-data, the account of the other PHP apps: a flaw in one of them reaches every user's rTorrent. Run box update. If an account named rutorrent exists that swizzin did not create, rename it first"
+        BAD="true"
+    elif ! pgrep -u rutorrent php-fpm > /dev/null; then
+        echo_warn "The running nginx does not send ruTorrent to its own PHP account: check nginx -t, then systemctl reload nginx"
+        BAD="true"
+    fi
+
+    # the users' settings and tracker logins are there. A file name: the folders answer 403 without that rule too
+    for folder in conf share; do
+        code=$(_curl_user_config "$(_get_master_username)" | curl -sk --connect-timeout 10 --max-time 30 -K - "https://127.0.0.1/rutorrent/${folder}/swizzin-test" -o /dev/null -w '%{http_code}' 2>> "$log")
+        if [[ $code != 403 ]]; then
+            echo_warn "nginx answered $code, not 403, under /rutorrent/${folder}/: the users' ruTorrent settings may be readable by the others. Run box upgrade nginx"
+            BAD="true"
+        fi
+    done
+
+    if [[ -d /srv/rutorrent/plugins/filemanager-share ]]; then
+        # a link to a share that does not exist, sealed as the plugin does by the account that reads its key: ruTorrent opens
+        # it and finds no file. An invented link is refused before, with another page
+        # shellcheck disable=SC2016 # PHP's variables
+        link=$(cd / && runuser -u "$(rutorrent_web_account)" -- php -r '
+            require "/srv/rutorrent/plugins/filemanager-share/src/Crypt.php";
+            Flm\Share\Crypt::setEncryptionKey((include "/srv/rutorrent/plugins/filemanager-share/conf.php")["key"]);
+            echo Flm\Share\Crypt::encrypt(json_encode([$argv[1], str_repeat("0", 32)]));' "$(_get_master_username)" 2>> "$log")
+        if [[ -z $link || $(_share_page "$link") != $'File not found\n404' ]]; then
+            echo_warn "ruTorrent's public share links do not open (see $log and /var/log/rutorrent/errors.log): run box update, or install their plugin again with box rtx"
+            BAD="true"
+        fi
+        if [[ $(_share_page invented) != $'No such file or it expired\n404' ]]; then
+            echo_warn "ruTorrent does not refuse an invented share link as it should"
+            BAD="true"
+        fi
+    fi
 fi
 
 # nginx starts without the socket of the public share links, which then answer 502

@@ -21,13 +21,15 @@ if ! rutorrent_keep_profiles; then
     echo_error "Could not move the users' ruTorrent settings to ${rutorrent_kept} (full disk? see $log), ruTorrent was not removed. RUTORRENT_PURGE=yes deletes them"
     exit 1
 fi
-rm -f /install/.rutorrent.nosymfollow.failed /install/.rutorrent.nginx-php.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign /install/.rutorrent.nginx-media.failed
+rm -f /install/.rutorrent.nosymfollow.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign
 rm -rf /etc/nginx/apps/rutorrent.conf "$rutorrent_referer_map"
 nginx_reload
 rutorrent_remove_account
 rtorrent_socket_acl_sync
 rutorrent_geoip_remove
 rm -rf /srv/rutorrent
+# the public pages of its file manager's plugins
+rm -f /srv/fancyindex/share.php /srv/fancyindex/stream.php
 
 # the download listing: only ruTorrent's nginx script writes it
 served=$(_served_rel /etc/nginx/apps/rindex.conf torrents/rtorrent)

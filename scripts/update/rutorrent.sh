@@ -15,6 +15,9 @@ if [ -f /install/.rutorrent.lock ]; then
         echo_progress_done
     fi
 
+    # why nginx refused a config of ruTorrent: it is tried again at each box update now
+    rm -f /install/.rutorrent.nginx-php.failed /install/.rutorrent.nginx-media.failed
+
     # Only a clone of its own: a copy without .git would make git act on /srv/rutorrent itself.
     if [[ -d $cqbdir/.git && $(git -C "$cqbdir" config --get remote.origin.url) == "$(rutorrent_cqb_url)" ]]; then
         if git -C "$cqbdir" fetch >> "$log" 2>&1 &&
@@ -73,13 +76,16 @@ if [ -f /install/.rutorrent.lock ]; then
         reload_php_fpm
         echo_progress_done
     fi
-    if rutorrent_nginx_login_needed; then
-        echo_progress_start "Giving ruTorrent's PHP the user's name instead of their password"
-        # refused by nginx: rutorrent_nginx_login warns, kept as it was, box update tries again. Written but not reloaded:
-        # the next reload or start of nginx takes it
-        if rutorrent_nginx_login && ! systemctl reload nginx >> "$log" 2>&1; then
-            echo_warn "nginx did not reload (see $log): ruTorrent's PHP still gets the users' passwords until systemctl reload nginx"
-        fi
+    # the Referer also when a box upgrade nginx, or an nginx error of another app, took it away: API clients would get 403
+    if rutorrent_nginx_referer_needed || rutorrent_nginx_login_needed; then
+        echo_progress_start "Giving ruTorrent's PHP the Referer API clients need, and the user's name instead of their password"
+        # refused by nginx: they warn, kept as it was, box update tries again. Written but not reloaded: the next reload
+        # or start of nginx takes it
+        written=
+        rutorrent_nginx_referer && written=1
+        rutorrent_nginx_login && written=1
+        [[ -z $written ]] || systemctl reload nginx >> "$log" 2>&1 ||
+            echo_warn "nginx did not reload (see $log): ruTorrent may refuse API clients, and gets the users' passwords, until systemctl reload nginx"
         echo_progress_done
     fi
     # written off before: a page on another site could make a logged-in browser drive its user's rTorrent. Only once
@@ -87,7 +93,7 @@ if [ -f /install/.rutorrent.lock ]; then
     # shellcheck disable=SC2016 # matches the PHP variable as written
     if grep -q '^\s*\$enableCSRFCheck = false;' /srv/rutorrent/conf/config.php 2> /dev/null; then
         echo_progress_start "Turning on ruTorrent's check that requests come from its own page"
-        if rutorrent_nginx_referer && systemctl reload nginx >> "$log" 2>&1; then
+        if [[ -f /etc/nginx/apps/rutorrent.conf ]] && ! rutorrent_nginx_referer_needed && systemctl reload nginx >> "$log" 2>&1; then
             # shellcheck disable=SC2016 # matches the PHP variable as written
             sed -i 's/^\(\s*\)\$enableCSRFCheck = false;/\1$enableCSRFCheck = true;/' /srv/rutorrent/conf/config.php
             fmplugs=1

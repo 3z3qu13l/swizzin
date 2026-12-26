@@ -116,6 +116,19 @@ function _themes() {
     esac
 }
 
+# _rtx_choose <Plugins|Themes> <name>...: a checklist of these names, the choice in the array result. Fails on Cancel or
+# Esc: back to the menu, without going on with an empty choice
+function _rtx_choose() {
+    local title=$1 name choice options=()
+    shift
+    for name in "$@"; do
+        options+=("$name" '""')
+    done
+    choice=$(whiptail --title "Choose $title" --checklist --noitem --separate-output "Make some choices:" 15 46 7 "${options[@]}" 3>&1 1>&2 2>&3) || return 1
+    result=()
+    [[ -z $choice ]] || readarray -t result <<< "$choice"
+}
+
 function _itplugs() {
     arg=("$@")
     result=("${arg[@]:1}")
@@ -138,27 +151,18 @@ function _itplugs() {
     for i in "${plugs[@]}"; do
         plug=${i}
         if [[ ! -d /srv/rutorrent/plugins/${plug} ]]; then
-            installa+=("$i" '""')
+            installa+=("$i")
         fi
     done
     if [[ -z ${result[0]} ]]; then
-        results=$(mktemp)
-        whiptail --title "Choose Plugins" --checklist --noitem --separate-output "Make some choices:" 15 46 7 "${installa[@]}" 2> "$results"
-
-        exitstatus=$?
-        # Cancel or Esc: back to the menu, without going on with an empty choice
-        if [[ $exitstatus != 0 ]]; then
-            rm -f "$results"
+        _rtx_choose Plugins "${installa[@]}" || {
             _plugins
             return
-        fi
-
-        readarray -t result < "$results"
+        }
     fi
     rc=0
     for result in "${result[@]}"; do
         echo_info "Installing ${result}"
-        cd /srv/rutorrent/plugins || return 1
         case "$result" in
             filemanager)
                 if [[ -e /srv/rutorrent/plugins/filemanager ]]; then
@@ -175,15 +179,17 @@ function _itplugs() {
                 if [[ -e /srv/rutorrent/plugins/filemanager-share ]]; then
                     echo_warn "filemanager-share is already installed"
                 else
-                    rutorrent_fm_share_install
+                    rutorrent_fm_share_install || rc=1
                 fi
                 ;;
             filemanager-media)
                 if [[ -e /srv/rutorrent/plugins/filemanager-media ]]; then
                     echo_warn "filemanager-media is already installed"
-                elif rutorrent_fm_media_install && rutorrent_nginx_media_needed && rutorrent_nginx_media; then
-                    systemctl reload nginx
+                elif ! rutorrent_fm_media_install; then
+                    rc=1
+                    continue
                 fi
+                rutorrent_nginx_media || rc=1
                 ;;
             pausewebui)
                 # its buttons pass ruTorrent a string, which ruTorrent 5 no longer runs
@@ -193,11 +199,8 @@ function _itplugs() {
             ratiocolor)
                 if [[ -e /srv/rutorrent/plugins/ratiocolor ]]; then
                     echo_warn "ratiocolor is already installed"
-                elif git clone --depth 1 https://github.com/Gyran/rutorrent-ratiocolor ratiocolor >> "$log" 2>&1; then
-                    sed -i "s/changeWhat = \"cell-background\";/changeWhat = \"font\";/g" /srv/rutorrent/plugins/ratiocolor/init.js
                 else
-                    echo_error "Could not download ratiocolor (see $log)"
-                    rc=1
+                    rutorrent_ratiocolor_install || rc=1
                 fi
                 ;;
             *)
@@ -215,7 +218,7 @@ function _itplugs() {
                         ;;
                     geoip)
                         rutorrent_plugin_confs
-                        if rutorrent_geoip_wanted; then rutorrent_geoip_setup; fi
+                        if rutorrent_geoip_wanted; then rutorrent_geoip_setup || rc=1; fi
                         ;;
                     spectrogram)
                         # in a subshell: apt_install exits on failure, and the other plugins still need rutorrent_perms
@@ -230,7 +233,6 @@ function _itplugs() {
     rutorrent_perms
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
     if [[ -z ${arg[0]} ]]; then
-        rm -f "$results"
         _function
     fi
     return "$rc"
@@ -249,21 +251,13 @@ function _rmplugs() {
         i=${i##*/}
         [[ $i == _* || $i == httprpc || $i == geoip-dbip ]] && continue
         plugs+=("$i")
-        removea+=("$i" '""')
+        removea+=("$i")
     done
     if [[ -z ${result[0]} ]]; then
-        results=$(mktemp)
-        whiptail --title "Choose Plugins" --noitem --checklist --separate-output "Make some choices:" 15 46 7 "${removea[@]}" 2> "$results"
-
-        exitstatus=$?
-        # Cancel or Esc: back to the menu, without going on with an empty choice
-        if [[ $exitstatus != 0 ]]; then
-            rm -f "$results"
+        _rtx_choose Plugins "${removea[@]}" || {
             _plugins
             return
-        fi
-
-        readarray -t result < "$results"
+        }
     fi
     rc=0
     for result in "${result[@]}"; do
@@ -294,7 +288,6 @@ function _rmplugs() {
     done
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
     if [[ -z ${arg[0]} ]]; then
-        rm -f "$results"
         _function
     fi
     return "$rc"
@@ -311,22 +304,14 @@ function _itthemes() {
     # Don't offer to install themes which are installed
     for theme in "${themes[@]}"; do
         if [[ ! -d /srv/rutorrent/plugins/theme/themes/${theme} ]]; then
-            installa+=("$theme" '""')
+            installa+=("$theme")
         fi
     done
     if [[ -z ${result[0]} ]]; then
-        results=$(mktemp)
-        whiptail --title "Choose Themes" --checklist --noitem --separate-output "Make some choices:" 15 46 7 "${installa[@]}" 2> "$results"
-
-        exitstatus=$?
-        # Cancel or Esc: back to the menu, without going on with an empty choice
-        if [[ $exitstatus != 0 ]]; then
-            rm -f "$results"
+        _rtx_choose Themes "${installa[@]}" || {
             _themes
             return
-        fi
-
-        readarray -t result < "$results"
+        }
     fi
     rc=0
     for result in "${result[@]}"; do
@@ -363,7 +348,6 @@ function _itthemes() {
     rutorrent_perms
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
     if [[ -z ${arg[0]} ]]; then
-        rm -f "$results"
         _function
     fi
     return "$rc"
@@ -377,22 +361,14 @@ function _rmthemes() {
     themes=(Acid Agent34 Agent46 Blue club-QuickBox Dark DarkBetter Excel FlatUI_Dark FlatUI_Light FlatUI_Material MaterialDesign Oblivion OblivionBlue)
     for i in "${themes[@]}"; do
         if [[ -d /srv/rutorrent/plugins/theme/themes/$i ]]; then
-            removea+=("$i" '""')
+            removea+=("$i")
         fi
     done
     if [[ -z ${result[0]} ]]; then
-        results=$(mktemp)
-        whiptail --title "Choose Themes" --noitem --checklist --separate-output "Make some choices:" 15 46 7 "${removea[@]}" 2> "$results"
-
-        exitstatus=$?
-        # Cancel or Esc: back to the menu, without going on with an empty choice
-        if [[ $exitstatus != 0 ]]; then
-            rm -f "$results"
+        _rtx_choose Themes "${removea[@]}" || {
             _themes
             return
-        fi
-
-        readarray -t result < "$results"
+        }
     fi
     rc=0
     for result in "${result[@]}"; do
@@ -407,7 +383,6 @@ function _rmthemes() {
     done
     /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();'
     if [[ -z ${arg[0]} ]]; then
-        rm -f "$results"
         _function
     fi
     return "$rc"

@@ -1,27 +1,23 @@
 #!/bin/bash
 
-# nginx 1.25.1+ deprecates "listen ... ssl http2" for "http2 on;": the sites get the new form, once per server block.
-# Changes nothing when nginx -t already fails, and puts every site back when nginx -t rejects the result
+# nginx 1.25.1+ deprecates "listen ... ssl http2" for "http2 on;": the sites get the new form, once per server block
+# (nginx_edit_confs)
 function _nginx_http2_on() {
-    local h2confs f i orig bak copied=1 restored=1
+    local h2confs
     readarray -t h2confs < <(grep -lsE '^\s*listen\s.*\sssl\s+http2\b' /etc/nginx/sites-enabled/*)
     ((${#h2confs[@]})) && nginx_http2_directive || return 0
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! nginx -t >> "$log" 2>&1; then
-        echo_warn "nginx -t already fails (see $log): ${h2confs[*]} keep their deprecated listen ... http2"
-        return 0
-    fi
-    # on the same disk as the sites, not in a tmpfs
-    bak=$(mktemp -d /root/.swizzin-nginx-http2.XXXXXX) || {
-        echo_warn "Could not create a backup folder: ${h2confs[*]} keep their deprecated listen ... http2"
-        return 0
-    }
-    for i in "${!h2confs[@]}"; do
-        f=${h2confs[i]}
-        orig="${bak}/${i}"
+    echo_progress_start "Moving HTTP/2 from the listen lines to http2 on"
+    nginx_edit_confs "the http2 on lines of ${h2confs[*]}" "${h2confs[@]}" -- _nginx_http2_edit "${h2confs[@]}"
+    echo_progress_done
+}
+
+# _nginx_http2_edit <site file>...: fails, that site and the next ones not written, when it cannot follow one
+function _nginx_http2_edit() {
+    local f new
+    for f in "$@"; do
         # first pass: the server blocks that already have http2 on. Blocks are counted by their braces,
         # a count that goes wrong (a # or a brace inside quotes) leaves the sites as they are
-        if ! cp "$f" "$orig" || ! awk '
+        new=$(awk '
             function scan(l) {
                 l = $0; sub(/#.*/, "", l)
                 if (!depth && l ~ /^[ \t]*server[ \t]*(\{|$)/) b++
@@ -38,35 +34,10 @@ function _nginx_http2_on() {
             }
             { print }
             END { if (depth) exit 1 }
-        ' "$orig" "$orig" > "${orig}.new" || [[ ! -s ${orig}.new ]]; then
-            rm -rf "$bak"
-            echo_warn "Could not rewrite ${f}: the sites keep their deprecated listen ... http2"
-            return 0
-        fi
+        ' "$f" "$f") && [[ -n $new ]] || return 1
+        # through the path, not replaced: a site linked from sites-available stays linked
+        printf '%s\n' "$new" > "$f" || return 1
     done
-    echo_progress_start "Moving HTTP/2 from the listen lines to http2 on"
-    for i in "${!h2confs[@]}"; do
-        # copied through the path, not replaced: a site linked from sites-available stays linked
-        cp "${bak}/${i}.new" "${h2confs[i]}" || {
-            copied=0
-            break
-        }
-    done
-    if ((copied)) && nginx -t >> "$log" 2>&1; then
-        rm -rf "$bak"
-        echo_progress_done
-        return 0
-    fi
-    for i in "${!h2confs[@]}"; do
-        cp "${bak}/${i}" "${h2confs[i]}" || restored=0
-    done
-    if ((restored)); then
-        rm -rf "$bak"
-        echo_warn "nginx rejected http2 on: ${h2confs[*]} kept as they were"
-    else
-        echo_warn "nginx rejected http2 on and some sites could not be put back: their originals are in ${bak}"
-    fi
-    echo_progress_done
 }
 
 # One checksum of every file and link under the given folders, to tell whether this update changed them
