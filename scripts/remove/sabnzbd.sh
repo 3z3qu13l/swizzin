@@ -7,7 +7,7 @@
 user=$(_get_master_username)
 
 remove_unit sabnzbd
-rm -rf /opt/sabnzbd
+rm -rf /opt/sabnzbd /opt/sabnzbd.old /opt/sabnzbd.new
 # its queue, history and settings stay unless the master asks; SABNZBD_PURGE=yes answers without a question
 if ask_purge sabnzbd "Delete SABnzbd's queue, history and settings in /home/${user}/.config/sabnzbd?"; then
     rm_as_user "$user" "/home/$user/.config/sabnzbd"

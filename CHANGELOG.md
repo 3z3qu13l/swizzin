@@ -32,6 +32,7 @@
 - The club-QuickBox theme of ruTorrent no longer has each user's browser ask GitHub once a day for a newer version, nor shows that notice: `box update` keeps the theme up to date. Reload ruTorrent after `box update`.
 - `box remove rtorrent` keeps each user's `~/.rtorrent.rc` (folders, limits, scripts) as `~/.rtorrent.rc.bak`, or `.bak-<date>` when there is one already, and says so: it deleted it without a word. A new install still writes its own; copy back the lines you want.
 - Transmission's web interface gets a free port from 9118 to 9490, no longer the one after the highest in use. Existing users keep theirs.
+- `box upgrade mylar` keeps the last copy of `config.ini` and `mylar.db` next to them (`.bak`). Delete the older `~/.config/mylar/swizzin-backup-*` folders: they hold the password.
 
 ### Fixed
 - `box adduser` can be run again after a failure or a lost connection, with no password to give: it sets up only what is missing (an app, the disk quota, the user's sudo rule). It answered that the user already exists, and only `box deluser`, which deletes their home, got out of it. It also exits with an error and names what is missing when an app or the quota could not be set up, where it announced a success. A user whose `box adduser` failed before this update still gets "User already exists": run `bash /usr/local/bin/swizzin/install/<app>.sh <user>` for each missing app, then `systemctl enable --now <app>@<user>`.
@@ -74,6 +75,7 @@
 - Building qBittorrent or Deluge works when `archives.boost.io` is down: the second address for Boost, SourceForge, was always refused.
 - Transmission's install no longer fails when another program has port 9091, and a user can no longer give the next one a port that does not exist.
 - The Ping monitors of Uptime Kuma work on Debian 12. Installed before this update: `box test uptimekuma` gives the command to run.
+- `box upgrade mylar` goes back to the old version when the new one only answers errors, and no longer goes on when its Python packages could not be installed.
 
 ## [4.1.0] (Dec 24 2026)
 

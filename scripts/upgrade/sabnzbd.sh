@@ -20,8 +20,7 @@ latest="https://github.com/sabnzbd/sabnzbd/archive/refs/tags/${latestversion}.ta
 apt_install par2 p7zip-full python3-dev python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev
 
 # _sab_answers: waits up to 2 minutes for SABnzbd to answer where sabnzbd.ini has it listen ([misc] host, port,
-# https). When the new release does not and release_swap is to put the previous one back, first puts back the venv
-# as it was before pip, so the previous release starts with its own
+# https)
 function _sab_answers() {
     local host port https https_port scheme=http
     # shellcheck disable=SC2016 # the $ are awk's
@@ -33,32 +32,7 @@ function _sab_answers() {
     _valid_port "$port" || port=8080
     # with no https_port of its own, HTTPS replaces HTTP on the port
     [[ $https == 1 && $https_port == - ]] && scheme=https
-    wait_http "$(local_url "$scheme" "$host" "$port")" 120 -k && return 0
-    [[ -n $venv_swap && -d /opt/sabnzbd.old && -n $had_ini ]] && _sab_venv_back
-    return 1
-}
-
-# _sab_venv_back: puts the copy of the venv made before pip back in its place, by renames: a running SABnzbd is without
-# a venv only between two of them. When that fails, the copy stays out of the exit cleanup, and its path is printed
-function _sab_venv_back() {
-    venv_swap=
-    rm -rf "${venv}.failed"
-    if mv "$venv" "${venv}.failed" && mv "$venv_bak" "$venv"; then
-        rm -rf "${venv}.failed"
-        return 0
-    fi
-    tmp_cleanup_keep "$venv_bak"
-    echo_warn "Could not put back the venv of the previous SABnzbd: it is in ${venv_bak}. Run systemctl stop sabnzbd; rm -rf ${venv} ${venv}.failed; mv ${venv_bak} ${venv}; systemctl start sabnzbd"
-    return 1
-}
-
-# _sab_exit: the EXIT trap once the venv may have changed. When the script stops (pip, or release_swap exiting) with
-# the previous code in /opt/sabnzbd, puts back the venv that goes with it
-function _sab_exit() {
-    if [[ -n $venv_swap && $(stat -c %i /opt/sabnzbd 2> /dev/null) != "$new_ino" ]]; then
-        _sab_venv_back
-    fi
-    tmp_exit
+    wait_http --status '[1-4]??' "$(local_url "$scheme" "$host" "$port")" 120 -k
 }
 
 if dpkg --compare-versions "${localversion:-0.0}" lt "${latestversion}"; then
@@ -84,43 +58,9 @@ if dpkg --compare-versions "${localversion:-0.0}" lt "${latestversion}"; then
     chown -R "${user}:" "$new"
     echo_progress_done
 
-    venv=/opt/.venv/sabnzbd
-    venv_bak=/opt/.venv/sabnzbd.bak
-    rm -rf "$venv_bak"
-    tmp_cleanup_add "$venv_bak"
-    if ! cp -a "$venv" "$venv_bak"; then
-        rm -rf "$new"
-        echo_error "Could not copy the SABnzbd venv before upgrading it, the current version stays"
-        exit 1
-    fi
-    new_ino=$(stat -c %i "$new")
-    venv_swap=1
-    trap _sab_exit EXIT
-    # a distribution upgrade changed the Python version, and box update could not repair the installed release
-    rebuild=
-    if ! python3_venv_ok sabnzbd; then
-        rebuild=1
-        python3_venv "$user" sabnzbd
-    fi
-    echo_progress_start "Checking pip requirements"
-    if ! python3_app_packages sabnzbd "$new"; then
-        rm -rf "$new"
-        echo_error "SABnzbd's python dependencies failed to install, the current version stays (see $log)"
-        exit 1
-    fi
-    echo_progress_done
-    # release_swap backs up the data, and can roll back, only with a sabnzbd.ini
-    had_ini=
-    [[ -f /home/${user}/.config/sabnzbd/sabnzbd.ini ]] && had_ini=1
     # sabnzbd.ini and its history database, which a new release may migrate
-    release_swap SABnzbd sabnzbd /opt/sabnzbd "$latestversion" "$localversion" _sab_answers "$user" \
+    python3_release_swap SABnzbd sabnzbd "$latestversion" "$localversion" _sab_answers "$user" \
         "/home/${user}/.config/sabnzbd" sabnzbd.ini admin/history1.db
-    venv_swap=
-    python3_venv_drop_old sabnzbd
-    # the broken venv had left it stopped: release_swap did not start it
-    if [[ -n $rebuild ]] && systemctl -q is-enabled sabnzbd; then
-        restart_checked SABnzbd sabnzbd || exit 1
-    fi
     echo_success "SABnzbd upgraded to ${latestversion}"
 else
     echo_info "Nothing to do! Current version (${localversion}) matches the remote version (${latestversion})"

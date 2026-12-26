@@ -26,11 +26,11 @@ function python3_venv() {
     echo_progress_done "Venv set up"
 }
 
-# python3_venv_remove <app>: deletes /opt/.venv/<app>, and those a repair left, their content as their owner
+# python3_venv_remove <app>: deletes /opt/.venv/<app>, and those a repair or an upgrade left, their content as their owner
 # (rm_owned_dir), then /opt/.venv once empty
 function python3_venv_remove() {
     local venv
-    for venv in "/opt/.venv/$1" "/opt/.venv/$1.old" "/opt/.venv/$1".trash.*; do
+    for venv in "/opt/.venv/$1" "/opt/.venv/$1".{old,bak,failed} "/opt/.venv/$1".trash.*; do
         rm_owned_dir "$venv"
     done
     rmdir /opt/.venv 2> /dev/null || true
@@ -110,6 +110,70 @@ function python3_venv_drop_old() {
     local trash
     [[ -d /opt/.venv/$1.old ]] || return 0
     trash=$(mktemp -d "/opt/.venv/$1.trash.XXXXXX") && mv -T "/opt/.venv/$1.old" "$trash" && rm_owned_dir "$trash"
+}
+
+# python3_venv_save <app>: copies the app's venv to /opt/.venv/<app>.bak before pip changes it for the release in
+# /opt/<app>.new. A script that then ends with another release in /opt/<app> puts the copy back (python3_venv_back).
+# Fails when it cannot be copied
+function python3_venv_save() {
+    rm -rf "/opt/.venv/$1.bak"
+    tmp_cleanup_add "/opt/.venv/$1.bak"
+    cp -a "/opt/.venv/$1" "/opt/.venv/$1.bak" >> "$log" 2>&1 || return 1
+    venv_saved=$1
+    venv_code=$(stat -c %i "/opt/$1.new")
+    trap _python3_venv_exit EXIT
+}
+
+# _python3_venv_exit: the EXIT trap of python3_venv_save
+function _python3_venv_exit() {
+    [[ -z $venv_saved || $(stat -c %i "/opt/$venv_saved" 2> /dev/null) == "$venv_code" ]] || python3_venv_back "$venv_saved"
+    tmp_exit
+}
+
+# python3_venv_back <app>: puts the copy of python3_venv_save back, by renames: a running app is without a venv only
+# between two of them. When that fails, the copy stays out of the exit cleanup, and its path is printed
+function python3_venv_back() {
+    local venv=/opt/.venv/$1
+    [[ $venv_saved == "$1" ]] || return 0
+    venv_saved=
+    rm -rf "$venv.failed"
+    if mv "$venv" "$venv.failed" && mv "$venv.bak" "$venv"; then
+        rm -rf "$venv.failed"
+        return 0
+    fi
+    tmp_cleanup_keep "$venv.bak"
+    echo_warn "Could not put back the Python venv of the previous $1: it is in ${venv}.bak. Run systemctl stop $1; rm -rf ${venv} ${venv}.failed; mv ${venv}.bak ${venv}; systemctl start $1"
+    return 1
+}
+
+# python3_release_swap <name> <app> <version> <old version> <answers> <owner> <data dir> <file>...: installs the Python
+# packages of the release in /opt/<app>.new in the app's venv, then puts it in place of /opt/<app> (release_swap, whose
+# arguments these are; the unit is <app>). A venv that no longer works (a distribution upgrade) is made again first.
+# Exits on failure, the previous release and its venv left in place or put back
+function python3_release_swap() {
+    local name=$1 app=$2 owner=$6 rebuild=
+    tmp_cleanup_add "/opt/$app.new"
+    if ! python3_venv_save "$app"; then
+        echo_error "Could not copy the venv of ${name} before upgrading it, the current version stays"
+        exit 1
+    fi
+    if ! python3_venv_ok "$app"; then
+        rebuild=1
+        python3_venv "$owner" "$app"
+    fi
+    echo_progress_start "Installing the Python packages of ${name}"
+    if ! python3_app_packages "$app" "/opt/$app.new"; then
+        echo_error "The Python packages of ${name} failed to install, the current version stays (see $log)"
+        exit 1
+    fi
+    echo_progress_done
+    release_swap --venv "$app" "$name" "$app" "/opt/$app" "${@:3}"
+    venv_saved=
+    python3_venv_drop_old "$app"
+    # the broken venv had left it stopped: release_swap did not start it
+    if [[ -n $rebuild ]] && systemctl -q is-enabled "$app"; then
+        restart_checked "$name" "$app" || exit 1
+    fi
 }
 
 # python3_configobj_login <app> <file> <section> <user key> <password key> <user> <password> [own]: writes the login
