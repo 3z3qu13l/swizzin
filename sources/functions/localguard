@@ -18,17 +18,15 @@ local_guard_nft_dropin=/etc/systemd/system/nftables.service.d/swizzin-local-guar
 # _local_guard_ports <app> <user>: prints the TCP ports of the user's instance of a per-user app, read as nginx's upstreams
 # are (deluged's daemon port too); nothing without its config. Unchecked: the caller keeps port numbers only
 function _local_guard_ports() {
-    local conf=/home/$2/.config
     case $1 in
         qbittorrent) qbittorrent_webui_setting "$2" Port ;;
         transmission) transmission_setting "$2" rpc-port ;;
-        # two JSON objects, the file's version then its settings
         deluge)
-            _as_user "$2" timeout 5 jq -r '.port // empty' "$conf/deluge/web.conf" | tail -n 1
-            _as_user "$2" timeout 5 jq -r '.daemon_port // empty' "$conf/deluge/core.conf" | tail -n 1
+            deluge_setting "$2" web port
+            deluge_setting "$2" core daemon_port
             ;;
         flood) flood_port "$2" ;;
-        qui | autobrr) _user_conf_port "$2" "$conf/$1/config.toml" port ;;
+        qui | autobrr) _user_conf_port "$2" "/home/$2/.config/$1/config.toml" port ;;
         *) ;;
     esac 2> /dev/null
 }
@@ -123,7 +121,7 @@ function _local_guard_entries() (
     for app in qbittorrent transmission deluge flood qui autobrr seerr jfago plex; do
         [[ -f /install/.$app.lock || " $* " == *" $app "* ]] || _local_guard_running "$app" || continue
         case $app in
-            qbittorrent | transmission | flood | seerr | plex)
+            qbittorrent | transmission | deluge | flood | seerr | plex)
                 # shellcheck source=/dev/null
                 . "/etc/swizzin/sources/functions/$app"
                 ;;

@@ -25,16 +25,15 @@ for u in "${users[@]}"; do
 
     # nginx proxies over http to 127.0.0.1; any other address than all interfaces is an admin's choice, kept as is.
     # deluge-web saves its config when it stops: stopped only for a change
-    addr=$(deluge_web_interface "$u")
-    if [[ $addr == 0.0.0.0 || $addr == :: ]] ||
-        { [[ $addr == 127.0.0.1 ]] && _as_user "$u" grep -qP '"https":\s*true' "/home/$u/.config/deluge/web.conf"; }; then
+    addr=$(deluge_setting "$u" web interface)
+    if [[ -z $addr || $addr == 0.0.0.0 || $addr == :: ]] ||
+        [[ $addr == 127.0.0.1 && $(deluge_setting "$u" web https) == true ]]; then
         while_stopped "deluge-web@$u" deluge_web_listen "$u" 127.0.0.1 false ||
             echo_warn "Could not make the Deluge web interface of $u listen on 127.0.0.1 over http"
     fi
 
-    # written each time: it follows a port changed since. Read as the user and only a valid port: the file is theirs and
-    # the value lands in nginx's config
-    DWPORT=$(cd / && runuser -u "$u" -- grep -oP '"port":\s*\K[0-9]+' "/home/$u/.config/deluge/web.conf" | head -n 1)
+    # written each time: it follows a port changed since. Only a valid port goes into nginx's config: the user writes the file
+    DWPORT=$(deluge_setting "$u" web port)
     _valid_port "$DWPORT" || {
         echo_warn "No valid Deluge web port found for $u"
         continue

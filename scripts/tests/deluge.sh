@@ -2,6 +2,8 @@
 
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
+#shellcheck source=sources/functions/deluge
+. /etc/swizzin/sources/functions/deluge
 
 readarray -t users < <(_get_user_list)
 for user in "${users[@]}"; do
@@ -12,7 +14,7 @@ for user in "${users[@]}"; do
         continue
     }
 
-    d_port=$(_as_user "$user" jq -r '.["daemon_port"]' /home/"$user"/.config/deluge/core.conf | grep -e '^[0-9]*$')
+    d_port=$(deluge_setting "$user" core daemon_port)
     check_port "$d_port" || BAD=true
     check_local_guard "The Deluge daemon of $user" "$d_port" || BAD=true
     # its daemon takes this user's login and localclient's (the user's own Deluge clients) only: names, never passwords

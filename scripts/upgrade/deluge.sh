@@ -1,10 +1,7 @@
 #!/bin/bash
 # Deluge upgrade/downgrade/reinstall script
 # Author: liara
-if [[ ! -f /install/.deluge.lock ]]; then
-    echo_error "Deluge doesn't appear to be installed. What do you hope to accomplish by running this script?"
-    exit 1
-fi
+# no-rollback: the installed Deluge is replaced only once the new one is built, put back when its package fails, an instance that does not stay up is named, and DELUGE_VERSION=repo or 2.2.x box upgrade deluge changes to the other one
 
 #shellcheck source=sources/functions/deluge
 . /etc/swizzin/sources/functions/deluge
@@ -12,6 +9,8 @@ fi
 . /etc/swizzin/sources/functions/libtorrent
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/fpm
 . /etc/swizzin/sources/functions/fpm
 
@@ -23,31 +22,12 @@ case ${DELUGE_VERSION} in
         apt_install_deluge
         ;;
     *)
-        libtorrent_record_repo_packages deluge
-        deluge_version_info
-
-        install_fpm
-        if ! skip_libtorrent_deluge; then
-            check_swap_on
-            build_prepare Deluge 2048
-            echo_progress_start "Rebuilding libtorrent"
-            build_libtorrent_deluge
-            check_swap_off
-            echo_progress_done
-        fi
-        echo_progress_start "Upgrading Deluge. Please wait"
-        build_deluge
-        cleanup_repo_libtorrent
-        echo_progress_done
+        deluge_build
         ;;
 esac
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Reconfiguring deluge nginx configs"
-    bash /etc/swizzin/scripts/nginx/deluge.sh
-    systemctl reload nginx
-    echo_progress_done
-fi
+# in a subshell: a conf nginx refuses does not end the upgrade
+(nginx_app_setup deluge Deluge)
 
 # restarted below: also those a user started during the build
 mapfile -t running < <(units_running "${users[@]/#/deluged@}" "${users[@]/#/deluge-web@}")

@@ -19,6 +19,8 @@
 . /etc/swizzin/sources/functions/libtorrent
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/fpm
 . /etc/swizzin/sources/functions/fpm
 #shellcheck source=sources/functions/localguard
@@ -46,21 +48,7 @@ case $DELUGE_VERSION in
         apt_install_deluge
         ;;
     *)
-        libtorrent_record_repo_packages deluge
-        deluge_version_info
-        install_fpm
-
-        if ! skip_libtorrent_deluge; then
-            check_swap_on
-            build_prepare Deluge 2048
-            echo_progress_start "Building libtorrent-rasterbar"
-            build_libtorrent_deluge
-            echo_progress_done "Libtorrent-rasterbar installed"
-            check_swap_off
-        fi
-
-        build_deluge
-        cleanup_repo_libtorrent
+        deluge_build
         ;;
 esac
 _dconf
@@ -70,8 +58,8 @@ _dservice
 # the master's web interface, over https when its web.conf says so
 master=$(_get_master_username)
 scheme=http
-_as_user "$master" grep -qP '"https":\s*true' "/home/${master}/.config/deluge/web.conf" && scheme=https
-app_must_start Deluge "deluge-web@${master}" wait_http "${scheme}://127.0.0.1:$(_as_user "$master" grep -oP '"port":\s*\K[0-9]+' "/home/${master}/.config/deluge/web.conf" | head -n 1)/" 300 -k
+[[ $(deluge_setting "$master" web https) == true ]] && scheme=https
+app_must_start Deluge "deluge-web@${master}" wait_http "${scheme}://127.0.0.1:$(deluge_setting "$master" web port)/" 300 -k
 
 touch /install/.deluge.lock
 touch /install/.delugeweb.lock
