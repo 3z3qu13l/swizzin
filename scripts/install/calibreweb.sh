@@ -45,6 +45,18 @@ if [[ ! -f /install/.calibre.lock ]]; then    # If it's not installed from swizz
     fi
 fi
 
+# _calibreweb_failed <message>: ends the install with it, what it made taken away so that it can run again. The app.db box
+# remove kept stays in $calibreweb_kept, which is only deleted once calibre-web is installed
+function _calibreweb_failed() {
+    _firststart_forget calibreweb
+    remove_unit calibreweb
+    python3_venv_remove calibreweb
+    rm_owned_dir "$calibrewebdir"
+    [[ -f $calibreweb_kept ]] && echo_info "The kept users, shelves and settings are in ${calibreweb_kept}: if they are the cause, move that file away first"
+    echo_error "$1. Run box install calibreweb again once the cause is fixed"
+    exit 1
+}
+
 function _install_dependencies_calibreweb() {
     apt_install unzip imagemagick
 }
@@ -79,7 +91,14 @@ function _install_calibreweb() {
         exit 1
     }
     if [[ -f $calibreweb_kept ]]; then
-        mv "$calibreweb_kept" "$calibrewebdir/app.db" && echo_info "calibre-web uses its kept users, shelves and settings again"
+        if ! cp "$calibreweb_kept" "$calibrewebdir/app.db"; then
+            rm -rf "$calibrewebdir"
+            echo_error "Could not copy $calibreweb_kept, the kept users, shelves and settings"
+            exit 1
+        fi
+        # the port the install waits on and nginx sends to
+        python3 -I -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("UPDATE settings SET config_port = 8083"); c.commit()' "$calibrewebdir/app.db" 2>> "$log"
+        echo_info "calibre-web uses its kept users, shelves and settings again"
     fi
     echo_progress_done
 
@@ -101,8 +120,7 @@ function _install_calibreweb() {
     echo_progress_start "Installing python dependencies"
     # shellcheck disable=SC2024 # root writes its own log: the app account must not
     sudo -u "${clbWebUser}" bash -c "/opt/.venv/calibreweb/bin/pip3 install -r $calibrewebdir/requirements.txt" >> "$log" 2>&1 || {
-        echo_error "calibreweb's python dependencies failed to install, see $log. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
-        exit 1
+        _calibreweb_failed "calibreweb's python dependencies failed to install, see $log"
     }
     #fuck ldap. all my homies hate ldap
     sed '/ldap/Id' -i "$calibrewebdir/optional-requirements.txt"
@@ -112,8 +130,7 @@ function _install_calibreweb() {
     # held to requirements.txt: the optional ones moved certifi out of its range, which box update then reinstalled
     # shellcheck disable=SC2024 # root writes its own log: the app account must not
     sudo -u "${clbWebUser}" bash -c "/opt/.venv/calibreweb/bin/pip3 install -r $calibrewebdir/optional-requirements.txt -c $calibrewebdir/requirements.txt" >> "$log" 2>&1 || {
-        echo_error "calibreweb's optional python dependencies failed to install, see $log. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
-        exit 1
+        _calibreweb_failed "calibreweb's optional python dependencies failed to install, see $log"
     }
     echo_progress_done
 }
@@ -165,13 +182,11 @@ EOF
 }
 
 _setup_calibreweb() {
-    local library=""
+    local library="" renamed=""
     echo_progress_start "Setting the admin password and the library"
     # calibre-web creates app.db before it answers
     wait_http --status 200 http://127.0.0.1:8083 60 -L --insecure || {
-        systemctl disable -q --now calibreweb
-        echo_error "calibreweb did not start within 60 seconds, see journalctl -u calibreweb. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
-        exit 1
+        _calibreweb_failed "calibreweb did not start within 60 seconds, see journalctl -u calibreweb"
     }
     # calibre-web keeps its settings in memory and writes them all back: app.db is changed while it is stopped
     systemctl stop calibreweb
@@ -179,14 +194,19 @@ _setup_calibreweb() {
         library=$CALIBRE_LIBRARY_PATH
     fi
     # the password on stdin, out of the process list
-    printf '%s' "$calibreweb_pass" | calibreweb_set_admin "$library" >> "$log" 2>&1 || {
-        systemctl disable -q calibreweb
-        echo_error "Could not set calibreweb's admin password, see $log. Delete /opt/calibreweb and /opt/.venv/calibreweb before installing again"
-        exit 1
-    }
+    if ! printf '%s' "$calibreweb_pass" | calibreweb_set_admin "$library" >> "$log" 2>&1; then
+        # kept settings whose admin account has another name keep its login; never the default one
+        [[ -f $calibreweb_kept && $(calibreweb_admin_state) == renamed ]] ||
+            _calibreweb_failed "Could not set calibreweb's admin password, see $log"
+        renamed=1
+    fi
     echo_progress_done
     if [[ -z $library ]]; then
         echo_warn "calibreweb cannot read a Calibre library in $CALIBRE_LIBRARY_PATH: set it in its Admin page, Edit Calibre Database Configuration"
+    fi
+    if [[ -n $renamed ]]; then
+        echo_info "calibre-web keeps the logins and the library of its kept settings, which have no account named admin: log in with yours"
+        return
     fi
     echo_info "Please use the username \"admin\" (literally that, NOT your master username) and the password of $master to log in to calibreweb"
 }
@@ -205,5 +225,6 @@ firststart_online calibreweb
 systemctl start calibreweb
 
 touch /install/.calibreweb.lock
+rm -f "$calibreweb_kept"
 echo_success "calibreweb installed"
 echo_docs "applications/calibreweb#post-install"

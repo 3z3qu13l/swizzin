@@ -525,7 +525,7 @@ if [[ -f /install/.calibreweb.lock ]] && grep -q '^ExecStart=.* -i 127\.0\.0\.1'
     . /etc/swizzin/sources/functions/calibreweb
     # only on a sure answer: calibre-web creates app.db with admin123 when it starts without one
     cw_state=$(calibreweb_admin_state)
-    if [[ $cw_state == changed ]]; then
+    if [[ $cw_state =~ ^(changed|renamed)$ ]]; then
         sed -i '/^ExecStart=/ s/ -i 127\.0\.0\.1//g' /etc/systemd/system/calibreweb.service
         systemctl daemon-reload
         systemctl try-restart calibreweb
