@@ -1,8 +1,104 @@
 #!/bin/bash
-# Medusa, SickChill and SickGear (SickBeard forks, in /opt/<app>): their git checkout, their web login in /opt/<app>/config.ini
+# Medusa, SickChill and SickGear (SickBeard forks, in /opt/<app>): their install, removal and test, their git checkout, their
+# web login in /opt/<app>/config.ini, their address without nginx
 
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/python
 . /etc/swizzin/sources/functions/python
+
+# sickbeard_install <app> <Name> <git url> <script>: installs the app for the master, once its packages are: its venv, its
+# checkout, its Python packages, its unit, started off the network (firststart_offline) until its login and address are
+# set, then its lock. Exits on failure
+function sickbeard_install() {
+    local app=$1 name=$2 user background=1 restart=always
+    user=$(_get_master_username)
+    # SickGear stays in the foreground, where systemd sees it crash
+    [[ $app != sickgear ]] || background='' restart=on-failure
+    python3_venv "$user" "$app"
+    install_rar
+
+    echo_progress_start "Cloning ${name}"
+    sickbeard_checkout "$app" "$name" "$3" "$user"
+    echo_progress_done
+    # Medusa brings its libraries
+    if [[ $app != medusa ]]; then
+        echo_progress_start "Installing the Python packages of ${name}"
+        python3_app_packages "$app" || {
+            echo_error "${name}'s python dependencies failed to install, see $log"
+            exit 1
+        }
+        echo_progress_done
+    fi
+
+    echo_progress_start "Installing systemd service"
+    # always: with no main PID (GuessMainPID=no), systemd sees a crash as a clean exit, which on-failure ignores
+    cat > "/etc/systemd/system/${app}.service" << UNIT
+[Unit]
+Description=${name}
+After=syslog.target network.target
+
+[Service]
+${background:+Type=forking
+GuessMainPID=no}
+User=${user}
+Group=${user}
+$(unit_sandbox full)
+$(unit_hide_keys "$user")
+ExecStart=/opt/.venv/${app}/bin/python3 /opt/${app}/${4} -q ${background:+--daemon }--nolaunch --datadir=/opt/${app}
+Restart=${restart}
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    # its port answers no other machine or local account until the install has set its login and address
+    firststart_offline "$app" 8081
+    sickbeard_port_back "$app"
+    systemctl enable -q --now "$app" 2>&1 | tee -a "$log"
+    if [[ $app == sickgear ]]; then
+        sleep 5
+        # Restart because first start doesn't always generate the config.ini
+        systemctl restart "$app"
+        # Sleep to allow time for background processes
+        sleep 10
+    fi
+    echo_progress_done "${name} started"
+
+    echo_progress_start "Setting the ${name} login (the master's)"
+    # behind nginx too: other local accounts reach 127.0.0.1 without going through it
+    # a kept config.ini may hold a login swizzin cannot rewrite (encrypted): it is kept
+    if ! sickbeard_set_login "$app" "$user" "$(_get_user_password "$user")"; then
+        sickbeard_has_login "$app" || install_no_login "$app" "$name" "$app"
+        echo_warn "${name} keeps the login it already has: it could not be made the master's (see $log)"
+    fi
+    echo_progress_done
+
+    nginx_app_setup "$app" "$name" || echo_warn_open "$name" "http://<your server>:8081"
+    firststart_online "$app"
+    app_must_start "$name" "$app" sickbeard_answers "$app"
+
+    touch "/install/.${app}.lock"
+    echo_success "${name} installed"
+}
+
+# sickbeard_remove <app> <Name>: the removal of the app. Its settings, shows and history are in its folder
+function sickbeard_remove() {
+    remove_app "$1" "$2" "settings, shows and history" "/opt/$1" -
+    python3_venv_remove "$1"
+}
+
+# sickbeard_test <app> <Name>: the box test of the app, with sources/functions/tests sourced, its page through nginx left
+# to the caller: its unit, its port and its own login. Sets BAD=true when one fails
+#shellcheck disable=SC2034
+function sickbeard_test() {
+    check_service "$1" || BAD=true
+    # its web root is /<app>: the port answers 404 on /, so only check it is open
+    check_port 8081 || BAD=true
+    check_login_guard "$2" 8081 || BAD=true
+    # its own login (the master's, set by the install), asked on its own port too
+    check_sickbeard_login "$1" || BAD=true
+}
 
 # sickbeard_checkout <app> <name> <git url> <user>: updates the checkout box remove kept in /opt/<app>, with the
 # settings and database in it (git_update_kept, as its owner), else clones the app there at its latest release on its
@@ -48,19 +144,15 @@ function sickbeard_no_rival() {
 # writes, starts it again if it ran. Fails on an empty password, a config not written yet, an encrypted one, or (own)
 # another user's login
 function sickbeard_set_login() {
-    local app=$1 conf=/opt/$1/config.ini owner active ret=0 end=$((SECONDS + ${5:-300}))
+    local app=$1 conf=/opt/$1/config.ini owner end=$((SECONDS + ${5:-300}))
     owner=$(stat -c %U "/opt/$app") || return 1
     until (cd / && runuser -u "$owner" -- test -s "$conf") || ((SECONDS >= end)); do
         sleep 2
     done
     # other local accounts read the password there; as the owner, root would follow a link put in place of the folder
     (cd / && runuser -u "$owner" -- chmod 700 "/opt/$app") >> "$log" 2>&1
-    active=$(systemctl is-active "$app")
     # it writes its config when it stops
-    [[ $active == active ]] && systemctl stop "$app"
-    python3_configobj_login "$app" "$conf" General web_username web_password "$2" "$3" "$4" || ret=1
-    [[ $active == active ]] && systemctl start "$app"
-    return "$ret"
+    while_stopped "$app" python3_configobj_login "$app" "$conf" General web_username web_password "$2" "$3" "$4"
 }
 
 # sickbeard_port_back <app>: before the start of an app over its kept config.ini, puts it back on port 8081, where swizzin
@@ -94,3 +186,19 @@ function sickbeard_chpasswd() {
 function medusa_chpasswd() { sickbeard_chpasswd medusa "$1" "$2"; }
 function sickchill_chpasswd() { sickbeard_chpasswd sickchill "$1" "$2"; }
 function sickgear_chpasswd() { sickbeard_chpasswd sickgear "$1" "$2"; }
+
+# sickbeard_off_nginx <app> <Name>: box remove nginx: back on every address, at the same path, once it has a login of its
+# own: the master's is given to one that has none
+function sickbeard_off_nginx() {
+    local app=$1 name=$2 conf=/opt/$1/config.ini master
+    [[ -f $conf ]] || return 0
+    master=$(_get_master_username)
+    if sickbeard_has_login "$app" || sickbeard_set_login "$app" "$master" "$(_get_user_password "$master")"; then
+        _reopen "$name" "http://<your server>:8081/${app}/" "$app" "$(stat -c %U "/opt/$app")" "$conf" sed 's/^\([[:space:]]*web_host = \).*/\10.0.0.0/'
+    else
+        echo_warn "${name} has no login of its own, so it stays on 127.0.0.1 (see $log)"
+    fi
+}
+function medusa_off_nginx() { sickbeard_off_nginx medusa Medusa; }
+function sickchill_off_nginx() { sickbeard_off_nginx sickchill SickChill; }
+function sickgear_off_nginx() { sickbeard_off_nginx sickgear SickGear; }
