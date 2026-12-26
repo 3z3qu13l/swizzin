@@ -8,23 +8,21 @@
 
 user=$(_get_master_username)
 datadir=$(_dispatcharr_datadir)
+purge=''
+ask_purge dispatcharr "Delete Dispatcharr's database, recordings and files in ${datadir}?" && purge=yes
 remove_unit dispatcharr dispatcharr-redis
-rm_if_exists "$dispatcharr_dir"
-if [[ -f $dispatcharr_nginx_conf ]]; then
-    rm -f "$dispatcharr_nginx_conf"
-    nginx_reload
-fi
-swizdb clear dispatcharr/nginx-port
+rm -rf "$dispatcharr_dir"
+nginx_app_remove dispatcharr "$dispatcharr_nginx_conf"
 if [[ $(swizdb get dispatcharr/data-mountpoint) == yes ]]; then
     rmdir /data 2> /dev/null
     swizdb clear dispatcharr/data-mountpoint
 fi
 
 # the channels, lists, recordings and database stay unless the master asks; DISPATCHARR_PURGE=yes answers without a question
-if ask_purge dispatcharr "Delete Dispatcharr's database, recordings and files in ${datadir}?"; then
-    purge=yes
+if [[ -n $purge ]]; then
     rm_as_user "$user" "$datadir"
     rm -f "$dispatcharr_xc_file"
+    swizdb clear dispatcharr/nginx-port
     if command -v psql > /dev/null; then
         runuser -u postgres -- dropdb --if-exists "$dispatcharr_db" >> "$log" 2>&1 || echo_warn "Could not drop the PostgreSQL database ${dispatcharr_db} (see $log)"
         # the master's role only if the install created it, and unless it owns something else

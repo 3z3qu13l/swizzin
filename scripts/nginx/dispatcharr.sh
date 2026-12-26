@@ -11,14 +11,7 @@
 
 port=$(dispatcharr_port)
 ws_port=$(_dispatcharr_env DISPATCHARR_WS_PORT)
-# kept across box remove nginx, which deletes the site file
-listen_port=$(nginx_own_port dispatcharr "$(nginx_conf_port "$dispatcharr_nginx_conf")" "$port" "$ws_port" "$(_dispatcharr_env REDIS_PORT)")
-
-# a broken server block would take the whole nginx down
-if [[ -z $port || -z $ws_port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
-    echo_error "Could not find the Dispatcharr ports or the nginx certificate, Dispatcharr nginx config not written"
-    exit 1
-fi
+nginx_own_head dispatcharr Dispatcharr "$dispatcharr_nginx_conf" "$port" "$ws_port" "$(_dispatcharr_env REDIS_PORT)"
 
 nginx_login_zone
 # No basic auth: the web interface sends its own Authorization header (a JWT), which basic auth would refuse, and
@@ -27,26 +20,19 @@ nginx_login_zone
 nginx_app_conf "$dispatcharr_nginx_conf" Dispatcharr << NGINX || exit 1
 server {
 ${head}
-  client_max_body_size 0;
+  # for each location below. Dispatcharr's network access rules and its stream limits read the client's address in it
+  include /etc/nginx/snippets/proxy-app.conf;
+  proxy_set_header X-Forwarded-Port \$server_port;
+  # live streams: no time limit on a long watch
+  proxy_read_timeout 1d;
+  proxy_send_timeout 600s;
   # redirect stream profiles answer with the provider's URL in Location, up to 8 KB: a smaller buffer gives a 502
   proxy_buffer_size 16k;
   # its default, twice the above, is more than the default proxy_buffers allow: nginx would refuse to start
   proxy_busy_buffers_size 16k;
 
-  # the client's own address only: Dispatcharr's network access rules and its stream limits read it here
-  proxy_set_header Host \$http_host;
-  proxy_set_header X-Real-IP \$remote_addr;
-  proxy_set_header X-Forwarded-For \$remote_addr;
-  proxy_set_header X-Forwarded-Proto \$scheme;
-  proxy_set_header X-Forwarded-Port \$server_port;
-
   location / {
     proxy_pass http://127.0.0.1:${port};
-    proxy_http_version 1.1;
-    # live streams: no buffering, no time limit on a long watch
-    proxy_buffering off;
-    proxy_read_timeout 1d;
-    proxy_send_timeout 600s;
   }
 
   # its logins, which it limits itself, but for each IPv6 address apart
@@ -59,24 +45,10 @@ ${head}
   location ~ ^/(?:(?:get|xmltv|player_api)\.php$|(?:output|live|movie|series|timeshift)/) {
     access_log off;
     proxy_pass http://127.0.0.1:${port};
-    proxy_http_version 1.1;
-    proxy_buffering off;
-    proxy_read_timeout 1d;
-    proxy_send_timeout 600s;
   }
 
   location /ws/ {
     proxy_pass http://127.0.0.1:${ws_port};
-    proxy_http_version 1.1;
-    # a location that sets headers inherits none from the server
-    proxy_set_header Host \$http_host;
-    proxy_set_header X-Real-IP \$remote_addr;
-    proxy_set_header X-Forwarded-For \$remote_addr;
-    proxy_set_header X-Forwarded-Proto \$scheme;
-    proxy_set_header X-Forwarded-Port \$server_port;
-    proxy_set_header Upgrade \$http_upgrade;
-    proxy_set_header Connection "Upgrade";
-    proxy_read_timeout 1d;
   }
 
   location /static/ {

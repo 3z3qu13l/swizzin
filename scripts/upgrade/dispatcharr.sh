@@ -6,11 +6,7 @@
 #shellcheck source=sources/functions/dispatcharr
 . /etc/swizzin/sources/functions/dispatcharr
 
-if [[ ! -f /install/.dispatcharr.lock ]]; then
-    echo_error "Dispatcharr doesn't appear to be installed!"
-    exit 1
-fi
-
+# no-rollback: dispatcharr_download_latest puts the previous release and a dump of its database back when the new one does not answer
 dispatcharr_write_uwsgi_ini
 dispatcharr_download_latest
 # the master's playlist and guide links, on a server installed before swizzin set them
