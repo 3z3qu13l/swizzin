@@ -29,6 +29,7 @@
 - The club-QuickBox theme of ruTorrent no longer has each user's browser ask GitHub once a day for a newer version, nor shows that notice: `box update` keeps the theme up to date. Reload ruTorrent after `box update`.
 
 ### Fixed
+- `box adduser` sets up autobrr and qui again: since the last update it stopped them each time, saying that they could not be set up for the master.
 - `box update` keeps the `conf.php` of ruTorrent's share plugin (longest duration, mandatory password...) when it installs a new version of the plugin: it went back to swizzin's settings without a word.
 - Public downloads no longer stop ruTorrent for everyone. Each file sent by ruTorrent holds one of its PHP processes until it has all gone, and there were 5 for every user, API client and public share link together: one share link opened five times was enough. The public links have 10 processes of their own, and stop when the visitor leaves; the users share 30, which only run while needed. `box update` applies it.
 - A ruTorrent share link deleted while someone downloaded its file no longer comes back once the download ends.

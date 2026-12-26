@@ -119,7 +119,8 @@ if [ -n "$1" ]; then
     users=("$1")
     _add_users || exit 1
     _nginx
-    peruser_answers qui "$1" || {
+    user_app_answers qui "$1" || {
+        echo_error "qui did not start for $1 (journalctl -u qui@$1)"
         systemctl disable -q --now "qui@$1" >> "$log" 2>&1
         exit 1
     }
