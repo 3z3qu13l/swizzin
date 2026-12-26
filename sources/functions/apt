@@ -396,6 +396,42 @@ apt_dependants() {
 }
 export -f apt_dependants
 
+# apt_record_added <key> <package>...: before an install, records in swizdb <key> those of the packages the server does not
+# have yet, for apt_remove_added. Those a try that failed recorded stay on the list
+function apt_record_added() {
+    local key=$1 added package
+    shift
+    read -ra added <<< "$(swizdb get "$key" 2> /dev/null)"
+    for package in "$@"; do
+        [[ " ${added[*]} " == *" $package "* ]] || check_installed "$package" || added+=("$package")
+    done
+    swizdb set "$key" "${added[*]}"
+}
+export -f apt_record_added
+
+# apt_remove_added <key> <message>: purges the packages apt_record_added recorded, then forgets them. Kept, with the
+# command to remove them, when other packages need them. Without a record (an install made before it), says <message>
+function apt_remove_added() {
+    local recorded added=() package others
+    if ! recorded=$(swizdb get "$1" 2> /dev/null); then
+        echo_info "$2"
+        return 0
+    fi
+    for package in $recorded; do
+        if check_installed "$package"; then added+=("$package"); fi
+    done
+    if ((${#added[@]})); then
+        others=$(apt_dependants "${added[@]}")
+        if [[ -n $others ]]; then
+            echo_warn "${added[*]} stay, removing them would also remove: ${others//$'\n'/ }. If you do not need those: apt purge ${added[*]}, then apt autoremove"
+        else
+            apt_remove --purge "${added[@]}"
+        fi
+    fi
+    swizdb clear "$1"
+}
+export -f apt_remove_added
+
 # Performs an autoremove
 apt_autoremove() {
     _apt_logcheck_mark
@@ -485,3 +521,9 @@ function apt_repo_add() {
     apt_update
 }
 export -f apt_repo_add
+
+# apt_repo_remove <name> <keyring> <source list>: deletes what apt_repo_add wrote with these: the source, its pin and its key
+function apt_repo_remove() {
+    rm -f "$3" "/etc/apt/preferences.d/swizzin-$1" "$2"
+}
+export -f apt_repo_remove
