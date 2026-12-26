@@ -100,16 +100,12 @@ gzip_types text/css text/plain text/xml application/javascript application/json 
 GZIP
 }
 
-# root_own_tree <dir>: gives a tree a user built back to root:root, files 644/755, the folder 755. The user loses
-# access to the top folder first, so no new process can reach the tree while root walks it, and find never follows
-# links, whichever coreutils the server has (Rust ones on Ubuntu 26.04), where chown -R and chmod -R depend on their
-# implementation. A process already inside (working folder or open folder) can still change a folder it can write to
-# until it is root's and 755, and swap a file for a link that chmod then follows: call it once the user's build exited
+# root_own_tree <dir>: gives a tree a user built back to root:root, files 644, or 755 when one could be executed, folders
+# 755, without following a link in it (swizown.py). A process of the user already inside cannot redirect it, but one that
+# has a file open for writing still can write in it: call it once the user's build exited. False when an entry cannot be
+# changed
 function root_own_tree() {
-    chown root:root "$1" && chmod 700 "$1" &&
-        find "$1" -mindepth 1 -exec chown -h root:root {} + &&
-        find "$1" -mindepth 1 ! -type l -exec chmod u=rwX,go=rX {} + &&
-        chmod 755 "$1"
+    swizpy swizown "$1"
 }
 
 # build_check_resources <name> <RAM MB> <disk MB>: warns when less memory is available, or less space is free in /opt,
