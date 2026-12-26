@@ -29,6 +29,7 @@ swizzin runs as root on servers shared by several users. These rules come from b
 
 - Files every user depends on (`/etc/htpasswd`, sudoers, nginx confs) change only under box's lock.
 - An nginx conf names a socket only once what listens on it is there: `nginx -t` does not check it.
+- An app behind nginx goes to 127.0.0.1 before its nginx conf is written, and its install stops when the nginx script fails (`bash /etc/swizzin/scripts/nginx/<app>.sh || exit 1`): a conf nginx refuses, the admin's own location of that name for one, never leaves the app open to the network behind a success message.
 - Never delete a config nginx serves and then write it again: rewrite it in place, and reload nginx once at the end of a batch (`SWIZZIN_NGINX_BATCH`).
 - In a batch that rewrites every app's conf, a step whose `nginx -t` is refused by another file warns and goes on (`nginx_app_conf`); only the batch's final check fails.
 - The default site serves `/srv` as plain files: data kept under `/srv` also gets a deny in the default server, so a missing app conf never exposes it.
