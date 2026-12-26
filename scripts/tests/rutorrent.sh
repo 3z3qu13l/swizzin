@@ -25,4 +25,11 @@ if [[ -f /install/.nginx.lock ]]; then
     done
 fi
 
+# nginx starts without the socket of the public share links, which then answer 502
+socket=$(sed -n 's|^ *fastcgi_pass unix:\(.*\);|\1|p' /etc/nginx/apps/rutorrent-public.conf 2> /dev/null)
+if [[ -n $socket && ! -S $socket ]]; then
+    echo_warn "The PHP socket of ruTorrent's public share links is missing: ${socket}"
+    BAD=true
+fi
+
 evaluate_bad "rutorrent"

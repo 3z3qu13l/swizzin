@@ -633,29 +633,38 @@ function rutorrent_php_pool() {
         readarray -t old < <(printf '%s\n' "${old[@]}" | sort -u)
         systemctl try-restart "${old[@]}" >> "$log" 2>&1
     fi
-    [[ -S /run/php-fpm-rutorrent.sock ]] || restart=1
+    [[ -S /run/php-fpm-rutorrent.sock && -S /run/php-fpm-rutorrent-share.sock ]] || restart=1
     [[ -n $restart ]] && restart_php_fpm
     for _ in {1..20}; do
-        [[ -S /run/php-fpm-rutorrent.sock ]] && return 0
+        [[ -S /run/php-fpm-rutorrent.sock && -S /run/php-fpm-rutorrent-share.sock ]] && return 0
         sleep 0.5
     done
-    echo_warn "ruTorrent's PHP socket /run/php-fpm-rutorrent.sock did not appear"
+    echo_warn "ruTorrent's PHP sockets /run/php-fpm-rutorrent.sock and -share.sock did not appear"
     return 1
 }
 
+# Two pools, both ruTorrent's account: a download holds a PHP process until it is sent, so a few of them, one public
+# share link opened several times, kept every user's page and API clients waiting. The public links have their own. An
+# idle process stops after a minute (ondemand)
 function _rutorrent_php_pool_conf() {
-    cat << 'EOF'
-; ruTorrent, written by swizzin: rewritten at each box update
-[rutorrent]
+    echo "; ruTorrent, written by swizzin: rewritten at each box update"
+    _rutorrent_php_pool_section rutorrent 30
+    _rutorrent_php_pool_section rutorrent-share 10
+}
+
+# _rutorrent_php_pool_section <name> <processes>: a pool that listens on /run/php-fpm-<name>.sock
+function _rutorrent_php_pool_section() {
+    cat << EOF
+[$1]
 user = rutorrent
 group = rutorrent
-listen = /run/php-fpm-rutorrent.sock
+listen = /run/php-fpm-$1.sock
 listen.owner = root
 listen.group = root
 listen.mode = 0660
 listen.acl_users = www-data
 pm = ondemand
-pm.max_children = 5
+pm.max_children = $2
 pm.process_idle_timeout = 60s
 env[PATH] = /usr/local/bin:/usr/bin:/bin
 ; a .user.ini in a folder ruTorrent's PHP can write would change its settings
@@ -733,13 +742,17 @@ function rutorrent_php_needed() {
         [[ ! -f /etc/php/$v/fpm/conf.d/99-swizzin-rutorrent.ini || $(< "/etc/php/$v/fpm/conf.d/99-swizzin-rutorrent.ini") != "$(_rutorrent_php_ini)" ]] ||
         [[ ! -f $RUTORRENT_PHP_PREPEND || $(< "$RUTORRENT_PHP_PREPEND") != "$(_rutorrent_php_prepend)" ]] ||
         [[ -n $(find /etc/php -path "/etc/php/$v" -prune -o \( -path '*/fpm/pool.d/rutorrent.conf' -o -path '*/fpm/conf.d/99-swizzin-rutorrent.ini' \) -print -quit 2> /dev/null) ]] ||
-        [[ ! -S /run/php-fpm-rutorrent.sock ]]
+        [[ ! -S /run/php-fpm-rutorrent.sock || ! -S /run/php-fpm-rutorrent-share.sock ]]
 }
 
-# ruTorrent's public share links (rtx: filemanager-share) run its code for the user who shared: in
-# its pool too, which alone reads the profiles
+# ruTorrent's public share links (rtx: filemanager-share) run its code for the user who shared: as its
+# account too, which alone reads the profiles, in the pool of their own
 function _rutorrent_nginx_public() {
-    echo "# written by swizzin: ruTorrent's public links run in ruTorrent's PHP pool"
+    # nginx -t does not check that a socket exists: while PHP refused the pools (another broken pool file is enough),
+    # the links stay on the one it has
+    local name=rutorrent
+    if grep -qs '^\[rutorrent-share\]' /etc/php/*/fpm/pool.d/rutorrent.conf; then name=rutorrent-share; fi
+    echo "# written by swizzin: ruTorrent's public links run in a PHP pool of their own, as ruTorrent"
     # ^~: longer than /fancyindex and no regex after it, so its own .php location is not used. The link
     # carries its token as PATH_INFO: /fancyindex/share.php/<token>
     cat << 'EOF'
@@ -751,9 +764,8 @@ location ^~ /fancyindex/share.php {
     include fastcgi_params;
     fastcgi_param HTTP_AUTHORIZATION "";
     fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
-    fastcgi_pass unix:/run/php-fpm-rutorrent.sock;
-}
 EOF
+    printf '    fastcgi_pass unix:/run/php-fpm-%s.sock;\n}\n' "$name"
 }
 
 # The file manager's media plugin plays a file as view.php/<path>: /rutorrent gives PHP what follows a
@@ -1060,7 +1072,30 @@ RUFMC
 # The file manager, at the commit its share and media plugins (box rtx) were tested with: they use its classes
 function rutorrent_fm_clone() {
     git clone -q https://github.com/nelu/rutorrent-filemanager /srv/rutorrent/plugins/filemanager >> "$log" 2>&1 &&
-        git -C /srv/rutorrent/plugins/filemanager checkout -q b88cf1faad2a10203ca916cab2004e50beabdbc8 >> "$log" 2>&1
+        git -C /srv/rutorrent/plugins/filemanager checkout -q b88cf1faad2a10203ca916cab2004e50beabdbc8 >> "$log" 2>&1 || return 1
+    rutorrent_fm_escape filemanager && return 0
+    echo_warn "Could not patch the file manager (see $log): it is not installed"
+    rm -rf /srv/rutorrent/plugins/filemanager
+    return 1
+}
+
+# rutorrent_fm_escape <plugin> [<folder>]: applies swizzin's patch of filemanager or filemanager-media in its folder
+# (plugins/<plugin>): both put file names in their dialogs, console and notices as HTML, so a name in a torrent could
+# run a script in the user's session. Does nothing when it is applied, fails when it does not apply. A released patch
+# file never changes: servers that have it could neither undo nor apply the new one. A later fix goes in another file
+function rutorrent_fm_escape() {
+    local d=${2:-/srv/rutorrent/plugins/$1} f=/etc/swizzin/sources/patches/rutorrent/$1-escape.patch
+    rutorrent_fm_escape_needed "$1" "$d" || return 0
+    # tried first: a patch that fails halfway would leave some files changed
+    patch -d "$d" -p1 -f --dry-run < "$f" >> "$log" 2>&1 &&
+        patch -d "$d" -p1 -f --no-backup-if-mismatch < "$f" >> "$log" 2>&1
+}
+
+# rutorrent_fm_escape_needed <plugin> [<folder>]: true when the plugin is there without that patch
+function rutorrent_fm_escape_needed() {
+    local d=${2:-/srv/rutorrent/plugins/$1}
+    [[ -d $d ]] || return 1
+    ! patch -d "$d" -p1 -R -f --dry-run < "/etc/swizzin/sources/patches/rutorrent/$1-escape.patch" > /dev/null 2>&1
 }
 
 # ruTorrent's geoip plugin reads DB-IP's free IP to City Lite database (CC BY 4.0), which
@@ -1154,12 +1189,14 @@ function _rutorrent_plugin_swap() {
     mv "$2" "$d"
 }
 
-# The file manager's share plugin, swizzin's corrected copy (sources/vendor/README.md), and its public link
+# The file manager's share plugin, swizzin's corrected copy (sources/vendor/README.md), and its public link. The
+# conf.php of an installed one stays: an admin may have set its limits
 function rutorrent_fm_share_install() {
-    local tmp rc=0
+    local tmp rc=0 conf=/srv/rutorrent/plugins/filemanager-share/conf.php
     tmp=$(mktemp -d -p /srv) || return 1
     # box update makes sources/ readable by root only
-    if cp -r /etc/swizzin/sources/vendor/filemanager-share "$tmp/p" && chmod -R u=rwX,go=rX "$tmp/p"; then
+    if cp -r /etc/swizzin/sources/vendor/filemanager-share "$tmp/p" && chmod -R u=rwX,go=rX "$tmp/p" &&
+        { [[ ! -f $conf ]] || cp -p "$conf" "$tmp/p/conf.php"; }; then
         _rutorrent_plugin_swap filemanager-share "$tmp/p" || rc=1
     else
         echo_error "Could not install filemanager-share"
@@ -1203,10 +1240,11 @@ function rutorrent_fm_media_install() {
     local tmp rc=0
     tmp=$(mktemp -d -p /srv) || return 1
     if git clone -q https://github.com/nelu/rutorrent-filemanager-media.git "$tmp/p" >> "$log" 2>&1 &&
-        git -C "$tmp/p" checkout -q cddfd9d4c37a8610ee468e3253dad2b8e7359af4 >> "$log" 2>&1; then
+        git -C "$tmp/p" checkout -q cddfd9d4c37a8610ee468e3253dad2b8e7359af4 >> "$log" 2>&1 &&
+        rutorrent_fm_escape filemanager-media "$tmp/p"; then
         _rutorrent_plugin_swap filemanager-media "$tmp/p" || rc=1
     else
-        echo_warn "Could not download filemanager-media"
+        echo_warn "Could not download or patch filemanager-media (see $log)"
         rc=1
     fi
     rm -rf "$tmp"

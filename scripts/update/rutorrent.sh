@@ -43,6 +43,15 @@ if [ -f /install/.rutorrent.lock ]; then
     elif [[ -d /srv/rutorrent/plugins/filemanager-share ]] && _rutorrent_v5; then
         rutorrent_fm_share_link
     fi
+    # installed before the patch. Only root's files: root never works in a folder another account could swap
+    for plug in filemanager filemanager-media; do
+        rutorrent_fm_escape_needed "$plug" && [[ $(stat -c %U /srv/rutorrent/plugins "/srv/rutorrent/plugins/$plug" | sort -u) == root ]] || continue
+        echo_progress_start "Keeping scripts in file names out of ruTorrent's ${plug}"
+        rutorrent_fm_escape "$plug" ||
+            echo_warn "Could not patch ${plug} (see $log): a file name in a torrent can run a script in ruTorrent. Remove it, then install it again, with box rtx (this resets its conf.php)"
+        fmplugs=1
+        echo_progress_done
+    done
 
     if [[ -d /srv/rutorrent/plugins/geoip ]] && [[ ! -f /etc/systemd/system/swizzin-rutorrent-geoip.timer || ! -d /srv/rutorrent/plugins/geoip-dbip ]]; then
         # added with box rtx before swizzin downloaded a database for it, or geoip-dbip could not be installed

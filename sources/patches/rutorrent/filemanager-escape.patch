@@ -1,0 +1,104 @@
+diff --git a/js/actions.js b/js/actions.js
+index 7a2b738..024e255 100644
+--- a/js/actions.js
++++ b/js/actions.js
+@@ -160,7 +160,7 @@ export function FileManagerActions() {
+     self.notify = (contents, color = 'information', hideAfter = 5000) => {
+         self.notification = $.noty(
+             {
+-                text: contents,
++                text: $('<div>').text(contents).html(),
+                 layout: 'bottomLeft',
+                 type: color,
+                 timeout: hideAfter,
+diff --git a/js/ui.js b/js/ui.js
+index 42567a6..0a9c723 100644
+--- a/js/ui.js
++++ b/js/ui.js
+@@ -101,7 +101,7 @@ export function FileManagerUi(flm) {
+                     if (browser.isIE) {
+                         console.innerHTML = "<pre>" + console.html() + text + "</pre>";
+                     } else {
+-                        console.find('pre').append(text);
++                        console.find('pre').append(document.createTextNode(text));
+                     }
+ 
+                 }
+diff --git a/src/WebController.php b/src/WebController.php
+index 4c3ddfd..d26db75 100644
+--- a/src/WebController.php
++++ b/src/WebController.php
+@@ -82,7 +82,7 @@ class WebController extends BaseController
+         $sf = $this->flm()->getFsPath($data['target']);
+ 
+         if (!SendFile::send($sf)) {
+-            CachedEcho::send('log(theUILang.fErrMsg[6]+" - ' . $sf . ' / "+theUILang.fErrMsg[3]);', "text/html");
++            CachedEcho::send('log(theUILang.fErrMsg[6]+" - "+theUILang.fErrMsg[3]);', "text/html");
+         }
+     }
+ 
+diff --git a/views/dialog-nfo_view.twig b/views/dialog-nfo_view.twig
+index 4057e55..e1327ea 100644
+--- a/views/dialog-nfo_view.twig
++++ b/views/dialog-nfo_view.twig
+@@ -28,7 +28,7 @@
+                             </select>
+                             {% set nfoFile = buildPath([currentPath, selectedTarget]) %}
+                             <input class="flm-diag-nav-path" name="flm-diag-nav-path" type="hidden"
+-                                   value="{{ selectedTarget }}"/></td>
++                                   value="{{ selectedTarget|e }}"/></td>
+                     </tr>
+                 </table>
+                 <div id="flm_popup_nfo_view-content">
+diff --git a/views/dialog-permissions.twig b/views/dialog-permissions.twig
+index 86aa980..2a38823 100644
+--- a/views/dialog-permissions.twig
++++ b/views/dialog-permissions.twig
+@@ -1,7 +1,7 @@
+ {% extends "flm::dialog-window.twig" %}
+ {% block heading %}
+     <legend>{{ isDir(selectedTarget) ? 'Directory': 'File' }}</legend>
+-    <div style="padding-top:3px; padding-bottom:4px;">{{ selectedTarget }}</div>
++    <div style="padding-top:3px; padding-bottom:4px;">{{ selectedTarget|e }}</div>
+ {% endblock %}
+ 
+ {% block content %}
+diff --git a/views/dialog-window.twig b/views/dialog-window.twig
+index 014ecbd..ea112bf 100644
+--- a/views/dialog-window.twig
++++ b/views/dialog-window.twig
+@@ -5,10 +5,10 @@
+                 {% set randId = random() %}
+ 
+                 <div class="form-check">
+-                    <input class="form-check-input" type="checkbox" value="{{ path }}" id="flm-paths-list-{{ randId }}"
++                    <input class="form-check-input" type="checkbox" value="{{ path|e }}" id="flm-paths-list-{{ randId }}"
+                            checked>
+                     <label class="form-check-label" for="flm-paths-list-{{ randId }}">
+-                        <span class="clear-filename">{{ path }}</span>
++                        <span class="clear-filename">{{ path|e }}</span>
+                     </label>
+                 </div>
+             {% endif %}
+@@ -28,7 +28,7 @@
+                    type="text"
+                    data-msg-required="{{ theUILang.fDiagInvalidname }}"
+                    data-msg-exists="{{ theUILang.fDiagAexist }}"
+-                   value="{{ default }}" {{ disabled }}>
++                   value="{{ default|e }}" {{ disabled }}>
+             <div class="invalid-feedback">
+                 {{ theUILang.fDiagInvalidname }}
+             </div>
+diff --git a/views/table-header.twig b/views/table-header.twig
+index ce38af4..f471cf5 100644
+--- a/views/table-header.twig
++++ b/views/table-header.twig
+@@ -44,7 +44,7 @@
+             var path;
+             for (var i = 0; i < entries.length; i++) {
+                 path = entries[i];
+-                var option = $('<option>' + flm.utils.rtrim(path, '/') + '</option>');
++                var option = $('<option>').text(flm.utils.rtrim(path, '/'));
+                 (path === currentPath) && option.attr('selected', 'selected');
+                 cpath.append(option);
+             }
