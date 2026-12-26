@@ -53,8 +53,11 @@ touch /etc/nginx/sites-enabled/app
 APP_PURGE=no remove_app app App settings "$data" user1 /opt/app >/dev/null
 check "the admin's site stays" "app " "$(there /etc/nginx/sites-enabled/app)"
 swizdb set app/nginx-port 10001
-nginx_app_remove app
-check "the app's own goes, its port forgotten" "" "$(there /etc/nginx/sites-enabled/app "$dbdir/app/nginx-port")"
+APP_PURGE=no remove_app app App settings "$data" user1 /opt/app >/dev/null
+check "the app's own goes, its port kept with its data" "nginx-port " "$(there /etc/nginx/sites-enabled/app "$dbdir/app/nginx-port")"
+touch /etc/nginx/sites-enabled/app
+APP_PURGE=yes remove_app app App settings "$data" user1 /opt/app >/dev/null
+check "its port forgotten with its data" "" "$(there /etc/nginx/sites-enabled/app "$dbdir/app/nginx-port")"
 
 rm -rf "$systemd"/app*
 touch "$systemd/app@.service"

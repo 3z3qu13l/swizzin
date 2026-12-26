@@ -80,7 +80,8 @@ function nginx_reload() {
 }
 
 # nginx_app_remove <app> [<file>...]: deletes the app's nginx confs, the given ones, else /etc/nginx/apps/<app>.conf or its
-# own site when it has a port of its own (nginx_own_port), forgets that port, then reloads nginx
+# own site when it has a port of its own (nginx_own_port), then reloads nginx. That port stays in swizdb <app>/nginx-port
+# for a new install over kept data: the removal clears it when the data goes, as remove_app does
 function nginx_app_remove() {
     local app=$1
     shift
@@ -92,7 +93,6 @@ function nginx_app_remove() {
         # shellcheck disable=SC2154 # dbdir is exported by sources/functions/swizdb
         [[ ! -f $dbdir/$app/nginx-port ]] || rm -f "/etc/nginx/sites-enabled/${app}"
     fi
-    swizdb clear "$app/nginx-port" > /dev/null 2>&1
     nginx_reload
 }
 
@@ -355,9 +355,10 @@ function remove_release() {
 
 # remove_app <app> <Name> <what its data is> <data folder> <owner> [<code folder>...]: the removal of an app. Asks first
 # whether its data goes (<APP>_PURGE, ask_purge), then removes its unit, <app> unless the script set remove_units=(...)
-# (remove_unit), the data or not, the code (remove_release), its nginx conf (nginx_app_remove) and, last, its lock. The
-# data is "database and settings", "messages, apps and settings"... <owner>: the user whose home holds the folder, deleted
-# as them (rm_as_user), or - for one of a root-owned parent (rm_owned_dir). Data kept inside a code folder stays there alone
+# (remove_unit), the data or not, the code (remove_release), its nginx conf (nginx_app_remove), the record of its
+# own HTTPS port when the data goes and, last, its lock. The data is "database and settings", "messages, apps and
+# settings"... <owner>: the user whose home holds the folder, deleted as them (rm_as_user), or - for one of a root-owned
+# parent (rm_owned_dir). Data kept inside a code folder stays there alone
 function remove_app() {
     local app=$1 name=$2 what=$3 data=$4 owner=$5 purge='' code kept
     shift 5
@@ -379,6 +380,7 @@ function remove_app() {
         fi
     done
     nginx_app_remove "$app"
+    [[ -z $purge ]] || swizdb clear "$app/nginx-port" > /dev/null 2>&1
     rm -f "/install/.${app}.lock"
 }
 
