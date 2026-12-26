@@ -143,7 +143,7 @@ A protection that was never there does not show in a diff. Run this on every dif
 1. **As whom it runs**, and what that account opens: the user's whole home, their keys, other apps' configs and API keys, `/tmp`, sudo.
 2. **What a stolen session or a flaw in it gives**: a page that browses files, runs commands or picks a folder reaches all of point 1. Follow the commands to the process that runs them: ruTorrent's file manager runs its own through rTorrent.
 3. **Which protections of `.claude/rules/scripts.md` it lacks**, compared with the best protected app of the same kind. An absent one is a finding, even when the diff did not remove it.
-4. **Who else lacks it**: every app of the catalog, package units an install edits (Resilio Sync) and servers already installed included. `check_units.py` only checks `~/.ssh` and `~/.gnupg`, in the units swizzin writes.
+4. **Who else lacks it**: the table of "Repository rules" below, with the package units an install edits (Resilio Sync) and the servers already installed, which no check sees.
 
 A gap left for later goes in the report under its own heading, with every app it concerns, for the maintainer to decide: a line lost in the text gets forgotten. Never open an issue for it: the repository is public, and the hole is still open.
 
@@ -151,7 +151,13 @@ A gap left for later goes in the report under its own heading, with every app it
 
 ## Repository rules: checklist
 
-Start with the five causes at the top of `.claude/rules/scripts.md`: answer each question for the change under review, and say in the report which ones you could not. `.claude/rules/scripts.md` lists the rules that bugs in this repository taught: privileges, shared state and races, installs and upgrades, turning on a protection, dead code and duplication, tests. Read it in full on every review and check the diff against each rule. For each rule the diff touches, also grep the catalog for other apps that break it, and list them in the report ("same pattern elsewhere"), even when the diff does not touch them. A diff that fixes one occurrence and leaves the others without a reason is a finding.
+Start with the five causes at the top of `.claude/rules/scripts.md`: answer each question for the change under review, and say in the report which ones you could not. `.claude/rules/scripts.md` lists the rules that bugs in this repository taught: privileges, shared state and races, installs and upgrades, turning on a protection, dead code and duplication, tests. Read it in full on every review and check the diff against each rule. 
+
+A diff that fixes a defect or adds a protection gets a table, "same pattern elsewhere": every app it can apply to, listed from the scripts and not from the diff, each with fixed, already right (`file:line`), or left out and why. **Without that table, or with an app left out for no reason, the verdict is never "ready"**, and a finding of an audit is never "fixed". Read each app: grep only locates it.
+
+Then ask what the fix itself breaks. Name what it now refuses, slows or stops (a time limit, a closed port, a stricter list), who else goes through it, and whether each one was run: what was only read goes under "Not verified". Read a protection as an attacker would, not by its comment: which value of it does the user choose?
+
+A class of mistake a script can find gets a check there, not a line of prose: `.github/scripts/check_apps.py` (rollback, login limits, kept settings, repositories, change of owners), `check_units.py` (sandbox, keys) and `check_copies.py` (copied blocks) already cover theirs, in pre-commit. Do not check those by hand: read the reason of each marker the diff adds (`# no-rollback:`, `# no-login-limit:`, `# settings-kept:`, `# apt-repo:`, `# no-sandbox:`, `# keys-visible:`) and say whether it is true. A marker that explains an open hole is a finding: the repository is public.
 
 A rule the diff shows to be missing (a new class of bug) goes in the report as a proposed addition to that file.
 
