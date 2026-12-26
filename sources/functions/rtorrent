@@ -205,6 +205,8 @@ function install_rtorrent() {
     install_deb rtorrent "$rtorrentver" hold
     ldconfig >> "$log" 2>&1
     echo_progress_done
+    # the distribution's library, of the same version as the build's, would be loaded before it. In a subshell: apt can exit
+    (remove_rtorrent 'libtorrent[0-9]*') || echo_warn "Could not remove the distribution's libtorrent (see $log), which rTorrent no longer uses: apt remove it"
 }
 
 # _rakshasa_build <libtorrent|rtorrent> <package> <sha256> <configure option>...: downloads that project at $rtorrentver,

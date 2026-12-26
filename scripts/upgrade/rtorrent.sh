@@ -84,10 +84,6 @@ if [[ $installed != "installed "* ]] || [[ $rtorrentver != repo && $installed !=
 fi
 trap tmp_exit EXIT
 tmp_exec_restore
-# the distribution's library, of the same version as the build's, would be loaded before it. In a subshell: apt can exit
-if [[ $rtorrentver != repo ]]; then
-    (remove_rtorrent 'libtorrent[0-9]*') || echo_warn "Could not remove the distribution's libtorrent (see $log), which rTorrent no longer uses: apt remove it"
-fi
 
 for u in "${users[@]}"; do
     rtorrent_rc_convert "$u"
