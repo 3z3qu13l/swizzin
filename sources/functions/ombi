@@ -1,10 +1,11 @@
 #!/bin/bash
-# Ombi: install and upgrade from GitHub releases with rollback, the address it listens on, and its admin made the master
+# Ombi: install and upgrade from GitHub releases with rollback, the address it listens on, and its admin made the master,
+# its address without nginx
 # Not from its apt repository: apt.ombi.app's key is bound with SHA1 signatures, which apt's verifier sqv refuses
 # (Debian 13 since 2026-02-01), and a source apt cannot verify makes every apt update of the server fail.
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 # ombi_github_service: the ombi account and group, /etc/Ombi for its data, the service. Fails with an error, the unit
 # left as it was, when the account, its group or the folder cannot be set up
@@ -46,61 +47,30 @@ UNIT
     systemctl daemon-reload
 }
 
-# Downloads and unpacks the latest release in $ombi_tmp/new, next to /opt/Ombi
-function _ombi_fetch() {
-    local arch version url
-    case "$(_os_arch)" in
-        amd64) arch=x64 ;;
-        arm64) arch=arm64 ;;
-        *)
-            echo_error "$(_os_arch) is not supported by Ombi"
-            return 1
-            ;;
-    esac
-    version=$(github_latest_version Ombi-app/Ombi)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest Ombi release"
-        return 1
-    fi
-    echo_progress_start "Downloading Ombi ${version}"
-    ombi_tmp=$(mktemp -d /opt/Ombi.XXXXXX)
-    mkdir "$ombi_tmp/new"
-    url="https://github.com/Ombi-app/Ombi/releases/download/${version}/linux-${arch}.tar.gz"
+# ombi_download_latest: installs or upgrades Ombi from its latest GitHub release (release_swap): Ombi, if it runs, stops
+# for the swap only. Exits on failure, the current version left in place, or put back with its databases when the new one
+# does not answer
+function ombi_download_latest() {
+    local version archive new=/opt/Ombi.new
+    version=$(github_latest_or_exit Ombi Ombi-app/Ombi) || exit 1
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive" "$new"
+    release_fetch "Ombi ${version}" "https://github.com/Ombi-app/Ombi/releases/download/${version}/linux-$(_os_arch_as x64).tar.gz" "$archive" digest
+    rm -rf "$new"
+    mkdir "$new"
     # Ombi writes the base URL into its index.html when it starts: without it Ombi would not start
-    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$ombi_tmp/ombi.tar.gz" >> "$log" 2>&1 ||
-        ! release_digest_ok "$ombi_tmp/ombi.tar.gz" "$url" || ! tar xzf "$ombi_tmp/ombi.tar.gz" -C "$ombi_tmp/new" >> "$log" 2>&1 || [[ ! -x $ombi_tmp/new/Ombi ]] ||
-        [[ ! -f $ombi_tmp/new/ClientApp/dist/browser/index.html ]]; then
-        rm -rf "$ombi_tmp"
-        echo_error "Could not download, check (sha256) or extract Ombi, see $log"
-        return 1
+    if ! tar -xzf "$archive" -C "$new" --no-same-owner >> "$log" 2>&1 || [[ ! -x $new/Ombi || ! -f $new/ClientApp/dist/browser/index.html ]]; then
+        echo_error "The Ombi archive is damaged"
+        exit 1
     fi
-    rm -f "$ombi_tmp/ombi.tar.gz"
+    # the archive's own root folder sets another mode
+    chmod 755 "$new"
     # its version.json lags behind the release
-    echo "${version#v}" > "$ombi_tmp/new/.swizzin-version"
-    chown -R root: "$ombi_tmp/new"
-    chmod 755 "$ombi_tmp/new"
-    echo_progress_done
-}
-
-# Installs or upgrades Ombi from its latest GitHub release (release_swap): Ombi, if it runs, stops for the swap only.
-# Exits on failure, the current version left in place, or put back with its databases when the new one does not answer
-function ombi_github_upgrade() {
-    _ombi_fetch || exit 1
-    if ! ombi_github_service; then
-        rm -rf "$ombi_tmp"
-        exit 1
-    fi
-    # Ombi writes the base URL into its index.html when it starts
-    chown ombi:ombi "$ombi_tmp/new/ClientApp/dist/browser/index.html"
-    rm -rf /opt/Ombi.new
-    if ! mv "$ombi_tmp/new" /opt/Ombi.new; then
-        rm -rf "$ombi_tmp" /opt/Ombi.new
-        echo_error "Could not install Ombi in /opt/Ombi.new"
-        exit 1
-    fi
-    rm -rf "$ombi_tmp"
+    echo "${version#v}" > "$new/.swizzin-version"
+    ombi_github_service || exit 1
+    chown ombi:ombi "$new/ClientApp/dist/browser/index.html"
     # the new version migrates the databases on its first start
-    release_swap Ombi ombi /opt/Ombi "$(cat /opt/Ombi.new/.swizzin-version)" "$(cat /opt/Ombi/.swizzin-version 2> /dev/null)" \
+    release_swap Ombi ombi /opt/Ombi "$version" "$(release_installed_version /opt/Ombi)" \
         _ombi_answers ombi /etc/Ombi Ombi.db Ombi.db-wal Ombi.db-shm OmbiSettings.db OmbiSettings.db-wal OmbiSettings.db-shm \
         OmbiExternal.db OmbiExternal.db-wal OmbiExternal.db-shm
 }
@@ -120,20 +90,20 @@ function _ombi_url() {
 # ombi_listen <address> [<base url>]: runs Ombi on http://<address>:3000, under that base URL. Restarts it if it ran
 # and the address changed. Fails, on its address of before, when that cannot be written
 function ombi_listen() {
-    local active='' conf old ret=0
+    local conf
     conf="[Service]
 ExecStart=
 ExecStart=/opt/Ombi/Ombi ${2:+--baseurl $2 }--host http://$1:3000 --storage /etc/Ombi"
-    [[ $(cat "$ombi_override" 2> /dev/null) == "$conf" ]] && return 0
-    systemctl -q is-active ombi && active=1 && systemctl stop -q ombi
+    [[ $(cat "$ombi_override" 2> /dev/null) == "$conf" ]] || while_stopped ombi _ombi_write_override "$conf"
+}
+
+# _ombi_write_override <content>: writes it to $ombi_override, or fails with the old one back
+function _ombi_write_override() {
+    local old
     old=$(cat "$ombi_override" 2> /dev/null)
-    if ! mkdir -p "${ombi_override%/*}" || ! echo "$conf" > "$ombi_override"; then
-        ret=1
-        [[ -z $old ]] || echo "$old" > "$ombi_override"
-    fi
-    systemctl daemon-reload
-    [[ -n $active ]] && systemctl start -q ombi
-    return "$ret"
+    mkdir -p "${ombi_override%/*}" && echo "$1" > "$ombi_override" && return 0
+    [[ -z $old ]] || echo "$old" > "$ombi_override"
+    return 1
 }
 
 # ombi_create_admin: makes the master Ombi's admin while it has no account (whoever opens its setup wizard first would
@@ -172,18 +142,15 @@ function ombi_create_admin() {
     swizdb set ombi/admin "$user"
 }
 
-# ombi_publish: once the master is its admin, behind nginx writes its conf (fails when nginx refuses it); without
-# nginx, opens Ombi's own port to the network
-function ombi_publish() {
-    if [[ -f /install/.nginx.lock ]]; then
-        bash /etc/swizzin/scripts/nginx/ombi.sh || return 1
-        systemctl reload nginx
-        return 0
-    else
-        ombi_listen 0.0.0.0
-        echo_info "Ombi is accessible under port 3000"
-    fi
-}
-
 # ombi_chpasswd: box chpasswd
 function ombi_chpasswd() { chpasswd_by_hand Ombi; }
+
+# ombi_off_nginx: box remove nginx: back on its own port at the root, open to the network: its install made the master its
+# admin
+function ombi_off_nginx() {
+    if ombi_listen 0.0.0.0; then
+        _now_open Ombi "http://<your server>:3000"
+    else
+        echo_warn "Could not write Ombi's address: it still only listens on 127.0.0.1"
+    fi
+}
