@@ -244,6 +244,7 @@ Bash calls the programs; whatever has to parse a structured file or compute a ha
 
 - `swizlogin.py`: the password hashes and logins of the apps (Deluge, qBittorrent, the *arr apps, Sportarr, Tautulli, Listenarr, Requestrr, shinkro, calibre-web, the ConfigObj apps), each written as the app does. The password comes on stdin, never on a command line.
 - `swizaccounts.py`: the account names of an app's SQLite database (autobrr, qui), for `box test`.
+- `swizconf.py`: the settings swizzin imposes, put back into the config file an app kept from an earlier install (XML, or `key = value` lines, each in its `[section]`), through `_keep_user_conf`.
 - `swizxml.py`: one value of an XML document (`config.xml`, Plex's `Preferences.xml`), through `xml_value <tag>|@<attribute> < file`. JSON stays with `jq`.
 
 `sources/functions/swizpy` (sourced by `globals.sh`) runs them: `swizpy <module> [args]` as root, and as an app's account `code=$(swizpy_code swizlogin) || return 1` then `runuser -u <user> -- python3 -I -c "$code" ...`, since that account cannot read `/etc/swizzin`. Modules use the standard library only and run on Python 3.11 or newer (Debian 12's; an app's venv, made from the system Python, may run them), with type hints. Each module has tests in `tests/python` (`python3 -m unittest discover -s tests/python`, run by the CI), `ruff check` and `ruff format` run in pre-commit (`ruff.toml`), and so does mypy in strict mode (`mypy.ini`): every function, tests included, is fully annotated.
@@ -285,6 +286,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `root_own_tree <dir>` to give root a tree a user built (a venv, a build), without following its links;
     - `build_check_resources <name> <RAM MB> <disk MB>` to warn before a build on the server;
     - `wait_http` to wait for an app to answer (below);
+    - `units_running <unit>...` before an upgrade that cannot go through `release_swap` (a package, a build), then `restart_checked <app> <unit>...` with its output: restarts them and fails, naming them, when some do not stay up;
     - `release_swap [--tar] <name> <unit> <dir> <version> <old version> <answers> <owner> <data dir> <file>...` to put a build made in `<dir>.new` in place, with a copy of the data files and the previous build put back when the app does not answer; with `--tar`, the whole data folder is archived instead, without the folders named after the first file (Superstation's recordings and caches);
     - `release_backup <user> <dir> <suffix> <file>...` and `release_restore <user> <dir> <suffix> <file>...`, that copy of the data files and its restore, for an app whose own swap cannot use `release_swap` (Kavita, whose data lives inside its release folder);
     - `rm_as_user <user> <path>...` to delete in a user's home as the user, with a warning for what is left;
@@ -303,7 +305,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `servarr_set_login <app> <user> <password> [own]` and `servarr_login_on <app> <user> <password>` (the app's own login);
     - `servarr_nginx_config <app> <port> <ssl port> <branch> <log level>` (the `config.xml` settings behind nginx, rewritten only when one swizzin enforces is wrong).
   - `sources/functions/users`:
-    - `_as_user <user> <command...>`, `_rewrite_file <owner> <file> <filter...>` and `_write_user_file <owner> <file>` (content on stdin, replaced through a temporary file) for anything root reads or writes in a user's home;
+    - `_as_user <user> <command...>`, `_rewrite_file <owner> <file> <filter...>`, `_keep_user_conf <owner> <file> <key>...` (an app's fresh config on stdin: when `box remove` kept one, only these keys of it change) and `_write_user_file <owner> <file>` (content on stdin, replaced through a temporary file) for anything root reads or writes in a user's home;
     - `_user_conf_port <user> <file> <key>` to read a port from a user's config and `_valid_port <value>` to check one (1-65535);
     - `_bcrypt [<cost>]` for a bcrypt hash of the password on stdin;
     - `_install_sudoers <name> <content> [<fallback>]` for a sudoers drop-in checked by `visudo`;
