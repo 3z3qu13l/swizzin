@@ -67,4 +67,13 @@ check_rc "a lock still held stops the script" 1 eval '(_check_dpkg_lock; exit 0)
 _apt_ignore_errors=true
 check_rc "unless errors are ignored" 0 eval '(_check_dpkg_lock; exit 0)'
 
+# in a subshell, whose calls only a file remembers
+systemctl() { echo "$1" >>/root/systemctl; }
+apt_install() { [[ $1 != broken ]] || exit 7; }
+apt_install_masked app -- fine
+check "the unit of a package is unmasked after its install" "mask unmask" "$(paste -sd ' ' /root/systemctl)"
+rm /root/systemctl
+check_rc "a failed apt ends the script" 7 eval '(apt_install_masked app -- broken)'
+check "and leaves nothing masked" "mask unmask" "$(paste -sd ' ' /root/systemctl)"
+
 exit "$fails"
