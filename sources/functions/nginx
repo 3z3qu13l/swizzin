@@ -122,7 +122,7 @@ limit_req_zone $swizzin_basic_addr zone=swizzin_basic:1m rate=10r/m;
 limit_req_zone $swizzin_basic_48 zone=swizzin_basic_48:1m rate=60r/m;
 map "$status:$http_authorization:$uri" $swizzin_refused {
     default 0;
-    "~*^401:.+:/(komga/|calibreweb)" 1;
+    "~*^401:.+:/(komga/|calibreweb|sportarr/api/)" 1;
 }
 map "$status:$http_x_share_password:$uri" $swizzin_refused_share {
     default 0;
