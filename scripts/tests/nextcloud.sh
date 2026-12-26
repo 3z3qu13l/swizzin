@@ -25,4 +25,13 @@ if id -u swizzin-nextcloud > /dev/null 2>&1; then
     fi
 fi
 
+# an install made before this timer runs these jobs when someone opens a page
+if [[ -f /etc/systemd/system/swizzin-nextcloud-cron.timer ]]; then
+    check_service swizzin-nextcloud-cron.timer || BAD="true"
+    if systemctl -q is-failed swizzin-nextcloud-cron; then
+        echo_warn "Nextcloud's background jobs fail (journalctl -u swizzin-nextcloud-cron)"
+        BAD="true"
+    fi
+fi
+
 evaluate_bad "nextcloud"
