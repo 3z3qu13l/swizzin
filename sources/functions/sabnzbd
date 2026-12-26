@@ -1,8 +1,22 @@
 #!/bin/bash
-# SABnzbd: its address, its login when box chpasswd changes the master's password
+# SABnzbd: its release download, its address, its login when box chpasswd changes the master's password
 
 #shellcheck source=sources/functions/python
 . /etc/swizzin/sources/functions/python
+#shellcheck source=sources/functions/node_app
+. /etc/swizzin/sources/functions/node_app
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
+# sabnzbd_fetch <version> <folder> <owner>: installs the packages SABnzbd needs, then unpacks that release in the folder,
+# emptied first, for the owner. Exits on failure, the folder deleted
+function sabnzbd_fetch() {
+    apt_install par2 p7zip-full python3-dev python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev
+    node_app_fetch SABnzbd sabnzbd/sabnzbd "$1" "$2"
+    # the archive's files are group-writable, and the media servers are in the master's group
+    chmod -R go-w "$2"
+    chown -R "$3:$(id -gn "$3")" "$2"
+}
 
 # what puts sabnzbd.ini behind nginx, and back on every address. In [misc] only: each news server, under [servers], has a
 # host line too

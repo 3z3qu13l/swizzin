@@ -12,41 +12,20 @@
 
 #shellcheck source=sources/functions/python
 . /etc/swizzin/sources/functions/python
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/sabnzbd
+. /etc/swizzin/sources/functions/sabnzbd
 
 user=$(_get_master_username)
 password="$(_get_user_password "${user}")"
-latestversion=$(github_latest_version sabnzbd/sabnzbd) || {
-    echo_error "Failed to query GitHub for latest sabnzbd version"
-    exit 1
-}
-latest="https://github.com/sabnzbd/sabnzbd/archive/refs/tags/${latestversion}.tar.gz"
+latestversion=$(github_latest_or_exit SABnzbd sabnzbd/sabnzbd) || exit 1
 
-apt_install par2 p7zip-full python3-dev python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev
-install_rar
-python3_venv "${user}" sabnzbd
-
-echo_progress_start "Downloading and extracting sabnzbd"
 # a folder left by an install that failed is the master's, who could have put links in it
 rm_owned_dir /opt/sabnzbd
-mkdir /opt/sabnzbd || exit 1
-# not a fixed name in /tmp, where any user could put their own archive first
-sab_dir=$(mktemp -d) || exit 1
-wget --timeout=30 --tries=3 -O "$sab_dir/sabnzbd.tar.gz" "$latest" >> "${log}" 2>&1 || {
-    echo_error "Failed to download archive"
-    rm -rf "$sab_dir"
-    exit 1
-}
-tar xzf "$sab_dir/sabnzbd.tar.gz" --strip-components=1 -C /opt/sabnzbd >> "${log}" 2>&1 || {
-    echo_error "Failed to extract archive"
-    rm -rf "$sab_dir"
-    exit 1
-}
-rm -rf "$sab_dir"
-# before pip, which reads requirements.txt as the master
-chown -R "${user}:" /opt/sabnzbd
-echo_progress_done
+sabnzbd_fetch "$latestversion" /opt/sabnzbd "$user"
+install_rar
+python3_venv "${user}" sabnzbd
 
 echo_progress_start "Installing pip requirements"
 python3_app_packages sabnzbd || {
@@ -113,14 +92,7 @@ systemctl enable -q --now sabnzbd 2>&1 | tee -a "${log}"
 app_must_start SABnzbd sabnzbd wait_http http://127.0.0.1:65080/ 300
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring Nginx"
-    bash /etc/swizzin/scripts/nginx/sabnzbd.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-else
-    echo_warn_open SABnzbd "http://<your server>:65080/sabnzbd/"
-fi
+nginx_app_setup sabnzbd SABnzbd || echo_warn_open SABnzbd "http://<your server>:65080/sabnzbd/"
 
 echo_success "Sabnzbd installed"
 touch /install/.sabnzbd.lock
