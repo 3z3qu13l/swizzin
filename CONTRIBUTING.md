@@ -312,10 +312,10 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
   - `sources/functions/servarr`, for the *arr apps:
     - `servarr_install <app>`, `servarr_nginx <app>`, `servarr_remove <app>` and `servarr_test <app>`, the whole install, nginx, remove and test scripts of Sonarr, Radarr, Lidarr and Prowlarr (what differs between them is in `_servarr_app`);
     - `servarr_config_dir <app>`, the first step of an *arr install (creates the master's `~/.config/<App>` as the master, fails before anything is downloaded);
-    - `servarr_url <urlbase>` and `servarr_api <app>` (local URL and API key, for apps that connect to them);
+    - `servarr_api <app>` (local URL and API key, for apps that connect to them);
     - `servarr_config <app>` (its `config.xml`, read as the master);
     - `servarr_set_login <app> <user> <password> [own]` and `servarr_login_on <app> <user> <password>` (the app's own login);
-    - `servarr_nginx_config <app> <port> <ssl port> <branch> <log level>` (the `config.xml` settings behind nginx, rewritten only when one swizzin enforces is wrong).
+    - `servarr_nginx_config <app>` (the `config.xml` settings behind nginx, rewritten only when one swizzin enforces is wrong).
   - `sources/functions/users`:
     - `_as_user <user> <command...>`, `_rewrite_file <owner> <file> <filter...>`, `_keep_user_conf <owner> <file> <key>...` (an app's fresh config on stdin: when `box remove` kept one, only these keys of it change) and `_write_user_file <owner> <file>` (content on stdin, replaced through a temporary file) for anything root reads or writes in a user's home;
     - `_user_conf_port <user> <file> <key>` to read a port from a user's config and `_valid_port <value>` to check one (1-65535);
@@ -415,7 +415,7 @@ Root builds rTorrent, qBittorrent, libtorrent-rasterbar and Deluge from source, 
 
 The weekly `pins-check` workflow (`.github/scripts/pins_check.py`) compares these pins, acme.sh, fpm, Boost, Listenarr, ltConfig, swizdash and the fancyindex theme with their newest upstream release (each series offered, and a newer series), and checks that the libtorrent-rasterbar and Deluge tags still point at their pinned commit. It keeps one open issue, "Pinned versions behind upstream", with a comment each time its list changes, and closes it once every pin is current. A pin held back on purpose goes into `HELD` in the script, with the reason and what lifts it, and into the issue that tracks the held pins (#422): it is then printed to the job's log only, and no longer keeps the issue open (an issue closed by hand comes back the next Monday). The job fails, and leaves the issue alone, when a lookup finds no version: fix the script then. Run it by hand from the Actions tab (Run workflow); GitHub turns a scheduled workflow off after 60 days without activity in the repository, and the same tab turns it back on. A new pin goes into the script too.
 
-- rTorrent and its libtorrent (`sources/functions/rtorrent`): a version the menu offers (`set_rtorrent_version`) has a line in `rtorrent_sha256` and `libtorrent_rakshasa_sha256`: `curl -fsSL https://github.com/rakshasa/rtorrent/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`, and the same for `rakshasa/libtorrent`.
+- rTorrent and its libtorrent (`sources/functions/rtorrent`): a version is offered once it has a line in `rtorrent_sha256` and `libtorrent_rakshasa_sha256`: `curl -fsSL https://github.com/rakshasa/rtorrent/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`, and the same for `rakshasa/libtorrent`.
 - qBittorrent (`sources/functions/qbittorrent`): `qbittorrent_sha256` holds the releases built, one per series the menu offers; the newest is `latest`. `curl -fsSL https://github.com/qbittorrent/qBittorrent/archive/release-X.Y.Z.tar.gz | sha256sum`. A new series also needs its case in `qbittorrent_version_info`.
 - libtorrent-rasterbar (`sources/functions/libtorrent`): `libtorrent_tag` and `libtorrent_commit` per branch; the commit is `git ls-remote https://github.com/arvidn/libtorrent.git refs/tags/vX.Y.Z`.
 - Deluge (`sources/functions/deluge`): `deluge_tag` and `deluge_commit`; for this annotated tag the commit is the `^{}` line of `git ls-remote https://github.com/deluge-torrent/deluge.git 'refs/tags/deluge-X.Y.Z*'`.

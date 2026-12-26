@@ -33,7 +33,7 @@ case ${QBITTORRENT_VERSION} in
         apt_install --replace "qbittorrent-nox=${repo_version}"
         # a build was held, so that apt never replaced it: the distribution's follows apt upgrade
         apt-mark unhold qbittorrent-nox >> "$log" 2>&1
-        check_shared_libtorrent_rasterbar qbittorrent
+        check_shared_libtorrent_rasterbar
         ;;
     *)
         qbittorrent_build

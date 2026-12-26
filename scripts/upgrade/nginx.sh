@@ -62,8 +62,6 @@ for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then
         echo_progress_start "Reinstalling nginx config for $app"
-        # ruTorrent writes its config only when missing, then edits it in place: written again from its template
-        [[ $app == rutorrent ]] && rm -f /etc/nginx/apps/rutorrent.conf
         "/etc/swizzin/scripts/nginx/$app.sh"
         echo_progress_done
     fi
