@@ -104,7 +104,7 @@ function firststart_online() {
     systemctl try-restart "$1"
 }
 
-# install_no_login <unit> <name> <app>: ends an install whose app could not get its login, before firststart_online and
+# install_no_login <unit> <name>: ends an install whose app could not get its login, before firststart_online and
 # the lock: stops and disables the unit, so nobody reaches the app without a login, prints the error and exits 1. A
 # drop-in of firststart_offline stays: the unit started by hand is still closed to the network
 function install_no_login() {
