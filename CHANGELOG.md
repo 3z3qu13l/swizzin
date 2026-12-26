@@ -16,6 +16,7 @@
             - folderPath: /.ssh
             - folderPath: /.gnupg
   ```
+- swizdash 0.1.36 (`box update`, then `box upgrade swizdash`), from a third audit of the dashboard's code: it starts with a damaged usage history; the window that follows an install or a removal stays and says how it ended; Restart and Shut down are refused while box installs, removes or upgrades an app; long service logs can be read, and no other account can glimpse them; a service that fails shows systemd's reason; the home page warns about reallocated sectors, for as long as the disk has any, and uncorrected memory errors; reading SMART no longer wakes a sleeping disk; Copy diagnostics leaves the server's name out of the disks' names.
 
 ## [4.1.0] (Dec 24 2026)
 
