@@ -98,10 +98,10 @@ _config() {
         password=$(_get_user_password "$user")
         if [[ -z $password ]]; then
             echo "Bazarr: no password found for ${user}" >> "$log"
-            bazarr_has_login || install_no_login bazarr Bazarr bazarr
+            bazarr_has_login || install_no_login bazarr Bazarr
             echo_warn "No password found for ${user}: Bazarr keeps the login it already has"
         elif ! bazarr_set_login "$user" "$password" own; then
-            bazarr_has_login || install_no_login bazarr Bazarr bazarr
+            bazarr_has_login || install_no_login bazarr Bazarr
             echo_warn "Bazarr's login is not the master's, left as it is (see $log)"
         fi
         unset password
@@ -113,7 +113,7 @@ _config() {
     password=$(_get_user_password "$user")
     if [[ -z $password ]]; then
         echo "Bazarr: no password found for ${user}" >> "$log"
-        install_no_login bazarr Bazarr bazarr
+        install_no_login bazarr Bazarr
     fi
     echo_progress_start "Configuring Bazarr"
     # quoted: Bazarr reads each value as a Python literal when it turns the ini into its config.yaml

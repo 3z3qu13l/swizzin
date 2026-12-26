@@ -67,9 +67,9 @@ echo_progress_done "Service installed and nzbhydra started"
 echo_progress_start "Setting the NZBHydra login (the master's)"
 # stopped only once its first start is over. Behind nginx too: other local accounts reach 127.0.0.1 without going
 # through it
-wait_http http://127.0.0.1:5076 300 || install_no_login nzbhydra NZBHydra nzbhydra
+wait_http http://127.0.0.1:5076 300 || install_no_login nzbhydra NZBHydra
 if ! nzbhydra_set_login "$username" "$(_get_user_password "$username")"; then
-    nzbhydra_has_login "$username" || install_no_login nzbhydra NZBHydra nzbhydra
+    nzbhydra_has_login "$username" || install_no_login nzbhydra NZBHydra
     echo_warn "NZBHydra keeps the login it already has: it could not be made the master's (see $log)"
 fi
 echo_progress_done

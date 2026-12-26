@@ -76,9 +76,9 @@ echo_progress_done
 
 if swizdb get listenarr/new > /dev/null 2>&1 && ! listenarr_no_account; then
     echo_warn "Listenarr has an account that swizzin did not make: delete ${datadir} before you install it again"
-    install_no_login listenarr Listenarr listenarr
+    install_no_login listenarr Listenarr
 fi
-listenarr_set_password "$user" "$(_get_user_password "$user")" || install_no_login listenarr Listenarr listenarr
+listenarr_set_password "$user" "$(_get_user_password "$user")" || install_no_login listenarr Listenarr
 swizdb clear listenarr/new > /dev/null 2>&1
 # after its account: its API has no site password
 nginx_app_setup listenarr Listenarr

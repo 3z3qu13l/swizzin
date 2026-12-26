@@ -313,11 +313,11 @@ EOF
 
     if SERVARR_INSTALL=1 nginx_app_setup "$app" "${app^}"; then
         # its nginx config sets the master's login when it has none: other local accounts reach 127.0.0.1 directly
-        [[ $(servarr_login_method "$app") =~ ^(Forms|Basic)$ ]] || install_no_login "$app" "${app^}" "$app"
+        [[ $(servarr_login_method "$app") =~ ^(Forms|Basic)$ ]] || install_no_login "$app" "${app^}"
     else
         # on every address without nginx: its own login, the master's, is the only one; a kept one stays
         if ! servarr_login_on "$app" "$user" "$(_get_user_password "$user")"; then
-            [[ $(servarr_login_method "$app") =~ ^(Forms|Basic)$ ]] || install_no_login "$app" "${app^}" "$app"
+            [[ $(servarr_login_method "$app") =~ ^(Forms|Basic)$ ]] || install_no_login "$app" "${app^}"
             echo_warn "${app^} keeps the login it already has: it could not be made the master's (see $log)"
         fi
         echo_warn_open "${app^}" "http://<your server>:${servarr_port}"

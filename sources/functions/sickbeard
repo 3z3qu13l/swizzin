@@ -69,7 +69,7 @@ UNIT
     # behind nginx too: other local accounts reach 127.0.0.1 without going through it
     # a kept config.ini may hold a login swizzin cannot rewrite (encrypted): it is kept
     if ! sickbeard_set_login "$app" "$user" "$(_get_user_password "$user")"; then
-        sickbeard_has_login "$app" || install_no_login "$app" "$name" "$app"
+        sickbeard_has_login "$app" || install_no_login "$app" "$name"
         echo_warn "${name} keeps the login it already has: it could not be made the master's (see $log)"
     fi
     echo_progress_done

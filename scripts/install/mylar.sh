@@ -50,7 +50,7 @@ if mylar_has_login "${master}"; then
     mylar_set_login "${master}" "$(_get_user_password "${master}")" own ||
         echo_warn "Mylar's login is not the master's, left as it is (see $log)"
 else
-    mylar_set_login "${master}" "$(_get_user_password "${master}")" || install_no_login mylar Mylar mylar
+    mylar_set_login "${master}" "$(_get_user_password "${master}")" || install_no_login mylar Mylar
 fi
 echo_progress_done
 

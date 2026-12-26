@@ -27,7 +27,7 @@ echo_progress_start "Setting up the quassel core"
 # an unconfigured core lets the first client to connect create its admin
 # shellcheck disable=SC2154 # log is exported by globals.sh
 systemctl stop quasselcore >> "${log}" 2>&1
-quassel_setup "$user" "$(_get_user_password "$user")" || install_no_login quasselcore "the quassel core" quassel
+quassel_setup "$user" "$(_get_user_password "$user")" || install_no_login quasselcore "the quassel core"
 echo_progress_done
 
 echo_progress_start "Starting quassel"

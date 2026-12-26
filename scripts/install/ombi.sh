@@ -24,7 +24,7 @@ _dependencies
 [[ -f /etc/Ombi/Ombi.db ]] || swizdb set ombi/new yes
 firststart_guard ombi 3000
 _install
-ombi_create_admin || install_no_login ombi Ombi ombi
+ombi_create_admin || install_no_login ombi Ombi
 firststart_drop ombi
 systemctl daemon-reload
 # once the master is its admin
