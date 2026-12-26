@@ -56,21 +56,11 @@ SERV
 systemctl daemon-reload
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for Uptime Kuma"
-    bash /etc/swizzin/scripts/nginx/uptimekuma.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup uptimekuma "Uptime Kuma"
 
 systemctl enable -q --now uptimekuma >> "$log" 2>&1
 app_must_start "Uptime Kuma" uptimekuma _uptimekuma_answers
 touch /install/.uptimekuma.lock
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_success "Uptime Kuma installed, on https://<your server>:$(nginx_conf_port "$uptimekuma_nginx_conf")"
-else
-    echo_success "Uptime Kuma installed, on http://<your server>:${port}"
-    echo_warn_open "Uptime Kuma" "http://<your server>:${port}"
-fi
+app_installed_at "Uptime Kuma" "https://<your server>:$(nginx_conf_port "$uptimekuma_nginx_conf")" "$port"
 echo_info "Log in with your swizzin master credentials"
