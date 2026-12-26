@@ -15,9 +15,6 @@ if [ -f /install/.rutorrent.lock ]; then
         echo_progress_done
     fi
 
-    # why nginx refused a config of ruTorrent: it is tried again at each box update now
-    rm -f /install/.rutorrent.nginx-php.failed /install/.rutorrent.nginx-media.failed
-
     # Only a clone of its own: a copy without .git would make git act on /srv/rutorrent itself.
     if [[ -d $cqbdir/.git && $(git -C "$cqbdir" config --get remote.origin.url) == "$(rutorrent_cqb_url)" ]]; then
         if git -C "$cqbdir" fetch >> "$log" 2>&1 &&
@@ -96,5 +93,5 @@ if [ -f /install/.rutorrent.lock ]; then
         fi
         echo_progress_done
     fi
-    if [[ $fmplugs == 1 ]]; then /usr/local/bin/swizzin/php-fpm-cli -r 'opcache_reset();' >> "$log" 2>&1; fi
+    if [[ $fmplugs == 1 ]]; then reload_php_opcache; fi
 fi
