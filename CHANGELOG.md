@@ -91,6 +91,7 @@
 - `box remove jfago` works when an apt repository of the server is broken, and can be run again.
 - `box test decluttarr` fails when Decluttarr stops and starts again without working: it passed three times out of four.
 - Seerr's timer waits for a running `box` command before it changes nginx's config.
+- Prowlarr behind nginx: a Sonarr or Radarr on another machine can download what it finds, no longer only search. Existing servers: `box upgrade nginx`.
 
 ## [4.1.0] (Dec 24 2026)
 

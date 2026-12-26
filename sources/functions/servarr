@@ -360,7 +360,7 @@ EOF
 # behind the master's site password, its API and calendar feed with its API key instead, after the config.xml settings
 # behind nginx (servarr_nginx_config). Fails when nginx refuses it. The caller reloads nginx
 function servarr_nginx() {
-    local app=$1 master match="^~ " api note="The API" noauth=$'\n    proxy_set_header Authorization "";'
+    local app=$1 master match="^~ " api host="" note="The API" noauth=$'\n    proxy_set_header Authorization "";'
     _servarr_app "$app" || return 1
     master=$(_get_master_username)
     # first: a conf nginx refuses then leaves the app on 127.0.0.1
@@ -371,8 +371,10 @@ function servarr_nginx() {
     api="^~ /${app}/api/"
     if [[ $app == prowlarr ]]; then
         match=""
-        api="~ ^/${app}(/[0-9]+)?/api(/|\$)"
-        note="The API and the indexer feeds (/<id>/api)"
+        api="~ ^/${app}(/api|/[0-9]+/(api|download))(/|\$)"
+        note="The API, the indexer feeds (/<id>/api) and what they link to (/<id>/download)"
+        # it writes the links of a feed with the address it was asked at
+        host=$'\n    proxy_set_header Host $http_host;\n    proxy_set_header X-Forwarded-Host $http_host;\n    proxy_set_header X-Forwarded-Proto $scheme;'
     fi
     {
         cat << ARRNGINX
@@ -399,7 +401,7 @@ location ${api} {
     proxy_pass http://127.0.0.1:${servarr_port};
     # the client's own address, never one it sent: the app skips its login for local addresses when set to
     proxy_set_header X-Forwarded-For \$remote_addr;
-    proxy_set_header X-Real-IP \$remote_addr;${noauth}
+    proxy_set_header X-Real-IP \$remote_addr;${host}${noauth}
     # Extend read timeout to allow long "Interactive Searches" to complete
     proxy_read_timeout 900;
 }
