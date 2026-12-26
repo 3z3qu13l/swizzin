@@ -62,4 +62,5 @@ location ^~ /organizr_db {
 }
 ORGNGINX
 
-reload_php_fpm
+# shellcheck disable=SC2154 # log is exported by globals.sh
+reload_php_fpm || echo_warn "PHP did not reload, see $log"

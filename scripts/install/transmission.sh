@@ -208,7 +208,7 @@ EOF
 _nginx_transmission() {
     echo_progress_start "Creating nginx config"
     if [[ -f /install/.nginx.lock ]]; then
-        bash /etc/swizzin/scripts/nginx/transmission.sh
+        bash /etc/swizzin/scripts/nginx/transmission.sh || exit 1
         systemctl reload nginx
     fi
 }

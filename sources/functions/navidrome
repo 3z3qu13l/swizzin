@@ -123,13 +123,15 @@ function navidrome_create_admin() {
     runuser -u "$user" -- touch "$dir/.swizzin-open"
 }
 
-# navidrome_publish: once the master is its admin, behind nginx writes its conf; without nginx, opens Navidrome's own
-# port to the network
+# navidrome_publish: once the master is its admin, behind nginx writes its conf (fails when nginx refuses it); without
+# nginx, opens Navidrome's own port to the network
 function navidrome_publish() {
     local toml
     toml="$(navidrome_dir)/navidrome.toml"
     if [[ -f /install/.nginx.lock ]]; then
-        bash /etc/swizzin/scripts/nginx/navidrome.sh && systemctl reload nginx
+        bash /etc/swizzin/scripts/nginx/navidrome.sh || return 1
+        systemctl reload nginx
+        return 0
     elif ! grep -qx 'Address = "0.0.0.0"' "$toml"; then
         runuser -u "$(_get_master_username)" -- sed -ri 's|^Address = .*|Address = "0.0.0.0"|' "$toml"
         systemctl try-restart navidrome

@@ -48,7 +48,7 @@ echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx for Kavita"
-    bash /etc/swizzin/scripts/nginx/kavita.sh
+    bash /etc/swizzin/scripts/nginx/kavita.sh || exit 1
     systemctl reload nginx
     echo_progress_done
 fi

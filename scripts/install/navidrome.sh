@@ -67,7 +67,10 @@ _systemd() {
 _nginx() {
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx for navidrome"
-        navidrome_publish &>> "${log}"
+        navidrome_publish &>> "${log}" || {
+            echo_error "nginx refused Navidrome's config, see $log"
+            exit 1
+        }
         echo_progress_done "Nginx configured for navidrome"
         echo_info "navidrome is now running on /navidrome"
     else

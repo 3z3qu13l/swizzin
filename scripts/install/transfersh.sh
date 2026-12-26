@@ -73,7 +73,7 @@ systemctl daemon-reload
 echo_progress_done
 
 echo_progress_start "Configuring nginx for transfer.sh"
-bash /etc/swizzin/scripts/nginx/transfersh.sh
+bash /etc/swizzin/scripts/nginx/transfersh.sh || exit 1
 systemctl reload nginx
 echo_progress_done
 

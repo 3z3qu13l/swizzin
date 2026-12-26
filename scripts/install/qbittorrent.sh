@@ -23,7 +23,7 @@ if [[ -n $1 ]]; then
     local_guard_update
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
-        bash /etc/swizzin/scripts/nginx/qbittorrent.sh
+        bash /etc/swizzin/scripts/nginx/qbittorrent.sh || exit 1
         systemctl reload nginx
         echo_progress_done
     else
@@ -73,7 +73,7 @@ for user in "${configured[@]}"; do
 done
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    bash /etc/swizzin/scripts/nginx/qbittorrent.sh
+    bash /etc/swizzin/scripts/nginx/qbittorrent.sh || exit 1
     systemctl reload nginx >> "$log" 2>&1
     echo_progress_done
 fi

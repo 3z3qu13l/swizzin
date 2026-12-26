@@ -172,11 +172,13 @@ function ombi_create_admin() {
     swizdb set ombi/admin "$user"
 }
 
-# ombi_publish: once the master is its admin, behind nginx writes its conf; without nginx, opens Ombi's own port to
-# the network
+# ombi_publish: once the master is its admin, behind nginx writes its conf (fails when nginx refuses it); without
+# nginx, opens Ombi's own port to the network
 function ombi_publish() {
     if [[ -f /install/.nginx.lock ]]; then
-        bash /etc/swizzin/scripts/nginx/ombi.sh && systemctl reload nginx
+        bash /etc/swizzin/scripts/nginx/ombi.sh || return 1
+        systemctl reload nginx
+        return 0
     else
         ombi_listen 0.0.0.0
         echo_info "Ombi is accessible under port 3000"
