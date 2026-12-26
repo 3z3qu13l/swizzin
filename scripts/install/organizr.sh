@@ -18,9 +18,13 @@ organizr_dir="/srv/organizr"
 ####### Source download
 function organizr_install() {
     apt_install php-mysql php-sqlite3 sqlite3 php-xml php-zip openssl php-curl
-    # its setup page makes admin whoever runs it: only the server reaches it while organizr_setup runs. Before the
-    # clone: without its conf, the default site would serve /srv/organizr as plain files
-    organizr_nginx --setup
+    # its setup page makes admin whoever runs it: only organizr_setup's own request reaches it until then, with a token.
+    # The conf is root's while it holds it: any local account could send it from 127.0.0.1. Before the clone: without
+    # its conf, the default site would serve /srv/organizr as plain files
+    setup_token=$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 32)
+    rm -f /etc/nginx/apps/organizr.conf
+    (umask 077 && : > /etc/nginx/apps/organizr.conf)
+    ORGANIZR_SETUP=$setup_token organizr_nginx
 
     if [[ ! -d $organizr_dir ]]; then
         echo_progress_start "Cloning the Organizr Repo"
@@ -38,10 +42,10 @@ function organizr_install() {
     fi
 }
 
-# organizr_nginx [--setup]: see nginx/organizr.sh
+# organizr_nginx: see nginx/organizr.sh, and its ORGANIZR_SETUP
 function organizr_nginx() {
     echo_progress_start "Configuring nginx"
-    bash /etc/swizzin/scripts/nginx/organizr.sh "$@"
+    bash /etc/swizzin/scripts/nginx/organizr.sh || exit 1
     systemctl reload nginx
     echo_progress_done
 }
@@ -73,11 +77,14 @@ reg_pass = $reg_pass
 EOF
         echo_progress_start "Setting up the organizr database"
 
-        # the fields go to curl on stdin: the password and keys stay out of the process list
-        for field in "license=personal" "username=${user}" "email=${user}@localhost" "password=${pass}" "hashKey=${hash_key}" \
-            "registrationPassword=${reg_pass}" "api=${api_key}" "dbName=orgdb" "dbPath=${organizr_dir}_db"; do
-            printf 'data-urlencode = "%s"\n' "$(_curl_quote "$field")"
-        done | curl -K - -sk --connect-timeout 10 --max-time 300 https://127.0.0.1/organizr/api/v2/wizard >> "$log" 2>&1
+        # the fields go to curl on stdin: the password, keys and token stay out of the process list
+        {
+            printf 'header = "X-Swizzin-Setup: %s"\n' "$setup_token"
+            for field in "license=personal" "username=${user}" "email=${user}@localhost" "password=${pass}" "hashKey=${hash_key}" \
+                "registrationPassword=${reg_pass}" "api=${api_key}" "dbName=orgdb" "dbPath=${organizr_dir}_db"; do
+                printf 'data-urlencode = "%s"\n' "$(_curl_quote "$field")"
+            done
+        } | curl -K - -sk --connect-timeout 10 --max-time 300 https://127.0.0.1/organizr/api/v2/wizard >> "$log" 2>&1
 
         #shellcheck source=sources/functions/php
         . /etc/swizzin/sources/functions/php
@@ -127,6 +134,7 @@ touch /install/.organizr.lock
 organizr_setup
 # then behind the master's site password
 organizr_nginx
+chmod 644 /etc/nginx/apps/organizr.conf
 if ! organizr_setup_done; then
     echo_warn "Organizr's setup is not done (see $log): finish it on /organizr/, behind your site password"
 fi

@@ -15,6 +15,5 @@ up_to_date=
 release_up_to_date Kavita Kareadita/Kavita "$(cat "$kavita_dir/.swizzin-version" 2> /dev/null)" && up_to_date=1
 [[ -n $up_to_date ]] || kavita_download_latest
 # an install that could not make the master its admin left Kavita closed: retried here, also when up to date
-# shellcheck disable=SC2119 # its arguments are optional, none needed here
 kavita_create_admin
 [[ -n $up_to_date ]] || echo_success "Kavita upgraded"

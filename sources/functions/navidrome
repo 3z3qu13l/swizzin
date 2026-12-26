@@ -101,7 +101,7 @@ function navidrome_create_admin() {
         echo "Navidrome: could not read its port in ${dir}/navidrome.toml" >> "$log"
         return 1
     }
-    until code=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: .}' |
+    until unit_has_port navidrome "$(grep -oP ':\K[0-9]+' <<< "$url" | head -n 1)" && code=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: .}' |
         curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' --data @- "$url/auth/createAdmin") &&
         [[ $code != 000 ]] || ((SECONDS >= end)); do
         sleep 2

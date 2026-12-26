@@ -76,6 +76,13 @@ function _listenarr_answers() {
     wait_http "http://127.0.0.1:$(listenarr_port)/api/v1/system/ready" 180 -f
 }
 
+# listenarr_no_account: true when Listenarr's database has no account
+function listenarr_no_account() {
+    [[ $(_as_user "$(_get_master_username)" python3 -I -c 'import sqlite3, sys
+print(sqlite3.connect(sys.argv[1], timeout=30).execute("SELECT count(*) FROM Users").fetchone()[0])' \
+        "$(_listenarr_datadir)/config/database/listenarr.db" 2>> "$log") == 0 ]]
+}
+
 # listenarr_set_password <user> <password>: creates the user's Listenarr admin account with this password, or
 # changes its password, and logs out its sessions. Needs the database Listenarr creates on its first start
 function listenarr_set_password() {

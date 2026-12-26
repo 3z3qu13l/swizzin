@@ -109,9 +109,12 @@ _navidromeconfig
 _ffmpegrequired
 _systemd
 
-# on 127.0.0.1 until the master is its admin
+# on 127.0.0.1, and closed to the other local accounts, until the master is its admin
+firststart_guard navidrome "$http_port"
 systemctl enable -q --now navidrome.service &>> "${log}"
 navidrome_create_admin || install_no_login navidrome Navidrome navidrome
+firststart_drop navidrome
+systemctl daemon-reload
 _nginx
 touch "/install/.navidrome.lock"
 echo_success "navidrome installed"

@@ -214,8 +214,8 @@ _setup_calibreweb() {
 _install_dependencies_calibreweb
 _install_calibreweb
 _install_kepubify
-# its port answers no other machine until the install has set the admin password (admin123 before)
-firststart_offline calibreweb
+# its port answers no other machine or local account until the install has set the admin password (admin123 before)
+firststart_offline calibreweb 8083
 _systemd_calibreweb
 _setup_calibreweb
 # after the password: /calibreweb has no site password, and nginx reaches calibre-web from 127.0.0.1

@@ -134,8 +134,9 @@ ExecStart=/opt/Ombi/Ombi ${2:+--baseurl $2 }--host http://$1:3000 --storage /etc
 }
 
 # ombi_create_admin: makes the master Ombi's admin while it has no account (whoever opens its setup wizard first would
-# become the admin), and records it in swizdb (ombi/admin); an Ombi that already has one, kept by box remove, is only
-# recorded. Ombi runs; it is asked every 2 seconds for up to 5 minutes. Fails when Ombi refused or did not answer
+# become the admin), and records it in swizdb (ombi/admin); an Ombi that already has one is only recorded, unless
+# swizdb ombi/new says it had no data before its install and that account does not open with the master's login. Ombi
+# runs; it is asked every 2 seconds for up to 5 minutes. Fails when Ombi refused, did not answer, or has such an account
 function ombi_create_admin() {
     local user pw url out end=$((SECONDS + 300))
     swizdb get ombi/admin > /dev/null 2>&1 && return 0
@@ -147,7 +148,7 @@ function ombi_create_admin() {
     fi
     url=$(_ombi_url)
     # its first start creates its databases
-    until out=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: ., usePlexAdminAccount: false}' |
+    until unit_has_port ombi 3000 && out=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: ., usePlexAdminAccount: false}' |
         curl -sf --max-time 10 -H 'Content-Type: application/json' --data @- "$url/api/v1/Identity/Wizard" 2>> "$log") ||
         ((SECONDS >= end)); do
         sleep 2
@@ -157,7 +158,14 @@ function ombi_create_admin() {
     elif ! jq -e 'any(.errors[]?; test("existing user"))' <<< "$out" > /dev/null 2>&1; then
         echo "Ombi: could not make ${user} its admin: ${out:-no answer}" >> "$log"
         return 1
+    elif swizdb get ombi/new > /dev/null 2>&1 &&
+        # ours when Ombi made it but answered the request too late
+        ! printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: .}' |
+        curl -sf --max-time 10 -o /dev/null -H 'Content-Type: application/json' --data @- "$url/api/v1/Token"; then
+        echo_warn "Ombi already has an account that swizzin did not make: delete /etc/Ombi before you install it again"
+        return 1
     fi
+    swizdb clear ombi/new > /dev/null 2>&1
     swizdb set ombi/admin "$user"
 }
 

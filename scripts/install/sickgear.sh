@@ -49,8 +49,8 @@ RestartSec=10
 [Install]
 WantedBy=multi-user.target
 SRS
-# its port answers no other machine until the install has set its login and address
-firststart_offline sickgear
+# its port answers no other machine or local account until the install has set its login and address
+firststart_offline sickgear 8081
 systemctl enable -q --now sickgear 2>&1 | tee -a "$log"
 sleep 5
 # Restart because first start doesn't always generate the config.ini

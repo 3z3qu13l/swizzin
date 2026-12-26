@@ -36,8 +36,10 @@ release_digest_ok "$archive" "$url" || {
 echo_progress_done "Installer downloaded"
 
 echo_progress_start "Installing emby package"
-# the package starts it: its wizard answers no other machine until the master is its admin
-firststart_offline emby-server
+# before its first start: an admin found later, unless swizdb already says so, comes from an earlier install
+grep -qs '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' /var/lib/emby/config/system.xml || swizdb set emby/new yes
+# the package starts it: its wizard answers no other machine or local account until the master is its admin
+firststart_offline emby-server 8096 8920
 dpkg -i "$archive" >> "$log" 2>&1 || {
     echo_error "Failed to install package"
     exit 1

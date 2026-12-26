@@ -22,6 +22,7 @@ fi
 
 rm -f /usr/local/lib/systemd/system/ombi.service
 rm -f /etc/systemd/system/ombi.service.d/override.conf
+firststart_drop ombi
 rmdir --ignore-fail-on-non-empty /etc/systemd/system/ombi.service.d 2> /dev/null
 systemctl daemon-reload
 

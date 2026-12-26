@@ -192,11 +192,11 @@ function _kavita_stats_off() {
         -K <(printf 'header = "Authorization: Bearer %s"\n' "$2") --data @- "$1/api/settings"
 }
 
-# Makes the master Kavita's admin, while Kavita has no account, then opens it. $1 = install: an account already
-# there was not made by swizzin (someone else claimed it first), Kavita stays closed, unless .swizzin-open, kept by
-# box remove with the data, says swizzin made it; box upgrade kavita accepts it
+# Makes the master Kavita's admin, while Kavita has no account, then opens it. Returns 1, Kavita left closed, when it could
+# not, and 2 when it has an account that swizzin did not make: .swizzin-open, kept by box remove with the data, is the
+# mark of one it made, or that the admin accepts
 function kavita_create_admin() {
-    local api user pw i answer exists=
+    local api user pw i answer exists='' mark=$kavita_dir/config/.swizzin-open
     systemctl -q is-active kavita || return 0
     api=$(_kavita_api)
     # the first start migrates its database: minutes on a small ARM board
@@ -206,27 +206,34 @@ function kavita_create_admin() {
         sleep 2
     done
     if [[ $exists == false ]]; then
+        # also an install made before this rule, still without an account
+        firststart_guard kavita "$(kavita_port)"
         user=$(_get_master_username)
         pw=$(_get_user_password "$user")
-        if [[ -n $pw ]] && answer=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: .}' |
+        if [[ -n $pw ]] && unit_has_port kavita "$(kavita_port)" && answer=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: .}' |
             curl -sf --max-time 10 -H 'Content-Type: application/json' --data @- "$api/api/account/register"); then
             echo_info "Kavita's admin is ${user}, with the master password"
             exists=created
             # the answer holds the new admin's login token
             _kavita_stats_off "$api" "$(jq -r '.token // empty' <<< "$answer")" ||
                 echo_warn "Could not turn off Kavita's anonymous usage report: untick Allow Anonymous Usage Collection in its Server Settings > General"
+        else
+            # someone else may have been faster
+            exists=$(curl -sf --max-time 10 "$api/api/admin/exists" 2> /dev/null)
         fi
     fi
-    if [[ $exists == true && $1 == install && ! -f $kavita_dir/config/.swizzin-open ]]; then
-        echo_warn "Kavita already has an account that swizzin did not make, so it stays closed: check its users, then run box upgrade kavita to open it"
-        return 1
+    if [[ $exists == true && ! -f $mark ]]; then
+        echo_warn "Kavita has an account that swizzin did not make, so it stays closed: check its users and, once they are all yours, touch ${mark} as $(_get_master_username), then run this command again"
+        return 2
     fi
     if [[ $exists == true || $exists == created ]]; then
+        firststart_drop kavita
+        systemctl daemon-reload
         # read by the nginx script, which can run before Kavita is up
-        _as_user "$(_get_master_username)" touch "$kavita_dir/config/.swizzin-open"
+        _as_user "$(_get_master_username)" touch "$mark"
         _kavita_open
         return 0
     fi
-    echo_warn "Kavita has no account yet (see $log), so it stays closed: run box upgrade kavita to retry, or register at /kavita/ then run it to open Kavita"
+    echo_warn "Kavita has no account yet (see $log), so it stays closed: run box upgrade kavita to retry, or register at /kavita/, touch ${mark} as $(_get_master_username), then run it to open Kavita"
     return 1
 }

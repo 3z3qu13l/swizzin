@@ -57,8 +57,8 @@ RestartSec=10
 WantedBy=multi-user.target
 SCSD
 
-# its port answers no other machine until the install has set its login and address
-firststart_offline sickchill
+# its port answers no other machine or local account until the install has set its login and address
+firststart_offline sickchill 8081
 systemctl enable -q --now sickchill 2>&1 | tee -a "$log"
 echo_progress_done "Sickchill started"
 
