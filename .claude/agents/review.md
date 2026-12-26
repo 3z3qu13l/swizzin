@@ -151,7 +151,7 @@ A gap left for later goes in the report under its own heading, with every app it
 
 ## Repository rules: checklist
 
-`.claude/rules/scripts.md` lists the rules that bugs in this repository taught: privileges, shared state and races, installs and upgrades, turning on a protection, dead code and duplication, tests. Read it in full on every review and check the diff against each rule. For each rule the diff touches, also grep the catalog for other apps that break it, and list them in the report ("same pattern elsewhere"), even when the diff does not touch them. A diff that fixes one occurrence and leaves the others without a reason is a finding.
+Start with the five causes at the top of `.claude/rules/scripts.md`: answer each question for the change under review, and say in the report which ones you could not. `.claude/rules/scripts.md` lists the rules that bugs in this repository taught: privileges, shared state and races, installs and upgrades, turning on a protection, dead code and duplication, tests. Read it in full on every review and check the diff against each rule. For each rule the diff touches, also grep the catalog for other apps that break it, and list them in the report ("same pattern elsewhere"), even when the diff does not touch them. A diff that fixes one occurrence and leaves the others without a reason is a finding.
 
 A rule the diff shows to be missing (a new class of bug) goes in the report as a proposed addition to that file.
 

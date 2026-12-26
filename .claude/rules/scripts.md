@@ -2,6 +2,16 @@
 
 swizzin runs as root on servers shared by several users. These rules come from bugs found in this repository; each one applies to every app, not only to the one being changed. When a change fixes one occurrence, it fixes or lists every other occurrence in the catalog.
 
+## Five causes to look for in every PR
+
+The full audit of December 2026 (97 findings) came down to these five. Before opening a PR that touches a script, ask each question of the change; the rules below give the tool to use.
+
+1. **127.0.0.1 is everyone.** From the first second of an install, a reinstall or a restart, can another account of the server reach the app on its local port, before its login is set or without its limit on tries? Closing the port to the network is not enough: `firststart_offline <unit> <port>`, `local_guard_update`.
+2. **A success is checked, never assumed.** Does a message of success ("installed", "upgraded", "is now on") come after a check that the app answers, or that the file was written? `app_must_start`, `wait_http`, `release_swap`, `restart_checked`; a failure exits non-zero and leaves no lock.
+3. **It can stop at any line.** After a lost SSH session, a Ctrl-C, a full disk or a time limit at each step, does the same command run again end in the same state: same port, app started, nothing refused, nothing left behind (repository, folder, account)?
+4. **A protection reaches every app.** List the apps with the same gap from the code (`grep` in `scripts/install`, `scripts/nginx` and `sources/functions`, the packages' own units and the servers already installed included), not from memory. The PR says which ones it covers and which it leaves out, and why; a hole left open goes to the maintainer only.
+5. **Data said to be kept is kept.** Do `box remove` (answer no) then `box install` give back the settings, the accounts, the keys that decrypt them and the port? Is the kept copy deleted only once the install succeeded?
+
 ## Privileges
 
 - Root never runs `chown -R` or `chmod -R` on a tree an account can write: a planted link sends it to a system file. Use `root_own_tree`, or `find … -exec chown -h`. Root writes in a home only as its owner (`_as_user`, `_rewrite_file`, `_write_user_file`).
