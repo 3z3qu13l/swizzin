@@ -691,7 +691,8 @@ function swizzin_rutorrent_confine($user)
         }
         // their downloads folder, when it was moved out of the home. PHP resolves the path again at each file it opens, and
         // the user can hold a request while they put a link in its place: only a folder they cannot replace, so their
-        // highest one, no folder above it being open to them (its mode: an ACL or another group is not seen)
+        // highest one, when nobody but its owner can write in any folder above it: a group may be theirs, and an ACL shows as
+        // the group's rights
         $dl = @realpath($home . '/torrents/rtorrent');
         $top = '';
         if ($dl !== false && @fileowner($dl) === $st['uid'] && strpos($dl . '/', @realpath($home) . '/') !== 0) {
@@ -699,7 +700,7 @@ function swizzin_rutorrent_confine($user)
                 $at = @stat($dir);
                 if ($at !== false && $at['uid'] === $st['uid']) {
                     $top = $dir;
-                } elseif ($at === false || $at['mode'] & 0002 || ($at['mode'] & 0020 && $at['gid'] === $st['gid'])) {
+                } elseif ($at === false || $at['mode'] & 0022) {
                     $top = '';
                     break;
                 }
@@ -835,7 +836,7 @@ EOF
 }
 
 # _rutorrent_nginx_wanted <PHP socket>: prints that conf with the access rules an admin added to the present one (allow, deny,
-# satisfy, another password file): without them ruTorrent would be open to more people
+# satisfy, include, another password file): without them ruTorrent would be open to more people
 function _rutorrent_nginx_wanted() {
     if [[ ! -f $rutorrent_nginx_conf ]]; then
         _rutorrent_nginx_conf "$1"
@@ -847,7 +848,7 @@ function _rutorrent_nginx_wanted() {
             sub(/^[ \t]+/, "", line)
             if (line ~ /^#/) next
             if (depth == 0 && line ~ /^location \/rutorrent \{/) inside = 1
-            if (line ~ /^(allow|deny|satisfy)[ \t]/) {
+            if (line ~ /^(allow|deny|satisfy|include)[ \t]/) {
                 if (depth == 0) top = top line "\n"
                 if (depth == 1 && inside) rules = rules "  " line "\n"
             }
@@ -929,7 +930,7 @@ function _rutorrent_nginx_write() {
     fi
     nginx_edit_confs "ruTorrent's nginx config" "$rutorrent_nginx_conf" "$rutorrent_public_conf" "$rutorrent_referer_map" -- \
         _rutorrent_nginx_files "$1" "$new" || return 1
-    [[ -z $edited ]] || echo_warn "$rutorrent_nginx_conf had changes of yours: swizzin wrote it again and kept its access rules, your version is in $rutorrent_nginx_conf.bak. Lines you add to it again stay until swizzin has to change its own"
+    [[ -z $edited ]] || echo_warn "$rutorrent_nginx_conf had changes of yours: swizzin wrote it again and kept only its allow, deny, satisfy and include lines and its password file, your version is in $rutorrent_nginx_conf.bak: any other access rule (if, auth_request) must be added again. Lines you add to it again stay until swizzin has to change its own"
 }
 
 function _rutorrent_nginx_files() {

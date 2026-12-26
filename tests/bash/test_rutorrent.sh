@@ -48,7 +48,8 @@ swapped() {
     php -d realpath_cache_size=0 -r '$_SERVER["REMOTE_USER"] = "user1"; require "/opt/prepend.php"; echo @is_dir($argv[1]) ? "yes " : "no ";
         exec("mv $argv[1] $argv[1].away && ln -s / $argv[1]");
         echo @file_exists("/srv/rutorrent/share/users/user2/settings/loginmgr.dat") ? "yes" : "no";' "$1"
-    rm -f "$1" && mv "$1.away" "$1"
+    [[ ! -L $1 ]] || rm "$1"
+    mv "$1.away" "$1"
 }
 rm -f /home/user1/torrents/rtorrent
 mkdir -p /home/user1/torrents/rtorrent /srv/disk/user1/downloads /srv/open/user1
@@ -61,6 +62,8 @@ check "on another disk neither" "yes no" "$(swapped /srv/disk/user1/downloads)"
 chmod 777 /srv/open
 ln -sfn /srv/open/user1 /home/user1/torrents/rtorrent
 check "one in a folder open to everyone is left out" "no no" "$(swapped /srv/open/user1)"
+chmod 775 /srv/open
+check "nor in one a group shares, which they may be in" "no no" "$(swapped /srv/open/user1)"
 rm -f /home/user1/torrents/rtorrent
 mkdir -p /srv/log
 touch /srv/log/errors.log
