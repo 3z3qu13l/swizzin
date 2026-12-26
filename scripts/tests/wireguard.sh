@@ -18,6 +18,10 @@ for user in "${users[@]}"; do
         BAD=true
         echo_warn "wg Interface for $user is down"
     }
+    iptables -C FORWARD -o "$iface" -m conntrack --ctstate NEW -j DROP 2> /dev/null || {
+        BAD=true
+        echo_warn "The other users of the VPN can reach the device of $user: run box remove wireguard, keeping the keys, then box install wireguard. The clients' configs keep working, only a device added by hand to a tunnel must be added again"
+    }
 
 done
 
