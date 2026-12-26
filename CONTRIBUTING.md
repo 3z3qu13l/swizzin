@@ -281,6 +281,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `release_digest_ok <file> <asset_url>` to check a GitHub release download against the sha256 GitHub's API gives for it (its `digest`; fails for an asset uploaded before June 2025, which has none, and warns why it failed: GitHub's API out of reach or rate-limited, no sha256, or a different one);
     - `remove_unit <unit>...` and `nginx_reload` for remove scripts;
     - `upgrade_peruser_app <app> <owner/repo>` and `remove_peruser_app <app> [<file>...]` (asks before deleting their `~/.config/<app>`) for the binary apps run as `<app>@<user>` (autobrr and qui for every user, netronome and shinkro for the master only);
+    - `sources/functions/peruser`: `peruser_install <app> <user>...` and `peruser_adduser <app> <user>`, the whole install of an app run as `<app>@<user>` with its settings in `~/.config/<app>/config.toml` (autobrr, qui, Netronome, shinkro): its script only gives its config, its account command, its ports and its start command;
     - `install_release_bins <archive> <binary>...` to install only the binaries of a release archive as root's;
     - `release_bins_latest <app> <owner/repo> <amd64 name> <asset end> <sums name> <binary>...` to download, check and install those of the latest `linux_<arch>` release archive and record its tag for `upgrade_peruser_app`;
     - `root_own_tree <dir>` to give root a tree a user built (a venv, a build), without following its links;

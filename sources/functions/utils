@@ -793,7 +793,7 @@ function peruser_answers() {
     peruser_down "$app" "$*" "${down[@]}"
 }
 
-# _app_has_account <app> <user>: true when the user's database of the app (autobrr, netronome, qui) holds an account:
+# _app_has_account <app> <user>: true when the user's database of the app (autobrr, netronome, qui, shinkro) holds an account:
 # without one, the first visitor makes themselves its admin. True too with a PostgreSQL database, which is not read
 function _app_has_account() {
     local code
