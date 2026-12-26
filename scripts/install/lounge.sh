@@ -15,9 +15,10 @@ function _install() {
     echo_progress_done
 
     # as the lounge account: over a folder kept by box remove, root would follow a link it planted
-    _as_user lounge mkdir -p /opt/lounge/.thelounge/
-    # The Lounge merges these over its own defaults; the nginx script rewrites the host and reverseProxy lines
-    _as_user lounge tee /opt/lounge/.thelounge/config.js > /dev/null << 'EOF'
+    _as_user lounge mkdir -p "$lounge_home"
+    # The Lounge merges these over its own defaults; the nginx script rewrites the host and reverseProxy lines, the only
+    # ones set again in a kept file
+    _keep_user_conf lounge "$lounge_home/config.js" host reverseProxy << 'EOF' || exit 1
 "use strict";
 
 module.exports = {
@@ -34,14 +35,7 @@ EOF
     # users/*.json hold the bcrypt hash of the master's swizzin password
     chmod 700 /opt/lounge
 
-    if [[ -f /install/.nginx.lock ]]; then
-        echo_progress_start "Configuring nginx"
-        bash /etc/swizzin/scripts/nginx/lounge.sh || exit 1
-        systemctl reload nginx
-        echo_progress_done
-    else
-        echo_warn_open "The Lounge" "http://<your server>:9000"
-    fi
+    nginx_app_setup lounge "The Lounge" || echo_warn_open "The Lounge" "http://<your server>:9000"
 
     echo_progress_start "Installing systemd service"
     cat > /etc/systemd/system/lounge.service << EOSD
@@ -74,7 +68,7 @@ EOSD
 function _add_master() {
     local u password crypt
     u=$(_get_master_username)
-    if [[ -e /opt/lounge/.thelounge/users/$u.json || -L /opt/lounge/.thelounge/users/$u.json ]]; then
+    if [[ -e $lounge_home/users/$u.json || -L $lounge_home/users/$u.json ]]; then
         echo_info "$u already has a lounge account, kept as is"
         return
     fi
@@ -91,7 +85,7 @@ function _add_master() {
         echo_warn "$u not added to The Lounge (see $log)"
         return
     }
-    _as_user lounge tee "/opt/lounge/.thelounge/users/$u.json" > /dev/null << EOU
+    _as_user lounge tee "$lounge_home/users/$u.json" > /dev/null << EOU
 {
 	"password": "${crypt}",
 	"log": true,
@@ -107,6 +101,8 @@ EOU
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/lounge
 . /etc/swizzin/sources/functions/lounge
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 _install
 _add_master
 

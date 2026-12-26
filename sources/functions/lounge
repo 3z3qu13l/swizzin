@@ -9,11 +9,6 @@ lounge_home=/opt/lounge/.thelounge
 # the command box chpasswd and the unit run; its #!/usr/bin/env node finds /usr/bin/node
 lounge_bin=/usr/local/bin/thelounge
 
-# Prints the installed version, written by lounge_download_latest
-function lounge_installed_version() {
-    cat "${lounge_dir}/.swizzin-version" 2> /dev/null
-}
-
 # _lounge_answers: waits up to a minute for The Lounge to answer where config.js has it listen (host, port, https),
 # read by Node.js as the lounge account, the way The Lounge reads it
 function _lounge_answers() {
@@ -37,11 +32,7 @@ function _lounge_answers() {
 function lounge_download_latest() {
     local version new="${lounge_dir}.new" users
     npm_install
-    version=$(github_latest_version thelounge/thelounge)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest The Lounge release"
-        exit 1
-    fi
+    version=$(github_latest_or_exit "The Lounge" thelounge/thelounge) || exit 1
 
     echo_progress_start "Installing The Lounge ${version#v}"
     rm -rf "$new"
@@ -74,7 +65,7 @@ function lounge_download_latest() {
     fi
     # the unit runs the command: pointed at $lounge_dir first, so the health check tests the code swapped in
     ln -sfn "${lounge_dir}/node_modules/thelounge/index.js" "$lounge_bin"
-    release_swap "The Lounge" lounge "$lounge_dir" "$version" "$(lounge_installed_version)" _lounge_answers lounge "$lounge_home" \
+    release_swap "The Lounge" lounge "$lounge_dir" "$version" "$(release_installed_version "$lounge_dir")" _lounge_answers lounge "$lounge_home" \
         config.js "${users[@]}"
 }
 
@@ -120,4 +111,11 @@ function lounge_from_yarn_global() {
 function lounge_chpasswd() {
     su -s /bin/sh lounge -c "thelounge reset $1 " <<< "$2" >> "$log" 2>&1 ||
         echo_warn "Could not change the password of $1 in The Lounge (see $log)"
+}
+
+# lounge_off_nginx: box remove nginx: back on its own port, open to the network, with its own login, the master's
+function lounge_off_nginx() {
+    _as_user lounge grep -qs 'host: "127.0.0.1",' "$lounge_home/config.js" || return 0
+    _reopen "The Lounge" "http://<your server>:9000/" lounge lounge "$lounge_home/config.js" \
+        sed -e 's/host: "127\.0\.0\.1",/host: undefined,/' -e 's/reverseProxy: true,/reverseProxy: false,/'
 }
