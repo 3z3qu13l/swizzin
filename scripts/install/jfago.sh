@@ -13,17 +13,12 @@
 
 # Add the jfa-go official repository and key to our installation so we can use apt-get to install it.
 echo_progress_start "Setting up jfa-go repository"
-apt_key_install https://apt.hrfee.dev/hrfee.pubkey.gpg /usr/share/keyrings/jfa-go-archive-keyring.gpg || {
-    echo_error "The jfa-go signing key could not be downloaded"
-    exit 1
-}
-echo "deb [signed-by=/usr/share/keyrings/jfa-go-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://apt.hrfee.dev trusty main" > /etc/apt/sources.list.d/jfa-go.list
-apt_pin_origin jfago apt.hrfee.dev jfa-go
+apt_repo_add jfago jfa-go https://apt.hrfee.dev/hrfee.pubkey.gpg /usr/share/keyrings/jfa-go-archive-keyring.gpg \
+    /etc/apt/sources.list.d/jfa-go.list "https://apt.hrfee.dev trusty main" jfa-go || exit 1
 echo_progress_done "Repository added"
 
 # Install jfa-go using apt functions.
 # Install crudini to edit the config file (nginx/jfago.sh)
-apt_update
 apt_install jfa-go crudini
 
 # Create jfago user

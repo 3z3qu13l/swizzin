@@ -14,11 +14,7 @@ if [[ ! -f /install/.nginx.lock ]]; then
 fi
 
 echo_progress_start "Adding Netdata's apt repository"
-netdata_apt_source || {
-    echo_error "The Netdata signing key could not be downloaded"
-    exit 1
-}
-apt_update
+netdata_apt_source || exit 1
 echo_progress_done
 
 # before its first start: its restart and crash reports, and the trackers its dashboard loads, are on by default

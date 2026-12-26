@@ -230,6 +230,7 @@ get_candidate_version() {
 export -f get_candidate_version
 
 # Performing apt update and checking if it succeeded
+# shellcheck disable=SC2120 # its arguments are optional
 apt_update() {
     _apt_logcheck_mark
     _process_apt_args "$@"
@@ -428,3 +429,44 @@ function apt_key_install() {
     return "$rc"
 }
 export -f apt_key_install
+
+# apt_repo_add <name> <app name> <key URL> <keyring> <source list> "<URL> <suite> <component>..." <package pattern>...:
+# adds a third-party repository, signed with that key, limited to the app's own packages (apt_pin_origin <name>), then
+# runs apt_update. When the key cannot be downloaded or apt cannot read the repository (none yet for a new Debian or
+# Ubuntu, out of reach), puts everything back as it was and fails with an error: a source apt cannot read makes every
+# box command that uses apt fail
+function apt_repo_add() {
+    local name=$1 app=$2 key=$3 keyring=$4 list=$5 source=$6 saved host f rc=0
+    shift 6
+    saved=$(mktemp -d) || return 1
+    for f in "$keyring" "$list" "/etc/apt/preferences.d/swizzin-${name}"; do
+        [[ ! -f $f ]] || cp -p "$f" "$saved/" || return 1
+    done
+    if ! apt_key_install "$key" "$keyring"; then
+        echo_error "The ${app} signing key could not be downloaded"
+        rc=1
+    else
+        echo "deb [signed-by=${keyring} arch=$(dpkg --print-architecture)] ${source}" > "$list"
+        host=${source#*://}
+        apt_pin_origin "$name" "${host%%/*}" "$*"
+        _apt_wait_locks
+        # this source alone: another one of the server that fails is not this app's fault. any: apt only warns about a
+        # server it cannot reach
+        # shellcheck disable=SC2154 # log is exported by globals.sh
+        if ! apt-get update -o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 \
+            -o APT::Update::Error-Mode=any >> "$log" 2>&1; then
+            echo_error "apt cannot read the ${app} repository (see $log): it is not added"
+            rc=1
+        fi
+    fi
+    if ((rc)); then
+        for f in "$keyring" "$list" "/etc/apt/preferences.d/swizzin-${name}"; do
+            if [[ -f $saved/${f##*/} ]]; then mv -f "$saved/${f##*/}" "$f"; else rm -f "$f"; fi
+        done
+    fi
+    rm -rf "$saved"
+    ((rc)) && return 1
+    # shellcheck disable=SC2119 # its arguments are optional
+    apt_update
+}
+export -f apt_repo_add

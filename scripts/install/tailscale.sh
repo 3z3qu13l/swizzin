@@ -9,14 +9,8 @@ repo="https://pkgs.tailscale.com/stable/$(_os_distro)"
 codename=$(_os_codename)
 
 echo_progress_start "Adding the Tailscale repository"
-apt_key_install "${repo}/${codename}.noarmor.gpg" "$keyring" || {
-    echo_error "The Tailscale signing key could not be downloaded"
-    exit 1
-}
-echo "deb [signed-by=${keyring}] ${repo} ${codename} main" > /etc/apt/sources.list.d/tailscale.list
-apt_pin_origin tailscale pkgs.tailscale.com 'tailscale*'
+apt_repo_add tailscale Tailscale "${repo}/${codename}.noarmor.gpg" "$keyring" /etc/apt/sources.list.d/tailscale.list "${repo} ${codename} main" 'tailscale*' || exit 1
 echo_progress_done "Repository added"
-apt_update
 apt_install tailscale
 
 if ! systemctl enable -q --now tailscaled >> "$log" 2>&1; then

@@ -29,18 +29,11 @@ else
 fi
 
 echo_progress_start "Installing plex keys and sources ... "
-apt_key_install https://downloads.plex.tv/plex-keys/PlexSign.v2.key /usr/share/keyrings/plexmediaserver.v2.gpg || {
-    echo_error "The Plex signing key could not be downloaded"
-    exit 1
-}
 # Clean up old/legacy Plex source files before writing our managed entry.
 rm -f /etc/apt/sources.list.d/plexmediaserver.list /etc/apt/sources.list.d/plexmediaserver.sources
 # repo.plex.tv is the signed Plex APT endpoint; downloads.plex.tv/repo/deb may be unsigned.
-echo "deb [signed-by=/usr/share/keyrings/plexmediaserver.v2.gpg] https://repo.plex.tv/deb public main" > /etc/apt/sources.list.d/plex.list
-apt_pin_origin plex repo.plex.tv plexmediaserver
-echo
-
-apt_update
+apt_repo_add plex Plex https://downloads.plex.tv/plex-keys/PlexSign.v2.key /usr/share/keyrings/plexmediaserver.v2.gpg \
+    /etc/apt/sources.list.d/plex.list "https://repo.plex.tv/deb public main" plexmediaserver || exit 1
 echo_progress_done "Sources and keys retrieved and installed"
 
 apt_install plexmediaserver

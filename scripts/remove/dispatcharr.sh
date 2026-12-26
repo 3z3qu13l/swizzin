@@ -41,7 +41,20 @@ fi
 kept=()
 for pkg in $(swizdb get dispatcharr/packages); do
     case $pkg in
-        redis-server | redis-tools) apt_remove --purge "$pkg" ;;
+        redis-server | redis-tools)
+            # the package's own Redis was off since the install, and Dispatcharr's is stopped: one that runs or is
+            # enabled (redis-server, an instance of redis-server@) is someone else's
+            if systemctl -q is-enabled redis-server 2> /dev/null || pgrep -x redis-server > /dev/null ||
+                [[ -n $(systemctl list-unit-files --state=enabled --no-legend 'redis-server@?*.service' 2> /dev/null) ]]; then
+                echo_info "${pkg} stays: the server's own Redis was turned on since Dispatcharr's install. To remove it with its data: apt-get purge ${pkg}"
+                kept+=("$pkg")
+            elif needed=$(apt_dependants redis-server redis-tools) && [[ -n $needed ]]; then
+                echo_info "${pkg} stays: ${needed//$'\n'/, } needs it. To remove all of them: apt-get purge ${pkg}"
+                kept+=("$pkg")
+            else
+                apt_remove --purge "$pkg"
+            fi
+            ;;
         postgresql)
             # a failed query (PostgreSQL stopped) must not read as "no other database"
             if [[ $purge != yes ]] || ! others=$(runuser -u postgres -- psql -tAq <<< "SELECT datname FROM pg_database WHERE datname NOT IN ('postgres', 'template0', 'template1')" 2>> "$log") ||
@@ -50,8 +63,14 @@ for pkg in $(swizdb get dispatcharr/packages); do
                 kept+=("$pkg")
                 continue
             fi
-            # shellcheck disable=SC2046 # one package per word
-            apt_remove --purge $(dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'postgresql*' | awk '$1 == "installed" { print $2 }')
+            mapfile -t pg < <(dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'postgresql*' | awk '$1 == "installed" { print $2 }')
+            needed=$(apt_dependants "${pg[@]}")
+            if [[ -n $needed ]]; then
+                echo_info "PostgreSQL stays: ${needed//$'\n'/, } needs it. To remove all of them: apt-get purge ${pg[*]}"
+                kept+=("$pkg")
+                continue
+            fi
+            apt_remove --purge "${pg[@]}"
             ;;
         *) ;;
     esac

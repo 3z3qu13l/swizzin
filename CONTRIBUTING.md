@@ -148,6 +148,7 @@ We have developed our own internal set of functions for handling `apt` packages 
   * `apt_upgrade [options]`
   * `apt_update [options]`
 * Helpers, also exported. Please consult the `sources/functions/apt` file to see what they do and how they work.
+  * `apt_repo_add <name> <app name> <key URL> <keyring> <source list> "<URL> <suite> <component>..." <package pattern>...`: an app's third-party repository, with its key and `apt_pin_origin`, then `apt_update`; all of it is taken back when apt cannot read it. Never write a file of `/etc/apt/sources.list.d` by hand
   * `apt_key_install <url> <keyring>`
   * `apt_pin_origin <name> <origin host> <package pattern>...`: right after an app's third-party apt source, limits that repository to the app's own packages (`/etc/apt/preferences.d/swizzin-<name>`, which its remove script deletes)
   * `apt_dependants <package>...`: the packages apt would remove along with these, one per line

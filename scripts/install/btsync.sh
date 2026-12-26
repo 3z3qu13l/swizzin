@@ -29,13 +29,8 @@ fi
 BTSYNCIP=$(btsync_public_ip)
 
 function _installBTSync1() {
-    apt_key_install https://linux-packages.resilio.com/resilio-sync/key.asc /usr/share/keyrings/btsync-archive-keyring.gpg || {
-        echo_error "The Resilio Sync signing key could not be downloaded"
-        exit 1
-    }
-    echo "deb [signed-by=/usr/share/keyrings/btsync-archive-keyring.gpg] https://linux-packages.resilio.com/resilio-sync/deb resilio-sync non-free" > /etc/apt/sources.list.d/btsync.list
-    apt_pin_origin btsync linux-packages.resilio.com resilio-sync
-    apt_update
+    apt_repo_add btsync "Resilio Sync" https://linux-packages.resilio.com/resilio-sync/key.asc /usr/share/keyrings/btsync-archive-keyring.gpg \
+        /etc/apt/sources.list.d/btsync.list "https://linux-packages.resilio.com/resilio-sync/deb resilio-sync non-free" resilio-sync || exit 1
 }
 
 function _installBTSync3() {
