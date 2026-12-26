@@ -223,7 +223,12 @@ function _cli() {
                 if ! bash "/usr/local/bin/swizzin/install/$app.sh"; then
                     failed+=("$app")
                     # not installed: the ports it was handed are free again
-                    [[ -f /install/.${app}.lock ]] || port_release "$app"
+                    if [[ ! -f /install/.${app}.lock ]]; then
+                        port_release "$app"
+                        # box remove refuses it, and its service may be there, or even run
+                        [[ -z $(app_units "$app") ]] ||
+                            echo_info "Fix the cause and run box install ${app} again, or give it up: touch /install/.${app}.lock && box remove ${app}"
+                    fi
                 fi
             else
                 echo_warn "Package $app not found"

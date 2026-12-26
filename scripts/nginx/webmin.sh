@@ -5,6 +5,20 @@
 . /etc/swizzin/sources/functions/nginx
 
 MASTER=$(_get_master_username)
+
+grep -qx 'webprefix=/webmin' /etc/webmin/config || cat >> /etc/webmin/config << EOF
+webprefix=/webmin
+webprefixnoredir=1
+EOF
+
+grep -qx 'bind=127.0.0.1' /etc/webmin/miniserv.conf || cat >> /etc/webmin/miniserv.conf << EOF
+bind=127.0.0.1
+sockets=
+EOF
+
+# not a reload: its signal kills a Webmin that has just started
+systemctl try-restart webmin
+
 nginx_app_conf /etc/nginx/apps/webmin.conf "Webmin" << WEBC || exit 1
 location /webmin/ {
     include /etc/nginx/snippets/proxy.conf;
@@ -20,15 +34,3 @@ location /webmin/ {
     proxy_set_header Authorization "";
 }
 WEBC
-
-grep -qx 'webprefix=/webmin' /etc/webmin/config || cat >> /etc/webmin/config << EOF
-webprefix=/webmin
-webprefixnoredir=1
-EOF
-
-grep -qx 'bind=127.0.0.1' /etc/webmin/miniserv.conf || cat >> /etc/webmin/miniserv.conf << EOF
-bind=127.0.0.1
-sockets=
-EOF
-
-systemctl reload webmin

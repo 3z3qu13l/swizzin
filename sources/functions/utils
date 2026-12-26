@@ -972,7 +972,7 @@ function install_no_login() {
     _firststart_forget "$1"
     systemctl disable -q --now "$1" >> "$log" 2>&1
     _firststart_unload "$1"
-    echo_error "Could not set ${2}'s login (see $log and journalctl -u $1): ${2} is stopped and disabled, so nobody reaches it without one. Fix the cause, then run box install $3 again; or, to give it up, touch /install/.$3.lock && box remove $3"
+    echo_error "Could not set ${2}'s login (see $log and journalctl -u $1): ${2} is stopped and disabled, so nobody reaches it without one."
     exit 1
 }
 

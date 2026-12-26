@@ -599,7 +599,7 @@ DW
 
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Adding nginx configs"
-        bash /etc/swizzin/scripts/nginx/deluge.sh
+        bash /etc/swizzin/scripts/nginx/deluge.sh || exit 1
         systemctl reload nginx
         echo_progress_done "nginx configured"
     fi

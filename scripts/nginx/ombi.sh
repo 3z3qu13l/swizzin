@@ -14,6 +14,11 @@
 #shellcheck source=sources/functions/ombi
 . /etc/swizzin/sources/functions/ombi
 
+ombi_listen 127.0.0.1 /ombi || {
+    echo_error "Could not write Ombi's address in ${ombi_override}"
+    exit 1
+}
+
 # no site password: Ombi's own login, the master's (its install fails when it cannot make the master its admin)
 {
     nginx_bare_redirect ombi
@@ -40,4 +45,3 @@ if ($http_referer ~* /ombi/) {
 }
 RAD
 } | nginx_app_conf /etc/nginx/apps/ombi.conf Ombi || exit 1
-ombi_listen 127.0.0.1 /ombi

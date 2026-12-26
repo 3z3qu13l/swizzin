@@ -13,6 +13,25 @@
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
 
+# Bazarr turns config.ini into config.yaml at its first start: the install writes the ini, a Bazarr that ran has the yaml
+config=/opt/bazarr/data/config
+if [[ -f $config/config.ini ]]; then
+    conf=$config/config.ini
+    # Replace only first occurance of base_url to prevent causing issues.
+    edit=(sed -e 's|ip = 0.0.0.0|ip = 127.0.0.1|' -e '/^\[general\]$/,/^\[/ s/^base_url = .*/base_url = \/bazarr/')
+elif [[ -f $config/config.yaml ]]; then
+    conf=$config/config.yaml
+    # sonarr and radarr have their own ip and base_url: only those of the general section
+    edit=(sed -e '/^general:$/,/^[^ ]/ s|^  ip: .*|  ip: 127.0.0.1|' -e '/^general:$/,/^[^ ]/ s|^  base_url: .*|  base_url: /bazarr|')
+fi
+# stopped only when there is something to change
+if [[ -n $conf ]]; then
+    nginx_rewrite_stopped bazarr "$user" "$conf" "Could not set Bazarr's address and base URL" "${edit[@]}"
+fi
+if [[ $conf == *.yaml ]] && ! runuser -u "$user" -- sed -n '/^general:$/,/^[^ ]/p' "$conf" | grep -q '^  base_url: /bazarr$'; then
+    echo_warn "Could not set Bazarr's base URL: set base_url to /bazarr and ip to 127.0.0.1 under general in $conf"
+fi
+
 # The login nginx asks goes on to Bazarr, whose own basic login (the master's) checks it: one prompt
 nginx_app_conf /etc/nginx/apps/bazarr.conf "Bazarr" << BAZN || exit 1
 location /bazarr/ {
@@ -37,22 +56,3 @@ location /bazarr/ {
 }
 
 BAZN
-
-# Bazarr turns config.ini into config.yaml at its first start: the install writes the ini, a Bazarr that ran has the yaml
-config=/opt/bazarr/data/config
-if [[ -f $config/config.ini ]]; then
-    conf=$config/config.ini
-    # Replace only first occurance of base_url to prevent causing issues.
-    edit=(sed -e 's|ip = 0.0.0.0|ip = 127.0.0.1|' -e '/^\[general\]$/,/^\[/ s/^base_url = .*/base_url = \/bazarr/')
-elif [[ -f $config/config.yaml ]]; then
-    conf=$config/config.yaml
-    # sonarr and radarr have their own ip and base_url: only those of the general section
-    edit=(sed -e '/^general:$/,/^[^ ]/ s|^  ip: .*|  ip: 127.0.0.1|' -e '/^general:$/,/^[^ ]/ s|^  base_url: .*|  base_url: /bazarr|')
-fi
-# stopped only when there is something to change
-if [[ -n $conf ]]; then
-    nginx_rewrite_stopped bazarr "$user" "$conf" "Could not set Bazarr's address and base URL" "${edit[@]}"
-fi
-if [[ $conf == *.yaml ]] && ! runuser -u "$user" -- sed -n '/^general:$/,/^[^ ]/p' "$conf" | grep -q '^  base_url: /bazarr$'; then
-    echo_warn "Could not set Bazarr's base URL: set base_url to /bazarr and ip to 127.0.0.1 under general in $conf"
-fi

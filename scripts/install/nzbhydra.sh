@@ -92,7 +92,7 @@ echo_progress_done
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
     sleep 15
-    bash /etc/swizzin/scripts/nginx/nzbhydra.sh
+    bash /etc/swizzin/scripts/nginx/nzbhydra.sh || exit 1
     systemctl reload nginx
     echo_progress_done "Nginx configured"
 else

@@ -118,19 +118,22 @@ function _ombi_url() {
 }
 
 # ombi_listen <address> [<base url>]: runs Ombi on http://<address>:3000, under that base URL. Restarts it if it ran
-# and the address changed
+# and the address changed. Fails, on its address of before, when that cannot be written
 function ombi_listen() {
-    local active='' conf
+    local active='' conf old ret=0
     conf="[Service]
 ExecStart=
 ExecStart=/opt/Ombi/Ombi ${2:+--baseurl $2 }--host http://$1:3000 --storage /etc/Ombi"
     [[ $(cat "$ombi_override" 2> /dev/null) == "$conf" ]] && return 0
     systemctl -q is-active ombi && active=1 && systemctl stop -q ombi
-    mkdir -p "${ombi_override%/*}"
-    echo "$conf" > "$ombi_override"
+    old=$(cat "$ombi_override" 2> /dev/null)
+    if ! mkdir -p "${ombi_override%/*}" || ! echo "$conf" > "$ombi_override"; then
+        ret=1
+        [[ -z $old ]] || echo "$old" > "$ombi_override"
+    fi
     systemctl daemon-reload
     [[ -n $active ]] && systemctl start -q ombi
-    return 0
+    return "$ret"
 }
 
 # ombi_create_admin: makes the master Ombi's admin while it has no account (whoever opens its setup wizard first would
@@ -169,11 +172,13 @@ function ombi_create_admin() {
     swizdb set ombi/admin "$user"
 }
 
-# ombi_publish: once the master is its admin, behind nginx writes its conf; without nginx, opens Ombi's own port to
-# the network
+# ombi_publish: once the master is its admin, behind nginx writes its conf (fails when nginx refuses it); without
+# nginx, opens Ombi's own port to the network
 function ombi_publish() {
     if [[ -f /install/.nginx.lock ]]; then
-        bash /etc/swizzin/scripts/nginx/ombi.sh && systemctl reload nginx
+        bash /etc/swizzin/scripts/nginx/ombi.sh || return 1
+        systemctl reload nginx
+        return 0
     else
         ombi_listen 0.0.0.0
         echo_info "Ombi is accessible under port 3000"

@@ -12,6 +12,12 @@
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
 
+conf=/opt/medusa/config.ini
+# Medusa writes it back as /medusa, unquoted: the forms with or without quotes and slashes are right as they are
+edit=(sed -e '/web_root = "\?\/\?medusa\/\?"\?$/!s/web_root.*/web_root = "medusa"/g' -e "s/web_host.*/web_host = 127.0.0.1/g")
+# it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
+nginx_rewrite_stopped medusa "$user" "$conf" "Could not set Medusa's address and base URL" "${edit[@]}"
+
 nginx_app_conf /etc/nginx/apps/medusa.conf "Medusa" << SRC || exit 1
 $(nginx_bare_redirect medusa)
 
@@ -36,8 +42,3 @@ location /medusa {
   proxy_read_timeout 86400;
 }
 SRC
-conf=/opt/medusa/config.ini
-# Medusa writes it back as /medusa, unquoted: the forms with or without quotes and slashes are right as they are
-edit=(sed -e '/web_root = "\?\/\?medusa\/\?"\?$/!s/web_root.*/web_root = "medusa"/g' -e "s/web_host.*/web_host = 127.0.0.1/g")
-# it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
-nginx_rewrite_stopped medusa "$user" "$conf" "Could not set Medusa's address and base URL" "${edit[@]}"

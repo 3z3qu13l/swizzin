@@ -336,7 +336,7 @@ EOF
 
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx"
-        SERVARR_INSTALL=1 bash "/etc/swizzin/scripts/nginx/${app}.sh"
+        SERVARR_INSTALL=1 bash "/etc/swizzin/scripts/nginx/${app}.sh" || exit 1
         systemctl reload nginx
         echo_progress_done "Nginx configured"
         # its nginx config sets the master's login when it has none: other local accounts reach 127.0.0.1 directly
@@ -356,12 +356,14 @@ EOF
 }
 
 # servarr_nginx <app>: writes /etc/nginx/apps/<app>.conf of an *arr app (lidarr, prowlarr, radarr, sonarr): /<app>
-# behind the master's site password, its API and calendar feed with its API key instead, then the config.xml settings
-# behind nginx (servarr_nginx_config). The caller reloads nginx
+# behind the master's site password, its API and calendar feed with its API key instead, after the config.xml settings
+# behind nginx (servarr_nginx_config). Fails when nginx refuses it. The caller reloads nginx
 function servarr_nginx() {
     local app=$1 master match="^~ " api note="The API" noauth=$'\n    proxy_set_header Authorization "";'
     _servarr_app "$app" || return 1
     master=$(_get_master_username)
+    # first: a conf nginx refuses then leaves the app on 127.0.0.1
+    servarr_nginx_config "$app" "$servarr_port" "$servarr_ssl_port" "$servarr_branch" info
     # a Basic login the admin chose in the app checks the very login nginx asked: only then is it passed on. Also
     # cleared on the API and feed: the browser sends the site password to every path under /<app>/
     [[ $(servarr_login_method "$app") != Basic ]] || noauth=
@@ -411,8 +413,7 @@ location ^~ /${app}/feed/${servarr_feed}/calendar/ {
     proxy_set_header X-Real-IP \$remote_addr;${noauth}
 }
 ARRNGINX
-    } | nginx_app_conf "/etc/nginx/apps/${app}.conf" "${app^}" || return 1
-    servarr_nginx_config "$app" "$servarr_port" "$servarr_ssl_port" "$servarr_branch" info
+    } | nginx_app_conf "/etc/nginx/apps/${app}.conf" "${app^}"
 }
 
 # servarr_remove <app>: box remove of an *arr app (lidarr, prowlarr, radarr, sonarr): its unit, /opt/<App>, its nginx

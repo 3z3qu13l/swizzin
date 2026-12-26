@@ -144,7 +144,7 @@ _install_kepubify() {
 _nginx_calibreweb() {
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Setting up nginx conf"
-        bash /etc/swizzin/scripts/nginx/calibreweb.sh
+        bash /etc/swizzin/scripts/nginx/calibreweb.sh || exit 1
         systemctl reload nginx
         echo_progress_done
     else

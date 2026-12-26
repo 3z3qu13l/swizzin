@@ -14,6 +14,11 @@
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
 
+conf=/home/${user}/.config/nzbhydra2/nzbhydra.yml
+edit=(sed -e "s/urlBase.*/urlBase: \"\/nzbhydra\"/g" -e "s/host: \"0.0.0.0\"/host: \"127.0.0.1\"/g")
+# stopped only when there is something to change
+nginx_rewrite_stopped nzbhydra "$user" "$conf" "Could not set NZBHydra's address and base URL" "${edit[@]}"
+
 # The login nginx asks goes on to NZBHydra, whose own basic login (the master's) checks it: one prompt
 nginx_app_conf /etc/nginx/apps/nzbhydra.conf "NZBHydra" << RAD || exit 1
 $(nginx_bare_redirect nzbhydra)
@@ -25,7 +30,3 @@ location /nzbhydra {
   auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
 }
 RAD
-conf=/home/${user}/.config/nzbhydra2/nzbhydra.yml
-edit=(sed -e "s/urlBase.*/urlBase: \"\/nzbhydra\"/g" -e "s/host: \"0.0.0.0\"/host: \"127.0.0.1\"/g")
-# stopped only when there is something to change
-nginx_rewrite_stopped nzbhydra "$user" "$conf" "Could not set NZBHydra's address and base URL" "${edit[@]}"

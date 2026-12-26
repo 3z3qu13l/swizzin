@@ -57,7 +57,7 @@ emby_finish_wizard || install_no_login emby-server Emby emby
 # after the wizard: /emby/ has no site password, and nginx reaches Emby from 127.0.0.1
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Setting up Emby nginx configuration"
-    bash /etc/swizzin/scripts/nginx/emby.sh
+    bash /etc/swizzin/scripts/nginx/emby.sh || exit 1
     systemctl reload nginx
     # now, not at the end of box install: Emby goes on the network below, and other apps may install after it
     #shellcheck source=sources/functions/localguard

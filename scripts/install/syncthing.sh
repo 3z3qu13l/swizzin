@@ -44,7 +44,7 @@ echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    bash /etc/swizzin/scripts/nginx/syncthing.sh
+    bash /etc/swizzin/scripts/nginx/syncthing.sh || exit 1
     systemctl reload nginx
     echo_progress_done
 else

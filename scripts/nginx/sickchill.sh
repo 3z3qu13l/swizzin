@@ -11,6 +11,11 @@
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 user=$(_get_master_username)
+conf=/opt/sickchill/config.ini
+edit=(sed -e "s/web_root.*/web_root = \/sickchill/g" -e "s/web_host.*/web_host = 127.0.0.1/g")
+# it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
+nginx_rewrite_stopped sickchill "$user" "$conf" "Could not set SickChill's address and base URL" "${edit[@]}"
+
 # The login nginx asks goes on to SickChill, whose own basic login (the master's) checks it: one prompt
 nginx_app_conf /etc/nginx/apps/sickchill.conf "SickChill" << SRC || exit 1
 $(nginx_bare_redirect sickchill)
@@ -22,7 +27,3 @@ location /sickchill {
     auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
 }
 SRC
-conf=/opt/sickchill/config.ini
-edit=(sed -e "s/web_root.*/web_root = \/sickchill/g" -e "s/web_host.*/web_host = 127.0.0.1/g")
-# it writes its config when it stops: stopped only when there is something to change. As its owner: the folder is theirs
-nginx_rewrite_stopped sickchill "$user" "$conf" "Could not set SickChill's address and base URL" "${edit[@]}"

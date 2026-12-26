@@ -35,7 +35,7 @@ EOF
 _nginx() {
     if [[ -f /install/.nginx.lock ]]; then
         echo_progress_start "Configuring nginx for netronome"
-        bash /etc/swizzin/scripts/nginx/netronome.sh
+        bash /etc/swizzin/scripts/nginx/netronome.sh || exit 1
         systemctl reload nginx >> "$log" 2>&1
         echo_progress_done "Nginx configured for netronome"
     fi

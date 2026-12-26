@@ -18,12 +18,8 @@ if ! http_port=$(_user_conf_port "$user" "${dir}/navidrome.toml" Port); then
 fi
 
 # restarted only when the address or base URL change
-if ! grep -qx 'Address = "127.0.0.1"' "${dir}/navidrome.toml" || ! grep -qx 'BaseUrl = "/navidrome"' "${dir}/navidrome.toml"; then
-    active=$(systemctl is-active navidrome)
-    [[ $active == active ]] && systemctl stop -q navidrome
-    runuser -u "$user" -- sed -r -i -e 's|Address = (.*)|Address = "127.0.0.1"|g' -e 's|BaseUrl = (.*)|BaseUrl = "/navidrome"|g' "${dir}/navidrome.toml"
-    [[ $active == active ]] && systemctl -q start navidrome
-fi
+nginx_rewrite_stopped navidrome "$user" "${dir}/navidrome.toml" "Could not set Navidrome's address and base URL" \
+    sed -r -e 's|Address = (.*)|Address = "127.0.0.1"|g' -e 's|BaseUrl = (.*)|BaseUrl = "/navidrome"|g'
 
 nginx_app_conf /etc/nginx/apps/navidrome.conf "Navidrome" <<- NGX || exit 1
     $(nginx_bare_redirect navidrome)

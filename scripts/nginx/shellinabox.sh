@@ -12,15 +12,6 @@
 . /etc/swizzin/sources/functions/nginx
 MASTER=$(_get_master_username)
 isactive=$(systemctl is-active shellinabox)
-nginx_app_conf /etc/nginx/apps/shell.conf "Shell In A Box" << RAD || exit 1
-location /shell/ {
-  include /etc/nginx/snippets/proxy.conf;
-  proxy_pass        http://127.0.0.1:4200;
-  auth_basic "What's the password?";
-  auth_basic_user_file /etc/htpasswd.d/htpasswd.${MASTER};
-  proxy_set_header Authorization "";
-}
-RAD
 # Behind nginx, shellinabox must only answer on 127.0.0.1, or its login prompt is open to the network without
 # nginx's password. Set in a drop-in of ours: /etc/default/shellinabox belongs to the package (Ubuntu 26.04's has
 # no SHELLINABOX_ARGS line, and a package upgrade can replace it). Keep ExecStart in step with install/shellinabox.sh
@@ -32,11 +23,6 @@ cat > /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf << 'SIAB'
 ExecStart=
 ExecStart=/usr/bin/shellinaboxd -q --background=/var/run/shellinaboxd.pid -c /var/lib/shellinabox -p 4200 -u shellinabox -g shellinabox $SHELLINABOX_ARGS --localhost-only --disable-ssl
 SIAB
-if [[ $(nginx_sum root /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf) == "$before" ]] &&
-    ! { [[ $isactive == "active" ]] && nginx_listens_public 4200; }; then
-    exit 0
-fi
-systemctl daemon-reload
 
 function _in_shellinabox() {
     local p=$$
@@ -48,7 +34,12 @@ function _in_shellinabox() {
     return 1
 }
 
-if [[ $isactive == "active" ]]; then
+changed=
+if [[ $(nginx_sum root /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf) != "$before" ]]; then
+    changed=1
+    systemctl daemon-reload
+fi
+if [[ $isactive == "active" ]] && { [[ -n $changed ]] || nginx_listens_public 4200; }; then
     if _in_shellinabox; then
         # Restarting now would close the terminal box runs in, and stop it halfway: wait until box is done
         systemd-run -q /bin/sh -c 'sleep 5; while pgrep -f "[s]wizzin/box" > /dev/null; do sleep 5; done; systemctl restart shellinabox'
@@ -57,3 +48,13 @@ if [[ $isactive == "active" ]]; then
         systemctl restart shellinabox
     fi
 fi
+
+nginx_app_conf /etc/nginx/apps/shell.conf "Shell In A Box" << RAD || exit 1
+location /shell/ {
+  include /etc/nginx/snippets/proxy.conf;
+  proxy_pass        http://127.0.0.1:4200;
+  auth_basic "What's the password?";
+  auth_basic_user_file /etc/htpasswd.d/htpasswd.${MASTER};
+  proxy_set_header Authorization "";
+}
+RAD

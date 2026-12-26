@@ -88,17 +88,13 @@ function sportarr_warn_no_nginx() {
 }
 
 # sportarr_listen <address> <URL base>: sets where Sportarr listens (127.0.0.1 behind nginx, * without) and the
-# path it is served under. Stops the server while it writes, starts it again if it ran
+# path it is served under, the server stopped meanwhile (nginx_rewrite_stopped, of sources/functions/nginx, which the
+# caller sources). Fails, with a warning, when its config was not written
 function sportarr_listen() {
-    local active
-    active=$(systemctl is-active sportarr)
-    [[ $active == active ]] && systemctl stop sportarr
     # an empty value is written <X /> by Sportarr
-    runuser -u "$(_get_master_username)" -- sed -i \
-        -e "s#<BindAddress>[^<]*</BindAddress>\|<BindAddress */>#<BindAddress>${1}</BindAddress>#" \
-        -e "s#<UrlBase>[^<]*</UrlBase>\|<UrlBase */>#<UrlBase>${2}</UrlBase>#" "$(_sportarr_datadir)/config.xml"
-    [[ $active == active ]] && systemctl start sportarr
-    return 0
+    nginx_rewrite_stopped sportarr "$(_get_master_username)" "$(_sportarr_datadir)/config.xml" "Could not set Sportarr's address and URL base" \
+        sed -e "s#<BindAddress>[^<]*</BindAddress>\|<BindAddress */>#<BindAddress>${1}</BindAddress>#" \
+        -e "s#<UrlBase>[^<]*</UrlBase>\|<UrlBase */>#<UrlBase>${2}</UrlBase>#"
 }
 
 # sportarr_set_password <user> <password>: makes <user> with this password the only Sportarr login, which also

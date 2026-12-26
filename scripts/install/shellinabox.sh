@@ -45,7 +45,7 @@ echo_progress_done "Configured"
 # before the start: nginx/shellinabox.sh puts it on 127.0.0.1 only, and only restarts it when it already runs
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx"
-    bash /etc/swizzin/scripts/nginx/shellinabox.sh
+    bash /etc/swizzin/scripts/nginx/shellinabox.sh || exit 1
     systemctl reload nginx
     echo_progress_done
 fi

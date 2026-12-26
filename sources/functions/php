@@ -29,17 +29,15 @@ function php_service_version() {
 }
 
 # php_fpm_settings <version>: sets swizzin's php.ini values (upload sizes, memory, OPcache) and env[PATH] in the FPM
-# config of PHP <version>, where they still have the distribution's default; true when it changed a file
+# config of PHP <version>, where they still have the distribution's default, or one swizzin gave before; true when it
+# changed a file
 function php_fpm_settings() {
     local ini=/etc/php/$1/fpm/php.ini pool=/etc/php/$1/fpm/pool.d/www.conf
-    local edits=(-e "s/post_max_size = 8M/post_max_size = 64M/"
+    # post_max_size, the whole request, must exceed upload_max_filesize, one file in it (64M: older swizzin versions)
+    local edits=(-e "s/^post_max_size = \(8\|64\)M/post_max_size = 100M/"
         -e "s/upload_max_filesize = 2M/upload_max_filesize = 92M/"
-        -e "s/expose_php = On/expose_php = Off/"
         -e "s/^memory_limit = 128M/memory_limit = 768M/"
         -e "s/;cgi.fix_pathinfo=1/cgi.fix_pathinfo=0/"
-        -e "s/;opcache.enable=0/opcache.enable=1/"
-        -e "s/;opcache.memory_consumption=64/opcache.memory_consumption=128/"
-        -e "s/;opcache.max_accelerated_files=2000/opcache.max_accelerated_files=4000/"
         -e "s/;opcache.revalidate_freq=2/opcache.revalidate_freq=240/")
     if sed "${edits[@]}" "$ini" 2> /dev/null | cmp -s - "$ini" && ! grep -qs ';env\[PATH\]' "$pool"; then
         return 1

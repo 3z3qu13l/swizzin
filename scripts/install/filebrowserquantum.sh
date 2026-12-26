@@ -75,7 +75,7 @@ echo_progress_done
 
 if [[ -f /install/.nginx.lock ]]; then
     echo_progress_start "Configuring nginx for FileBrowser Quantum"
-    bash /etc/swizzin/scripts/nginx/filebrowserquantum.sh
+    bash /etc/swizzin/scripts/nginx/filebrowserquantum.sh || exit 1
     systemctl reload nginx
     echo_progress_done
 fi

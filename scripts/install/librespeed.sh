@@ -27,7 +27,7 @@ function _installLibreSpeed2() {
 
 function _installLibreSpeed3() {
     echo_progress_start "Configuring nginx"
-    bash /etc/swizzin/scripts/nginx/librespeed.sh
+    bash /etc/swizzin/scripts/nginx/librespeed.sh || exit 1
     systemctl reload nginx
     echo_progress_done "nginx configured"
 }
