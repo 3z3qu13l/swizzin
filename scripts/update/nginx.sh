@@ -54,7 +54,7 @@ function update_nginx() {
     # first, whatever fails below: the apps' new confs include it
     nginx_proxy_app_snippet
     # Install missing nginx packages
-    LIST=(php-fpm php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring php-zip)
+    LIST=(php-fpm php-cli php-xml php-curl php-xmlrpc php-mbstring php-zip)
     apt_install "${LIST[@]}"
     # Include php functions and set vars
     #shellcheck source=sources/functions/php

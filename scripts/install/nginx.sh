@@ -49,7 +49,9 @@ esac
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 
-APT=(nginx libnginx-mod-http-fancyindex ssl-cert php-fpm libfcgi0ldbl php-cli php-dev php-xml php-curl php-xmlrpc php-json php-mbstring "${opcache[@]}" php-zip)
+APT=(nginx libnginx-mod-http-fancyindex ssl-cert php-fpm libfcgi0ldbl php-cli php-xml php-curl php-xmlrpc php-mbstring "${opcache[@]}" php-zip)
+# for box remove: PHP stays on a server that had it before
+apt_record_added nginx/packages php-common
 apt_install "${APT[@]}"
 
 mkdir -p /srv
