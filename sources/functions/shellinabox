@@ -1,0 +1,18 @@
+#!/bin/bash
+# Shell In A Box: back to its package's settings without nginx
+
+# has it answer on 127.0.0.1 only, without TLS, behind nginx (scripts/nginx/shellinabox.sh)
+shellinabox_nginx_dropin=/etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf
+
+# shellinabox_off_nginx: box remove nginx: back to its package's settings
+function shellinabox_off_nginx() {
+    [[ -f $shellinabox_nginx_dropin ]] || return 0
+    rm -f "$shellinabox_nginx_dropin"
+    systemctl daemon-reload
+    systemctl try-restart shellinabox
+    if grep -q '^SHELLINABOX_ARGS=".*--localhost-only' /etc/default/shellinabox 2> /dev/null; then
+        echo_warn "Shell in a Box now only answers this server, on 127.0.0.1:4200"
+    else
+        echo_warn "Shell in a Box is now on port 4200, open to the network: its login prompt no longer has the site password in front"
+    fi
+}
