@@ -12,6 +12,7 @@
 #   changes/dates in source files. Any modifications to our software
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
+# settings-kept: box remove keeps nothing of Nextcloud, and this install stops when it finds its files or its database
 
 # _nextcloud_quote <text>: prints the text escaped for a '...' string, in MariaDB SQL as in PHP: only \ and ' are
 # special there. The caller writes the quotes around it
@@ -51,7 +52,7 @@ _nextcloud_db_found() {
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 
-ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
+ip=$(server_ip)
 if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "Web server not detected. Install nginx, then install Nextcloud again."
     exit 1
@@ -115,7 +116,7 @@ else
         exit 1
     fi
     #Depends
-    apt_install unzip php-mysql php-common php-gd php-json php-curl php-zip php-xml php-mbstring
+    apt_install unzip php-mysql php-common php-gd php-curl php-zip php-xml php-mbstring
     #a2enmod rewrite > /dev/null 2>&1
     # private to root: in /tmp a local user could create the nextcloud folder or zip first and swap the code
     nc_tmp=$(mktemp -d) || exit 1
@@ -346,6 +347,35 @@ EOF
     chmod 644 /etc/nginx/apps/nextcloud.conf
     systemctl reload nginx
     echo_progress_done "Nextcloud set up"
+
+    # its jobs (trash, versions, notifications) otherwise wait for someone to open a page. cron.php tells Nextcloud, at its
+    # first run, that the system runs them
+    cat > /etc/systemd/system/swizzin-nextcloud-cron.service << EOF
+[Unit]
+Description=Nextcloud background jobs
+After=mariadb.service
+
+[Service]
+# keys-visible: runs as Nextcloud's own account, which no home is open to
+Type=oneshot
+User=${htuser}
+Group=${htuser}
+$(unit_sandbox full)
+ExecStart=/usr/bin/php -f ${ocpath}/cron.php
+EOF
+    cat > /etc/systemd/system/swizzin-nextcloud-cron.timer << EOF
+[Unit]
+Description=Nextcloud background jobs every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl daemon-reload
+    systemctl enable -q --now swizzin-nextcloud-cron.timer >> "$log" 2>&1 ||
+        echo_warn "Nextcloud's background jobs only run when someone opens a page: their timer did not start (journalctl -u swizzin-nextcloud-cron.timer)"
 
     touch /install/.nextcloud.lock
     echo_success "Nextcloud installed"

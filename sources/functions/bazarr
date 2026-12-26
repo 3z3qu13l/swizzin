@@ -1,5 +1,8 @@
 #!/bin/bash
-# Bazarr: its login (basic, the one nginx passes on) in /opt/bazarr/data/config/config.yaml
+# Bazarr: its login (basic, the one nginx passes on) in /opt/bazarr/data/config/config.yaml, its address without nginx
+
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 
 bazarr_config=/opt/bazarr/data/config/config.yaml
 
@@ -21,7 +24,7 @@ function bazarr_has_login() {
 # Bazarr's owner. With "own", only while the login is <user>'s or nobody's. Stops Bazarr while it writes, starts it
 # again if it ran. Fails on an empty password, a missing config.yaml, or (own) another user's login
 function bazarr_set_login() {
-    local owner md5 cur active ret=0
+    local owner md5 cur
     if [[ -z $2 ]]; then
         # shellcheck disable=SC2154 # log is exported by globals.sh
         echo "Bazarr: no password for ${1}, login left as it is" >> "$log"
@@ -36,11 +39,9 @@ function bazarr_set_login() {
         fi
     fi
     md5=$(_bazarr_md5 "$2") || return 1
-    active=$(systemctl is-active bazarr)
-    [[ $active == active ]] && systemctl stop bazarr
     # quoted: YAML would read a hash of digits only as a number
     # shellcheck disable=SC2016 # the $ are awk's
-    SWIZ_USER=$1 SWIZ_MD5=$md5 _rewrite_file "$owner" "$bazarr_config" awk '
+    SWIZ_USER=$1 SWIZ_MD5=$md5 while_stopped bazarr _rewrite_file "$owner" "$bazarr_config" awk '
         function add() {
             if (!t) print "  type: basic"
             if (!u) print "  username: '"'"'" ENVIRON["SWIZ_USER"] "'"'"'"
@@ -56,12 +57,22 @@ function bazarr_set_login() {
         END {
             if (in_auth) add()
             if (!seen) { print "auth:"; add() }
-        }' || ret=1
-    [[ $active == active ]] && systemctl start bazarr
-    return "$ret"
+        }'
 }
 
 # bazarr_chpasswd <user> <password>: box chpasswd: the login nginx passes on; one of another name is the admin's
 function bazarr_chpasswd() {
     bazarr_set_login "$1" "$2" own || echo_warn "Bazarr keeps its password: its login may be another user's (see $log)"
+}
+
+# bazarr_off_nginx: box remove nginx: back on every address, at the same path, once it has a login of its own: the master's
+# is given to one that has none
+function bazarr_off_nginx() {
+    local master
+    master=$(_get_master_username)
+    if bazarr_has_login || { bazarr_set_login "$master" "$(_get_user_password "$master")" own && bazarr_has_login; }; then
+        _reopen Bazarr "http://<your server>:6767/bazarr/" bazarr "$(stat -c %U /opt/bazarr)" "$bazarr_config" sed '/^general:$/,/^[^ ]/ s|^  ip: .*|  ip: 0.0.0.0|'
+    else
+        echo_warn "Bazarr has no login of its own, so it stays on 127.0.0.1 (see $log)"
+    fi
 }

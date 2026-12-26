@@ -1,20 +1,8 @@
 #!/bin/bash
-# Decluttarr remover; python3-venv stays, other apps may use it
+# Decluttarr remover; DECLUTTARR_PURGE=yes deletes its config and logs without a question. python3-venv stays, other apps
+# may use it
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/decluttarr
 . /etc/swizzin/sources/functions/decluttarr
 
-user=$(_get_master_username)
-datadir=$(_decluttarr_datadir)
-remove_unit decluttarr
-rm_if_exists "$decluttarr_dir"
-
-# its config and logs stay unless the master asks; DECLUTTARR_PURGE=yes answers without a question
-if ask_purge decluttarr "Delete Decluttarr's config and logs in ${datadir}?"; then
-    rm_as_user "$user" "$datadir"
-else
-    echo_info "Decluttarr's config stays in ${datadir}: a new install uses it again"
-fi
-rm_if_exists /install/.decluttarr.lock
+remove_app decluttarr Decluttarr "config and logs" "$(_decluttarr_datadir)" "$(_get_master_username)" "$decluttarr_dir"

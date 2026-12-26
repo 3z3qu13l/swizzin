@@ -15,6 +15,8 @@
 . /etc/swizzin/sources/functions/ssl
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/jellyfin
+. /etc/swizzin/sources/functions/jellyfin
 #
 # Get our some useful information from functions in the sourced utils script
 username="$(_get_master_username)"
@@ -33,27 +35,29 @@ disable_rival_apps jellyfin emby-server
 # Generate the ssl certificates using the sourced function.
 create_self_ssl "${username}"
 #
-# Generate our NET core ssl format cert from the default certs created using the ssl function.
-_as_user "${username}" openssl pkcs12 -export -nodes -out "/home/${username}/.ssl/${username}-self-signed.pfx" -inkey "/home/${username}/.ssl/${username}-self-signed.key" -in "/home/${username}/.ssl/${username}-self-signed.crt" -passout pass:
-# Jellyfin reads the .pfx by ACL below: the master's group (media servers of older installs) gets neither
-# it nor the key. setfacl, not chmod, which on a reinstall would close Jellyfin's ACL instead of the group
-out=$(_as_user "${username}" setfacl -P -m g::- "/home/${username}/.ssl/${username}-self-signed.key" "/home/${username}/.ssl/${username}-self-signed.pfx" 2>&1) ||
-    echo_warn "The private key in /home/${username}/.ssl stays readable by the group ${username}: $out"
-#
 # Create the required directories for this application.
 mkdir -p /etc/jellyfin
 chmod 755 /etc/jellyfin
+# jellyfin once it was installed: what goes there is written as it, as root would follow a link planted there
+owner=$(stat -c %U /etc/jellyfin)
 #
-# Create the network.xml. This is the applications network configuration file. As the folder's owner, jellyfin once it was
-# installed: root would follow a link planted there. A kept one stays, but for the settings below: the ports Jellyfin
-# listens on and the address nginx/jellyfin.sh sets go back to these
-_keep_user_conf "$(stat -c %U /etc/jellyfin)" /etc/jellyfin/network.xml RequireHttps CertificatePath CertificatePassword \
+# Its own copy of the certificate, in the format .NET reads: Jellyfin gets nothing of the home
+_as_user "${username}" openssl pkcs12 -export -inkey "/home/${username}/.ssl/${username}-self-signed.key" -in "/home/${username}/.ssl/${username}-self-signed.crt" -passout pass: 2>> "$log" |
+    _write_user_file "$owner" "$jellyfin_pfx"
+if ! _as_user "$owner" test -s "$jellyfin_pfx"; then
+    echo_error "Could not write Jellyfin's certificate, ${jellyfin_pfx} (see $log)"
+    exit 1
+fi
+#
+# Create the network.xml. This is the applications network configuration file. A kept one stays, but for the settings
+# below: the ports Jellyfin listens on and the address nginx/jellyfin.sh sets go back to these
+_keep_user_conf "$owner" "$jellyfin_xml" RequireHttps CertificatePath CertificatePassword \
     BaseUrl PublicHttpsPort EnableHttps EnableUPnP EnableRemoteAccess InternalHttpPort InternalHttpsPort \
     LocalNetworkAddresses <<- CONFIG || exit 1
 <?xml version="1.0" encoding="utf-8"?>
 <NetworkConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <RequireHttps>true</RequireHttps>
-  <CertificatePath>/home/${username}/.ssl/${username}-self-signed.pfx</CertificatePath>
+  <CertificatePath>${jellyfin_pfx}</CertificatePath>
   <CertificatePassword />
   <BaseUrl />
   <PublicHttpsPort>8920</PublicHttpsPort>
@@ -87,15 +91,10 @@ grep -qs '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' /etc/jellyf
 firststart_offline jellyfin 8096 8920
 apt_install jellyfin
 
-#
-# Jellyfin reads its certificate, and nothing else of the home
-out=$(_media_acl jellyfin "/home/${username}/.ssl" rX 2>&1) || echo_warn "Jellyfin cannot read its certificate in /home/${username}/.ssl: $out"
-#
-
-chown -h jellyfin:jellyfin /etc/jellyfin/network.xml
+chown -h jellyfin:jellyfin "$jellyfin_xml" "$jellyfin_pfx"
 chown jellyfin:adm /etc/jellyfin
 #
-# Restarted to read its certificate through the ACL above, which needs the jellyfin account the package makes. Enabled
+# Restarted to read its certificate, root's until the package made the jellyfin account. Enabled
 # too: after a box remove that kept the library, the package would leave it disabled
 systemctl -q enable "jellyfin.service"
 # the package started it: a Jellyfin still on its first start ignores the stop, and systemd kills it 15 s later. Its
@@ -106,24 +105,13 @@ if systemctl -q is-active jellyfin; then
         echo "Jellyfin logged no Startup complete within 180 seconds" >> "$log"
 fi
 systemctl -q restart "jellyfin.service"
-#shellcheck source=sources/functions/jellyfin
-. /etc/swizzin/sources/functions/jellyfin
-jellyfin_finish_wizard || install_no_login jellyfin Jellyfin jellyfin
+jellyfin_finish_wizard || install_no_login jellyfin Jellyfin
 # stopped before the drop-in goes: a restart right after the nginx script's start waits for its stop timeout, then kills it
 systemctl stop jellyfin
 firststart_online jellyfin
 #
 # after the wizard: /jellyfin has no site password, and nginx reaches Jellyfin from 127.0.0.1
-if [[ -f /install/.nginx.lock ]]; then
-    bash /etc/swizzin/scripts/nginx/jellyfin.sh || exit 1
-    if nginx_config_ok; then
-        systemctl reload nginx
-    else
-        echo_warn "nginx refused its config (above) and was not reloaded: fix it, then run systemctl reload nginx"
-    fi
-else
-    echo_info "Jellyfin will run on port 8920"
-fi
+nginx_app_setup jellyfin Jellyfin || echo_info "Jellyfin will run on port 8920"
 systemctl start jellyfin
 app_must_start Jellyfin jellyfin wait_http "$(_jellyfin_api)/System/Info/Public" 300 -fk
 #

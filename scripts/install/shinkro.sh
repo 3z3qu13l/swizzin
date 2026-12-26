@@ -31,11 +31,5 @@ CheckForUpdates = true
 CFG
 }
 
-_peruser_account() {
-    # the password on its command line is a throwaway one, every local account can read it there
-    [[ $1 != create ]] || _as_user "$2" /usr/bin/shinkro setup --config="/home/$2/.config/shinkro" --username="$2" --password="$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 16)" || return 1
-    shinkro_set_password "$2" "$(cat)"
-}
-
 shinkro_deps
 peruser_install shinkro "$(_get_master_username)"

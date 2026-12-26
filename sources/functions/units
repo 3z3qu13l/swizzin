@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# units: the systemd units of each app, and what swizdash's catalog knows of it, for box logs and box status
+# units: the systemd units of each app, and what swizdash's catalog knows of it, for box logs and box status, and the unit
+# of an app each user has an instance of
 
 # app_units <app>: prints the app's units, one per line, a template (run as <name>@<user>) ending in @. Nothing for an
-# app without one (ffmpeg, a PHP page). Default: <app>@ or <app>, whichever unit file exists; the others are listed here
+# app without one (ffmpeg, a PHP page). Default: <app>@ or <app>, whichever unit file exists; the others are listed here.
+# A caller that asks for many apps sets unit_files to the output of unit_files_list first: one systemctl for all of them
 function app_units() {
     case $1 in
         btsync) echo resilio-sync ;;
@@ -17,8 +19,16 @@ function app_units() {
         tailscale) echo tailscaled ;;
         wireguard) echo wg-quick@ ;;
         x2go) echo x2goserver ;;
-        *) timeout 10 systemctl list-unit-files --no-legend "$1.service" "$1@.service" 2> /dev/null | awk '{sub(/\.service$/, "", $1); print $1}' ;;
+        *)
+            { if [[ -n $unit_files ]]; then echo "$unit_files"; else unit_files_list "$1.service" "$1@.service"; fi; } |
+                awk -v a="$1" '$1 == a ".service" || $1 == a "@.service" {sub(/\.service$/, "", $1); print $1}'
+            ;;
     esac
+}
+
+# unit_files_list [<unit file>...]: prints the unit files systemd has, or those among the ones given, one line each
+function unit_files_list() {
+    timeout 10 systemctl list-unit-files --no-legend "$@" 2> /dev/null
 }
 
 # app_unit_for <unit> <user>: a unit of app_units, as the user's instance when it is a template (WireGuard's is named
@@ -37,4 +47,34 @@ function app_unit_for() {
 function catalog_rows() {
     [[ -f /opt/swizdash/catalog/apps.json ]] || return 0
     jq -r ".apps[] | [.id] + ($1 | map(. // \"\" | tostring)) | join(\"\\u001f\")" /opt/swizdash/catalog/apps.json 2> /dev/null
+}
+
+# unit_peruser_write <unit> <description> <ExecStart> [<[Service] line>...]: writes the template /etc/systemd/system/<unit>.service
+# (<unit> ends in @) of a program each user runs as themselves, then reloads systemd. The description ends with "for %i".
+# The lines go last: one of them replaces the setting above. It writes media, so in any folder of the user (unit_sandbox
+# full), unless the script set peruser_writes=(<folder>...), the only ones it writes in. Needs sources/functions/utils
+function unit_peruser_write() {
+    local unit=$1 description=$2 exec=$3
+    shift 3
+    cat > "/etc/systemd/system/${unit}.service" << EOF
+[Unit]
+Description=${description} for %i
+Wants=network-online.target
+After=network-online.target nss-lookup.target
+
+[Service]
+Type=exec
+User=%i
+Group=%i
+$(unit_sandbox "${peruser_writes[@]:-full}")
+$(unit_hide_keys %i)
+ExecStart=${exec}
+Restart=on-failure
+RestartSec=10
+$(printf '%s\n' "$@")
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
 }

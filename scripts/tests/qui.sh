@@ -2,31 +2,7 @@
 
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
+#shellcheck source=sources/functions/peruser
+. /etc/swizzin/sources/functions/peruser
 
-readarray -t users < <(_get_user_list)
-for user in "${users[@]}"; do
-    confpath="/home/${user}/.config/qui/config.toml"
-    set_up_for qui "$user" "$confpath" || continue
-
-    check_service "qui@$user" || {
-        BAD=true
-        continue
-    }
-
-    port=$(_user_conf_port "$user" "$confpath" port) || {
-        echo_warn "No valid qui port in $confpath"
-        BAD=true
-        continue
-    }
-    check_user_url "$user" "$port" "$confpath" baseUrl || BAD=true
-    check_local_guard "The qui of $user" "$port" || BAD=true
-    # one login per run: qui throttles refused ones
-    check_own_login "The qui of $user" login_json "$(user_local_url "$user" "$port" "$confpath" baseUrl)api/auth/login" "$user" || BAD=true
-    # without a session it answers 403, which its throttle of refused logins does not count
-    check_login_asked "The qui of $user" "$(user_local_url "$user" "$port" "$confpath" baseUrl)api/auth/me" 403 || BAD=true
-    db_accounts qui "$user" "/home/$user/.config/qui/qui.db" | check_accounts "The qui of $user" "$user" || BAD=true
-done
-
-check_nginx "qui" || BAD=true
-
-evaluate_bad "qui"
+peruser_test qui api/auth/me

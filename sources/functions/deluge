@@ -1,5 +1,6 @@
 #!/bin/bash
-# Deluge: version menu, libtorrent and Deluge builds or apt packages, its services, web UI and per-user config
+# Deluge: version menu, libtorrent and Deluge builds or apt packages, its services, web UI and per-user config, password,
+# its web interface back on its own port without nginx
 
 # The Deluge release built, and its commit: root builds and installs it, so a moved tag is refused, and a new release
 # reaches a server only once it is changed here (CONTRIBUTING, "Updating pinned build sources")
@@ -30,23 +31,6 @@ function whiptail_deluge() {
     echo_log_only "deluge = $DELUGE_VERSION"
 }
 
-function deluge_version_info() {
-    case $DELUGE_VERSION in
-        2.2.x)
-            cryptography=openssl
-            libtorrent_set_branch deluge
-            pythonver=python3
-            pythonmajor=$(get_candidate_version python3 | cut -d. -f1-2)
-            python=python3
-            deluge_git_branch=$deluge_tag
-            ;;
-        *)
-            echo_error "Deluge ${DELUGE_VERSION} is not supported: choose 2.2.x or repo. Setup will not proceed."
-            exit 1
-            ;;
-    esac
-}
-
 function skip_libtorrent_deluge() {
     if command -v deluged > /dev/null 2>&1; then
         libtorrent_current_version=$(deluged --version | grep libtorrent | grep -oP '\d+\.\d+\.\d+(\.\d+)?' || echo "0.0.0.0")
@@ -63,9 +47,11 @@ function skip_libtorrent_deluge() {
 }
 
 function build_libtorrent_deluge() {
+    local pythonmajor
+    pythonmajor=$(get_candidate_version python3 | cut -d. -f1-2)
     tmp_exec
     booststrap
-    apt_install "${pythonver}-dev" libssl-dev libzstd-dev
+    apt_install python3-dev libssl-dev libzstd-dev
     # Some OpenSSL builds (Ubuntu 26.04) make the static libcrypto depend on jitterentropy, which a static link must name,
     # or deluged fails at import: undefined symbol jent_read_entropy
     jitterentropy=
@@ -79,7 +65,7 @@ function build_libtorrent_deluge() {
     # libtorrent may reference zstd (e.g. v2 protocol); ensure the python module links libzstd explicitly.
     # Without this, --as-needed can drop -lzstd and deluged fails at import: undefined symbol ZSTD_initCStream
     echo "using gcc : : : <cflags>\"-O3 -std=c++17\" <cxxflags>\"-O3 -std=c++17\" <linkflags>\"-Wl,--no-as-needed -lzstd${jitterentropy} -Wl,--as-needed\" ;" > /root/user-config.jam
-    echo "using python : ${pythonmajor} : /usr/bin/${pythonver} : /usr/include/python${pythonmajor} : /usr/lib/python${pythonmajor} ;" >> /root/user-config.jam
+    echo "using python : ${pythonmajor} : /usr/bin/python3 : /usr/include/python${pythonmajor} : /usr/lib/python${pythonmajor} ;" >> /root/user-config.jam
     # read by b2 from root's home: deleted when the script ends
     tmp_cleanup_add /root/user-config.jam
 
@@ -103,32 +89,25 @@ function build_libtorrent_deluge() {
     esac
     cd "$libtorrent_tmp/libtorrent/bindings/python" || exit 1
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    TMPDIR=$libtorrent_tmp "/opt/boost_${BOOST_VERSION}/b2" -j"$build_jobs" "python=${pythonmajor}" "crypto=${cryptography}" variant=release libtorrent-link=static boost-link=static install_module python-install-path="$libtorrent_tmp/dist/usr/local/lib/python${pythonmajor}/dist-packages" >> "${log}" 2>&1 || {
+    TMPDIR=$libtorrent_tmp "/opt/boost_${BOOST_VERSION}/b2" -j"$build_jobs" "python=${pythonmajor}" crypto=openssl variant=release libtorrent-link=static boost-link=static install_module python-install-path="$libtorrent_tmp/dist/usr/local/lib/python${pythonmajor}/dist-packages" >> "${log}" 2>&1 || {
         echo_error "The boost build of the libtorrent python binding did not complete successfully, see $log"
         exit 1
     }
     tag=" static with c++17 O3"
-    mkdir -p /root/dist
-    fpm -f -C "$libtorrent_tmp/dist" -p "/root/dist/${python}-libtorrent_VERSION.deb" -s dir -t deb -n "${python}-libtorrent" -d libzstd1 "${jitterentropy_dep[@]}" --version "${VERSION}" --description "Libtorrent rasterbar python binding compiled by swizzin$tag" >> "${log}" 2>&1 || {
-        echo_error "Error packaging ${python}-libtorrent. Setup will exit"
-        exit 1
-    }
+    build_deb python3-libtorrent "$VERSION" "$libtorrent_tmp/dist" "Libtorrent rasterbar python binding compiled by swizzin$tag" \
+        -d libzstd1 "${jitterentropy_dep[@]}"
     cd /tmp || exit 1
     rm -rf "$libtorrent_tmp"
     echo_log_only "Checking python bindings for libtorrent"
     # dpkg -i replaces the installed binding, and keeps it when the new one fails: removed first, a failure would
     # leave Deluge unable to start again
-    dpkg -i "/root/dist/${python}-libtorrent_${VERSION}.deb" >> "${log}" 2>&1 || {
-        echo_error "Libtorrent python binding could not be installed. Setup will not proceed"
-        exit 1
-    }
+    install_deb python3-libtorrent "$VERSION"
 }
 
 function build_deluge() {
     echo_progress_start "Building Deluge"
     tmp_exec
     LIST=(python3 python3-setuptools python3-pip intltool python3-zope.interface python3-twisted python3-openssl python3-xdg python3-chardet python3-mako python3-packaging python3-setproctitle python3-rencode python3-pil python3-six librsvg2-common xdg-utils)
-    pythonver=python3
     args=(--python-disable-dependency=pyxdg --python-disable-dependency=pyopenssl -d python3-openssl -d python3-xdg -d python3-six)
     apt_install --no-recommends "${LIST[@]}"
 
@@ -137,22 +116,19 @@ function build_deluge() {
         exit 1
     }
     tmp_cleanup_add "$deluge_tmp"
-    git clone -b "${deluge_git_branch}" https://github.com/deluge-torrent/deluge.git "$deluge_tmp/deluge" >> "${log}" 2>&1 || {
+    git clone -b "$deluge_tag" https://github.com/deluge-torrent/deluge.git "$deluge_tmp/deluge" >> "${log}" 2>&1 || {
         echo_error "Cloning Deluge from GitHub failed. Setup will now exit."
         exit 1
     }
     if [[ $(git -C "$deluge_tmp/deluge" rev-parse HEAD) != "$deluge_commit" ]]; then
-        echo_error "Deluge ${deluge_git_branch} is not the pinned commit ${deluge_commit}: its tag moved. Setup will not proceed"
+        echo_error "Deluge ${deluge_tag} is not the pinned commit ${deluge_commit}: its tag moved. Setup will not proceed"
         exit 1
     fi
     cd "$deluge_tmp/deluge" || exit 1
     VERSION=$(git describe | cut -d- -f2)
     sed -i 's/-dev//g' setup.cfg
-    mkdir -p /root/dist
-    fpm "${args[@]}" --python-fix-dependencies "--python-bin=${pythonver}" "--python-package-name-prefix=${pythonver}" --python-setup-py-arguments=--install-layout=deb -n deluge-common -f -p /root/dist/deluge-common_VERSION.deb --description "Deluge compiled by swizzin" -s python -t deb "$deluge_tmp/deluge/setup.py" >> "${log}" 2>&1 || {
-        echo_error "Error packaging Deluge, check $log"
-        exit 1
-    }
+    build_deb deluge-common "$VERSION" "$deluge_tmp/deluge/setup.py" "Deluge compiled by swizzin" \
+        "${args[@]}" --python-fix-dependencies --python-bin=python3 --python-package-name-prefix=python3 --python-setup-py-arguments=--install-layout=deb
     # only once the package is built: the installed Deluge keeps running if the build fails
     cleanup_deluge
     if ! dpkg -i "/root/dist/deluge-common_${VERSION}.deb" >> "${log}" 2>&1; then
@@ -174,6 +150,28 @@ function build_deluge() {
     apt-mark hold deluge-common >> "${log}" 2>&1
     tmp_exec_restore
     echo_progress_done "Deluge installed"
+}
+
+# deluge_build: builds and installs Deluge ($deluge_tag), and its libtorrent unless the installed build is kept. Exits on a
+# failure. Needs sources/functions/libtorrent and fpm
+function deluge_build() {
+    if [[ $DELUGE_VERSION != 2.2.x ]]; then
+        echo_error "Deluge ${DELUGE_VERSION} is not supported: choose 2.2.x or repo. Setup will not proceed."
+        exit 1
+    fi
+    libtorrent_set_branch deluge
+    libtorrent_record_repo_packages deluge
+    install_fpm
+    check_swap_on
+    build_prepare Deluge 2048
+    if ! skip_libtorrent_deluge; then
+        echo_progress_start "Building libtorrent-rasterbar"
+        build_libtorrent_deluge
+        echo_progress_done "Libtorrent-rasterbar installed"
+    fi
+    build_deluge
+    cleanup_repo_libtorrent
+    check_swap_off
 }
 
 # apt_install_deluge: installs the distribution's Deluge, or upgrades it in place. A build swizzin made ships the
@@ -244,11 +242,11 @@ function deluge_disable_system_units() {
     return "$found"
 }
 
-# Address a user's Deluge web interface listens on (Deluge's default 0.0.0.0 when empty or unset)
-function deluge_web_interface() {
-    local addr
-    addr=$(_as_user "$1" grep -oP '"interface":\s*"\K[^"]*' "/home/$1/.config/deluge/web.conf" 2> /dev/null)
-    echo "${addr:-0.0.0.0}"
+# deluge_setting <user> <web|core> <key>: prints a setting of the user's web interface (web.conf) or daemon (core.conf),
+# read as them, nothing without one. Each file holds two JSON objects, its version then its settings
+function deluge_setting() {
+    # shellcheck disable=SC2016 # the $ is jq's
+    _as_user "$1" timeout 5 jq -r --arg k "$3" '.[$k] | values' "/home/$1/.config/deluge/$2.conf" 2> /dev/null | tail -n 1
 }
 
 # Sets the address ($2) and https (true/false, $3) of a user's Deluge web interface. deluge-web must be stopped:
@@ -260,21 +258,21 @@ function deluge_web_listen() {
     printf '%s\n' "$new" | _write_user_file "$1" "$conf"
 }
 
+# dweb_check: after an upgrade, for each of $users: their web interface connects to their daemon, with its port and login.
+# Leaves it stopped: the caller starts it. Their units run the new Deluge, a build in /usr/local/bin or the distribution's in
+# /usr/bin: systemd looks for a program given without a folder in both
 function dweb_check() {
-    deluge_web_bin=$(command -v deluge-web || echo "/usr/bin/deluge-web")
-    sed -i "s|ExecStart=.*|ExecStart=$(command -v deluged || echo /usr/bin/deluged) -d|g" /etc/systemd/system/deluged@.service
-    sed -i "s|ExecStart=.*|ExecStart=${deluge_web_bin} -d|g" /etc/systemd/system/deluge-web@.service
+    sed -i -E 's|^ExecStart=/usr/(local/)?bin/|ExecStart=|' /etc/systemd/system/deluge{d,-web}@.service
     systemctl daemon-reload
     local dconf new hosts local_id others
     for u in "${users[@]}"; do
         # deluge-web saves web.conf over the file when it stops, which would undo the default_daemon edit below
-        web_active=$(systemctl is-active "deluge-web@${u}")
         systemctl stop "deluge-web@${u}"
         # read and written as the user: root must not follow links planted in the user's config
         dconf="/home/$u/.config/deluge"
-        localpass=$(_as_user "$u" grep localclient "$dconf/auth" | cut -d: -f2)
+        localpass=$(_as_user "$u" timeout 5 grep localclient "$dconf/auth" | cut -d: -f2)
         DUDID=$(swizpy swizlogin deluge-host-id)
-        DPORT=$(_as_user "$u" grep daemon_port "$dconf/core.conf" | grep -oP '\d+')
+        DPORT=$(deluge_setting "$u" core daemon_port)
 
         # the local daemon's entry, rewritten only when missing or outdated: the daemons the user added stay
         hosts=$(_as_user "$u" timeout 5 cat "$dconf/hostlist.conf" 2> /dev/null)
@@ -294,9 +292,6 @@ function dweb_check() {
         if [[ -n $DUDID ]] && { ! new=$(_as_user "$u" sed "s/\"default_daemon\":.*/\"default_daemon\": \"${DUDID}\",/g" "$dconf/web.conf") ||
             ! printf '%s\n' "$new" | _write_user_file "$u" "$dconf/web.conf"; }; then
             echo_warn "Could not set Deluge's default daemon for $u"
-        fi
-        if [[ $web_active == active ]]; then
-            systemctl start "deluge-web@${u}"
         fi
     done
 }
@@ -543,51 +538,11 @@ DHL
     return 1
 }
 
+# _dservice: writes the units, starts those of $users and sets nginx up. Needs sources/functions/units and nginx
 function _dservice() {
     echo_progress_start "Adding systemd service files"
-    deluged_bin=$(command -v deluged || echo "/usr/bin/deluged")
-    deluge_web_bin=$(command -v deluge-web || echo "/usr/bin/deluge-web")
-    if [[ ! -f /etc/systemd/system/deluged@.service ]]; then
-        cat > /etc/systemd/system/deluged@.service << DD
-[Unit]
-Description=Deluge Bittorrent Client Daemon
-After=network.target
-
-[Service]
-Type=simple
-User=%i
-$(unit_sandbox full)
-$(unit_hide_keys %i)
-ExecStart=${deluged_bin} -d
-Restart=on-failure
-TimeoutStopSec=300
-
-[Install]
-WantedBy=multi-user.target
-DD
-    fi
-    if [[ ! -f /etc/systemd/system/deluge-web@.service ]]; then
-        cat > /etc/systemd/system/deluge-web@.service << DW
-[Unit]
-Description=Deluge Bittorrent Client Web Interface
-After=network.target
-
-[Service]
-Type=simple
-User=%i
-$(unit_sandbox full)
-$(unit_hide_keys %i)
-ExecStart=${deluge_web_bin} -d
-TimeoutStopSec=300
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-DW
-    fi
-    sed -i "s|ExecStart=.*deluged.*|ExecStart=${deluged_bin} -d|g" /etc/systemd/system/deluged@.service
-    sed -i "s|ExecStart=.*deluge-web.*|ExecStart=${deluge_web_bin} -d|g" /etc/systemd/system/deluge-web@.service
-    systemctl daemon-reload
+    [[ -f /etc/systemd/system/deluged@.service ]] || unit_peruser_write deluged@ "Deluge Bittorrent Client Daemon" "deluged -d" TimeoutStopSec=300
+    [[ -f /etc/systemd/system/deluge-web@.service ]] || unit_peruser_write deluge-web@ "Deluge Bittorrent Client Web Interface" "deluge-web -d" TimeoutStopSec=300
     for u in "${users[@]}"; do
         systemctl enable -q "deluged@${u}" 2>&1 | tee -a "$log"
         systemctl enable -q "deluge-web@${u}" 2>&1 | tee -a "$log"
@@ -597,12 +552,7 @@ DW
 
     echo_progress_done "Services added and started"
 
-    if [[ -f /install/.nginx.lock ]]; then
-        echo_progress_start "Adding nginx configs"
-        bash /etc/swizzin/scripts/nginx/deluge.sh || exit 1
-        systemctl reload nginx
-        echo_progress_done "nginx configured"
-    fi
+    nginx_app_setup deluge Deluge
 }
 
 # Removes the distribution's Deluge packages, whose files the swizzin deluge-common replaces, and lists them in
@@ -626,18 +576,32 @@ function deluge_chpasswd() {
     while_stopped "deluge-web@$1" while_stopped "deluged@$1" _deluge_set_password "$1" "$2"
 }
 
-# _deluge_set_password <user> <password>
+# _deluge_set_password <user> <password>: warns for each file it could not change, one without the login included
 function _deluge_set_password() {
     local salt sha1
     salt=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
     sha1=$(printf %s "$2" | swizpy swizlogin deluge-web "$salt" 2>> "$log")
     # shellcheck disable=SC2016 # the $ are awk's
     SWIZ_PASS="$2" _rewrite_file "$1" "/home/$1/.config/deluge/auth" \
-        awk -F: -v u="$1" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1' ||
+        awk -F: -v u="$1" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10"; n++ } 1; END { exit !n }' ||
         echo_warn "Could not change the Deluge daemon password of $1 (see $log)"
     # shellcheck disable=SC2016 # the $ are awk's
     if [[ -z $sha1 ]] || ! SWIZ_SALT="$salt" SWIZ_SHA1="$sha1" _rewrite_file "$1" "/home/$1/.config/deluge/web.conf" \
-        awk '/pwd_salt/ { $0 = "  \"pwd_salt\": \"" ENVIRON["SWIZ_SALT"] "\"," } /pwd_sha1/ { $0 = "  \"pwd_sha1\": \"" ENVIRON["SWIZ_SHA1"] "\"," } 1'; then
+        awk '/pwd_salt/ { $0 = "  \"pwd_salt\": \"" ENVIRON["SWIZ_SALT"] "\","; n++ } /pwd_sha1/ { $0 = "  \"pwd_sha1\": \"" ENVIRON["SWIZ_SHA1"] "\","; n++ } 1; END { exit (n < 2) }'; then
         echo_warn "Could not change the Deluge web password of $1 (see $log)"
     fi
+}
+
+# deluge_off_nginx: box remove nginx: each user's web interface back to its install defaults without nginx, HTTPS on every
+# address: it has its own password
+function deluge_off_nginx() {
+    local u
+    for u in $(_get_user_list); do
+        [[ $(deluge_setting "$u" web interface) == 127.0.0.1 ]] || continue
+        if while_stopped "deluge-web@$u" deluge_web_listen "$u" 0.0.0.0 true; then
+            echo_warn "Deluge web interface of $u is now on https://<your server>:$(deluge_setting "$u" web port), open to the network with a self-signed certificate and its own password"
+        else
+            echo_warn "Deluge web interface of $u still only listens on 127.0.0.1 (see $log)"
+        fi
+    done
 }

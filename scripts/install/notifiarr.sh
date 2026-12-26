@@ -1,8 +1,8 @@
 #!/bin/bash
 # Notifiarr installer: the notifiarr.com client, which sends *arr, Plex and download client notifications to Discord
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/notifiarr
 . /etc/swizzin/sources/functions/notifiarr
 
@@ -79,12 +79,7 @@ SERV
 systemctl daemon-reload
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for Notifiarr"
-    bash /etc/swizzin/scripts/nginx/notifiarr.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup notifiarr Notifiarr
 
 systemctl enable -q --now notifiarr >> "$log" 2>&1
 app_must_start Notifiarr notifiarr _notifiarr_answers

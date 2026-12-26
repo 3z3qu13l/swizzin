@@ -1,5 +1,9 @@
 #!/bin/bash
-# Let's Encrypt helpers: acme.sh's checked install, certificate check, Cloudflare API calls, renewal hooks giving the new certificate to vsftpd and ZNC, taking them away, and removing acme.sh
+# Let's Encrypt helpers: acme.sh's checked install, certificate check, Cloudflare API calls, the folder nginx serves acme.sh's
+# answers from, renewal hooks giving the new certificate to vsftpd and ZNC, taking them away, and removing acme.sh
+
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 # acme.sh, pinned: root runs it, so a new release reaches a server only once its version and the sha256 of its GitHub
 # archive are changed here (CONTRIBUTING), at its next box update
@@ -69,6 +73,50 @@ function le_cf_api() {
         curl -sS --max-time 30 -X "$1" "https://api.cloudflare.com/client/v4/$2" -H @- "${data[@]}"
 }
 
+# where acme.sh writes the answers Let's Encrypt asks for, for a certificate other than the main site's. Not in /var/lib/swizzin, closed to nginx
+le_webroot=/var/lib/swizzin-acme
+
+# le_webroot_add: has the main site's port 80 block, which answers for any name, serve $le_webroot in place of its redirect to
+# HTTPS: a certificate is issued and renewed without stopping nginx. Once
+function le_webroot_add() {
+    local site=/etc/nginx/sites-enabled/default
+    grep -qsF "root ${le_webroot};" "$site" && return 0
+    nginx_edit_confs "the folder of Let's Encrypt's checks in the main site" "$site" -- _le_webroot_edit "$site"
+}
+
+# _le_webroot_edit <site file>: writes that location above the first "location /". A regex one: acme.sh --nginx, which renews
+# the main site's certificate, adds a prefix location of this path to the same block, and nginx refuses two of them
+function _le_webroot_edit() {
+    local new
+    new=$(awk -v root="$le_webroot" '
+        !done && /^[ \t]*location \/ \{/ {
+            print "  location ~ ^/\\.well-known/acme-challenge/ {\n    root " root ";\n  }\n"
+            done = 1
+        }
+        { print }
+        END { exit !done }
+    ' "$1") && printf '%s\n' "$new" > "$1"
+}
+
+# le_webroot_answers <host>: true when nginx serves $le_webroot for that name: not when the admin gave it a server block of its
+# own on port 80, whatever that one answers
+function le_webroot_answers() {
+    local path=.well-known/acme-challenge/swizzin rc=0
+    mkdir -p "$le_webroot/${path%/*}" && echo swizzin > "$le_webroot/$path" || return 1
+    [[ $(curl -q -s --max-time 10 -H "Host: $1" "http://127.0.0.1/$path") == swizzin ]] || rc=1
+    rm -f "${le_webroot:?}/$path"
+    return "$rc"
+}
+
+# le_conf <host>: prints the acme.sh conf of the certificate, the ECC one when it has two. Fails without one
+function le_conf() {
+    local conf
+    for conf in "/root/.acme.sh/${1}_ecc/$1.conf" "/root/.acme.sh/$1/$1.conf"; do
+        [[ -f $conf ]] && echo "$conf" && return 0
+    done
+    return 1
+}
+
 # le_posthook <acme.sh domain conf>: prints the certificate's post-hook, the command acme.sh runs after each renewal,
 # decoded when acme.sh stored it in base64
 function le_posthook() {
@@ -120,6 +168,7 @@ function le_posthook_drop() {
 # acme.sh (its cron job and its line in /root/.bashrc too) when it renews nothing else
 function le_uninstall() {
     local acme=/root/.acme.sh conf dir ecc
+    rm -rf "$le_webroot"
     [[ -x $acme/acme.sh ]] || return 0
     for conf in "$acme"/*/*.conf; do
         grep -qs '^Le_Domain=' "$conf" || continue
@@ -139,65 +188,54 @@ function le_uninstall() {
     rm -rf "$acme"
 }
 
+# _le_main_cert <app>: sets host to the main site's name, conf to the acme.sh conf of its Let's Encrypt certificate and hook to
+# its post-hook. Fails when it has no such certificate, with a warning when acme.sh does not renew it
+function _le_main_cert() {
+    host=$(nginx_main_host)
+    [[ $host != _ ]] && le_cert_ready "$host" || return 1
+    conf=$(le_conf "$host") && hook=$(le_posthook "$conf") && return 0
+    echo_warn "$1 could not find certificate for ${host}. Certificate will not be installed."
+    return 1
+}
+
+# le_vsftpd_hook [main]: has vsftpd use the main site's certificate, and restart after each renewal, in place of the self-signed
+# one. One of nginx's for another name may be the admin's choice for FTP: only replaced when the main site just changed (main),
+# or once it is missing or expired. Never any other
 function le_vsftpd_hook() {
-    local conf hook
-    # Check for LE cert, and copy it if available.
-    chkhost="$(find /etc/nginx/ssl/* -maxdepth 1 -type d 2> /dev/null | cut -f 5 -d '/')"
-    if [[ -n "$chkhost" ]]; then
+    local host conf hook ssl used
+    _le_main_cert vsftpd || return 0
+    ssl=/etc/nginx/ssl/$host
+    used=$(sed -n 's/^rsa_cert_file=//p' /etc/vsftpd.conf | tail -n 1)
+    if [[ $used == /etc/ssl/certs/ssl-cert-snakeoil.pem ]] || { [[ $used == /etc/nginx/ssl/* && $used != "$ssl"/* ]] &&
+        { [[ $1 == main ]] || ! openssl x509 -checkend 0 -noout -in "$used" > /dev/null 2>&1; }; }; then
         echo_progress_start "Installing certificate into vsftpd"
-        defaulthost=$(grep -m1 "server_name" /etc/nginx/sites-enabled/default | awk '{print $2}' | sed 's/;//g')
-        if [[ ! "${defaulthost}" == "_" ]] && le_cert_ready "${defaulthost}"; then
-            if [[ -d /root/.acme.sh/${defaulthost}_ecc ]]; then
-                defaulthostDir="${defaulthost}_ecc"
-            else
-                defaulthostDir="${defaulthost}"
-            fi
-            conf=/root/.acme.sh/${defaulthostDir}/${defaulthost}.conf
-            hook=$(le_posthook "$conf") || {
-                echo_warn "vsftpd could not find certificate for ${defaulthost}. Certificate will not be installed."
-                return 1
-            }
-            if grep -q snakeoil /etc/vsftpd.conf; then
-                sed -i "s#rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem#rsa_cert_file=/etc/nginx/ssl/${defaulthost}/fullchain.pem#g" /etc/vsftpd.conf
-                sed -i "s#rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key#rsa_private_key_file=/etc/nginx/ssl/${defaulthost}/key.pem#g" /etc/vsftpd.conf
-                systemctl try-restart vsftpd
-            fi
-            [[ $hook == *vsftpd* ]] || le_set_posthook "$conf" "systemctl restart vsftpd${hook:+; $hook}"
-        fi
+        sed -i -e "s#^rsa_cert_file=.*#rsa_cert_file=$ssl/fullchain.pem#" -e "s#^rsa_private_key_file=.*#rsa_private_key_file=$ssl/key.pem#" /etc/vsftpd.conf
+        systemctl try-restart vsftpd
         echo_progress_done
+    elif [[ $used != "$ssl"/* ]]; then
+        return 0
     fi
+    [[ $hook == *vsftpd* ]] || le_set_posthook "$conf" "systemctl restart vsftpd${hook:+; $hook}"
 }
 
 # le_znc_hook: copies the main site's certificate into ZNC's znc.pem now, and puts that copy first in the
-# certificate's post-hook, in place of any earlier one (an older host name, or the root write of older versions)
+# certificate's post-hook, in place of any earlier one, that of an older host name's certificate included
 function le_znc_hook() {
-    local conf hook ssl copy rest kept
+    local host conf hook ssl copy rest kept pem=" /home/znc/.znc/znc.pem"
+    _le_main_cert znc || return 0
     echo_progress_start "Installing certificate into ZNC"
-    chkhost="$(find /etc/nginx/ssl/* -maxdepth 1 -type d 2> /dev/null | cut -f 5 -d '/')"
-    if [[ -n ${chkhost} ]]; then
-        defaulthost=$(grep -m1 "server_name" /etc/nginx/sites-enabled/default | awk '{print $2}' | sed 's/;//g')
-        if [[ ! $defaulthost == "_" ]] && le_cert_ready "${defaulthost}"; then
-            if [[ -d /root/.acme.sh/${defaulthost}_ecc ]]; then
-                defaulthostDir="${defaulthost}_ecc"
-            else
-                defaulthostDir="${defaulthost}"
-            fi
-            conf=/root/.acme.sh/${defaulthostDir}/${defaulthost}.conf
-            hook=$(le_posthook "$conf") || {
-                echo_warn "znc could not find certificate for ${defaulthost}. Certificate will not be installed."
-                return 1
-            }
-            ssl=/etc/nginx/ssl/${defaulthost}
-            # written by znc, whose home it is: as root, a link znc put in place of znc.pem would be followed. The files
-            # are checked first: the write empties znc.pem even when cat fails. Full path: cron's PATH lacks /usr/sbin
-            copy="([ -s $ssl/key.pem ] && [ -s $ssl/fullchain.pem ] && umask 077 && cat $ssl/key.pem $ssl/fullchain.pem | /usr/sbin/runuser -u znc -- tee /home/znc/.znc/znc.pem > /dev/null)"
-            rest=$(le_posthook_without "$conf" " /home/znc/.znc/znc.pem")
-            kept=$copy${rest:+; $rest}
-            [[ $kept == "$hook" ]] || le_set_posthook "$conf" "$kept"
-            # run as acme.sh runs it
-            (cd / && sh -c "$copy") ||
-                echo_warn "The certificate could not be copied into /home/znc/.znc/znc.pem: if that file belongs to root (written by an older swizzin), run chown -h znc: /home/znc/.znc/znc.pem"
-        fi
+    ssl=/etc/nginx/ssl/$host
+    # written by znc, whose home it is: as root, a link znc put in place of znc.pem would be followed. The files
+    # are checked first: the write empties znc.pem even when cat fails. Full path: cron's PATH lacks /usr/sbin
+    copy="([ -s $ssl/key.pem ] && [ -s $ssl/fullchain.pem ] && umask 077 && cat $ssl/key.pem $ssl/fullchain.pem | /usr/sbin/runuser -u znc -- tee$pem > /dev/null)"
+    rest=$(le_posthook_without "$conf" "$pem")
+    kept=$copy${rest:+; $rest}
+    if [[ $kept != "$hook" ]]; then
+        le_posthook_drop "$pem"
+        le_set_posthook "$conf" "$kept"
     fi
+    # run as acme.sh runs it
+    (cd / && sh -c "$copy") ||
+        echo_warn "The certificate could not be copied into /home/znc/.znc/znc.pem: if that file belongs to root (written by an older swizzin), run chown -h znc:znc /home/znc/.znc/znc.pem"
     echo_progress_done
 }

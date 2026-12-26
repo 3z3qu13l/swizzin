@@ -2,21 +2,13 @@
 # netronome nginx conf
 # soup 2025 for Swizzin
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
-#shellcheck source=sources/functions/nginx
-. /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/peruser
+. /etc/swizzin/sources/functions/peruser
 user=$(_get_master_username)
-conf="/home/${user}/.config/netronome/config.toml"
+peruser_port netronome "$user" || exit 1
+peruser_local netronome "$user"
 
-port=$(_user_conf_port "$user" "$conf" port) || {
-    echo_error "No valid netronome port in ${conf}"
-    exit 1
-}
-# change listening addr to 127.0.0.1
-nginx_rewrite_restart "netronome@${user}" "$user" "$conf" "Could not move netronome to 127.0.0.1, it may still answer on its own port" \
-    sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g'
-
+# shellcheck disable=SC2154 # port is set by peruser_port
 nginx_app_conf /etc/nginx/apps/netronome.conf "netronome" << NETRONOME || exit 1
 location /netronome/ {
     proxy_pass              http://127.0.0.1:${port};

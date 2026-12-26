@@ -1,5 +1,6 @@
 #!/bin/bash
-# Build helpers: install_fpm (the fpm tool the builds use to package what they compile as .deb) and apply_root_patch
+# Build helpers: install_fpm (the fpm tool the builds use), build_deb and install_deb (what they compile, packaged in
+# /root/dist and installed) and apply_root_patch
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
@@ -27,7 +28,7 @@ function install_fpm() {
     user=$(_get_master_username)
     rm -rf "$new"
     mkdir -p "$new"
-    chown "$user:" "$new"
+    chown "$user:$user" "$new"
     # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! (cd "$new" && runuser -u "$user" -- env HOME="$new" GEM_HOME="$new" GEM_PATH="$new" \
         gem install --install-dir "$new" --bindir "$new/bin" --no-document --ignore-dependencies "${fpm_gems[@]}") >> "$log" 2>&1 ||
@@ -64,6 +65,30 @@ function install_fpm() {
         exit 1
     fi
     echo_progress_done
+}
+
+# build_deb <name> <version> <folder> <description> [<fpm option>...]: packages the folder, a file tree as it goes on the
+# system, or a setup.py, as /root/dist/<name>_<version>.deb. Exits on failure. The description says "compiled by swizzin",
+# and how: libtorrent_*, skip_libtorrent_* and Deluge's upgrade tell swizzin's builds, and their options, by it
+function build_deb() {
+    local name=$1 version=$2 from=$3 description=$4 source=(-s dir -C "$3")
+    shift 4
+    if [[ -f $from ]]; then source=(-s python "$from"); fi
+    mkdir -p /root/dist
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    fpm -f -t deb -n "$name" --version "$version" --description "$description" -p "/root/dist/${name}_${version}.deb" "$@" "${source[@]}" >> "$log" 2>&1 && return 0
+    echo_error "Could not package ${name} ${version}, see $log"
+    exit 1
+}
+
+# install_deb <name> <version> [hold]: installs that package, in place of the installed one, which stays when it fails, and
+# with hold keeps apt from replacing it. Exits on failure
+function install_deb() {
+    if ! dpkg -i "/root/dist/$1_$2.deb" >> "$log" 2>&1; then
+        echo_error "$1 $2 could not be installed, see $log"
+        exit 1
+    fi
+    [[ $3 != hold ]] || apt-mark hold "$1" >> "$log" 2>&1
 }
 
 # apply_root_patch <file> <label>: applies the admin's own patch /root/<file> to the source tree in the current folder

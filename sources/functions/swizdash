@@ -29,7 +29,7 @@ function _swizdash_node_ok() {
 # which must answer, else the previous release and its usage history are put back. SWIZDASH_ARCHIVE installs a local
 # archive instead.
 function swizdash_download() {
-    local tmp new="${swizdash_dir}.new"
+    local archive new="${swizdash_dir}.new"
     if ! _swizdash_node_ok; then
         npm_install
     fi
@@ -37,36 +37,23 @@ function swizdash_download() {
         echo_error "swizdash needs Node.js 24 or newer in ${swizdash_node}, found: $("$swizdash_node" -v 2> /dev/null || echo none)"
         exit 1
     fi
-    tmp=$(mktemp -d)
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive" "$new"
     if [[ -n $SWIZDASH_ARCHIVE ]]; then
-        cp "$SWIZDASH_ARCHIVE" "${tmp}/swizdash.tar.gz" || {
+        cp "$SWIZDASH_ARCHIVE" "$archive" || {
             echo_error "Could not read ${SWIZDASH_ARCHIVE}"
-            rm -rf "$tmp"
             exit 1
         }
     else
-        echo_progress_start "Downloading swizdash ${swizdash_version}"
-        if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "${tmp}/swizdash.tar.gz" "$swizdash_release" >> "$log" 2>&1; then
-            echo_error "Failed to download swizdash"
-            rm -rf "$tmp"
-            exit 1
-        fi
         # a truncated or altered download must never reach root
-        if ! echo "${swizdash_sha256}  ${tmp}/swizdash.tar.gz" | sha256sum --quiet -c - >> "$log" 2>&1; then
-            echo_error "The swizdash download does not match the checksum swizzin expects"
-            rm -rf "$tmp"
-            exit 1
-        fi
-        echo_progress_done
+        release_fetch "swizdash ${swizdash_version}" "$swizdash_release" "$archive" "$swizdash_sha256"
     fi
     rm -rf "$new"
     mkdir -p "$new"
-    tar -xzf "${tmp}/swizdash.tar.gz" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1 || {
+    tar -xzf "$archive" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1 || {
         echo_error "The swizdash archive is damaged"
-        rm -rf "$tmp" "$new"
         exit 1
     }
-    rm -rf "$tmp"
     # root owns the code: the dashboard user must not be able to change what root runs
     chown -R root:root "$new"
     chmod -R u=rwX,go=rX "$new"
@@ -77,7 +64,7 @@ function swizdash_download() {
     # the socket, not the service: stopping it stops the service too (Requires=), and no request starts the service
     # halfway through the swap
     release_swap swizdash swizdash.socket "$swizdash_dir" "$swizdash_version" \
-        "$(jq -r .version "${swizdash_dir}/package.json" 2> /dev/null)" _swizdash_answers swizdash /var/lib/swizdash \
+        "$(release_installed_version "$swizdash_dir")" _swizdash_answers swizdash /var/lib/swizdash \
         history.db history.db-wal history.db-shm
     swizdash_helper
     return 0

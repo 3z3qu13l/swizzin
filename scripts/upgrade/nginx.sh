@@ -2,22 +2,14 @@
 # A script to reset your nginx configs to the latest versions "upgrading" nginx
 # Beware, this script *will* overwrite any personal modifications you have made.
 # Author: liara
+# no-rollback: nginx is the distribution's package, and each config is checked, the former one put back when nginx refuses it
 
-hostname=$(grep -m1 "server_name" /etc/nginx/sites-enabled/default | awk '{print $2}' | sed 's/;//g')
 mapfile -t locks < <(find /etc/swizzin/scripts/nginx -type f -printf "%f\n" | cut -d "." -f 1 | sort -d -r)
 
 if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "nginx doesn't appear to be installed. What do you hope to accomplish by running this script?"
     exit 1
 fi
-
-# the client scripts write their downloads listing again only when it is missing
-for listing in $(_download_listings); do
-    rm -f "/etc/nginx/apps/${listing}.conf"
-done
-
-rm -f /etc/nginx/sites-enabled/default
-rm -f /etc/nginx/snippets/{ssl-params,proxy,fancyindex}.conf
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
@@ -27,6 +19,15 @@ rm -f /etc/nginx/snippets/{ssl-params,proxy,fancyindex}.conf
 . /etc/swizzin/sources/functions/php
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
+
+hostname=$(nginx_main_host)
+# the client scripts write their downloads listing again only when it is missing
+for listing in $(_download_listings); do
+    rm -f "/etc/nginx/apps/${listing}.conf"
+done
+
+rm -f /etc/nginx/sites-enabled/default
+rm -f /etc/nginx/snippets/{ssl-params,proxy,fancyindex}.conf
 
 phpversion=$(php_service_version)
 sock="php${phpversion}-fpm"
@@ -61,14 +62,14 @@ for i in "${locks[@]}"; do
     app=${i}
     if [[ -f /install/.$app.lock ]]; then
         echo_progress_start "Reinstalling nginx config for $app"
-        # ruTorrent writes its config only when missing, then edits it in place: written again from its template
-        [[ $app == rutorrent ]] && rm -f /etc/nginx/apps/rutorrent.conf
         "/etc/swizzin/scripts/nginx/$app.sh"
         echo_progress_done
     fi
 done
 # an earlier upgrade deleted it with the rest of conf.d; checked once every app's config is back
 nginx_gzip_conf
+# rewritten with the default site: the certificates checked there would no longer renew
+if grep -qsF "Le_Webroot='${le_webroot}'" /root/.acme.sh/*/*.conf; then le_webroot_add; fi
 
 # the package upgrade restarts nginx: check the config first
 nginx -t > /dev/null 2>&1 || {

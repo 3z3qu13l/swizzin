@@ -12,20 +12,18 @@ mapfile -t users < <(_get_user_list)
 _download_listing_conf tmsindex transmission.downloads transmission/downloads
 
 for u in "${users[@]}"; do
-    confpath="/home/${u}/.config/transmission-daemon/settings.json"
     # nginx is now the way in: the web interface no longer answers on every address. It saves its settings when it
     # stops: stopped only for a change
-    if [[ -f $confpath ]] && ! transmission_rpc_is_local "$u"; then
-        while_stopped "transmission@$u" transmission_rpc_local "$u" ||
+    if [[ -f /home/${u}/.config/transmission-daemon/settings.json && $(transmission_setting "$u" rpc-bind-address) != 127.0.0.1 ]]; then
+        while_stopped "transmission@$u" transmission_set "$u" rpc-bind-address 127.0.0.1 ||
             echo_warn "Could not make the Transmission web interface of $u listen on 127.0.0.1 only"
     fi
-    # written each time: it follows a port changed since. Read as the user, who writes this file: a link must not
-    # reach what only root reads, and anything but a number would be written into nginx's config
-    RPCPORT=$(runuser -u "$u" -- jq -r '.["rpc-port"]' "$confpath")
-    if ! _valid_port "$RPCPORT"; then
+    # written each time: it follows a port changed since. Only a number goes into nginx's config: the user writes the file
+    port=$(transmission_setting "$u" rpc-port)
+    if ! _valid_port "$port"; then
         echo_warn "The Transmission port of $u is not a number, its web interface is not set up"
     else
-        nginx_user_upstream "$u" transmission "$RPCPORT"
+        nginx_user_upstream "$u" transmission "$port"
     fi
 done
 

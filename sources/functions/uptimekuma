@@ -4,8 +4,8 @@
 
 #shellcheck source=sources/functions/node_app
 . /etc/swizzin/sources/functions/node_app
-#shellcheck source=sources/functions/nginx
-. /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/webapp
+. /etc/swizzin/sources/functions/webapp
 
 uptimekuma_dir=/opt/uptimekuma
 uptimekuma_unit=/etc/systemd/system/uptimekuma.service
@@ -42,11 +42,7 @@ function uptimekuma_download_latest() {
         exit 1
     fi
     # releases/latest is the newest stable release, the betas are prereleases
-    version=$(github_latest_version louislam/uptime-kuma)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest Uptime Kuma release"
-        exit 1
-    fi
+    version=$(github_latest_or_exit "Uptime Kuma" louislam/uptime-kuma) || exit 1
 
     node_app_fetch "Uptime Kuma" louislam/uptime-kuma "$version" "$new"
 
@@ -67,9 +63,8 @@ function uptimekuma_download_latest() {
     fi
     echo_progress_done
 
-    release_swap "Uptime Kuma" uptimekuma "$uptimekuma_dir" "$version" \
-        "$("$uptimekuma_node" -p "require('${uptimekuma_dir}/package.json').version" 2> /dev/null)" _uptimekuma_answers "$user" "$datadir" \
-        kuma.db kuma.db-wal kuma.db-shm
+    release_swap "Uptime Kuma" uptimekuma "$uptimekuma_dir" "$version" "$(release_installed_version "$uptimekuma_dir")" \
+        _uptimekuma_answers "$user" "$datadir" kuma.db kuma.db-wal kuma.db-shm
 }
 
 # Waits up to 3 minutes, a long database migration included, for Uptime Kuma to answer on its port
@@ -81,16 +76,19 @@ function _uptimekuma_answers() {
 # changes its password and logs out its sessions. Creates and migrates the database when missing, so the
 # setup page never opens. Stops the server while it writes, starts it again if it ran
 function uptimekuma_set_password() {
-    local user=$1 pass=$2 active ret=0
     # _get_user_password prints nothing without a password file for that user: that admin would open with no password
-    if [[ -z $pass ]]; then
-        echo "Uptime Kuma: no password for ${user}, account left as it is" >> "$log"
+    if [[ -z $2 ]]; then
+        echo "Uptime Kuma: no password for ${1}, account left as it is" >> "$log"
         return 1
     fi
-    active=$(systemctl is-active uptimekuma 2> /dev/null)
-    systemctl stop uptimekuma >> "$log" 2>&1
-    # the password comes on stdin, out of the process list; the script uses Uptime Kuma's own modules
-    printf '%s' "$pass" | (cd "$uptimekuma_dir" && runuser -u "$user" -- env DATA_DIR="$(_uptimekuma_datadir)/" "$uptimekuma_node" -e '
+    # out of the process list
+    printf '%s' "$2" | while_stopped uptimekuma _uptimekuma_write_password "$1" >> "$log" 2>&1
+}
+
+# _uptimekuma_write_password <user>: writes the account with the password given on stdin, Uptime Kuma stopped, through its
+# own modules
+function _uptimekuma_write_password() {
+    (cd "$uptimekuma_dir" && runuser -u "$1" -- env DATA_DIR="$(_uptimekuma_datadir)/" "$uptimekuma_node" -e '
         const fs = require("fs");
         const Database = require("./server/database");
         const { R } = require("redbean-node");
@@ -119,9 +117,7 @@ function uptimekuma_set_password() {
         })().catch((e) => {
             console.error(e);
             process.exit(1);
-        });' "$user") >> "$log" 2>&1 || ret=1
-    [[ $active == active ]] && systemctl start uptimekuma >> "$log" 2>&1
-    return "$ret"
+        });' "$1")
 }
 
 # uptimekuma_open_ping: lets every account ping where the system does not (Debian 12), as systemd does on the other
@@ -148,4 +144,15 @@ print("off" if off else db.execute("SELECT count(*) FROM user WHERE active = 1")
 # uptimekuma_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
 function uptimekuma_chpasswd() {
     uptimekuma_set_password "$1" "$2" || echo_warn "Could not change the Uptime Kuma password (see $log)"
+}
+
+# uptimekuma_off_nginx: box remove nginx: back on its own port, open to the network, unless its login was turned off
+# ("Disable Auth")
+function uptimekuma_off_nginx() {
+    if uptimekuma_has_login; then
+        _reopen "Uptime Kuma" "http://<your server>:$(uptimekuma_port)" uptimekuma root "$uptimekuma_unit" \
+            sed 's/^Environment=UPTIME_KUMA_HOST=.*/Environment=UPTIME_KUMA_HOST=0.0.0.0/'
+    else
+        _stays_closed "Uptime Kuma" "$(uptimekuma_port)"
+    fi
 }

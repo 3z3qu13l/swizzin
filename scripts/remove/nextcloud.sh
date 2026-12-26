@@ -28,9 +28,9 @@ else
     IFS= read -rs 'password' < /dev/tty
     echo
 fi
+remove_unit swizzin-nextcloud-cron.timer swizzin-nextcloud-cron
 rm -rf /srv/nextcloud
-rm -f /etc/nginx/apps/nextcloud.conf /root/nextcloud.nginx.conf
-nginx_reload
+nginx_app_remove nextcloud /etc/nginx/apps/nextcloud.conf /root/nextcloud.nginx.conf
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
 php_app_pool_remove nextcloud

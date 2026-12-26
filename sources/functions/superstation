@@ -4,8 +4,8 @@
 
 #shellcheck source=sources/functions/node_app
 . /etc/swizzin/sources/functions/node_app
-#shellcheck source=sources/functions/nginx
-. /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/webapp
+. /etc/swizzin/sources/functions/webapp
 
 superstation_dir=/opt/superstation
 superstation_unit=/etc/systemd/system/superstation.service
@@ -40,18 +40,14 @@ function _superstation_answers() {
 # the swap only. Exits on failure, the current version left in place, or put back with its data when the new
 # one does not answer after starting
 function superstation_download_latest() {
-    local user version old_version new="${superstation_dir}.new"
+    local user version new="${superstation_dir}.new"
     user=$(_get_master_username)
     _superstation_node_ok || npm_install
     if ! _superstation_node_ok; then
         echo_error "Superstation needs Node.js 20 or newer in ${superstation_node}, found: $("$superstation_node" -v 2> /dev/null || echo none)"
         exit 1
     fi
-    version=$(github_latest_version austin-72/superstation-iptv)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest Superstation release"
-        exit 1
-    fi
+    version=$(github_latest_or_exit Superstation austin-72/superstation-iptv) || exit 1
 
     node_app_fetch Superstation austin-72/superstation-iptv "$version" "$new"
     if [[ ! -f $new/server.js ]]; then
@@ -66,29 +62,31 @@ function superstation_download_latest() {
 
     # the new version may change the data on its first start: the last version's copy stays next to it, without
     # what the app's own backup leaves out (recordings, caches, downloaded models), private to the master
-    old_version=$("$superstation_node" -p "require('${superstation_dir}/package.json').version" 2> /dev/null)
-    release_swap --tar Superstation superstation "$superstation_dir" "$version" "$old_version" _superstation_answers "$user" \
-        "$(_superstation_datadir)" accounts.json tmp cache epg thumbs xt backups meta recordings people whisper
+    release_swap --tar Superstation superstation "$superstation_dir" "$version" "$(release_installed_version "$superstation_dir")" \
+        _superstation_answers "$user" "$(_superstation_datadir)" accounts.json tmp cache epg thumbs xt backups meta recordings people whisper
 }
 
 # superstation_set_password <user> <password>: sets the site password, and signs every device out. Creates the
 # data on a new install, so the setup page never opens. Stops the server while it writes, starts it again if it ran
 function superstation_set_password() {
-    local user=$1 pass=$2 active ret=0
     # an empty password would leave the site open
-    if [[ -z $pass ]]; then
-        echo "Superstation: no password for ${user}, site password left as it is" >> "$log"
+    if [[ -z $2 ]]; then
+        # shellcheck disable=SC2154 # log is exported by globals.sh
+        echo "Superstation: no password for ${1}, site password left as it is" >> "$log"
         return 1
     fi
-    if ((${#pass} < 6)); then
+    if ((${#2} < 6)); then
         echo_warn "Superstation needs a password of at least 6 characters: its site password was not changed"
         return 1
     fi
-    active=$(systemctl is-active superstation 2> /dev/null)
-    systemctl stop superstation >> "$log" 2>&1
-    # the password comes on stdin, out of the process list; Superstation's own code writes it, with the
-    # starting values the server itself uses when no SITE_PASSWORD is set
-    printf '%s' "$pass" | (cd "$superstation_dir" && runuser -u "$user" -- "$superstation_node" -e '
+    # out of the process list
+    printf '%s' "$2" | while_stopped superstation _superstation_write_password "$1" >> "$log" 2>&1
+}
+
+# _superstation_write_password <user>: writes the site password given on stdin, Superstation stopped. Its own code does
+# it, with the starting values the server itself uses when no SITE_PASSWORD is set
+function _superstation_write_password() {
+    (cd "$superstation_dir" && runuser -u "$1" -- "$superstation_node" -e '
         const fs = require("fs");
         const { Accounts } = require("./lib/accounts");
         try {
@@ -98,7 +96,11 @@ function superstation_set_password() {
         } catch (e) {
             console.error(e.message);
             process.exit(1);
-        }' "$(_superstation_datadir)") >> "$log" 2>&1 || ret=1
-    [[ $active == active ]] && systemctl start superstation >> "$log" 2>&1
-    return "$ret"
+        }' "$(_superstation_datadir)")
+}
+
+# superstation_off_nginx: box remove nginx: back on its own port, open to the network: it has its own site password
+function superstation_off_nginx() {
+    _reopen Superstation "http://<your server>:$(superstation_port)" superstation root "$superstation_unit" \
+        sed -e 's/^Environment=HOST=.*/Environment=HOST=0.0.0.0/' -e 's/^Environment=TRUST_PROXY=.*/Environment=TRUST_PROXY=0/'
 }

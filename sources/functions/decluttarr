@@ -2,6 +2,11 @@
 # Decluttarr helpers: build a tag in /opt/decluttarr/<tag>.<random> with its Python venv, the master's config.yaml
 # https://github.com/ManiMatter/decluttarr
 
+#shellcheck source=sources/functions/node_app
+. /etc/swizzin/sources/functions/node_app
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 decluttarr_dir=/opt/decluttarr
 # a link to the running build: a Python venv cannot move, so each build is made where it runs
 decluttarr_current=${decluttarr_dir}/current
@@ -23,36 +28,25 @@ function _decluttarr_latest_tag() {
         awk '{ sub("refs/tags/", "", $2); print $2 }' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1
 }
 
-# _decluttarr_build <dir> <tag>: downloads the tag into the empty <dir> and installs its Python packages in
+# _decluttarr_build <dir> <tag>: downloads the tag into <dir> and installs its Python packages in
 # <dir>/venv as the master, then root owns it. Returns 1 on failure, <dir> deleted
 function _decluttarr_build() {
     local dir=$1 tag=$2 user
     user=$(_get_master_username)
-    echo_progress_start "Downloading Decluttarr ${tag}"
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/${decluttarr_repo}/archive/refs/tags/${tag}.tar.gz" | tar -xz -C "$dir" --strip-components=1 --no-same-owner >> "$log" 2>&1 ||
-        [[ ! -f $dir/main.py || ! -f $dir/docker/requirements.txt ]]; then
-        echo "Could not download Decluttarr ${tag}" >> "$log"
+    (node_app_fetch Decluttarr "$decluttarr_repo" "$tag" "$dir") || {
         rm -rf "$dir"
-        echo_progress_done
         return 1
-    fi
+    }
     echo "${tag#v}" > "$dir/VERSION"
-    chown -R "$user:" "$dir"
-    echo_progress_done
+    chown -R "$user:$(id -gn "$user")" "$dir"
 
     echo_progress_start "Installing the Decluttarr Python packages"
     # upstream's whole list, its test and lint tools included: the code imports packages only they bring (packaging).
-    # Compiled now: the service cannot write next to its code
+    # Compiled now: root then owns the code, and the service cannot write next to it
     if ! (cd "$dir" && runuser -u "$user" -- env HOME="$dir/.build" PIP_CACHE_DIR="$dir/.build/cache" sh -c '
             python3 -m venv venv &&
             venv/bin/pip install -q --disable-pip-version-check -r docker/requirements.txt &&
-            venv/bin/python -m compileall -q main.py src') >> "$log" 2>&1; then
-        rm -rf "$dir"
-        echo_progress_done
-        return 1
-    fi
-    # root owns the code: the service must not be able to change what it runs
-    if ! root_own_tree "$dir"; then
+            venv/bin/python -m compileall -q main.py src') >> "$log" 2>&1 || ! root_own_tree "$dir"; then
         rm -rf "$dir"
         echo_progress_done
         return 1

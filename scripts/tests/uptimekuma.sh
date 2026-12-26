@@ -15,13 +15,7 @@ if ! systemd-run -q --wait --collect -p User="$(systemctl show -p User --value u
     echo_warn "Uptime Kuma cannot ping: its Ping monitors fail. Run: echo 'net.ipv4.ping_group_range = 0 2147483647' > ${uptimekuma_ping_conf}; sysctl -p ${uptimekuma_ping_conf}"
     BAD=true
 fi
-if [[ -f /install/.nginx.lock ]]; then
-    echo_log_only "Checking if uptimekuma is reachable via nginx"
-    curl -sSfk --connect-timeout 10 --max-time 30 "https://127.0.0.1:$(nginx_conf_port "$uptimekuma_nginx_conf")/" -o /dev/null >> "$log" 2>&1 || {
-        echo_warn "Querying https://127.0.0.1:$(nginx_conf_port "$uptimekuma_nginx_conf")/ failed"
-        BAD=true
-    }
-fi
+check_nginx_port --open "Uptime Kuma" uptimekuma "$uptimekuma_nginx_conf" || BAD=true
 
 [[ ! -f /install/.nginx.lock ]] || check_login_limit -H $'Authorization:\tBasic eDp4' "Uptime Kuma" ":$(nginx_conf_port "$uptimekuma_nginx_conf")/metrics" || BAD=true
 

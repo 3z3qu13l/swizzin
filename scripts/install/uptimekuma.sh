@@ -27,50 +27,23 @@ if ! uptimekuma_set_password "$user" "$(_get_user_password "$user")"; then
     exit 1
 fi
 
+# kept data may have it turned off ("Disable Auth")
+if ! uptimekuma_has_login && [[ $host != 127.0.0.1 ]]; then
+    host=127.0.0.1
+    _stays_closed "Uptime Kuma" "$port"
+fi
+
 uptimekuma_open_ping
 
-cat > "$uptimekuma_unit" <<- SERV
-	[Unit]
-	Description=Uptime Kuma, monitoring and alerting
-	After=network-online.target
-	Wants=network-online.target
-
-	[Service]
-	User=${user}
-	Group=${user}
-	WorkingDirectory=${uptimekuma_dir}
-	Environment=NODE_ENV=production
-	Environment=DATA_DIR=${datadir}/
-	Environment=UPTIME_KUMA_HOST=${host}
-	Environment=UPTIME_KUMA_PORT=${port}
-	ExecStart=${uptimekuma_node} server/server.js
-	Restart=on-failure
-	RestartSec=5
-	TimeoutStopSec=20
-	$(unit_sandbox "${datadir}")
-	$(unit_hide_keys "$user")
-
-	[Install]
-	WantedBy=multi-user.target
-SERV
-systemctl daemon-reload
+node_app_unit uptimekuma "Uptime Kuma, monitoring and alerting" "$uptimekuma_dir" "$datadir" server/server.js \
+    "DATA_DIR=${datadir}/" "UPTIME_KUMA_HOST=${host}" "UPTIME_KUMA_PORT=${port}"
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for Uptime Kuma"
-    bash /etc/swizzin/scripts/nginx/uptimekuma.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup uptimekuma "Uptime Kuma"
 
 systemctl enable -q --now uptimekuma >> "$log" 2>&1
 app_must_start "Uptime Kuma" uptimekuma _uptimekuma_answers
 touch /install/.uptimekuma.lock
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_success "Uptime Kuma installed, on https://<your server>:$(nginx_conf_port "$uptimekuma_nginx_conf")"
-else
-    echo_success "Uptime Kuma installed, on http://<your server>:${port}"
-    echo_warn_open "Uptime Kuma" "http://<your server>:${port}"
-fi
+app_installed_at "Uptime Kuma" "https://<your server>:$(nginx_conf_port "$uptimekuma_nginx_conf")" "$port"
 echo_info "Log in with your swizzin master credentials"

@@ -1,41 +1,22 @@
 #!/bin/bash
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/nzbhydra
 . /etc/swizzin/sources/functions/nzbhydra
 
-if [[ ! -f /install/.nzbhydra.lock ]]; then
-    echo_error "NZBHydra doesn't appear to be installed!"
-    exit 1
-fi
 username=$(_get_master_username)
 
 apt_install default-jre-headless unzip
 
-localversion=$(cat /opt/nzbhydra2/.swizzin_version 2> /dev/null)
-latest=$(github_release_asset theotherp/nzbhydra2 "linux.*$(_os_arch)|$(_os_arch).*linux")
-if [[ -z $latest ]]; then
-    echo_error "Failed to query GitHub for the latest NZBHydra release"
-    exit 1
-fi
-latestversion=$(echo "$latest" | grep -oP 'v\d+\.\d+\.\d+')
-if [[ -z $latestversion ]]; then
-    echo_error "Could not read the latest NZBHydra version from ${latest}"
-    exit 1
-fi
+localversion=$(release_installed_version /opt/nzbhydra2)
+nzbhydra_latest
 # nzbhydra2.old: kept by an upgrade that did not start, installed again
-if [[ -z $localversion || -d /opt/nzbhydra2.old ]] || dpkg --compare-versions "${localversion#v}" lt "${latestversion#v}"; then
-    echo_progress_start "Upgrading NZBHydra to ${latestversion}"
-    # extracted next to the current install, which keeps running until the swap
-    nzbhydra_fetch "$latest" "$latestversion" "$username" || exit 1
-    echo_progress_done "Downloaded"
-
-    # the new version migrates its database on its first start
-    release_swap NZBHydra nzbhydra /opt/nzbhydra2 "$latestversion" "$localversion" _nzbhydra_answers "$username" \
-        "/home/${username}/.config/nzbhydra2" database/nzbhydra.mv.db nzbhydra.yml
-    echo_success "NZBHydra upgraded to ${latestversion}"
-else
-    echo_info "Installed version (${localversion}) matches latest version (${latestversion})."
+if [[ -n $localversion && ! -d /opt/nzbhydra2.old ]] && dpkg --compare-versions "${localversion#v}" ge "${nzbhydra_version#v}"; then
+    echo_info "Installed version (${localversion}) matches latest version (${nzbhydra_version})."
     exit 0
 fi
+# extracted next to the current install, which keeps running until the swap
+nzbhydra_fetch "$username"
+# the new version migrates its database on its first start
+release_swap NZBHydra nzbhydra /opt/nzbhydra2 "$nzbhydra_version" "$localversion" _nzbhydra_answers "$username" \
+    "/home/${username}/.config/nzbhydra2" database/nzbhydra.mv.db nzbhydra.yml
+echo_success "NZBHydra upgraded to ${nzbhydra_version}"

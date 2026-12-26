@@ -27,14 +27,9 @@ nginx_login_zone
 nginx_app_conf /etc/nginx/apps/jfago.conf "jfa-go" <<- NGINXCONF || exit 1
 location ^~ /jfa-go {
     proxy_pass http://127.0.0.1:8056/jfa-go;
-
-    proxy_set_header Host \$host;
-    proxy_set_header X-Real-IP \$remote_addr;
-    proxy_set_header X-Forwarded-For \$remote_addr;
-    proxy_set_header X-Forwarded-Proto \$scheme;
+    include /etc/nginx/snippets/proxy-app.conf;
     proxy_set_header X-Forwarded-Protocol \$scheme;
     proxy_set_header X-Forwarded-Host \$http_host;
-    proxy_buffering off;
     # its logins, the admin's and the users' own page, which nothing else slows down
     $(nginx_login_limit basic)
 }

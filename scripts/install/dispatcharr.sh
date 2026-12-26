@@ -12,13 +12,6 @@ if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "Dispatcharr needs nginx: install nginx first"
     exit 1
 fi
-case "$(_os_arch)" in
-    amd64 | arm64) ;;
-    *)
-        echo_error "$(_os_arch) is not supported by Dispatcharr"
-        exit 1
-        ;;
-esac
 user=$(_get_master_username)
 datadir=$(_dispatcharr_datadir)
 # the admin account is the master's, checked before anything is installed
@@ -204,10 +197,7 @@ if ! dispatcharr_close_m3u_epg; then
 fi
 echo_progress_done
 
-echo_progress_start "Configuring nginx for Dispatcharr"
-bash /etc/swizzin/scripts/nginx/dispatcharr.sh || exit 1
-systemctl reload nginx
-echo_progress_done
+nginx_app_setup dispatcharr Dispatcharr
 
 systemctl enable -q dispatcharr >> "$log" 2>&1
 systemctl restart dispatcharr >> "$log" 2>&1

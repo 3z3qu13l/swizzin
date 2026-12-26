@@ -3,13 +3,15 @@
 
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/lounge
+. /etc/swizzin/sources/functions/lounge
 
-nginx_rewrite_restart lounge lounge /opt/lounge/.thelounge/config.js "Could not move The Lounge to 127.0.0.1, it may still answer on port 9000" \
+nginx_rewrite_restart lounge lounge "$lounge_home/config.js" "Could not move The Lounge to 127.0.0.1, it may still answer on port 9000" \
     sed -E -e 's/^(\s*)host: undefined,/\1host: "127.0.0.1",/' -e 's/^(\s*)reverseProxy: false,/\1reverseProxy: true,/'
 # both the short config.js of new installs and the full one of older installs have these lines, unless edited by hand
-if ! _as_user lounge grep -qE '^\s*host: "127\.0\.0\.1",' /opt/lounge/.thelounge/config.js ||
-    ! _as_user lounge grep -qE '^\s*reverseProxy: true,' /opt/lounge/.thelounge/config.js; then
-    echo_warn "Set host: \"127.0.0.1\" and reverseProxy: true in /opt/lounge/.thelounge/config.js, then systemctl restart lounge: The Lounge may still answer on port 9000"
+if ! _as_user lounge grep -qE '^\s*host: "127\.0\.0\.1",' "$lounge_home/config.js" ||
+    ! _as_user lounge grep -qE '^\s*reverseProxy: true,' "$lounge_home/config.js"; then
+    echo_warn "Set host: \"127.0.0.1\" and reverseProxy: true in ${lounge_home}/config.js, then systemctl restart lounge: The Lounge may still answer on port 9000"
 fi
 
 nginx_app_conf /etc/nginx/apps/lounge.conf "The Lounge" << EOF || exit 1

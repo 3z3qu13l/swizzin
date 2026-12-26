@@ -26,7 +26,7 @@ The file manager's share plugin (public download links), corrected by swizzin: t
 |---|---|---|---|
 | `filemanager-share/` | https://github.com/nelu/rutorrent-filemanager-share | tag `v1.5.0`, commit `48f728f62794381b96b56f066223c46db4d2d461` (2025-01-21) | none stated upstream (no LICENSE file) |
 
-Left out: `.dockerignore`, `.github/`, `Dockerfile`, `README.md`, `js/tests.js`. Tested with ruTorrent 5.3.25 and the file manager at commit `b88cf1faad2a10203ca916cab2004e50beabdbc8`, which swizzin installs since (a server installed earlier keeps the file manager it got then; the plugin needs file manager 1.4 or later, January 2025). An installed `conf.php` stays when `box update` replaces the plugin, and when ruTorrent is removed with its users' settings kept, then installed again.
+Left out: `.dockerignore`, `.github/`, `Dockerfile`, `README.md`, `js/tests.js`, and the 22 files of `lang/` that were the same as `en.js`, which ruTorrent loads for a language that has no file. Tested with ruTorrent 5.3.25 and the file manager at commit `b88cf1faad2a10203ca916cab2004e50beabdbc8`, which swizzin installs since (a server installed earlier keeps the file manager it got then; the plugin needs file manager 1.4 or later, January 2025). An installed `conf.php` stays when `box update` replaces the plugin, and when ruTorrent is removed with its users' settings kept, then installed again.
 
 Changes from upstream, every other file is byte for byte:
 

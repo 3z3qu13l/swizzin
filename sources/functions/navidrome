@@ -1,63 +1,36 @@
 #!/bin/bash
-# Navidrome: download its latest release for this architecture, make the master its admin
+# Navidrome: download its latest release for this architecture, make the master its admin, its settings without nginx
+
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 navidrome_opt=/opt/navidrome
+# takes away what nginx/navidrome.sh sets in navidrome.toml: at the root of its own port, open to the network
+navidrome_open=(sed -e 's|^Address = .*|Address = "0.0.0.0"|' -e 's|^BaseUrl = .*|BaseUrl = ""|'
+    -e '/^ExtAuth\.TrustedSources = "127\.0\.0\.1\/32"$/d' -e '/^ExtAuth\.UserHeader = ""$/d')
 
-# Prints the installed version, written by _navidrome_download_latest
-function navidrome_installed_version() {
-    cat "${navidrome_opt}/.swizzin-version" 2> /dev/null
-}
-
-# Downloads the latest release, checked against its published sha256, and swaps it in place of $navidrome_opt
-# (release_swap): the service, if it runs, stops for the swap only. Exits on failure, the current version left in
-# place, or put back with its database when the new one does not answer after starting
-function _navidrome_download_latest() {
-    local arch github_tag latest archive new="${navidrome_opt}.new"
-    echo_progress_start "Downloading release archive"
-
-    case "$(_os_arch)" in
-        "amd64") arch='amd64' ;;
-        "arm64") arch="arm64" ;;
-        *)
-            echo_error "$(_os_arch) is not supported by Navidrome"
-            exit 1
-            ;;
-    esac
-
+# navidrome_download_latest: downloads the latest release, checked against its published sha256, and swaps it in place of
+# $navidrome_opt (release_swap): the service, if it runs, stops for the swap only. Exits on failure, the current version
+# left in place, or put back with its database when the new one does not answer after starting
+function navidrome_download_latest() {
+    local tag archive new="${navidrome_opt}.new"
     # releases/latest: the newest stable release, never a pre-release or a tag without assets
-    github_tag=$(github_latest_version navidrome/navidrome)
-    if [[ -z $github_tag ]]; then
-        echo_error "Could not find the latest Navidrome release"
-        exit 1
-    fi
-    latest="https://github.com/navidrome/navidrome/releases/download/${github_tag}/navidrome_${github_tag#v}_linux_${arch}.tar.gz"
-
+    tag=$(github_latest_or_exit Navidrome navidrome/navidrome) || exit 1
     archive=$(mktemp) || exit 1
-    tmp_cleanup_add "$archive"
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl "${latest}" -f -L --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$archive" &>> "${log}"; then
-        echo_error "Download failed, exiting"
-        exit 1
-    fi
-    if ! release_sum_ok "$archive" "$latest" navidrome_checksums.txt; then
-        echo_error "The Navidrome download did not pass its checksum check, see $log"
-        exit 1
-    fi
-    echo_progress_done "Archive downloaded"
-
-    echo_progress_start "Extracting archive"
+    tmp_cleanup_add "$archive" "$new"
+    release_fetch "Navidrome ${tag}" "https://github.com/navidrome/navidrome/releases/download/${tag}/navidrome_${tag#v}_linux_$(_os_arch).tar.gz" \
+        "$archive" navidrome_checksums.txt
     rm -rf "$new"
     mkdir -p "$new"
-    if ! tar xfv "$archive" --directory "$new" --no-same-owner &>> "${log}" || [[ ! -f $new/navidrome ]]; then
-        rm -rf "$new"
-        echo_error "Failed to extract"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    if ! tar -xzf "$archive" -C "$new" --no-same-owner >> "$log" 2>&1 || [[ ! -f $new/navidrome ]]; then
+        echo_error "The Navidrome archive is damaged"
         exit 1
     fi
-    echo "${github_tag#v}" > "$new/.swizzin-version"
-    echo_progress_done "Archive extracted"
+    echo "${tag#v}" > "$new/.swizzin-version"
 
     # the new version migrates the database on its first start
-    release_swap Navidrome navidrome "$navidrome_opt" "$github_tag" "$(navidrome_installed_version)" _navidrome_answers \
+    release_swap Navidrome navidrome "$navidrome_opt" "$tag" "$(release_installed_version "$navidrome_opt")" _navidrome_answers \
         "$(_get_master_username)" "$(navidrome_dir)" navidrome.db navidrome.db-wal navidrome.db-shm
 }
 
@@ -123,20 +96,13 @@ function navidrome_create_admin() {
     runuser -u "$user" -- touch "$dir/.swizzin-open"
 }
 
-# navidrome_publish: once the master is its admin, behind nginx writes its conf (fails when nginx refuses it); without
-# nginx, opens Navidrome's own port to the network
-function navidrome_publish() {
-    local toml
-    toml="$(navidrome_dir)/navidrome.toml"
-    if [[ -f /install/.nginx.lock ]]; then
-        bash /etc/swizzin/scripts/nginx/navidrome.sh || return 1
-        systemctl reload nginx
-        return 0
-    elif ! grep -qx 'Address = "0.0.0.0"' "$toml"; then
-        runuser -u "$(_get_master_username)" -- sed -ri 's|^Address = .*|Address = "0.0.0.0"|' "$toml"
-        systemctl try-restart navidrome
-    fi
-}
-
 # navidrome_chpasswd: box chpasswd
 function navidrome_chpasswd() { chpasswd_by_hand Navidrome; }
+
+# navidrome_off_nginx: box remove nginx: back on its own port, open to the network
+function navidrome_off_nginx() {
+    local user conf
+    user=$(_get_master_username)
+    conf=$(navidrome_dir)/navidrome.toml
+    _reopen Navidrome "http://<your server>:$(_user_conf_port "$user" "$conf" Port)" navidrome "$user" "$conf" "${navidrome_open[@]}"
+}

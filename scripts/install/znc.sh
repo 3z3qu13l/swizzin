@@ -12,6 +12,8 @@
 #   including (via compiler) GPL-licensed code must also be made available
 #   under the GPL along with build & install instructions.
 
+# settings-kept: znc.conf is written only when box remove kept none, the kept one is used as it is but for a port no longer free
+
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
 #shellcheck source=sources/functions/utils

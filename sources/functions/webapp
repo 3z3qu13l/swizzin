@@ -1,0 +1,83 @@
+#!/bin/bash
+# The master's own web apps: the port in their YAML settings, their first admin when their first visitor would become it
+# (Kavita, Komga), what their install says at its end
+
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+
+# yaml_port <file>: prints the port in the settings of an app of the master (a "  port: N" line), read as the master, who
+# owns the file. Fails unless it is a port number: it goes into nginx's config or a URL
+function yaml_port() {
+    local port
+    port=$(_as_user "$(_get_master_username)" timeout 5 sed -n 's/^  port: \([0-9]*\)$/\1/p' "$1" 2> /dev/null | head -n 1)
+    _valid_port "$port" || return 1
+    echo "$port"
+}
+
+# app_installed_at <Name> <address behind nginx> <port>: ends an install with where the app is
+function app_installed_at() {
+    if [[ -f /install/.nginx.lock ]]; then
+        echo_success "$1 installed, on $2"
+    else
+        echo_success "$1 installed, on port $3"
+        echo_warn_open "$1" "http://<your server>:$3"
+    fi
+}
+
+# first_admin <app> <Name> <port> <mark> <settings file> <filter...>: makes the master the admin of a running app that has
+# none yet, then opens it: its site password goes, or without nginx the filter takes it off 127.0.0.1 in its settings. Until
+# then, whoever reaches it first becomes its admin. Calls _<app>_has_admin (prints true or false, nothing without an answer)
+# and _<app>_make_admin <user> <password>. Returns 1, the app left closed, when it could not, and 2 when it has an account
+# that swizzin did not make: the file <mark>, kept by box remove with the data, says that it made one, or that the admin
+# accepts it
+function first_admin() {
+    local app=$1 name=$2 port=$3 mark=$4 file=$5 user pw i state=''
+    shift 5
+    systemctl -q is-active "$app" || return 0
+    user=$(_get_master_username)
+    # the first start migrates its database: minutes on a small ARM board
+    for ((i = 0; i < 150; i++)); do
+        state=$("_${app}_has_admin")
+        [[ -n $state ]] && break
+        sleep 2
+    done
+    if [[ $state == false ]]; then
+        # also an install made before this rule, still without an admin
+        firststart_guard "$app" "$port"
+        pw=$(_get_user_password "$user")
+        if [[ -n $pw ]] && unit_has_port "$app" "$port" && "_${app}_make_admin" "$user" "$pw"; then
+            state=created
+        else
+            # someone else may have been faster
+            state=$("_${app}_has_admin")
+        fi
+    fi
+    if [[ $state == true && ! -f $mark ]]; then
+        echo_warn "${name} has an account that swizzin did not make, so it stays closed: check its users and, once they are all yours, touch ${mark} as ${user}, then run this command again"
+        return 2
+    fi
+    if [[ $state != true && $state != created ]]; then
+        # shellcheck disable=SC2154 # log is exported by globals.sh
+        echo_warn "${name} has no admin yet (see $log), so it stays closed: run box upgrade ${app} to retry, or make one at /${app}/, touch ${mark} as ${user}, then run it to open ${name}"
+        return 1
+    fi
+    firststart_drop "$app"
+    systemctl daemon-reload
+    # read by the nginx script, which can run before the app is up
+    _as_user "$user" touch "$mark"
+    if [[ -f /install/.nginx.lock && -f /etc/nginx/apps/$app.conf ]]; then
+        nginx_drop_site_password "$app"
+        return 0
+    fi
+    nginx_rewrite_stopped "$app" "$user" "$file" "Could not open ${name} on its port, it stays on 127.0.0.1" "$@"
+}
+
+# first_admin_auth <mark>: prints the login lines of the nginx location of such an app: the master's site password until it
+# has an admin, then none, as it has its own
+function first_admin_auth() {
+    if [[ -f $1 ]]; then
+        echo "auth_basic off;"
+    else
+        echo "auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username); proxy_set_header Authorization \"\";"
+    fi
+}

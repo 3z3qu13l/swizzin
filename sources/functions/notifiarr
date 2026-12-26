@@ -2,6 +2,9 @@
 # Notifiarr helpers: release download to /opt/notifiarr, the master's notifiarr.conf, listen address, UI login
 # https://github.com/Notifiarr/notifiarr
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 notifiarr_bin=/opt/notifiarr/notifiarr
 notifiarr_unit=/etc/systemd/system/notifiarr.service
 
@@ -23,45 +26,25 @@ function _notifiarr_answers() {
 # /opt/notifiarr (release_swap): a running Notifiarr restarts on it, and gets the previous binary and its config back
 # if it does not answer. Exits on failure
 function notifiarr_download_latest() {
-    local arch version asset url tmp conf dir=${notifiarr_bin%/*}
-    case "$(_os_arch)" in
-        amd64 | arm64) arch=$(_os_arch) ;;
-        *)
-            echo_error "$(_os_arch) is not supported by Notifiarr"
-            exit 1
-            ;;
-    esac
+    local version archive conf dir=${notifiarr_bin%/*}
     # releases/latest is the newest stable release
-    version=$(github_latest_version Notifiarr/notifiarr)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest Notifiarr release"
-        exit 1
-    fi
-    asset="notifiarr.${arch}.linux.gz"
-    url="https://github.com/Notifiarr/notifiarr/releases/download/${version}"
-
-    echo_progress_start "Downloading Notifiarr ${version}"
-    tmp=$(mktemp -d)
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp/$asset" "$url/$asset" >> "$log" 2>&1; then
-        rm -rf "$tmp"
-        echo_error "Could not download Notifiarr"
-        exit 1
-    fi
-    if ! release_sum_ok "$tmp/$asset" "$url/$asset" checksums.sha256.txt || ! gunzip "$tmp/$asset" >> "$log" 2>&1; then
-        rm -rf "$tmp"
-        echo_error "The Notifiarr download did not pass its checksum check, see $log"
-        exit 1
-    fi
+    version=$(github_latest_or_exit Notifiarr Notifiarr/notifiarr) || exit 1
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive" "${dir}.new"
+    release_fetch "Notifiarr ${version}" "https://github.com/Notifiarr/notifiarr/releases/download/${version}/notifiarr.$(_os_arch).linux.gz" "$archive" checksums.sha256.txt
     rm -rf "${dir}.new"
-    install -D -m 755 "$tmp/${asset%.gz}" "${dir}.new/${notifiarr_bin##*/}"
-    rm -rf "$tmp"
+    mkdir "${dir}.new"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    if ! gunzip -c < "$archive" > "${dir}.new/${notifiarr_bin##*/}" 2>> "$log"; then
+        echo_error "The Notifiarr archive is damaged"
+        exit 1
+    fi
+    chmod 755 "${dir}.new/${notifiarr_bin##*/}"
     # the dashboard reads the installed version here
     echo "${version#[vV]}" > "${dir}.new/VERSION"
-    echo_progress_done
 
     conf=$(_notifiarr_conf)
-    release_swap Notifiarr notifiarr "$dir" "$version" "$(cat "$dir/VERSION" 2> /dev/null)" _notifiarr_answers \
+    release_swap Notifiarr notifiarr "$dir" "$version" "$(release_installed_version "$dir")" _notifiarr_answers \
         "$(_get_master_username)" "${conf%/*}" "${conf##*/}"
 }
 
@@ -128,4 +111,10 @@ function notifiarr_starr_settings() {
 # notifiarr_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
 function notifiarr_chpasswd() {
     notifiarr_set_password "$1" "$2" || echo_warn "Could not change the Notifiarr password (see $log)"
+}
+
+# notifiarr_off_nginx: box remove nginx: back on its own port, open to the network: it has its own login
+function notifiarr_off_nginx() {
+    _reopen Notifiarr "http://<your server>:$(notifiarr_port)/notifiarr/" notifiarr root "$notifiarr_unit" \
+        sed 's/^Environment=DN_BIND_ADDR=[^:]*:/Environment=DN_BIND_ADDR=0.0.0.0:/'
 }

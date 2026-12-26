@@ -19,13 +19,6 @@ if check_port_curl "$(listenarr_port)"; then
 else
     BAD=true
 fi
-if [[ -f /install/.nginx.lock ]]; then
-    echo_log_only "Checking if listenarr is reachable via nginx"
-    _curl_user_config "$(_get_master_username)" | curl -sSfk --connect-timeout 10 --max-time 30 -K - "https://127.0.0.1:$(nginx_conf_port "$listenarr_nginx_conf")/" -o /dev/null >> "$log" 2>&1 || {
-        echo_warn "Querying https://127.0.0.1:$(nginx_conf_port "$listenarr_nginx_conf")/ failed"
-        BAD=true
-    }
-    check_nginx_auth "https://127.0.0.1:$(nginx_conf_port "$listenarr_nginx_conf")/" || BAD=true
-fi
+check_nginx_port Listenarr listenarr "$listenarr_nginx_conf" || BAD=true
 
 evaluate_bad "listenarr"

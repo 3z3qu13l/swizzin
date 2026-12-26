@@ -32,27 +32,32 @@ if [[ $conf == *.yaml ]] && ! runuser -u "$user" -- sed -n '/^general:$/,/^[^ ]/
     echo_warn "Could not set Bazarr's base URL: set base_url to /bazarr and ip to 127.0.0.1 under general in $conf"
 fi
 
-# The login nginx asks goes on to Bazarr, whose own basic login (the master's) checks it: one prompt
+# The login nginx asks goes on to Bazarr, whose own basic login (the master's) checks it: one prompt. Not on the API, which
+# only needs the API key, but where Bazarr would check any password sent to an unknown path
+nginx_login_zone
 nginx_app_conf /etc/nginx/apps/bazarr.conf "Bazarr" << BAZN || exit 1
+$(nginx_bare_redirect bazarr)
+
 location /bazarr/ {
-    proxy_pass              http://127.0.0.1:6767/bazarr/;
-    proxy_set_header        X-Real-IP               \$remote_addr;
-    proxy_set_header        Host                    \$http_host;
-    proxy_set_header        X-Forwarded-For         \$remote_addr;
-    proxy_set_header        X-Forwarded-Proto       \$scheme;
-    proxy_http_version      1.1;
-    proxy_set_header        Upgrade                 \$http_upgrade;
-    proxy_set_header        Connection              "Upgrade";
+    include /etc/nginx/snippets/proxy-app.conf;
+    proxy_pass http://127.0.0.1:6767/bazarr/;
     proxy_redirect off;
 
-    auth_basic              "What's the password?";
-    auth_basic_user_file    /etc/htpasswd.d/htpasswd.${user};
-    
+    auth_basic "What's the password?";
+    auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
+
     # The API, with Bazarr's API key instead of the site password
     location /bazarr/api/ {
         auth_basic off;
+        include /etc/nginx/snippets/proxy-app.conf;
+        proxy_set_header Authorization "";
         proxy_pass http://127.0.0.1:6767/bazarr/api/;
+
+        # its login, which takes the master's password without the API key, whatever login its settings choose
+        location ~* ^/bazarr/api/system/account {
+            $(nginx_login_limit login)
+            proxy_pass http://127.0.0.1:6767;
+        }
     }
 }
-
 BAZN

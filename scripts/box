@@ -310,6 +310,9 @@ function _clr() {
     return "$kept_rc"
 }
 
+# _update <--dev or empty> [<app>...]: brings /etc/swizzin up to date, then runs the update scripts. For box upgrade
+# <app>..., only when they did not all succeed yet on this commit and this release of the system: each upgrade would wait
+# for them again
 function _update() {
     git_ref="origin/master"
 
@@ -369,8 +372,17 @@ We URGE you to migrate to a supported release if/while you still have the chance
     #shellcheck source=sources/globals.sh
     . /etc/swizzin/sources/globals.sh
 
+    local f failed=() state
+    # never on a repository git did not reset: it may have changed on the same commit
+    state=
+    [[ -n $noupdate ]] || state="$(git -C /etc/swizzin rev-parse HEAD) $(_os_codename)"
+    # not for nginx, whose upgrade is the repair box test names, nor for --all, run once in a while
+    if [[ -n $2 && -n $state && $(swizdb get update/done 2> /dev/null) == "$state" && ! " ${*:2} " =~ " "(nginx|--all)" " ]]; then
+        echo_log_only "The update scripts already ran on $state"
+        return 0
+    fi
+    swizdb clear update/done > /dev/null 2>&1
     # every script runs: one that fails (an app's certificate) must not hold back the others
-    local f failed=()
     for f in /etc/swizzin/scripts/update/*; do
         (_limit_user_commands && exec bash "$f") || failed+=("${f##*/}")
     done
@@ -378,6 +390,7 @@ We URGE you to migrate to a supported release if/while you still have the chance
         echo_error "These update scripts failed: ${failed[*]}"
         return 1
     fi
+    [[ -z $state ]] || swizdb set update/done "$state"
 }
 
 function _upgrade() {
@@ -393,11 +406,14 @@ function _upgrade() {
     fi
     local failed=()
     for app in "${packages[@]}"; do
-        if [[ $app =~ ^[A-Za-z0-9_-]+$ && -f /usr/local/bin/swizzin/upgrade/"$app".sh ]]; then
-            bash /usr/local/bin/swizzin/upgrade/"$app".sh || failed+=("$app")
-        else
+        if [[ ! $app =~ ^[A-Za-z0-9_-]+$ || ! -f /usr/local/bin/swizzin/upgrade/"$app".sh ]]; then
             echo_warn "Upgrade script for $app does not exist"
             failed+=("$app")
+        elif [[ ! -f /install/.$app.lock ]]; then
+            echo_error "$app is not installed"
+            failed+=("$app")
+        else
+            bash /usr/local/bin/swizzin/upgrade/"$app".sh || failed+=("$app")
         fi
     done
     if ((${#failed[@]})); then
@@ -465,7 +481,7 @@ function _help() {
     echo -e "               Example: box remove quassel syncthing znc (or box rm)" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
     printf "${sgformat}" "upgrade"
-    echo -e "Runs box update first (with --dev: without git), then the associated upgrade script." | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
+    echo -e "Updates swizzin first (with --dev: without git), as box update does, but its update scripts run only when it changed since they last ran, or for nginx and --all. Then runs the associated upgrade script." | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               Example: box upgrade plex ombi" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo -e "               box upgrade --all upgrades every installed package except rtorrent, qbittorrent, deluge, nginx and syncthing" | fmt --goal=50 | sed -e "2,\$s/^/$spacing/"
     echo
@@ -737,6 +753,7 @@ function _deluser() {
                 rutorrent)
                     rm -rf "/srv/rutorrent/conf/users/${user}"
                     rm -rf "/srv/rutorrent/share/users/${user}"
+                    rm -f "/var/log/rutorrent/errors-${user}.log"*
                     # a later account given this uid would cross share/users
                     setfacl -x "u:${user}" /srv/rutorrent/share/users 2> /dev/null
                     ;;
@@ -990,17 +1007,17 @@ function _logs() {
 
 # _status_version <app> <catalog row>: sets version to the app's installed version, with " -> <newer>" when apt or the
 # GitHub release cache (6 hours, checked again when refresh is set) knows a newer one; empty when the catalog cannot
-# tell without running the app. Clears refresh when GitHub does not answer
+# tell without running the app. Clears refresh when GitHub does not answer. Reads the caller's policy: "<installed>
+# <candidate>" of each package apt updates (_status_policy)
 function _status_version() {
-    local app=$1 dpkg file json key github apt pkg policy installed="" latest="" cached
+    local app=$1 dpkg file json key github apt pkg installed="" latest="" cached
     IFS=$'\037' read -r dpkg file json key github apt <<< "$2"
     version=""
-    pkg=$apt
-    [[ -z $pkg && -z $github ]] && pkg=$dpkg
+    pkg=$(_status_apt_package "$2")
     if [[ -n $pkg ]]; then
-        policy=$(timeout 15 apt-cache policy -- "$pkg" 2> /dev/null)
-        installed=$(awk '$1 == "Installed:" && $2 != "(none)" {print $2}' <<< "$policy")
-        latest=$(awk '$1 == "Candidate:" && $2 != "(none)" {print $2}' <<< "$policy")
+        read -r installed latest <<< "${policy[$pkg]//(none)/-}"
+        [[ $installed != - ]] || installed=""
+        [[ $latest != - ]] || latest=""
     elif [[ -n $dpkg ]]; then
         installed=$(dpkg-query -W -f='${Version}' -- "$dpkg" 2> /dev/null)
     elif [[ -n $file ]]; then
@@ -1037,12 +1054,47 @@ function _status_version() {
     fi
 }
 
+# _status_apt_package <catalog row>: prints the package whose version apt tells and updates, nothing for the other apps
+function _status_apt_package() {
+    local dpkg github apt
+    IFS=$'\037' read -r dpkg _ _ _ github apt <<< "$1"
+    [[ -n $apt || -n $github ]] || apt=$dpkg
+    echo "$apt"
+}
+
+# _status_units <units>...: prints a line for each of these units (several a word), separated by \x1f as catalog_rows: its
+# name, ActiveState, NRestarts, MainPID and ActiveEnterTimestamp
+function _status_units() {
+    local names=() blocks=() i
+    mapfile -t names < <(tr ' ' '\n' <<< "$*" | awk 'NF && !s[$0]++')
+    ((${#names[@]})) || return 0
+    # a block per unit, in the order asked, an empty line between two
+    mapfile -t blocks < <(timeout 20 systemctl show -p ActiveState,NRestarts,MainPID,ActiveEnterTimestamp "${names[@]}" 2> /dev/null | awk '
+        function block() {
+            if (n) printf "%s\037%s\037%s\037%s\n", v["ActiveState"], v["NRestarts"], v["MainPID"], v["ActiveEnterTimestamp"]
+            n = 0; split("", v)
+        }
+        /^$/ { block(); next }
+        { n++; i = index($0, "="); v[substr($0, 1, i - 1)] = substr($0, i + 1) }
+        END { block() }')
+    ((${#blocks[@]} == ${#names[@]})) || return 0
+    for i in "${!names[@]}"; do printf '%s\037%s\n' "${names[i]}" "${blocks[i]}"; done
+}
+
+# _status_policy <package>...: prints "<package> <installed> <candidate>" for each package apt knows, "(none)" for a
+# missing version
+function _status_policy() {
+    (($#)) || return 0
+    LC_ALL=C timeout 15 apt-cache policy -- "$@" 2> /dev/null |
+        awk '/^[^ ]/ {p = $1; sub(/:$/, "", p)} $1 == "Installed:" {i = $2} $1 == "Candidate:" {print p, i, $2}'
+}
+
 # box status [--refresh]: one screen on the server's health, from local reads. Exits 0 without a problem, 1 with one,
 # 2 when it cannot read systemd or /install, or on a usage error
 function _status() {
-    local refresh="" problems=() apps=() failed app units unit insts inst state restarts since down pid active key value st n ts p
-    local web port version test result at line target pct head behind fetched header listening
-    local -A catalog reported
+    local refresh="" problems=() apps=() failed app units unit insts inst state restarts since down pid active st n ts p
+    local web port version test result at line target pct head behind fetched header listening unit_files running packages=()
+    local -A catalog reported app_unit_names app_insts shown policy
     case "$2${3:+ $3}" in
         "") ;;
         --refresh) refresh=true ;;
@@ -1082,33 +1134,43 @@ function _status() {
     done < <(catalog_rows '[.version.dpkg, .version.file, .version.json, .version.key, .latest.github, .latest.apt]')
     listening=$(timeout 10 ss -Hltnp 2> /dev/null)
     printf '%s%-20s %-12s %8s  %-11s  %-20s %-26s %s%s\n' "$bold" APP STATE RESTARTS SINCE WEB VERSION "LAST TEST" "$normal"
-    mapfile -t apps < <(_get_installed_apps)
-    for app in "${apps[@]}"; do
+    for app in $(_get_installed_apps); do
         # as box test: not the locks of apps box no longer has
-        [[ -f /etc/swizzin/scripts/tests/$app.sh || -f /etc/swizzin/scripts/install/$app.sh ]] || continue
-        state="-" restarts="" since="" pid="" web="" test=""
-        insts=() down=()
+        [[ -f /etc/swizzin/scripts/tests/$app.sh || -f /etc/swizzin/scripts/install/$app.sh ]] && apps+=("$app")
+    done
+    # systemd and apt are asked once for all the apps: a call for each took most of the time
+    unit_files=$(unit_files_list)
+    running=$(timeout 10 systemctl list-units --all --type=service --plain --no-legend 2> /dev/null | awk '{print $1}')
+    for app in "${apps[@]}"; do
+        insts=()
         mapfile -t units < <(app_units "$app")
         for unit in "${units[@]}"; do
             if [[ $unit == *@ ]]; then
-                mapfile -t -O "${#insts[@]}" insts < <(timeout 10 systemctl list-units --all --plain --no-legend "${unit}*.service" 2> /dev/null | awk '{print $1}')
+                mapfile -t -O "${#insts[@]}" insts < <(awk -v u="$unit" 'index($0, u) == 1' <<< "$running")
             else
                 insts+=("$unit")
             fi
         done
+        app_unit_names[$app]=${units[*]}
+        app_insts[$app]=${insts[*]}
+        line=$(_status_apt_package "${catalog[$app]}")
+        [[ -z $line ]] || packages+=("$line")
+    done
+    while IFS=$'\037' read -r inst line; do
+        shown[$inst]=$line
+    done < <(_status_units "${app_insts[@]}")
+    while read -r app line; do
+        policy[$app]=$line
+    done < <(_status_policy "${packages[@]}")
+    for app in "${apps[@]}"; do
+        state="-" restarts="" since="" pid="" web="" test=""
+        down=()
+        read -ra units <<< "${app_unit_names[$app]}"
+        read -ra insts <<< "${app_insts[$app]}"
         if ((${#units[@]})); then
             active=0 restarts=0
             for inst in "${insts[@]}"; do
-                st="" n="" ts="" p=""
-                while IFS='=' read -r key value; do
-                    case $key in
-                        ActiveState) st=$value ;;
-                        NRestarts) n=$value ;;
-                        ActiveEnterTimestamp) ts=$value ;;
-                        MainPID) p=$value ;;
-                        *) ;;
-                    esac
-                done < <(timeout 10 systemctl show -p ActiveState,NRestarts,ActiveEnterTimestamp,MainPID "$inst" 2> /dev/null)
+                IFS=$'\037' read -r st n p ts <<< "${shown[$inst]}"
                 [[ $n =~ ^[0-9]+$ ]] && restarts=$((restarts + n))
                 if [[ $st == active ]]; then
                     active=$((active + 1))
@@ -1347,7 +1409,7 @@ case "$1" in
             echo_error "You must choose at least one package to update."
             exit 1
         fi
-        _update "$dev" || box_rc=1
+        _update "$dev" "${@:2}" || box_rc=1
         _upgrade "$@" || box_rc=1
         ;;
     "list")

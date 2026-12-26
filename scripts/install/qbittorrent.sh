@@ -9,6 +9,8 @@
 . /etc/swizzin/sources/functions/libtorrent
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/fpm
 . /etc/swizzin/sources/functions/fpm
 #shellcheck source=sources/functions/localguard
@@ -21,14 +23,7 @@ if [[ -n $1 ]]; then
     qbittorrent_user_config "${user}" || exit 1
     # box adduser starts it next: only its owner, nginx and root reach its port from then on
     local_guard_update
-    if [[ -f /install/.nginx.lock ]]; then
-        echo_progress_start "Configuring nginx"
-        bash /etc/swizzin/scripts/nginx/qbittorrent.sh || exit 1
-        systemctl reload nginx
-        echo_progress_done
-    else
-        echo_warn_open "qBittorrent of $user" "http://<your server>:${port}"
-    fi
+    nginx_app_setup qbittorrent qBittorrent || echo_warn_open "qBittorrent of $user" "http://<your server>:${port}"
     exit 0
 fi
 
@@ -39,22 +34,7 @@ case ${QBITTORRENT_VERSION} in
         apt_install qbittorrent-nox
         ;;
     *)
-        qbittorrent_version_info
-        libtorrent_record_repo_packages qbittorrent
-        install_fpm
-        check_swap_on
-        build_prepare qBittorrent 2048
-
-        if ! skip_libtorrent_qbittorrent; then
-            echo_progress_start "Building libtorrent-rasterbar"
-            build_libtorrent_qbittorrent
-            echo_progress_done "Build completed"
-        fi
-        echo_progress_start "Building qBittorrent"
-        build_qbittorrent
-        cleanup_repo_libtorrent
-        echo_progress_done
-        check_swap_off
+        qbittorrent_build
         ;;
 esac
 
@@ -72,12 +52,7 @@ for user in "${configured[@]}"; do
     systemctl enable -q --now "qbittorrent@${user}" 2>&1 | tee -a "$log"
     echo_progress_done "Started qbt for $user"
 done
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx"
-    bash /etc/swizzin/scripts/nginx/qbittorrent.sh || exit 1
-    systemctl reload nginx >> "$log" 2>&1
-    echo_progress_done
-fi
+nginx_app_setup qbittorrent qBittorrent
 
 # the master's instance
 master=$(_get_master_username)

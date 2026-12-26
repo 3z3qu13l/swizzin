@@ -20,13 +20,4 @@ edit=(sed -e "s/urlBase.*/urlBase: \"\/nzbhydra\"/g" -e "s/host: \"0.0.0.0\"/hos
 nginx_rewrite_stopped nzbhydra "$user" "$conf" "Could not set NZBHydra's address and base URL" "${edit[@]}"
 
 # The login nginx asks goes on to NZBHydra, whose own basic login (the master's) checks it: one prompt
-nginx_app_conf /etc/nginx/apps/nzbhydra.conf "NZBHydra" << RAD || exit 1
-$(nginx_bare_redirect nzbhydra)
-
-location /nzbhydra {
-  include /etc/nginx/snippets/proxy.conf;
-  proxy_pass        http://127.0.0.1:5076/nzbhydra;
-  auth_basic "What's the password?";
-  auth_basic_user_file /etc/htpasswd.d/htpasswd.${user};
-}
-RAD
+nginx_app_location nzbhydra http://127.0.0.1:5076/nzbhydra/ pass-login | nginx_app_conf /etc/nginx/apps/nzbhydra.conf NZBHydra || exit 1

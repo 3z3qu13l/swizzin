@@ -123,6 +123,34 @@ check_nginx() {
     [[ -n $open ]] || check_nginx_auth "$1"
 }
 
+# check_nginx_port [--open] <Name> <app> <conf> [<path>]: fails unless an app on its own HTTPS port, the one of its site
+# file <conf>, answers there with the master's login, and asks for the site password without one (check_nginx_auth).
+# --open: nginx lets visitors in (the app has a login of its own), and gets no login. Passes without nginx, fails without
+# the conf. Needs sources/functions/nginx
+check_nginx_port() {
+    local open='' url
+    if [[ $1 == --open ]]; then
+        open=true
+        shift
+    fi
+    [[ -f /install/.nginx.lock ]] || return 0
+    if [[ ! -f $3 ]]; then
+        echo_warn "$1 has no nginx config: run bash /etc/swizzin/scripts/nginx/$2.sh, then systemctl reload nginx"
+        return 1
+    fi
+    url=https://127.0.0.1:$(nginx_conf_port "$3")/$4
+    echo_log_only "Checking if $2 is reachable via nginx"
+    if [[ -n $open ]]; then
+        _retry_fresh curl -sSfk --connect-timeout 10 --max-time 30 "$url" -o /dev/null >> "$log" 2>&1
+    else
+        _retry_fresh _curl_user_url "$(_get_master_username)" "$url" >> "$log" 2>&1
+    fi || {
+        echo_warn "Querying $url failed"
+        return 1
+    }
+    [[ -n $open ]] || check_nginx_auth "$url"
+}
+
 # require_nginx <name>: fails, with a warning, without nginx: for an app only nginx serves, which check_nginx would skip
 require_nginx() {
     [[ -f /install/.nginx.lock ]] && return 0
@@ -194,18 +222,21 @@ check_f2b_jails() {
     f2b_jails_run "$@"
 }
 
+# _port_of <port or app>: sets port to that number, or to the port get_port finds for the app. Fails with a warning
+_port_of() {
+    if [[ $1 =~ ^[0-9]+$ ]]; then
+        port=$1
+    elif ! port=$(get_port "$1"); then
+        echo_warn "Couldn't guess port of $1"
+        return 1
+    fi
+}
+
 # Attempts to verify that an application accessible at http://localhost:$1  is accessible.
 # If $1 is not a number sequence, the ports are guessed off of the application name supplied via $1
 check_port_curl() {
     echo_log_only "Checking if port $1 is reachable via curl"
-    if [ "$1" -eq "$1" ] 2> /dev/null; then
-        port=$1
-    else
-        port=$(get_port "$1") || {
-            echo_warn "Couldn't guess port of $1"
-            return 1
-        }
-    fi
+    _port_of "$1" || return 1
     extra_params="$2"
     local cfg=
     # the login piped in for -K - is read once, and given again to each try
@@ -221,14 +252,7 @@ check_port_curl() {
 # If $1 is not a number sequence, the ports are guessed off of the application name supplied via $1
 check_port() {
     echo_log_only "Checking if port $1 is open and listened to"
-    if [ "$1" -eq "$1" ] 2> /dev/null; then
-        port=$1
-    else
-        port=$(get_port "$1") || {
-            echo_warn "Couldn't guess port of $1"
-            return 1
-        }
-    fi
+    _port_of "$1" || return 1
 
     _retry_fresh _listens "$port" || {
         echo_warn "Port $port does not seem to be open"

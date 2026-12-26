@@ -13,8 +13,6 @@ systemctl disable -q shellinabox
 
 apt_remove --purge shellinabox
 
-rm -rf /etc/systemd/system/shellinabox.service /etc/systemd/system/shellinabox.service.d
-systemctl daemon-reload
-rm -rf /install/.shellinabox.lock
-rm -rf /etc/nginx/apps/shell.conf
-nginx_reload
+remove_unit shellinabox
+nginx_app_remove shellinabox /etc/nginx/apps/shell.conf
+rm -f /install/.shellinabox.lock

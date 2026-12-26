@@ -1,5 +1,5 @@
 #!/bin/bash
-# qui: download its latest release for this architecture, password check
+# qui: download its latest release for this architecture, password check, the account of a user's instance
 
 # qui_password_ok <password>: true when qui can take it: not empty (a missing .info), and one word, as qui reads it from stdin
 function qui_password_ok() {
@@ -10,13 +10,25 @@ function qui_download_latest() {
     release_bins_latest qui autobrr/qui x86_64 '\.tar\.gz$' checksums.txt qui
 }
 
+# qui_account create-user|change-password <user>: the account of the user's instance, its password on stdin
+function qui_account() {
+    _as_user "$2" /usr/bin/qui "$1" --config-dir "/home/$2/.config/qui/" --username "$2"
+}
+
 # qui_chpasswd <user> <password>: box chpasswd; stdin keeps the password out of the process list
 function qui_chpasswd() {
     if ! qui_password_ok "$2"; then
         echo_warn "qui cannot take a password with a space from a script: its password is unchanged"
     else
         # shellcheck disable=SC2154 # log is exported by globals.sh
-        printf '%s\n' "$2" | _as_user "$1" /usr/bin/qui change-password --config-dir "/home/$1/.config/qui/" --username "$1" >> "$log" 2>&1 ||
+        printf '%s\n' "$2" | qui_account change-password "$1" >> "$log" 2>&1 ||
             echo_warn "Could not change the qui password (see $log)"
     fi
+}
+
+# qui_off_nginx: box remove nginx
+function qui_off_nginx() {
+    #shellcheck source=sources/functions/peruser
+    . /etc/swizzin/sources/functions/peruser
+    peruser_reopen qui qui /qui/
 }

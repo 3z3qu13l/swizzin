@@ -3,17 +3,10 @@
 # Author: Brett
 # Copyright (C) 2021 Swizzin
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/mylar
 . /etc/swizzin/sources/functions/mylar
 #shellcheck source=sources/functions/python
 . /etc/swizzin/sources/functions/python
-
-if [[ ! -f /install/.mylar.lock ]]; then
-    echo_error "Mylar doesn't appear to be installed!"
-    exit 1
-fi
 
 master=$(_get_master_username)
 conf_dir=/home/${master}/.config/mylar
@@ -32,7 +25,6 @@ function _mylar_answers() {
     wait_http --status '[1-4]??' "http://127.0.0.1:${port}/" 300
 }
 
-_mylar_latest
-_download_latest
+mylar_fetch
 python3_release_swap Mylar mylar "$mylar_latest" "$current" _mylar_answers "$master" "$conf_dir" config.ini mylar.db
 echo_success "Mylar upgraded to ${mylar_latest}"

@@ -10,10 +10,10 @@ function libtorrent_record_repo_packages() {
     readarray -t repo_libtorrents < <(dpkg-query -W -f='${db:Status-Status} ${Package}\n' 'libtorrent-rasterbar-dev' 'libtorrent-rasterbar[0-9]*' 2> /dev/null | awk '$1 == "installed" {print $2}')
 }
 
-# check_shared_libtorrent_rasterbar qbittorrent: removes swizzin's libtorrent-rasterbar build, which only a qBittorrent
+# check_shared_libtorrent_rasterbar: removes swizzin's libtorrent-rasterbar build, which only a qBittorrent
 # build uses, before qBittorrent moves to the distribution's package
 function check_shared_libtorrent_rasterbar() {
-    if [[ $1 == qbittorrent ]] && dpkg -s libtorrent-rasterbar 2> /dev/null | grep -q swizzin; then
+    if dpkg -s libtorrent-rasterbar 2> /dev/null | grep -q swizzin; then
         dpkg -r libtorrent-rasterbar > /dev/null 2>&1
     fi
 }
@@ -66,15 +66,9 @@ function libtorrent_set_branch() {
 }
 
 function cleanup_repo_libtorrent() {
-    if [[ $called_by == "deluge" ]]; then
-        libtorrent_libnames=(python3-libtorrent)
-        for lib in "${libtorrent_libnames[@]}"; do
-            #If these are not "swizzin" packages they must be repo, so just remove them and get on with it
-            #Since deluge called the conflict function which only triggers when compiled, we can assume these packages are no longer required no matter what
-            if dpkg -s "$lib" > /dev/null 2>&1 && ! dpkg -s "$lib" 2> /dev/null | grep swizzin > /dev/null 2>&1; then
-                dpkg -r "${lib}" > /dev/null 2>&1
-            fi
-        done
+    # the distribution's own: the build that called libtorrent_record_repo_packages replaced it
+    if [[ $called_by == deluge ]] && dpkg -s python3-libtorrent > /dev/null 2>&1 && ! dpkg -s python3-libtorrent 2> /dev/null | grep -q swizzin; then
+        dpkg -r python3-libtorrent > /dev/null 2>&1
     fi
     #Clean up traces of repo libtorrents if no further repo clients are installed
     #repo_libtorrents is defined in libtorrent_record_repo_packages()

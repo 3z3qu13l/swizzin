@@ -23,6 +23,7 @@ fi
 . /etc/swizzin/sources/functions/organizr
 php_app_pool organizr Organizr || exit 1
 
+# no-login-limit: the master's site password covers every path, and nginx-http-auth bans who guesses it
 # The master's site password in front. ORGANIZR_SETUP=<token>: while the install runs the setup itself, only its own
 # request, from this server with the token, reaches it. At server level: the nested PHP location would skip its if
 setup=""

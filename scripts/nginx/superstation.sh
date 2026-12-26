@@ -9,14 +9,7 @@
 . /etc/swizzin/sources/functions/superstation
 
 port=$(superstation_port)
-# kept across box remove nginx, which deletes the site file
-listen_port=$(nginx_own_port superstation "$(nginx_conf_port "$superstation_nginx_conf")" "$port")
-
-# a broken server block would take the whole nginx down
-if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
-    echo_error "Could not find the Superstation port or the nginx certificate, Superstation nginx config not written"
-    exit 1
-fi
+nginx_own_head superstation Superstation "$superstation_nginx_conf" "$port"
 
 # installed before nginx: it listened on every address and did not trust the forwarded client address
 if grep -q '^Environment=HOST=0.0.0.0$' "$superstation_unit"; then
@@ -37,18 +30,9 @@ ${head}
 
   location / {
     proxy_pass http://127.0.0.1:${port};
-    proxy_http_version 1.1;
-    proxy_set_header Host \$http_host;
-    proxy_set_header X-Real-IP \$remote_addr;
-    # the client's own address only: Superstation limits sign-in attempts by the address it reads here
-    proxy_set_header X-Forwarded-For \$remote_addr;
-    proxy_set_header X-Forwarded-Proto \$scheme;
-    proxy_set_header Upgrade \$http_upgrade;
-    proxy_set_header Connection \$http_connection;
-    # live streams and recordings: no buffering, no time limit on a long watch
-    proxy_buffering off;
+    include /etc/nginx/snippets/proxy-app.conf;
+    # live streams and recordings: no time limit on a long watch
     proxy_read_timeout 1d;
-    client_max_body_size 0;
 
     # its login, which it limits itself, but for each IPv6 address apart
     location ~* ^/api/login/?\$ {

@@ -7,8 +7,8 @@
 # Licensed under GNU General Public License v3.0 GPL-3
 #################################################################################
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 # the package starts it on every address: no other machine reaches it until it has its settings
 firststart_offline shellinabox
@@ -44,12 +44,7 @@ systemctl enable -q shellinabox 2>&1 | tee -a "$log"
 echo_progress_done "Configured"
 
 # before the start: nginx/shellinabox.sh puts it on 127.0.0.1 only, and only restarts it when it already runs
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx"
-    bash /etc/swizzin/scripts/nginx/shellinabox.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup shellinabox "Shell In A Box"
 
 echo_progress_start "Starting shellinabox"
 systemctl start shellinabox >> "$log" 2>&1

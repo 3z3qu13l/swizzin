@@ -10,9 +10,8 @@
 . /etc/swizzin/sources/functions/gotify
 
 config="$(_gotify_dir)/gotify-server.env"
-port=$(sed -n 's/^GOTIFY_SERVER_PORT=\([0-9]*\)$/\1/p' "$config")
 # a broken conf would keep nginx, and every app behind it, from restarting
-if [[ ! $port =~ ^[0-9]+$ ]]; then
+if ! port=$(_gotify_port); then
     echo_error "Gotify's port was not found in $config"
     exit 1
 fi
@@ -28,20 +27,12 @@ if ! grep -q '^GOTIFY_SERVER_LISTENADDR=' "$config"; then
 fi
 
 nginx_login_zone
-# Gotify checks the Origin of the websocket (/stream) against the Host
 nginx_app_conf /etc/nginx/apps/gotify.conf "Gotify" <<- NGX || exit 1
 	location /gotify/ {
 	    proxy_pass http://127.0.0.1:${port}/;
-	    proxy_http_version 1.1;
-	    proxy_set_header Host \$http_host;
-	    proxy_set_header X-Real-IP \$remote_addr;
-	    proxy_set_header X-Forwarded-For \$remote_addr;
-	    proxy_set_header X-Forwarded-Proto \$scheme;
-	    proxy_set_header Upgrade \$http_upgrade;
-	    proxy_set_header Connection "upgrade";
+	    include /etc/nginx/snippets/proxy-app.conf;
 	    # its session cookie, made for /, stays with Gotify
 	    proxy_cookie_path / /gotify/;
-	    proxy_buffering off;
 	    auth_basic off;
 	    # its API takes the password anywhere, and nothing else slows down the tries
 	    $(nginx_login_limit basic)

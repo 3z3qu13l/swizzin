@@ -45,11 +45,5 @@ session_secret = "$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c32)"
 CFG
 }
 
-_peruser_account() {
-    local command=change-password
-    [[ $1 == create ]] && command=create-user
-    _as_user "$2" /usr/bin/netronome --config "/home/$2/.config/netronome/config.toml" "$command" "$2"
-}
-
 apt_install iperf3
 peruser_install netronome "$(_get_master_username)"

@@ -2,6 +2,8 @@
 
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
+#shellcheck source=sources/functions/deluge
+. /etc/swizzin/sources/functions/deluge
 
 # deluge_web_login <url> <who>: 0 when deluge-web takes who's swizzin password, 1 when it refuses it, 2 for any other answer
 deluge_web_login() {
@@ -38,15 +40,15 @@ for user in "${users[@]}"; do
         continue
     }
 
-    web_port=$(_as_user "$user" jq -r '.["port"]' "$conf" | grep -e '^[0-9]*$')
+    web_port=$(deluge_setting "$user" web port)
     _valid_port "$web_port" || {
         echo_warn "No valid Deluge web port for $user"
         BAD=true
         continue
     }
-    # off nginx, deluge-web serves HTTPS. web.conf holds two JSON objects, its version then its settings
+    # off nginx, deluge-web serves HTTPS
     scheme=http
-    [[ $(_as_user "$user" jq -r '.https // empty' "$conf" | tail -1) == true ]] && scheme=https
+    [[ $(deluge_setting "$user" web https) == true ]] && scheme=https
     check_local_guard "The Deluge web UI of $user" "$web_port" || BAD=true
     # its login is one password, the user's: no account name to check
     check_own_login "The Deluge web UI of $user" deluge_web_login "${scheme}://127.0.0.1:${web_port}/json" "$user" || BAD=true

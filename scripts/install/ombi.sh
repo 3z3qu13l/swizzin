@@ -12,7 +12,7 @@ function _dependencies() {
 }
 
 function _install() {
-    ombi_github_upgrade
+    ombi_download_latest
 
     # on 127.0.0.1 until the master is its admin
     ombi_listen 127.0.0.1
@@ -24,10 +24,14 @@ _dependencies
 [[ -f /etc/Ombi/Ombi.db ]] || swizdb set ombi/new yes
 firststart_guard ombi 3000
 _install
-ombi_create_admin || install_no_login ombi Ombi ombi
+ombi_create_admin || install_no_login ombi Ombi
 firststart_drop ombi
 systemctl daemon-reload
-ombi_publish || exit 1
+# once the master is its admin
+if ! nginx_app_setup ombi Ombi; then
+    ombi_listen 0.0.0.0
+    echo_info "Ombi is accessible under port 3000"
+fi
 app_must_start Ombi ombi _ombi_answers
 touch /install/.ombi.lock
 echo_success "Ombi installed"

@@ -2,23 +2,14 @@
 # qui nginx conf
 # soup 2025 for Swizzin
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
-#shellcheck source=sources/functions/nginx
-. /etc/swizzin/sources/functions/nginx
-mapfile -t users < <(_get_user_list)
+#shellcheck source=sources/functions/peruser
+. /etc/swizzin/sources/functions/peruser
 
-for user in "${users[@]}"; do
-    port=$(_user_conf_port "$user" "/home/${user}/.config/qui/config.toml" port) || {
-        echo_warn "No valid qui port in /home/${user}/.config/qui/config.toml, qui skipped for ${user}"
-        continue
-    }
+for user in $(_get_user_list); do
+    peruser_port qui "$user" || continue
+    # shellcheck disable=SC2154 # port is set by peruser_port
     nginx_user_upstream "$user" qui "$port"
-
-    # change listening addr to 127.0.0.1
-    nginx_rewrite_restart "qui@${user}" "$user" "/home/${user}/.config/qui/config.toml" "Could not move qui of ${user} to 127.0.0.1, it may still answer on its own port" \
-        sed 's|host = "0.0.0.0"|host = "127.0.0.1"|g'
-
+    peruser_local qui "$user"
 done
 
 {

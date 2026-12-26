@@ -1,5 +1,6 @@
 #!/bin/bash
 # Guard yer wires with wireguard vpn
+# settings-kept: box remove keeps the users' keys, which _mkconf_wg uses again: only the configs made from them are rewritten
 # Author: liara
 # swizzin Copyright (C) 2018 swizzin.ltd
 # Licensed under GNU General Public License v3.0 GPL-3 (in short)
@@ -40,13 +41,10 @@ function _selectiface() {
 
 function _install_wg() {
 
-    PKGS=(wireguard qrencode iptables)
-
-    for pkg in "${PKGS[@]}" wireguard-tools; do
-        check_installed "$pkg" || wg_added+=("$pkg")
-    done
+    # for box remove: what the admin had before swizzin stays, and iptables, which fail2ban may ban with
+    apt_record_added wireguard/packages wireguard wireguard-tools qrencode
     apt_update
-    apt_install --recommends "${PKGS[@]}"
+    apt_install --recommends wireguard qrencode iptables
 
     if [[ ! -d /etc/wireguard ]]; then
         mkdir /etc/wireguard
@@ -76,8 +74,8 @@ Please consult the swizzin log for further info if required."
     sysctl -q -p /etc/sysctl.d/60-swizzin-wireguard.conf >> "$log" 2>&1
 }
 
-# _undo_wg: takes back what this run added, so a failed install leaves the admin's own WireGuard, packages and IP
-# forwarding as they were
+# _undo_wg: takes back what this run added, but for iptables, so a failed install leaves the admin's own WireGuard, packages
+# and IP forwarding as they were
 function _undo_wg() {
     local id
     for id in "${wg_written[@]}"; do
@@ -88,7 +86,7 @@ function _undo_wg() {
     rm -f /etc/sysctl.d/60-swizzin-wireguard.conf /install/.wireguard.lock
     [[ $wg_forward_before == 0 ]] && sysctl -q -w net.ipv4.ip_forward=0
     sysctl -q --system > /dev/null 2>&1
-    ((${#wg_added[@]})) && apt_remove "${wg_added[@]}"
+    apt_remove_added wireguard/packages
 }
 
 # _wg_hooks <uid>: prints the PostUp and PostDown lines of wg<uid>. The tunnel goes out to the Internet, never into another
@@ -205,7 +203,7 @@ EOWGC
 # shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
+ip=$(server_ip)
 if [[ -f /install/.wireguard.lock ]]; then
     wgiface=$(cat /install/.wireguard.lock)
 fi
@@ -236,7 +234,7 @@ if [[ -n $1 ]]; then
     exit 0
 fi
 
-wg_added=() wg_written=()
+wg_written=()
 [[ -d /etc/wireguard ]] && wg_dir_before=1
 wg_forward_before=$(sysctl -n net.ipv4.ip_forward)
 _install_wg || {
@@ -255,8 +253,6 @@ if [[ -z $started ]]; then
     _undo_wg
     exit 1
 fi
-# for box remove: what the admin had before swizzin stays, and iptables, which fail2ban may ban with
-swizdb set wireguard/packages "$(printf '%s\n' "${wg_added[@]}" | grep -vx iptables | xargs)"
 [[ -n $wg_dir_before ]] || swizdb set wireguard/created-dir yes
 masteruser=$(_get_master_username)
 echo_success "Wireguard installed"

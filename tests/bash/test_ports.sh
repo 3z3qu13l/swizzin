@@ -1,5 +1,5 @@
 #!/bin/bash
-# The ports swizzin gives: sources/functions/utils (port, port_again) and Transmission's peer port
+# The ports swizzin gives: sources/functions/ports and Transmission's peer port
 # shellcheck disable=SC2329 # the commands it stands in for are called by the functions tested
 
 # shellcheck source=tests/bash/lib.sh

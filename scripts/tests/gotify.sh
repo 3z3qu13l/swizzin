@@ -9,7 +9,7 @@
 check_service "gotify" || BAD=true
 check_own_port "gotify" || BAD=true
 # its own login is the only one, nginx asks none
-if port=$(_user_conf_port "$(_get_master_username)" "$(_gotify_dir)/gotify-server.env" GOTIFY_SERVER_PORT); then
+if port=$(_gotify_port); then
     check_login_asked "Gotify" "http://127.0.0.1:${port}/current/user" || BAD=true
 else
     echo_warn "No valid GOTIFY_SERVER_PORT in $(_gotify_dir)/gotify-server.env"

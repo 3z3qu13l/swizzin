@@ -2,8 +2,8 @@
 # Dispatcharr helpers: build a release in /opt/dispatcharr/<version>, run its manage.py, set the master's account
 # https://github.com/Dispatcharr/Dispatcharr
 
-#shellcheck source=sources/functions/npm
-. /etc/swizzin/sources/functions/npm
+#shellcheck source=sources/functions/node_app
+. /etc/swizzin/sources/functions/node_app
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 
@@ -101,30 +101,18 @@ function _dispatcharr_answers() {
 
 # _dispatcharr_build <release dir> <version>: downloads the release into the dir and builds it there as the
 # master: its venv, without the PyTorch EPG matching (about 1 GB; Dispatcharr then matches by name only), its web
-# interface, its static files. Then root owns it. Returns 1 on failure, the dir deleted
+# interface, its static files. Then root owns it. Exits when a download fails, else fails; the caller deletes the dir
 function _dispatcharr_build() {
-    local dir=$1 version=$2 user arch build uv
+    local dir=$1 user build uv archive
     user=$(_get_master_username)
     build=$dir/.build
-    case "$(_os_arch)" in
-        amd64) arch=x86_64 ;;
-        arm64) arch=aarch64 ;;
-        *) ;;
-    esac
-    echo_progress_start "Downloading Dispatcharr ${version}"
-    rm -rf "$dir"
-    mkdir -p "$build"
+    node_app_fetch Dispatcharr Dispatcharr/Dispatcharr "$2" "$dir"
+    mkdir "$build"
     # uv installs the Python packages, and Python 3.13 where the distribution's is older, as upstream does
-    uv=$(github_latest_version astral-sh/uv) && uv=https://github.com/astral-sh/uv/releases/download/${uv}/uv-${arch}-unknown-linux-gnu.tar.gz
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/Dispatcharr/Dispatcharr/archive/refs/tags/${version}.tar.gz" | tar -xz -C "$dir" --strip-components=1 --no-same-owner >> "$log" 2>&1 ||
-        [[ -z $uv ]] || ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$build/uv.tar.gz" "$uv" >> "$log" 2>&1 ||
-        ! release_sum_ok "$build/uv.tar.gz" "$uv" "${uv##*/}.sha256" ||
-        ! tar -xzf "$build/uv.tar.gz" -C "$build" --strip-components=1 --no-same-owner >> "$log" 2>&1; then
-        echo "Could not download Dispatcharr ${version} or uv" >> "$log"
-        rm -rf "$dir"
-        echo_progress_done
-        return 1
-    fi
+    uv=$(github_latest_or_exit uv astral-sh/uv) || exit 1
+    archive=uv-$(_os_arch_as x86_64 aarch64)-unknown-linux-gnu.tar.gz
+    release_fetch "uv ${uv}" "https://github.com/astral-sh/uv/releases/download/${uv}/${archive}" "$build/uv.tar.gz" "${archive}.sha256"
+    tar -xzf "$build/uv.tar.gz" -C "$build" --strip-components=1 --no-same-owner >> "$log" 2>&1 || return 1
     # its dependencies but PyTorch and sentence-transformers; every supported distribution has Python 3.11 or newer
     python3 -I -c '
 import re, sys, tomllib
@@ -133,9 +121,9 @@ for dep in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
         print(dep)' "$dir/pyproject.toml" > "$build/requirements.txt"
     # cached M3U and EPG files: Django puts them next to its code
     ln -s /data/media "$dir/media"
-    # the link itself, never /data/media on the server
-    find "$dir" -exec chown -h "$user:" {} +
-    echo_progress_done
+    # the link itself, never /data/media on the server. -execdir: the running Dispatcharr could swap a folder that became
+    # its own for a link while root walks the rest
+    find "$dir" -execdir chown -h "$user:$user" {} +
 
     echo_progress_start "Installing the Dispatcharr Python packages"
     # upstream's Python 3.13: the distribution's when it has it, else uv's own copy, kept in the release dir
@@ -144,8 +132,6 @@ for dep in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
             .build/uv venv --python 3.13 env &&
             .build/uv pip install --python env/bin/python -r .build/requirements.txt &&
             env/bin/python -m compileall -q apps core dispatcharr') >> "$log" 2>&1; then
-        rm -rf "$dir"
-        echo_progress_done
         return 1
     fi
     echo_progress_done
@@ -156,16 +142,10 @@ for dep in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
         '/usr/bin/npm ci --legacy-peer-deps --no-audit --no-fund && /usr/bin/npm run build') >> "$log" 2>&1 ||
         [[ ! -f $dir/frontend/dist/index.html ]] ||
         ! _dispatcharr_manage "$dir" collectstatic --noinput >> "$log" 2>&1; then
-        rm -rf "$dir"
-        echo_progress_done
         return 1
     fi
     # root owns the code: the service must not be able to change what it runs
-    if ! root_own_tree "$dir"; then
-        rm -rf "$dir"
-        echo_progress_done
-        return 1
-    fi
+    root_own_tree "$dir" || return 1
     # only once root owns the tree: a link the master put in place of frontend would steer this rm elsewhere
     rm -rf "$dir/frontend/node_modules" "$build"
     echo_progress_done
@@ -185,11 +165,7 @@ function dispatcharr_download_latest() {
         exit 1
     fi
     # releases/latest is the newest stable release
-    version=$(github_latest_version Dispatcharr/Dispatcharr)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest Dispatcharr release"
-        exit 1
-    fi
+    version=$(github_latest_or_exit Dispatcharr Dispatcharr/Dispatcharr) || exit 1
     dir=${dispatcharr_dir}/${version}
     old=$(readlink "$dispatcharr_current")
     # <version>.<suffix>: that release built again
@@ -206,10 +182,12 @@ function dispatcharr_download_latest() {
 
     # npm, vite and uv need about 1.5 GB of RAM, and a release built next to the running one about 2 GB in /opt
     build_check_resources Dispatcharr 1536 2048
+    tmp_cleanup_add "$dir"
     if ! _dispatcharr_build "$dir" "$version"; then
         echo_error "Could not build Dispatcharr ${version} (see $log)"
         exit 1
     fi
+    tmp_cleanup_keep "$dir"
 
     # a lost SSH session or a Ctrl-C would leave it stopped, between two versions
     trap '' INT HUP TERM

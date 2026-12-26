@@ -80,7 +80,7 @@ if [[ $trigger_apt_update == "true" ]]; then
 fi
 
 # required GLOBAL SWIZZIN dependencies (NOT application specific ones)
-dependencies=(whiptail git sudo curl wget lsof rsyslog fail2ban apache2-utils openssl acl vnstat build-essential jq python3 net-tools gnupg2 cracklib-runtime unzip ccze cron logrotate)
+dependencies=(whiptail git sudo curl wget rsyslog fail2ban apache2-utils openssl acl vnstat build-essential jq python3 net-tools gnupg2 cracklib-runtime unzip ccze cron logrotate)
 
 apt_install "${dependencies[@]}"
 

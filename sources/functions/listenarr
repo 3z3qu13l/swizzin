@@ -1,5 +1,6 @@
 #!/bin/bash
-# Listenarr helpers: install the pinned release in /opt/listenarr, set the master's account
+# Listenarr helpers: install the pinned release in /opt/listenarr, set the master's account, its
+# address without nginx
 # https://github.com/Listenarrs/Listenarr
 
 #shellcheck source=sources/functions/nginx
@@ -22,11 +23,6 @@ function _listenarr_datadir() {
     echo "/home/$(_get_master_username)/.config/listenarr"
 }
 
-# Prints the installed version, written by listenarr_download
-function listenarr_installed_version() {
-    cat "${listenarr_dir}/.swizzin_version" 2> /dev/null
-}
-
 # Prints the port Listenarr listens on, from its unit
 function listenarr_port() {
     grep -oP '^Environment=ASPNETCORE_URLS=http://[^:]+:\K[0-9]+' "$listenarr_unit"
@@ -35,39 +31,24 @@ function listenarr_port() {
 # Installs the pinned release in $listenarr_dir (release_swap): the service, if it runs, stops for the swap only. Exits
 # on failure, the current version left in place, or put back with its database when the new one does not answer
 function listenarr_download() {
-    local user tmp new="${listenarr_dir}.new"
-    user=$(_get_master_username)
-
-    echo_progress_start "Downloading Listenarr ${listenarr_version}"
-    tmp=$(mktemp -d)
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "${tmp}/listenarr.zip" "$listenarr_release" >> "$log" 2>&1; then
-        rm -rf "$tmp"
-        echo_error "Could not download Listenarr"
-        exit 1
-    fi
-    # a truncated or altered download must never reach root
-    if ! echo "${listenarr_sha256}  ${tmp}/listenarr.zip" | sha256sum --quiet -c - >> "$log" 2>&1; then
-        rm -rf "$tmp"
-        echo_error "The Listenarr download does not match the checksum swizzin expects"
-        exit 1
-    fi
+    local archive new="${listenarr_dir}.new"
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive" "$new"
+    release_fetch "Listenarr ${listenarr_version}" "$listenarr_release" "$archive" "$listenarr_sha256"
     rm -rf "$new"
-    mkdir -p "$new"
-    if ! unzip -q "${tmp}/listenarr.zip" -d "$new" >> "$log" 2>&1 || [[ ! -f $new/Listenarr.Api ]]; then
-        rm -rf "$tmp" "$new"
+    mkdir "$new"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    if ! unzip -q "$archive" -d "$new" >> "$log" 2>&1 || [[ ! -f $new/Listenarr.Api ]]; then
         echo_error "The Listenarr archive is damaged"
         exit 1
     fi
-    rm -rf "$tmp"
     # root owns the code: the service must not be able to change what it runs
     chown -R root:root "$new"
     chmod -R u=rwX,go=rX "$new"
     chmod 755 "$new/Listenarr.Api" "$new/ffprobe"
     echo "$listenarr_version" > "$new/.swizzin_version"
-    echo_progress_done
 
-    release_swap Listenarr listenarr "$listenarr_dir" "$listenarr_version" "$(listenarr_installed_version)" _listenarr_answers "$user" \
+    release_swap Listenarr listenarr "$listenarr_dir" "$listenarr_version" "$(release_installed_version "$listenarr_dir")" _listenarr_answers "$(_get_master_username)" \
         "$(_listenarr_datadir)/config/database" listenarr.db listenarr.db-wal listenarr.db-shm
 }
 
@@ -117,4 +98,14 @@ function listenarr_set_password() {
 # listenarr_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
 function listenarr_chpasswd() {
     listenarr_set_password "$1" "$2" || echo_warn "Could not change the Listenarr password (see $log)"
+}
+
+# listenarr_off_nginx: box remove nginx: back on its own port, open to the network, unless its login was turned off
+function listenarr_off_nginx() {
+    if listenarr_has_login; then
+        _reopen Listenarr "http://<your server>:$(listenarr_port)" listenarr root "$listenarr_unit" \
+            sed 's|^Environment=ASPNETCORE_URLS=http://127\.0\.0\.1:|Environment=ASPNETCORE_URLS=http://0.0.0.0:|'
+    else
+        _stays_closed Listenarr "$(listenarr_port)"
+    fi
 }

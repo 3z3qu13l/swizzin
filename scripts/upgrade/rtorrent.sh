@@ -2,11 +2,8 @@
 # rtorrent upgrade/downgrade/reinstall script
 # shellcheck disable=SC2154 # log is exported by globals.sh
 # Author: liara
-
-if [[ ! -f /install/.rtorrent.lock ]]; then
-    echo_error "rTorrent doesn't appear to be installed. What do you hope to accomplish by running this script?"
-    exit 1
-fi
+# no-rollback: restore_old_rtorrent reinstalls the former packages when the new ones cannot be installed. Once
+# they are, they stay: a line of one user's .rtorrent.rc can keep their rTorrent from starting, and must not take the others back
 
 export DEBIAN_FRONTEND=noninteractive
 
@@ -32,18 +29,13 @@ fi
 readarray -t users < <(_get_user_list)
 mapfile -t running < <(units_running "${users[@]/#/rtorrent@}")
 
-# its EXIT trap is replaced by restore_old_rtorrent, which calls tmp_exit, once the old rTorrent is removed
+# its EXIT trap is replaced by restore_old_rtorrent, which calls tmp_exit, while the packages are replaced
 tmp_exec
 
 echo_progress_start "Checking rTorrent Dependencies ... "
 depends_rtorrent
 echo_progress_done
-if [[ ! $rtorrentver == repo ]]; then
-    configure_rtorrent
-fi
-
-# From here until the new rTorrent is installed there is none to start: put the previous one back if the upgrade stops.
-# Its packages are copied aside, a rebuild of the same version overwrites them in /root/dist
+# the installed packages are copied aside: a build of the same version overwrites them in /root/dist
 old_debs=()
 rollback=$(mktemp -d)
 tmp_cleanup_add "$rollback"
@@ -52,6 +44,10 @@ for p in libtorrent-rakshasa rtorrent; do
     [[ -f /root/dist/${p}_${v}.deb ]] && cp "/root/dist/${p}_${v}.deb" "$rollback/" && old_debs+=("$rollback/${p}_${v}.deb")
 done
 old_repo=$(dpkg -l | grep -P 'libtorrent\d+')
+# the build leaves the installed rTorrent alone: one that restarts meanwhile, or after a failed build, still finds it
+[[ $rtorrentver == repo ]] || build_rtorrent
+
+# from here until the new rTorrent is installed, put the previous one back if the upgrade stops
 restore_old_rtorrent() {
     if [[ ${#old_debs[@]} -gt 0 ]]; then
         echo_warn "rTorrent upgrade failed, reinstalling the previous version"
@@ -70,18 +66,12 @@ restore_old_rtorrent() {
 }
 trap restore_old_rtorrent EXIT
 
-echo_progress_start "Removing old rTorrent binaries and libraries ... "
-remove_rtorrent
-echo_progress_done
-
 if [[ ! $rtorrentver == repo ]]; then
-    echo_progress_start "Building libtorrent from source ... "
-    build_libtorrent_rakshasa
-    echo_progress_done
-    echo_progress_start "Building rtorrent from source ... "
-    build_rtorrent
-    echo_progress_done
+    install_rtorrent
 else
+    echo_progress_start "Removing old rTorrent binaries and libraries ... "
+    remove_rtorrent
+    echo_progress_done
     echo_progress_start "Installing rtorrent with apt-get ... "
     rtorrent_apt
     echo_progress_done

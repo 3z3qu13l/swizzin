@@ -24,7 +24,7 @@ function organizr_install() {
     setup_token=$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 32)
     rm -f /etc/nginx/apps/organizr.conf
     (umask 077 && : > /etc/nginx/apps/organizr.conf)
-    ORGANIZR_SETUP=$setup_token organizr_nginx
+    ORGANIZR_SETUP=$setup_token nginx_app_setup organizr Organizr
 
     if [[ ! -d $organizr_dir ]]; then
         echo_progress_start "Cloning the Organizr Repo"
@@ -40,14 +40,6 @@ function organizr_install() {
         echo_error "Failed to clone the repository"
         exit 1
     fi
-}
-
-# organizr_nginx: see nginx/organizr.sh, and its ORGANIZR_SETUP
-function organizr_nginx() {
-    echo_progress_start "Configuring nginx"
-    bash /etc/swizzin/scripts/nginx/organizr.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
 }
 
 ####### Databse bootstrapping
@@ -84,8 +76,6 @@ EOF
             done
         } | curl -K - -sk --connect-timeout 10 --max-time 300 https://127.0.0.1/organizr/api/v2/wizard >> "$log" 2>&1
 
-        #shellcheck source=sources/functions/php
-        . /etc/swizzin/sources/functions/php
         reload_php_opcache
         # Organizr answers its errors in a body curl does not fail on: only its config tells the setup ran
         if organizr_setup_done; then
@@ -96,8 +86,8 @@ EOF
     fi
 }
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/organizr
 . /etc/swizzin/sources/functions/organizr
 
@@ -107,7 +97,7 @@ organizr_setup
 # its config is there now, closed to nginx too
 organizr_own
 # then behind the master's site password
-organizr_nginx
+nginx_app_setup organizr Organizr
 chmod 644 /etc/nginx/apps/organizr.conf
 if ! organizr_setup_done; then
     echo_warn "Organizr's setup is not done (see $log): finish it on /organizr/, behind your site password"

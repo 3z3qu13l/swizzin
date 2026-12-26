@@ -20,14 +20,4 @@ if ! _as_user "$MASTER" jq -e '.BasePathOverride == "/jackett" and .AllowExterna
         echo_warn "Could not move Jackett to 127.0.0.1 under /jackett (see $log)"
 fi
 
-nginx_app_conf /etc/nginx/apps/jackett.conf "Jackett" << RAD || exit 1
-$(nginx_bare_redirect jackett)
-
-location /jackett/ {
-  include /etc/nginx/snippets/proxy.conf;
-  proxy_pass http://127.0.0.1:9117/jackett/;
-  auth_basic "What's the password?";
-  auth_basic_user_file /etc/htpasswd.d/htpasswd.${MASTER};
-  proxy_set_header Authorization "";
-}
-RAD
+nginx_app_location jackett http://127.0.0.1:9117/jackett/ | nginx_app_conf /etc/nginx/apps/jackett.conf Jackett || exit 1

@@ -3,20 +3,6 @@
 . /etc/swizzin/sources/functions/utils
 
 username=$(_get_master_username)
-
-# stopped first: Jackett writes its config again when it stops
-systemctl stop -q "jackett@${username}"
-systemctl disable -q "jackett@${username}"
+remove_units=("jackett@${username}")
+remove_app jackett Jackett "indexers and settings" "/home/${username}/.config/Jackett" "$username"
 rm_as_user "$username" "/home/${username}/Jackett"
-rm /install/.jackett.lock
-# its indexers and settings stay unless the master asks; JACKETT_PURGE=yes answers without a question
-if ask_purge jackett "Delete Jackett's indexers and settings in /home/${username}/.config/Jackett?"; then
-    rm_as_user "$username" "/home/${username}/.config/Jackett"
-else
-    echo_info "Jackett's indexers and settings stay in /home/${username}/.config/Jackett: a new install uses them again"
-fi
-
-rm /etc/systemd/system/jackett@.service
-systemctl daemon-reload
-rm -f /etc/nginx/apps/jackett.conf
-nginx_reload

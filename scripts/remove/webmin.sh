@@ -10,11 +10,7 @@ systemctl disable -q --now webmin >> "$log" 2>&1
 apt_remove --purge webmin
 rm -rf /etc/webmin
 firststart_drop webmin
-rm -f /etc/apt/sources.list.d/webmin.list /etc/apt/preferences.d/swizzin-webmin /usr/share/keyrings/webmin-archive-keyring.gpg
-
-if [[ -f /install/.nginx.lock ]]; then
-    rm /etc/nginx/apps/webmin.conf
-    systemctl reload nginx
-fi
+apt_repo_remove webmin /usr/share/keyrings/webmin-archive-keyring.gpg /etc/apt/sources.list.d/webmin.list
+nginx_app_remove webmin
 
 rm /install/.webmin.lock

@@ -58,12 +58,6 @@ sessionSecret = "$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c16)"
 CFG
 }
 
-_peruser_account() {
-    local command=change-password
-    [[ $1 == create ]] && command=create-user
-    _as_user "$2" /usr/bin/autobrrctl --config "/home/$2/.config/autobrr" "$command" "$2"
-}
-
 [[ -z $1 ]] || peruser_adduser autobrr "$1"
 readarray -t users < <(_get_user_list)
 peruser_install autobrr "${users[@]}"

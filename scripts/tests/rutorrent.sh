@@ -29,6 +29,14 @@ if [[ -f /install/.nginx.lock ]]; then
             echo_warn "ruTorrent answered $code, not 403, to a request from another site with the login of $user"
             BAD="true"
         fi
+        # shellcheck disable=SC2016 # PHP's variables
+        if [[ $(rutorrent_web_account) == rutorrent ]] && ! (cd / && runuser -u rutorrent -- php -d realpath_cache_size=0 -r '
+            $_SERVER["REMOTE_USER"] = $argv[1];
+            require "/etc/php/swizzin-rutorrent-prepend.php";
+            exit($rootPath === "/srv/rutorrent" && @is_dir("/srv/rutorrent/share/users/$argv[1]") && !@is_dir("/srv/rutorrent/share/users") ? 0 : 1);' "$user") >> "$log" 2>&1; then
+            echo_warn "The ruTorrent of $user does not find its own folder or their profile, or can open the other users': run box update"
+            BAD="true"
+        fi
     done
 
     # the requests above ran ruTorrent's PHP, whose process stays a minute: its account tells what the running nginx does,
@@ -47,7 +55,7 @@ if [[ -f /install/.nginx.lock ]]; then
     for folder in conf share; do
         code=$(_curl_user_config "$(_get_master_username)" | curl -sk --connect-timeout 10 --max-time 30 -K - "https://127.0.0.1/rutorrent/${folder}/swizzin-test" -o /dev/null -w '%{http_code}' 2>> "$log")
         if [[ $code != 403 ]]; then
-            echo_warn "nginx answered $code, not 403, under /rutorrent/${folder}/: the users' ruTorrent settings may be readable by the others. Run box upgrade nginx"
+            echo_warn "nginx answered $code, not 403, under /rutorrent/${folder}/: the users' ruTorrent settings may be readable by the others. Run box update"
             BAD="true"
         fi
     done
@@ -61,7 +69,7 @@ if [[ -f /install/.nginx.lock ]]; then
             Flm\Share\Crypt::setEncryptionKey((include "/srv/rutorrent/plugins/filemanager-share/conf.php")["key"]);
             echo Flm\Share\Crypt::encrypt(json_encode([$argv[1], str_repeat("0", 32)]));' "$(_get_master_username)" 2>> "$log")
         if [[ -z $link || $(_share_page "$link") != $'File not found\n404' ]]; then
-            echo_warn "ruTorrent's public share links do not open (see $log and /var/log/rutorrent/errors.log): run box update, or install their plugin again with box rtx"
+            echo_warn "ruTorrent's public share links do not open (see $log and /var/log/rutorrent): run box update, or install their plugin again with box rtx"
             BAD="true"
         fi
         if [[ $(_share_page invented) != $'No such file or it expired\n404' ]]; then

@@ -2,7 +2,6 @@
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
 
-rm_if_exists /etc/systemd/system/jfago.service.d
 remove_unit jfago
 
 # its settings, Jellyfin login and invites stay, with the account that owns them, unless the master asks;
@@ -21,13 +20,7 @@ for package in jfa-go crudini; do
 done
 ((${#packages[@]})) && apt_remove "${packages[@]}"
 
-rm_if_exists /usr/share/keyrings/jfa-go-archive-keyring.gpg
-rm_if_exists /etc/apt/sources.list.d/jfa-go.list
-rm_if_exists /etc/apt/preferences.d/swizzin-jfago
+apt_repo_remove jfago /usr/share/keyrings/jfa-go-archive-keyring.gpg /etc/apt/sources.list.d/jfa-go.list
 
-if [[ -f /install/.nginx.lock ]]; then
-    rm_if_exists /etc/nginx/apps/jfago.conf
-    systemctl reload nginx
-fi
-
+nginx_app_remove jfago
 rm_if_exists /install/.jfago.lock

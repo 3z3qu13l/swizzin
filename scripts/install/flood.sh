@@ -2,36 +2,6 @@
 # Flood for rtorrent installation script for swizzin
 # Author: liara
 
-_systemd() {
-    cat > "$flood_unit" << EOF
-[Unit]
-Description=Flood Web UI
-After=network.target
-
-[Service]
-ExecStart=/usr/bin/node ${flood_js} -p \${FLOOD_PORT} -d /home/%i/.config/flood --allowedpath=/home/%i
-User=%i
-$(unit_sandbox full)
-$(unit_hide_keys %i)
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-EOF
-}
-
-_nginx() {
-    if [[ -f /install/.nginx.lock ]]; then
-        echo_progress_start "Configuring nginx"
-        bash /etc/swizzin/scripts/nginx/flood.sh || exit 1
-        systemctl reload nginx
-        echo_progress_done "nginx configured"
-    else
-        flood_listen_no_nginx "$1"
-    fi
-}
-
 # _flood_port: gives $user's Flood its port, the one it has when it is set up already (a rerun: nginx's upstream and the
 # owner-only rule name it) and that port is still free
 _flood_port() {
@@ -45,6 +15,8 @@ _flood_port() {
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/flood
 . /etc/swizzin/sources/functions/flood
 #shellcheck source=sources/functions/localguard
@@ -62,13 +34,13 @@ if [[ -n $1 ]]; then
         echo_warn "Could not set up the Flood account of ${user} (see $log): Flood of ${user} is stopped and disabled"
         exit 1
     }
-    _nginx "$user"
+    nginx_app_setup flood Flood || flood_listen_no_nginx "$user"
     echo_progress_done "Done"
     exit 0
 fi
 
 flood_download_latest
-_systemd
+unit_peruser_write flood@ "Flood Web UI" "/usr/bin/node ${flood_js} -p \${FLOOD_PORT} -d /home/%i/.config/flood --allowedpath=/home/%i"
 
 readarray -t users < <(_get_user_list)
 ported=()
@@ -89,7 +61,8 @@ for user in "${ported[@]}"; do
 done
 peruser_down flood "${ported[*]}" "${down[@]}" || exit 1
 
-_nginx
+# shellcheck disable=SC2119 # its arguments are optional, none needed here
+nginx_app_setup flood Flood || flood_listen_no_nginx
 
 echo_success "Flood installed"
 touch /install/.flood.lock

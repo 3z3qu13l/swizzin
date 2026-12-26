@@ -1,8 +1,6 @@
 #!/bin/bash
 # Sportarr installer: the *arr for sports events, from its self-contained .NET release
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/sportarr
 . /etc/swizzin/sources/functions/sportarr
 
@@ -75,12 +73,7 @@ SERV
 systemctl daemon-reload
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for Sportarr"
-    bash /etc/swizzin/scripts/nginx/sportarr.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup sportarr Sportarr
 
 echo_progress_start "Starting Sportarr"
 systemctl enable -q --now sportarr >> "$log" 2>&1

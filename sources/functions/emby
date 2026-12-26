@@ -1,48 +1,35 @@
 #!/bin/bash
-# Emby functions
+# Emby: its package from GitHub, its first-run wizard, its remote access behind nginx
+
+#shellcheck source=sources/functions/mediabrowser
+. /etc/swizzin/sources/functions/mediabrowser
+
+emby_api=http://127.0.0.1:8096/emby
+emby_xml=/var/lib/emby/config/system.xml
+
+# emby_deb_url <version>: prints the address of that release's package
+function emby_deb_url() {
+    echo "https://github.com/MediaBrowser/Emby.Releases/releases/download/${1}/emby-server-deb_${1}_$(_os_arch).deb"
+}
+
+# emby_mktemp: sets emby_tmp, a private folder for the packages (250 MB each), which goes when the script ends. Not in /tmp,
+# in memory on Debian 13
+function emby_mktemp() {
+    emby_tmp=$(mktemp -d /var/tmp/emby.XXXXXX) || exit 1
+    tmp_cleanup_add "$emby_tmp"
+}
 
 # Emby listens on every address and has no setting to change it, and /emby/ in nginx has no password: until its
-# first-run wizard is done, anyone who reaches the server can create Emby's admin. This finishes the wizard with
-# the master's credentials, waiting up to 5 minutes for a first start. The password goes to Emby's API on 127.0.0.1
-# through stdin, never on a command line. swizdb emby/new: Emby had no data before its install, so a wizard already done was
-# done by someone else. Fails then, and when Emby is stopped or the wizard is still open
+# first-run wizard is done, anyone who reaches the server can create Emby's admin. This finishes it with the master's
+# credentials (mediabrowser_wizard), waiting up to 5 minutes for a first start. Fails when Emby is stopped too
 function emby_finish_wizard() {
-    local api=http://127.0.0.1:8096/emby conf=/var/lib/emby/config/system.xml user pw login
+    local finished=false
     systemctl -q is-active emby-server || return 1
     # on a first start system.xml is only written once Emby is up
-    wait_http "$api/System/Info/Public" 300 -f
-    if grep -q '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' "$conf" 2> /dev/null; then
-        swizdb get emby/new > /dev/null 2>&1 || return 0
-        echo_warn "Someone else finished Emby's setup before swizzin: delete /var/lib/emby before you install it again"
-        return 1
-    fi
-    user=$(_get_master_username)
-    pw=$(_get_user_password "$user")
-    if [[ -n $pw ]] && unit_has_port emby-server 8096 &&
-        curl -sf --max-time 10 -o /dev/null -H 'Content-Type: application/json' \
-            -d '{"UICulture":"en-US","MetadataCountryCode":"US","PreferredMetadataLanguage":"en"}' "$api/Startup/Configuration" &&
-        curl -sf --max-time 10 -o /dev/null "$api/Startup/User" &&
-        printf '%s' "$pw" | jq -Rs --arg n "$user" '{Name: $n, Password: .}' |
-        curl -sf --max-time 10 -o /dev/null -H 'Content-Type: application/json' --data @- "$api/Startup/User" &&
-        curl -sf --max-time 10 -o /dev/null -X POST "$api/Startup/Complete" &&
-        # another account that answered the wizard at the same time could have put its own password last
-        login=$(_emby_login "$user" "$pw") && jq -e '.User.Policy.IsAdministrator' <<< "$login" > /dev/null; then
-        _emby_call "$(jq -r .AccessToken <<< "$login")" POST /Sessions/Logout
-        echo_info "Emby's admin is ${user}, with the master password"
-        swizdb clear emby/new > /dev/null 2>&1
-        return 0
-    fi
-    return 1
+    wait_http "$emby_api/System/Info/Public" 300 -f
+    grep -q '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' "$emby_xml" 2> /dev/null && finished=true
+    mediabrowser_wizard emby Emby emby-server 8096 "$emby_api" X-Emby-Authorization "$finished" /var/lib/emby
 }
-export -f emby_finish_wizard
-
-# _emby_login <user> <password>: logs in to Emby on 127.0.0.1 and prints its answer: .AccessToken, .User
-function _emby_login() {
-    printf '%s' "$2" | jq -Rs --arg n "$1" '{Username: $n, Pw: .}' |
-        curl -sf --max-time 10 -H 'X-Emby-Authorization: MediaBrowser Client="swizzin", Device="swizzin", DeviceId="swizzin", Version="1"' \
-            -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8096/emby/Users/AuthenticateByName
-}
-export -f _emby_login
 
 # _emby_call <token> <method> <path> [<json>]: calls Emby's API on 127.0.0.1 with this login token, the JSON as body,
 # and prints the answer; false unless 2xx. The token reaches curl as a config file and the body on stdin, never on its
@@ -51,9 +38,8 @@ function _emby_call() {
     local body=(-o /dev/null)
     [[ $2 == GET ]] && body=()
     printf '%s' "$4" | curl -sf --max-time 10 -K <(printf 'header = "X-Emby-Token: %s"\n' "$(_curl_quote "$1")") -X "$2" \
-        -H 'Content-Type: application/json' "${body[@]}" ${4:+--data-binary @-} "http://127.0.0.1:8096/emby$3"
+        -H 'Content-Type: application/json' "${body[@]}" ${4:+--data-binary @-} "$emby_api$3"
 }
-export -f _emby_call
 
 # emby_remote_filter <off|on>: off (behind nginx) makes Emby refuse every client but 127.0.0.1, nginx's address, and
 # hides the master from its login screens, which then show every account to any visitor; on lets remote clients in
@@ -61,7 +47,7 @@ export -f _emby_call
 # the master, read back: a value Emby rejects in system.xml makes it reset the whole file, first-run wizard included.
 # Applies live, no restart. False when Emby is stopped, the master's login is refused or a value did not stay
 function emby_remote_filter() {
-    local api=http://127.0.0.1:8096/emby user pw login token uid filter conf policy ret=0
+    local user pw login token uid filter conf policy ret=0
     if [[ $1 == off ]]; then
         # every visitor through nginx looks local: no sign-in with the in-network easy password
         filter='.EnableRemoteAccess = false | .LocalNetworkSubnets = ["127.0.0.1/32"] | .ProxyHeaderMode = "None" | .AllowLegacyLocalNetworkPassword = false'
@@ -70,11 +56,11 @@ function emby_remote_filter() {
         filter='.EnableRemoteAccess = true | .LocalNetworkSubnets = []'
     fi
     systemctl -q is-active emby-server || return 1
-    wait_http "$api/System/Info/Public" 120 -f && unit_has_port emby-server 8096 || return 1
+    wait_http "$emby_api/System/Info/Public" 120 -f && unit_has_port emby-server 8096 || return 1
     user=$(_get_master_username)
     pw=$(_get_user_password "$user")
     [[ -n $pw ]] || return 1
-    login=$(_emby_login "$user" "$pw") || return 1
+    login=$(mediabrowser_login "$emby_api" X-Emby-Authorization "$user" "$pw") || return 1
     token=$(jq -r '.AccessToken // empty' <<< "$login")
     uid=$(jq -r '.User.Id // empty' <<< "$login")
     [[ -n $token && -n $uid ]] || return 1
@@ -94,7 +80,17 @@ function emby_remote_filter() {
     _emby_call "$token" POST /Sessions/Logout
     return "$ret"
 }
-export -f emby_remote_filter
 
 # emby_chpasswd: box chpasswd
 function emby_chpasswd() { chpasswd_by_hand Emby; }
+
+# emby_off_nginx: box remove nginx: open again to other machines on its own port, with its own login. The master stays hidden
+# from its login screens: its name is typed, as behind nginx
+function emby_off_nginx() {
+    grep -qs '<EnableRemoteAccess>false</EnableRemoteAccess>' "$emby_xml" || return 0
+    if emby_remote_filter on; then
+        _now_open Emby "http://<your server>:8096/emby/"
+    else
+        echo_warn "Emby still refuses every machine but this server: it is stopped or it refused the master's swizzin password. Start it, open it through an SSH tunnel (ssh -L 8096:127.0.0.1:8096 <user>@<your server>, then http://127.0.0.1:8096/emby/), and in its Network settings turn on \"Allow remote connections to this Emby Server\" and empty \"LAN networks\""
+    fi
+}

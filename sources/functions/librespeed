@@ -1,62 +1,63 @@
 #!/bin/bash
-# LibreSpeed helpers: install a release in /srv/librespeed, served by nginx and PHP-FPM
+# LibreSpeed helpers: install a release in /srv/librespeed, served by nginx and PHP-FPM, and take it away
 # https://github.com/librespeed/speedtest
+
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/php
+. /etc/swizzin/sources/functions/php
 
 librespeed_dir=/srv/librespeed
 
-# Prints the release installed in $librespeed_dir (6.3.1)
-function librespeed_installed_version() {
-    jq -r '.version // empty' "$librespeed_dir/package.json" 2> /dev/null
-}
-
-# librespeed_install_release <tag>: downloads that release and swaps it in place of $librespeed_dir, index.html
-# being the gauges example titled with the server name. Exits on failure, the current install left in place
-function librespeed_install_release() {
-    local version=$1 tmp stage new old name
-    echo_progress_start "Downloading LibreSpeed ${version}"
-    tmp=$(mktemp)
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp" "https://github.com/librespeed/speedtest/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
-        rm -f "$tmp"
-        echo_error "Could not download LibreSpeed ${version}"
-        exit 1
-    fi
+# librespeed_download_latest: downloads the latest release and swaps it in place of $librespeed_dir, index.html being the
+# gauges example titled with the server name. Exits on failure, the current install left in place
+function librespeed_download_latest() {
+    local version archive stage name
+    version=$(github_latest_or_exit LibreSpeed librespeed/speedtest) || exit 1
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive"
+    release_fetch "LibreSpeed ${version}" "https://github.com/librespeed/speedtest/archive/refs/tags/${version}.tar.gz" "$archive" source
     # root's 0700 folder: nginx, which serves all of /srv, cannot read it, and the moves stay on one filesystem
     if ! stage=$(mktemp -d /srv/.librespeed.XXXXXX); then
-        rm -f "$tmp"
         echo_error "Could not create a staging folder in /srv"
         exit 1
     fi
-    new="$stage/new"
-    old="$stage/old"
-    mkdir "$new"
-    if ! tar -xzf "$tmp" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1 || [[ ! -f $new/examples/example-singleServer-gauges.html ]]; then
-        rm -rf "$tmp" "$stage"
+    tmp_cleanup_add "$stage"
+    mkdir "$stage/new"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    if ! tar -xzf "$archive" -C "$stage/new" --strip-components=1 --no-same-owner >> "$log" 2>&1 ||
+        ! cp "$stage/new/examples/example-singleServer-gauges.html" "$stage/new/index.html"; then
         echo_error "The LibreSpeed archive is damaged"
         exit 1
     fi
-    rm -f "$tmp"
-    cp "$new/examples/example-singleServer-gauges.html" "$new/index.html"
-    name=$(sed -ne '/server_name/{s/.*server_name //; s/[; ].*//; p; q}' /etc/nginx/sites-enabled/default)
-    if [[ -n $name && $name != "_" ]]; then
-        sed -i "s/LibreSpeed Example/LibreSpeed - $name/g" "$new/index.html"
-    else
-        sed -i "s/LibreSpeed Example/LibreSpeed/g" "$new/index.html"
-    fi
+    name=$(nginx_main_host)
+    [[ $name != _ ]] || name=
+    sed -i "s/LibreSpeed Example/LibreSpeed${name:+ - $name}/g" "$stage/new/index.html"
     # its PHP writes nothing: root's, read by nginx and by its own account
-    root_own_tree "$new"
-    echo_progress_done
+    root_own_tree "$stage/new"
 
-    if [[ -d $librespeed_dir ]] && ! mv "$librespeed_dir" "$old"; then
-        rm -rf "$stage"
+    if [[ -d $librespeed_dir ]] && ! mv "$librespeed_dir" "$stage/old"; then
         echo_error "Could not move the current LibreSpeed aside"
         exit 1
     fi
-    if ! mv "$new" "$librespeed_dir"; then
-        [[ -d $old ]] && mv "$old" "$librespeed_dir"
-        rm -rf "$stage"
+    if ! mv "$stage/new" "$librespeed_dir"; then
+        [[ ! -d $stage/old ]] || mv "$stage/old" "$librespeed_dir" || tmp_cleanup_keep "$stage"
         echo_error "Could not install LibreSpeed in ${librespeed_dir}"
         exit 1
     fi
     rm -rf "$stage"
+    reload_php_opcache >> "$log" 2>&1
+}
+
+# librespeed_teardown: removes LibreSpeed, for box remove librespeed and box remove nginx: its files, those of an upgrade that
+# was killed, its nginx conf, its PHP pool and account, its lock
+function librespeed_teardown() {
+    # .new and .old are left by an interrupted upgrade
+    remove_release "$librespeed_dir"
+    rm -rf /srv/.librespeed.??????
+    nginx_app_remove librespeed
+    php_app_pool_remove librespeed
+    rm -f /install/.librespeed.lock
 }

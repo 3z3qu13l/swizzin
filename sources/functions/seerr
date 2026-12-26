@@ -23,11 +23,6 @@ function seerr_port() {
     grep -oP '^Environment=PORT=\K[0-9]+' "$seerr_unit"
 }
 
-# Prints the installed Seerr version, nothing when there is none
-function seerr_installed_version() {
-    node_package_field "${seerr_dir}/package.json" version
-}
-
 # Seerr asks for Node.js 22.19 or newer, and npx, which Debian's nodejs package lacks
 function _seerr_node_ok() {
     [[ -x /usr/bin/npx ]] && "$seerr_node" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 19) ? 0 : 1)' 2> /dev/null
@@ -77,11 +72,7 @@ function seerr_download_latest() {
         echo_error "Seerr needs Node.js 22.19 or newer in ${seerr_node}, found: $("$seerr_node" -v 2> /dev/null || echo none)"
         exit 1
     fi
-    version=$(github_latest_version seerr-team/seerr)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest Seerr release"
-        exit 1
-    fi
+    version=$(github_latest_or_exit Seerr seerr-team/seerr) || exit 1
     # about 2.5 GB of RAM, and 3 GB in /opt next to the running release
     build_check_resources Seerr 2560 3072
 
@@ -114,6 +105,6 @@ function seerr_download_latest() {
     fi
     echo_progress_done
 
-    release_swap Seerr seerr "$seerr_dir" "$version" "$(seerr_installed_version)" _seerr_answers "$user" "$datadir" \
+    release_swap Seerr seerr "$seerr_dir" "$version" "$(release_installed_version "$seerr_dir")" _seerr_answers "$user" "$datadir" \
         db/db.sqlite3 db/db.sqlite3-wal db/db.sqlite3-shm settings.json
 }

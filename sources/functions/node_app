@@ -1,6 +1,6 @@
 #!/bin/bash
-# Node.js apps built from a GitHub source archive in /opt (Seerr, Superstation, Uptime Kuma), served by nginx on an
-# HTTPS port of their own
+# Node.js apps built from a GitHub source archive in /opt (Seerr, Superstation, Uptime Kuma; Dispatcharr for its web
+# interface), and their unit. nginx serves them on an HTTPS port of their own
 
 #shellcheck source=sources/functions/npm
 . /etc/swizzin/sources/functions/npm
@@ -9,23 +9,17 @@
 # <dir>, emptied first, owned by root. Exits on failure, <dir> deleted
 function node_app_fetch() {
     local name=$1 repo=$2 version=$3 dir=$4 tmp
-    echo_progress_start "Downloading ${name} ${version}"
-    tmp=$(mktemp)
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp" "https://github.com/${repo}/archive/refs/tags/${version}.tar.gz" >> "$log" 2>&1; then
-        rm -f "$tmp"
-        echo_error "Could not download ${name}"
-        exit 1
-    fi
+    tmp=$(mktemp) || exit 1
+    tmp_cleanup_add "$tmp"
+    release_fetch "${name} ${version}" "https://github.com/${repo}/archive/refs/tags/${version}.tar.gz" "$tmp" source
     rm -rf "$dir"
     mkdir -p "$dir"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! tar -xzf "$tmp" -C "$dir" --strip-components=1 --no-same-owner >> "$log" 2>&1; then
-        rm -rf "$tmp" "$dir"
+        rm -rf "$dir"
         echo_error "The ${name} archive is damaged"
         exit 1
     fi
-    rm -f "$tmp"
-    echo_progress_done
 }
 
 # node_app_build <user> <dir> <sh command> [<VAR=value>...]: gives <dir>, which only root wrote so far, to the user,
@@ -34,7 +28,7 @@ function node_app_fetch() {
 function node_app_build() {
     local user=$1 dir=$2 cmd=$3
     shift 3
-    chown -R "$user:" "$dir"
+    chown -R "$user:$user" "$dir"
     (cd "$dir" && runuser -u "$user" -- env HOME="$dir" npm_config_cache="$dir/.npm-cache" "$@" sh -c "$cmd") >> "$log" 2>&1
 }
 
@@ -46,4 +40,35 @@ function node_app_seal() {
     shift 2
     runuser -u "$user" -- rm -rf "${@/#/$dir/}"
     root_own_tree "$dir"
+}
+
+# node_app_unit <app> <description> <folder> <data folder> <server file> <VAR=value>...: writes the unit of such an app, run
+# by the master with these variables, which writes in its data folder only
+function node_app_unit() {
+    local app=$1 description=$2 dir=$3 datadir=$4 file=$5 user
+    shift 5
+    user=$(_get_master_username)
+    cat > "/etc/systemd/system/${app}.service" <<- SERV
+		[Unit]
+		Description=${description}
+		After=network-online.target
+		Wants=network-online.target
+
+		[Service]
+		User=${user}
+		Group=${user}
+		WorkingDirectory=${dir}
+		Environment=NODE_ENV=production
+		$(printf 'Environment=%s\n' "$@")
+		ExecStart=/usr/bin/node ${file}
+		Restart=on-failure
+		RestartSec=5
+		TimeoutStopSec=20
+		$(unit_sandbox "$datadir")
+		$(unit_hide_keys "$user")
+
+		[Install]
+		WantedBy=multi-user.target
+	SERV
+    systemctl daemon-reload
 }

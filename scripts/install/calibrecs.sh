@@ -9,6 +9,8 @@ fi
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/calibre
 . /etc/swizzin/sources/functions/calibre
+#shellcheck source=sources/functions/calibrecs
+. /etc/swizzin/sources/functions/calibrecs
 
 master=$(_get_master_username)
 
@@ -16,8 +18,6 @@ calibre_library_path "$master"
 
 _systemd() {
     # its own login, the master's: other local accounts reach its port without going through nginx
-    #shellcheck source=sources/functions/calibrecs
-    . /etc/swizzin/sources/functions/calibrecs
     if ! calibrecs_set_login "$master" "$(_get_user_password "$master")"; then
         echo_warn "The Calibre content server has no account yet (see $log), so it lets nobody in: add one with calibre-server --userdb $(calibrecs_userdb "$master") --manage-users, as ${master}"
     fi
@@ -45,17 +45,8 @@ CALICS
     echo_info "The Calibre content server will run on port 8089, please make note of this in case you want to use it in automation"
 }
 
-_nginx() {
-    if [[ -f /install/.nginx.lock ]]; then
-        echo_progress_start "Configuring nginx"
-        bash /etc/swizzin/scripts/nginx/calibrecs.sh || exit 1
-        systemctl reload nginx
-        echo_progress_done "nginx configured"
-    fi
-}
-
 _systemd
-_nginx
+nginx_app_setup calibrecs "the Calibre content server"
 
 # without a library calibre-server exits at once, and systemd would start it again every 10 seconds
 if _test_as "$master" -f "$CALIBRE_LIBRARY_PATH/metadata.db"; then

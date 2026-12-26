@@ -37,27 +37,15 @@ case $answer in
     *) echo_warn "RCLONE_ALLOW_OTHER must be yes or no; \"$answer\" is read as no" ;;
 esac
 
-echo_progress_start "Downloading and installing rclone"
-case "$(_os_arch)" in
-    amd64 | arm64) ;;
-    *)
-        echo_error "$(_os_arch) is not supported by rclone"
-        exit 1
-        ;;
-esac
-if ! version=$(github_latest_version rclone/rclone); then
-    echo_error "Could not find rclone's latest release on GitHub"
-    exit 1
-fi
+version=$(github_latest_or_exit rclone rclone/rclone) || exit 1
 rclone_tmp=$(mktemp -d) || exit 1
 tmp_cleanup_add "$rclone_tmp"
 asset="rclone-${version}-linux-$(_os_arch)"
-url="https://github.com/rclone/rclone/releases/download/${version}/${asset}.zip"
 # the release archive checked against its published SHA256SUMS, where rclone.org/install.sh ran unchecked as root
-if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$rclone_tmp/rclone.zip" >> "$log" 2>&1 ||
-    ! release_sum_ok "$rclone_tmp/rclone.zip" "$url" SHA256SUMS ||
-    ! unzip -q "$rclone_tmp/rclone.zip" -d "$rclone_tmp" >> "$log" 2>&1; then
-    echo_error "Could not download a verified rclone ${version}, see $log"
+release_fetch "rclone ${version}" "https://github.com/rclone/rclone/releases/download/${version}/${asset}.zip" "$rclone_tmp/rclone.zip" SHA256SUMS
+echo_progress_start "Installing rclone"
+if ! unzip -q "$rclone_tmp/rclone.zip" -d "$rclone_tmp" >> "$log" 2>&1; then
+    echo_error "Could not extract rclone ${version}, see $log"
     exit 1
 fi
 if ! install -m 755 "$rclone_tmp/$asset/rclone" /usr/bin/rclone ||

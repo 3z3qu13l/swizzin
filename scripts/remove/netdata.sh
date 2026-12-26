@@ -17,11 +17,11 @@ fi
 # the purge leaves the folder the install created and the logs netdata wrote
 rm -rf /etc/netdata /var/log/netdata
 # without them apt keeps querying Netdata's repository on every update
-rm -f "$netdata_list" "$netdata_keyring" /etc/apt/preferences.d/swizzin-netdata
+apt_repo_remove netdata "$netdata_keyring" "$netdata_list"
 # a system account only: never a person who happens to be called netdata
 if uid=$(id -u netdata 2> /dev/null) && ((uid < 1000)); then userdel -f netdata >> "$log" 2>&1; fi
 if getent group netdata > /dev/null; then groupdel netdata >> "$log" 2>&1; fi
-rm -f /etc/nginx/apps/netdata.conf "$netdata_tmpfiles"
+rm -f "$netdata_tmpfiles"
 rm -rf "${netdata_socket%/*}"
-nginx_reload
+nginx_app_remove netdata
 rm -rf /install/.netdata.lock

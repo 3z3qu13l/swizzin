@@ -74,7 +74,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
    - Root using a fixed name in `/tmp` (a local user can create it first): downloads, build trees, packages. They belong in `mktemp`, registered with `tmp_cleanup_add` so failed runs clean up too.
    - Secrets as command arguments (visible in `/proc` to other accounts), world-readable secret files, passwords in logs.
    - Services exposed on `0.0.0.0` instead of `127.0.0.1` behind nginx; access without authentication during an install window; nginx locations that skip the password for more paths than intended.
-   - A release file (binary, archive, package) downloaded and installed unchecked. When its release publishes a sums file (goreleaser `checksums.txt`, `<asset>.sha256`), the download goes through `release_sum_ok` (`sources/functions/utils`, #318); a pinned version carries its sha256 in the code (Listenarr, swizdash). Source tarballs (`archive/refs/tags`) have none. List the other downloads of the diff's apps in the app table, with whether their upstream publishes sums.
+   - A release file (binary, archive, package) downloaded and installed unchecked. When its release publishes a sums file (goreleaser `checksums.txt`, `<asset>.sha256`), the download goes through `release_fetch` (`sources/functions/releases`), which checks it; a pinned version carries its sha256 in the code (Listenarr, swizdash). Source tarballs (`archive/refs/tags`) have none. List the other downloads of the diff's apps in the app table, with whether their upstream publishes sums.
 2. **Data loss / broken server**
    - `rm -rf` before the replacement is ready, unchecked `mv`, staging in `/tmp` (tmpfs on Debian 13).
    - Ignored return codes: `a && b || c`, `{ a; b; } || err` (only `b` counts: `box update` reported a failed `git fetch` as an update, #320), `| tee`, `local x=$(cmd)`, no `pipefail`, `sed -i` whose anchor is not found.
@@ -87,7 +87,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
    - A server already in service (older version, settings changed by hand, several users) goes through `update`/`upgrade`, not only through a fresh install. Settings the admin changed by hand must survive.
 4. **Compatibility**
    - Each supported codename and architecture, packages missing or renamed depending on the distribution, apt keys refused (SHA1 on Debian 13), Rust coreutils on recent Ubuntu.
-   - Tools assumed present on a fresh server (`jq`, `lsof`, `gpg`, `curl`, `iostat`).
+   - Tools assumed present on a fresh server (`jq`, `gpg`, `curl`, `iostat`).
 5. **Bugs and consistency**: logic, edge cases, departures from the conventions of neighbouring scripts and existing shared functions.
    - Two checks of the same input must accept the same values: a user name `box adduser` accepts and `box deluser` refuses cannot be deleted (#320). Find the other checks of that input and compare them.
    - Shell parsing a structured format (`grep -oP '<Tag>…'`, `grep "key":`, `cut -d '"'`) or computing a hash: it breaks silently on a comment, an entity, a reordered key or an empty answer. Point to the Python or `jq` helper that replaces it. For a module of `sources/python`: standard library only, Python 3.11 syntax (app venvs, made from the system Python, run it), a test in `tests/python` for each command, and run through `swizpy` / `swizpy_code`, never with the path of the file under another account (it cannot read `/etc/swizzin`).
@@ -143,7 +143,7 @@ A protection that was never there does not show in a diff. Run this on every dif
 1. **As whom it runs**, and what that account opens: the user's whole home, their keys, other apps' configs and API keys, `/tmp`, sudo.
 2. **What a stolen session or a flaw in it gives**: a page that browses files, runs commands or picks a folder reaches all of point 1. Follow the commands to the process that runs them: ruTorrent's file manager runs its own through rTorrent.
 3. **Which protections of `.claude/rules/scripts.md` it lacks**, compared with the best protected app of the same kind. An absent one is a finding, even when the diff did not remove it.
-4. **Who else lacks it**: every app of the catalog, package units an install edits (Resilio Sync) and servers already installed included. `check_units.py` only checks `~/.ssh` and `~/.gnupg`, in the units swizzin writes.
+4. **Who else lacks it**: the table of "Repository rules" below, with the package units an install edits (Resilio Sync) and the servers already installed, which no check sees.
 
 A gap left for later goes in the report under its own heading, with every app it concerns, for the maintainer to decide: a line lost in the text gets forgotten. Never open an issue for it: the repository is public, and the hole is still open.
 
@@ -151,7 +151,13 @@ A gap left for later goes in the report under its own heading, with every app it
 
 ## Repository rules: checklist
 
-Start with the five causes at the top of `.claude/rules/scripts.md`: answer each question for the change under review, and say in the report which ones you could not. `.claude/rules/scripts.md` lists the rules that bugs in this repository taught: privileges, shared state and races, installs and upgrades, turning on a protection, dead code and duplication, tests. Read it in full on every review and check the diff against each rule. For each rule the diff touches, also grep the catalog for other apps that break it, and list them in the report ("same pattern elsewhere"), even when the diff does not touch them. A diff that fixes one occurrence and leaves the others without a reason is a finding.
+Start with the five causes at the top of `.claude/rules/scripts.md`: answer each question for the change under review, and say in the report which ones you could not. `.claude/rules/scripts.md` lists the rules that bugs in this repository taught: privileges, shared state and races, installs and upgrades, turning on a protection, dead code and duplication, tests. Read it in full on every review and check the diff against each rule. 
+
+A diff that fixes a defect or adds a protection gets a table, "same pattern elsewhere": every app it can apply to, listed from the scripts and not from the diff, each with fixed, already right (`file:line`), or left out and why. **Without that table, or with an app left out for no reason, the verdict is never "ready"**, and a finding of an audit is never "fixed". Read each app: grep only locates it.
+
+Then ask what the fix itself breaks. Name what it now refuses, slows or stops (a time limit, a closed port, a stricter list), who else goes through it, and whether each one was run: what was only read goes under "Not verified". Read a protection as an attacker would, not by its comment: which value of it does the user choose?
+
+A class of mistake a script can find gets a check there, not a line of prose: `.github/scripts/check_apps.py` (rollback, login limits, kept settings, repositories, change of owners), `check_units.py` (sandbox, keys) and `check_copies.py` (copied blocks) already cover theirs, in pre-commit. Do not check those by hand: read the reason of each marker the diff adds (`# no-rollback:`, `# no-login-limit:`, `# settings-kept:`, `# apt-repo:`, `# no-sandbox:`, `# keys-visible:`) and say whether it is true. A marker that explains an open hole is a finding: the repository is public.
 
 A rule the diff shows to be missing (a new class of bug) goes in the report as a proposed addition to that file.
 

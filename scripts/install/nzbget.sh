@@ -13,8 +13,8 @@
 
 # shellcheck source=sources/functions/nzbget
 . /etc/swizzin/sources/functions/nzbget
-# shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+# shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 function _install() {
     local u=$master conf=/home/$master/nzbget/nzbget.conf kept_conf='' p rc port
@@ -24,7 +24,7 @@ function _install() {
         kept_conf=1
         (cd / && runuser -u "$u" -- cp -p "$conf" "${conf}.swizzin-kept") || return 1
     fi
-    if ! (cd / && runuser -u "$u" -- sh "$nzbget_installer" --destdir "/home/$u/nzbget") >> "$log" 2>&1; then
+    if ! nzbget_unpack "$u" "/home/$u/nzbget"; then
         echo_error "The nzbget installer failed for $u, see $log"
         return 1
     fi
@@ -51,14 +51,7 @@ function _install() {
     fi
     echo_progress_done "Nzbget installed for $u"
 
-    if [[ -f /install/.nginx.lock ]]; then
-        echo_progress_start "Configuring nginx"
-        bash /etc/swizzin/scripts/nginx/nzbget.sh || return 1
-        systemctl reload nginx
-        echo_progress_done
-    else
-        echo_warn_open NZBGet "http://<your server>:${port}"
-    fi
+    nginx_app_setup nzbget NZBGet || echo_warn_open NZBGet "http://<your server>:${port}"
     echo_info "NZBGet's login is ${master} and a random password, ControlPassword in ~/nzbget/nzbget.conf (readable by ${master} and root only): enter both in the NZBGet download client of Sonarr, Radarr, Prowlarr or nzbhydra. Do not change it in NZBGet's Settings > Security: nginx would keep sending the old one (if done, run . /etc/swizzin/sources/globals.sh; bash /etc/swizzin/scripts/nginx/nzbget.sh && nginx -t && systemctl reload nginx)"
 
     echo_progress_start "Enabling nzbget"
@@ -71,19 +64,9 @@ function _install() {
     echo_progress_done
 }
 
-function _cleanup() {
-    rm -rf "$nzbget_dir"
-}
-
 master=$(_get_master_username)
-tmp_exec
 
-_download
 _service
-_install || {
-    _cleanup
-    exit 1
-}
-_cleanup
+_install || exit 1
 echo_success "Nzbget installed"
 touch /install/.nzbget.lock

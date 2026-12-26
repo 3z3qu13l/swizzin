@@ -9,14 +9,7 @@
 . /etc/swizzin/sources/functions/uptimekuma
 
 port=$(uptimekuma_port)
-# kept across box remove nginx, which deletes the site file
-listen_port=$(nginx_own_port uptimekuma "$(nginx_conf_port "$uptimekuma_nginx_conf")" "$port")
-
-# a broken server block would take the whole nginx down
-if [[ -z $port ]] || ! head=$(nginx_ssl_server_head "$listen_port"); then
-    echo_error "Could not find the Uptime Kuma port or the nginx certificate, Uptime Kuma nginx config not written"
-    exit 1
-fi
+nginx_own_head uptimekuma "Uptime Kuma" "$uptimekuma_nginx_conf" "$port"
 
 # installed before nginx: it listened on every address
 nginx_rewrite_stopped uptimekuma root "$uptimekuma_unit" "Could not move Uptime Kuma to 127.0.0.1" \
@@ -30,15 +23,7 @@ ${head}
 
   location / {
     proxy_pass http://127.0.0.1:${port};
-    proxy_http_version 1.1;
-    # with its port: Uptime Kuma compares it to the Origin of the WebSocket
-    proxy_set_header Host \$http_host;
-    proxy_set_header X-Real-IP \$remote_addr;
-    # the client's own address only: with Trust Proxy on, Uptime Kuma takes the first address of this header
-    proxy_set_header X-Forwarded-For \$remote_addr;
-    proxy_set_header X-Forwarded-Proto \$scheme;
-    proxy_set_header Upgrade \$http_upgrade;
-    proxy_set_header Connection \$http_connection;
+    include /etc/nginx/snippets/proxy-app.conf;
 
     # it takes the password too, without the limit of the login page
     location ~* ^/metrics {

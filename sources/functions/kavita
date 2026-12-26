@@ -1,139 +1,51 @@
 #!/bin/bash
-# Kavita helpers: release download and swap with a health check, settings, admin account, opening it once it has one
+# Kavita helpers: release download and swap with a health check, settings, admin account
 
-#shellcheck source=sources/functions/nginx
-. /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/webapp
+. /etc/swizzin/sources/functions/webapp
 
 kavita_dir=/opt/kavita
 kavita_settings=$kavita_dir/config/appsettings.json
 
-# its database, and the SQLite journals the new version may leave
-kavita_db=(kavita.db kavita.db-wal kavita.db-shm)
-
-# _kavita_rollback <tmp> <start> <message>: puts the old release in <tmp>/old back, with the config folder of the new one
-# in <tmp>/Kavita, starts Kavita when <start> is set, says <message> and exits. <tmp> is kept when the old release
-# could not be put back
-function _kavita_rollback() {
-    local tmp=$1 start=$2
-    [[ -d $tmp/Kavita/config && ! -e $tmp/old/config && ! -L $tmp/old/config ]] && mv "$tmp/Kavita/config" "$tmp/old/config"
-    if [[ ! -e $kavita_dir ]] && mv "$tmp/old" "$kavita_dir"; then
-        rm -rf "$tmp"
-        if [[ -n $start ]]; then
-            systemctl start kavita
-            echo_error "${3}: the old one is back"
-        else
-            echo_error "${3}: the old one is back, stopped"
-        fi
-    else
-        echo_error "${3}: the old one and its data are in $tmp/old"
-    fi
-    exit 1
-}
-
-# Downloads the latest Kavita release into $kavita_dir, keeping its config folder. Kavita, if it runs, stops for the
-# swap only, then must answer, else the old release and a copy of its database taken before the swap are put back
+# kavita_download_latest: downloads the latest Kavita release and swaps it in place of $kavita_dir (release_swap), its config
+# folder following: Kavita, if it runs, stops for the swap only. Exits on failure, the current version left in place, or
+# put back with its database when the new one does not answer after starting
 function kavita_download_latest() {
-    local arch version tmp user old='' active='' backup failed
-    case "$(_os_arch)" in
-        amd64) arch=x64 ;;
-        arm64) arch=arm64 ;;
-        *)
-            echo_error "$(_os_arch) is not supported by Kavita"
-            exit 1
-            ;;
-    esac
-    version=$(github_latest_version Kareadita/Kavita)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest Kavita release"
+    local version user new="${kavita_dir}.new"
+    # its folders and files are made and closed below as the master, who could have pointed it anywhere
+    if [[ -L $kavita_dir/config ]]; then
+        echo_error "${kavita_dir}/config is a link, which swizzin does not follow: make it a folder again"
         exit 1
     fi
+    version=$(github_latest_or_exit Kavita Kareadita/Kavita) || exit 1
     user=$(_get_master_username)
-
-    echo_progress_start "Downloading Kavita ${version}"
-    # next to $kavita_dir: the swap below renames, it copies nothing (covers and backups take gigabytes)
-    tmp=$(mktemp -d "${kavita_dir}.swizzin.XXXXXX") || exit 1
+    rm -rf "$new"
+    tmp_cleanup_add "$new"
+    mkdir -p "$new"
+    release_fetch "Kavita ${version}" "https://github.com/Kareadita/Kavita/releases/download/${version}/kavita-linux-$(_os_arch_as x64).tar.gz" \
+        "$new/kavita.tar.gz" digest
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "https://github.com/Kareadita/Kavita/releases/download/${version}/kavita-linux-${arch}.tar.gz" -o "$tmp/kavita.tar.gz" >> "$log" 2>&1 ||
-        ! release_digest_ok "$tmp/kavita.tar.gz" "https://github.com/Kareadita/Kavita/releases/download/${version}/kavita-linux-${arch}.tar.gz" ||
-        ! tar xzf "$tmp/kavita.tar.gz" -C "$tmp" >> "$log" 2>&1 || [[ ! -f $tmp/Kavita/Kavita ]]; then
-        rm -rf "$tmp"
-        echo_error "Could not download Kavita"
+    if ! tar -xzf "$new/kavita.tar.gz" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1 || [[ ! -f $new/Kavita ]]; then
+        echo_error "The Kavita archive is damaged"
         exit 1
     fi
-    rm -f "$tmp/kavita.tar.gz"
+    rm -f "$new/kavita.tar.gz"
     # the archive is built without the exec bit
-    chmod 755 "$tmp/Kavita/Kavita"
-    echo "${version#v}" > "$tmp/Kavita/.swizzin-version"
-    # root's, so the account running Kavita cannot change its code, except what Kavita writes: its config folder (not in
-    # the archive, and Kavita cannot create it in root's folder: an empty one, which the previous or kept config replaces
-    # below), and wwwroot/index.html, where each start sets the base URL. Done while only root can reach it ($tmp is
-    # root's 700)
-    if ! mkdir -p "$tmp/Kavita/config" || ! root_own_tree "$tmp/Kavita" ||
-        ! chown -R "${user}:" "$tmp/Kavita/config" "$tmp/Kavita/wwwroot/index.html"; then
-        rm -rf "$tmp"
+    chmod 755 "$new/Kavita"
+    echo "${version#v}" > "$new/.swizzin-version"
+    # root's, so the account running Kavita cannot change its code, except what Kavita writes: wwwroot/index.html, where
+    # each start sets the base URL, and its config folder, which it cannot create in root's
+    if ! root_own_tree "$new" || ! chown "${user}:${user}" "$new/wwwroot/index.html" ||
+        { [[ ! -d $kavita_dir/config && ! -d ${kavita_dir}.old/config ]] && ! install -d -o "$user" -g "$user" "$new/config"; }; then
         echo_error "Could not set the owners of the new Kavita"
         exit 1
     fi
-    echo_progress_done
 
-    # a lost SSH session or a Ctrl-C would leave it stopped, between two versions
-    trap '' INT HUP TERM
-    # stopped only now, so a failed download leaves it running
-    systemctl -q is-active kavita && active=1 && systemctl stop kavita
-    # the new version migrates the database on its first start: the old version's copy stays next to it
-    backup=$(cat "$kavita_dir/.swizzin-version" 2> /dev/null)
-    backup="${backup:-old}.bak"
-    if [[ -f $kavita_dir/config/kavita.db ]] && ! release_backup "$user" "$kavita_dir/config" "$backup" "${kavita_db[@]}"; then
-        rm -rf "$tmp"
-        [[ -n $active ]] && systemctl start kavita
-        echo_error "Could not back up the Kavita database, nothing changed"
-        exit 1
-    fi
-    if [[ -d $kavita_dir ]]; then
-        old=$tmp/old
-        if ! mv "$kavita_dir" "$old"; then
-            rm -rf "$tmp"
-            [[ -n $active ]] && systemctl start kavita
-            echo_error "Could not move the old Kavita aside"
-            exit 1
-        fi
-    fi
-    # root would follow it into any folder the master points it to
-    if [[ -n $old && -L $old/config ]]; then
-        _kavita_rollback "$tmp" "$active" "${kavita_dir}/config is a link, which swizzin does not follow: make it a folder again"
-    fi
-    # the database, covers and settings of the old release move over, by renames only
-    if [[ -n $old && -d $old/config ]]; then
-        mv "$tmp/Kavita/config/appsettings-init.json" "$tmp/Kavita/.appsettings-init.json" 2> /dev/null
-        rm -rf "$tmp/Kavita/config"
-        mv "$old/config" "$tmp/Kavita/config" || _kavita_rollback "$tmp" "$active" "Could not install the new Kavita"
-    fi
-    mv "$tmp/Kavita" "$kavita_dir" || _kavita_rollback "$tmp" "$active" "Could not install the new Kavita"
-    # copied in as the master: a process of theirs still inside the old folder could have swapped config for a link since
-    if [[ -f $kavita_dir/.appsettings-init.json ]]; then
-        _as_user "$user" cp -n "$kavita_dir/.appsettings-init.json" "$kavita_dir/config/appsettings-init.json" 2>> "$log"
-        rm -f "$kavita_dir/.appsettings-init.json"
-    fi
+    # the new version migrates the database on its first start
+    release_swap --keep config Kavita kavita "$kavita_dir" "$version" "$(release_installed_version "$kavita_dir")" _kavita_answers \
+        "$user" "$kavita_dir/config" kavita.db kavita.db-wal kavita.db-shm
     # its database holds the accounts: the master's only
     _as_user "$user" chmod 700 "$kavita_dir/config"
-    if [[ -n $active ]]; then
-        systemctl start kavita
-        if ! _kavita_answers; then
-            systemctl stop kavita
-            failed=$(release_restore "$user" "$kavita_dir/config" "$backup" "${kavita_db[@]}")
-            if ! mv "$kavita_dir" "$tmp/Kavita"; then
-                echo_error "Kavita ${version} did not start (journalctl -u kavita), and could not be moved aside: the old release is in $tmp/old"
-                exit 1
-            fi
-            if [[ -n $failed ]]; then
-                _kavita_rollback "$tmp" '' "Kavita ${version} did not start (journalctl -u kavita), nor could these files of its database be restored:${failed} (copy each ${kavita_dir}/config/<file>.${backup} over it as ${user}, then systemctl start kavita)"
-            fi
-            _kavita_rollback "$tmp" 1 "Kavita ${version} did not start (journalctl -u kavita)"
-        fi
-    fi
-    rm -rf "$tmp"
-    trap - INT HUP TERM
-    return 0
 }
 
 # _kavita_answers: waits up to 5 minutes for Kavita's API to answer: the first start migrates its database, minutes
@@ -169,18 +81,6 @@ function _kavita_set() {
     _rewrite_file "$(_get_master_username)" "$kavita_settings" jq "$1"
 }
 
-# Kavita stays on 127.0.0.1, or behind nginx's password, while it has no account: whoever registers
-# first becomes its admin. Opened once it has one.
-function _kavita_open() {
-    if [[ -f /install/.nginx.lock && -f /etc/nginx/apps/kavita.conf ]]; then
-        nginx_drop_site_password kavita
-    elif [[ $(_kavita_get '.IpAddresses') == 127.0.0.1 ]]; then
-        systemctl stop kavita
-        _kavita_set '.IpAddresses = ""'
-        systemctl start kavita
-    fi
-}
-
 # _kavita_stats_off <API base> <admin token>: turns off the daily anonymous usage report Kavita sends to
 # stats.kavitareader.com (AllowStatCollection, on by default, kept in its database), through its settings API. The
 # token reaches curl through a file descriptor, off the command lines
@@ -192,51 +92,40 @@ function _kavita_stats_off() {
         -K <(printf 'header = "Authorization: Bearer %s"\n' "$2") --data @- "$1/api/settings"
 }
 
-# Makes the master Kavita's admin, while Kavita has no account, then opens it. Returns 1, Kavita left closed, when it could
-# not, and 2 when it has an account that swizzin did not make: .swizzin-open, kept by box remove with the data, is the
-# mark of one it made, or that the admin accepts
-function kavita_create_admin() {
-    local api user pw i answer exists='' mark=$kavita_dir/config/.swizzin-open
-    systemctl -q is-active kavita || return 0
+# _kavita_has_admin: prints true or false, nothing without an answer
+function _kavita_has_admin() {
+    curl -sf --max-time 10 "$(_kavita_api)/api/admin/exists" 2> /dev/null
+}
+
+# _kavita_make_admin <user> <password>: registers the first account of Kavita, its admin
+function _kavita_make_admin() {
+    local api answer
     api=$(_kavita_api)
-    # the first start migrates its database: minutes on a small ARM board
-    for ((i = 0; i < 150; i++)); do
-        exists=$(curl -sf --max-time 10 "$api/api/admin/exists" 2> /dev/null)
-        [[ -n $exists ]] && break
-        sleep 2
-    done
-    if [[ $exists == false ]]; then
-        # also an install made before this rule, still without an account
-        firststart_guard kavita "$(kavita_port)"
-        user=$(_get_master_username)
-        pw=$(_get_user_password "$user")
-        if [[ -n $pw ]] && unit_has_port kavita "$(kavita_port)" && answer=$(printf '%s' "$pw" | jq -Rs --arg n "$user" '{username: $n, password: .}' |
-            curl -sf --max-time 10 -H 'Content-Type: application/json' --data @- "$api/api/account/register"); then
-            echo_info "Kavita's admin is ${user}, with the master password"
-            exists=created
-            # the answer holds the new admin's login token
-            _kavita_stats_off "$api" "$(jq -r '.token // empty' <<< "$answer")" ||
-                echo_warn "Could not turn off Kavita's anonymous usage report: untick Allow Anonymous Usage Collection in its Server Settings > General"
-        else
-            # someone else may have been faster
-            exists=$(curl -sf --max-time 10 "$api/api/admin/exists" 2> /dev/null)
-        fi
-    fi
-    if [[ $exists == true && ! -f $mark ]]; then
-        echo_warn "Kavita has an account that swizzin did not make, so it stays closed: check its users and, once they are all yours, touch ${mark} as $(_get_master_username), then run this command again"
-        return 2
-    fi
-    if [[ $exists == true || $exists == created ]]; then
-        firststart_drop kavita
-        systemctl daemon-reload
-        # read by the nginx script, which can run before Kavita is up
-        _as_user "$(_get_master_username)" touch "$mark"
-        _kavita_open
-        return 0
-    fi
-    echo_warn "Kavita has no account yet (see $log), so it stays closed: run box upgrade kavita to retry, or register at /kavita/, touch ${mark} as $(_get_master_username), then run it to open Kavita"
-    return 1
+    answer=$(printf '%s' "$2" | jq -Rs --arg n "$1" '{username: $n, password: .}' |
+        curl -sf --max-time 10 -H 'Content-Type: application/json' --data @- "$api/api/account/register") || return 1
+    echo_info "Kavita's admin is ${1}, with the master password"
+    # the answer holds the new admin's login token
+    _kavita_stats_off "$api" "$(jq -r '.token // empty' <<< "$answer")" ||
+        echo_warn "Could not turn off Kavita's anonymous usage report: untick Allow Anonymous Usage Collection in its Server Settings > General"
+}
+
+# kavita_create_admin: makes the master Kavita's admin while it has none, then opens it (first_admin, whose status it returns)
+function kavita_create_admin() {
+    first_admin kavita Kavita "$(kavita_port)" "$kavita_dir/config/.swizzin-open" "$kavita_settings" \
+        sed 's|\("IpAddresses": *\)"127\.0\.0\.1"|\1""|'
 }
 
 # kavita_chpasswd: box chpasswd
 function kavita_chpasswd() { chpasswd_by_hand Kavita; }
+
+# kavita_off_nginx: box remove nginx: back on its own port at the root, open to the network once it has an admin
+function kavita_off_nginx() {
+    local user
+    user=$(_get_master_username)
+    if [[ -f $kavita_dir/config/.swizzin-open ]]; then
+        _reopen Kavita "http://<your server>:$(kavita_port)" kavita "$user" "$kavita_settings" jq '.IpAddresses = "" | .BaseUrl = "/"'
+    else
+        nginx_rewrite_stopped kavita "$user" "$kavita_settings" "Could not move Kavita to the root of its own port" jq '.IpAddresses = "127.0.0.1" | .BaseUrl = "/"'
+        echo_warn "Kavita has no admin yet, so it stays on 127.0.0.1: run box upgrade kavita to make the master its admin and open it"
+    fi
+}

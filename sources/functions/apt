@@ -111,44 +111,37 @@ export -f _apt_logcheck
 
 # Waits up to 10 minutes for another apt or dpkg to let go of its locks: on a fresh server unattended-upgrades
 # runs for minutes, and apt-get update fails at once on a held lock (DPkg::Lock::Timeout, passed to the
-# apt-get calls that run dpkg, does not cover it). swizzin never installs unattended-upgrades: see README,
-# "Security updates"
+# apt-get calls that run dpkg, does not cover it). Fails, naming who holds them, when they are still held then.
+# swizzin never installs unattended-upgrades: see README, "Security updates"
 _apt_wait_locks() {
     local i f ino pid held
     for ((i = 0; i < 120; i++)); do
         held=
-        # /proc/locks lists the locks held, by inode: no lsof needed (it may not be installed yet on a fresh
-        # server), and nothing that can hang on a dead network mount
+        # /proc/locks lists the locks held, by inode: nothing that can hang on a dead network mount, as lsof can
         for f in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock; do
             ino=$(stat -c %i "$f" 2> /dev/null) || continue
             # an inode number is only unique on one disk: check the locking process really has this file open
             while read -r pid; do
-                if [[ $(readlink -f /proc/"$pid"/fd/* 2> /dev/null) == *"$f"* ]]; then held=1; fi
+                if [[ $(readlink -f /proc/"$pid"/fd/* 2> /dev/null) == *"$f"* ]]; then
+                    held="$(cat "/proc/$pid/comm" 2> /dev/null) (process $pid)"
+                fi
             done < <(awk -v i="$ino" '$6 ~ ":" i "$" {print $5}' /proc/locks)
         done
         [[ -n $held ]] || return 0
-        if ((i == 0)); then echo_info "Waiting for another apt or dpkg to finish"; fi
+        if ((i == 0)); then echo_info "Waiting for another apt or dpkg to finish: ${held}"; fi
         sleep 5
     done
-    echo_warn "apt or dpkg is still locked after 10 minutes"
+    echo_warn "apt or dpkg is still locked after 10 minutes, by ${held}"
+    return 1
 }
 export -f _apt_wait_locks
 
-# Check if apt is locked, says by what, and kills top script if the lock is present
+# Waits for apt's locks, and kills the top script when they are still held (_apt_wait_locks), unless errors are ignored
 _check_dpkg_lock() {
-    _apt_wait_locks
-    if lsof /var/lib/dpkg/lock >> "$log" 2>&1; then
-        offender=$(lsof /var/lib/dpkg/lock | grep dpkg | awk '{ print $1 }')
-        if [[ $_apt_ignore_errors != "true" ]]; then
-            echo_error "dpkg database is locked by $offender. Please try again later"
-            exit 1
-        else
-            echo_warn "dpkg database is locked by $offender."
-
-        fi
-    else
-        echo_log_only "No dpkg locks found"
-    fi
+    _apt_wait_locks && return 0
+    [[ $_apt_ignore_errors == "true" ]] && return 0
+    echo_error "Nothing was done with apt: try again once the other one is finished"
+    exit 1
 }
 export -f _check_dpkg_lock
 
@@ -188,14 +181,19 @@ export -f _apt_simulate
 
 # INTERNAL ONLY apt update mechanism
 _apt_update() {
-    last_update=$(stat -c %Y /var/cache/apt/pkgcache.bin)
+    # written once an update succeeded. Not the date of apt's own cache: apt-get check, just before, makes it anew
+    local stamp=/var/lib/swizzin/apt-update last_update now rc=0
+    last_update=$(stat -c %Y "$stamp" 2> /dev/null || echo 0)
     now=$(date +%s)
     echo_log_only "Apt log age = $((now - last_update)), update is forced= $_update_is_forced"
     if [ $((now - last_update)) -gt "$_max_apt_age" ] || [ "$_update_is_forced" = "true" ]; then
         echo_progress_start "Performing apt update"
-        _apt_wait_locks
-        local rc=0
-        apt-get update >> "$log" 2>&1 || rc=$?
+        _check_dpkg_lock
+        if apt-get update >> "$log" 2>&1; then
+            mkdir -p "${stamp%/*}" && touch "$stamp"
+        else
+            rc=$?
+        fi
         _apt_logcheck "$rc"
         echo_progress_done
     else
@@ -203,6 +201,28 @@ _apt_update() {
     fi
 }
 export -f _apt_update
+
+# _apt_get <command> [<argument>...]: an apt-get call that changes the system: asks nothing, keeps the admin's config
+# files, waits for a lock taken meanwhile. Output to $log
+_apt_get() {
+    DEBIAN_FRONTEND=noninteractive apt-get "$1" -o DPkg::Lock::Timeout=600 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y "${@:2}" >> "$log" 2>&1
+}
+export -f _apt_get
+
+# _apt_get_packages <command> [<option>...]: _apt_get on all of $_apt_packages at once. When errors are ignored and this
+# fails, again on each one alone, so one that fails does not hold back the others. Returns the last failure
+_apt_get_packages() {
+    local package rc=0
+    _apt_get "$@" "${_apt_packages[@]}" && return 0
+    rc=$?
+    [[ $_apt_ignore_errors == "true" ]] && ((${#_apt_packages[@]} > 1)) || return "$rc"
+    rc=0
+    for package in "${_apt_packages[@]}"; do
+        _apt_get "$@" "$package" || rc=$?
+    done
+    return "$rc"
+}
+export -f _apt_get_packages
 
 ##############################################################################
 # EXTERNAL FUNCTIONS
@@ -253,7 +273,7 @@ apt_upgrade() {
     if [[ $upgradable -gt 0 ]]; then
         echo_progress_start "Performing apt upgrade\n$upgradable packages to upgrade."
         local rc=0
-        DEBIAN_FRONTEND=noninteractive apt-get upgrade -o DPkg::Lock::Timeout=600 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y >> "$log" 2>&1 || rc=$?
+        _apt_get upgrade || rc=$?
 
         _apt_logcheck "$rc"
         echo_progress_done "Apt upgrade complete"
@@ -306,9 +326,7 @@ apt_install() {
     # Run the install
     echo_progress_start "Performing $action_msg of ${#_apt_packages[@]} apt packages\n(${_apt_packages[*]})"
     local rc=0
-    for pekkidge in "${_apt_packages[@]}"; do
-        DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=600 "${flags[@]}" -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y "$pekkidge" >> "$log" 2>&1 || rc=$?
-    done
+    _apt_get_packages install "${flags[@]}" || rc=$?
 
     _apt_logcheck "$rc"
 
@@ -318,7 +336,7 @@ export -f apt_install
 
 # apt_install_masked <unit>... -- <apt_install argument>...: runs apt_install with these units masked, so the packages
 # cannot start them (a service on its defaults, with no login), then unmasks them. A mask link it made is also deleted
-# when the script ends (tmp_cleanup_add, sources/functions/utils), should apt stop the script
+# when the script ends (tmp_cleanup_add, sources/functions/tmp), should apt stop the script
 apt_install_masked() {
     local units=() unit
     while [[ $# -gt 0 && $1 != -- ]]; do
@@ -365,9 +383,7 @@ apt_remove() {
     fi
 
     local rc=0
-    for pekkidge in "${_apt_packages[@]}"; do
-        DEBIAN_FRONTEND=noninteractive apt-get remove -o DPkg::Lock::Timeout=600 "${flags[@]}" --allow-change-held-packages -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y "$pekkidge" >> "$log" 2>&1 || rc=$?
-    done
+    _apt_get_packages remove --allow-change-held-packages "${flags[@]}" || rc=$?
     _apt_logcheck "$rc"
     echo_progress_done "Apt remove complete"
 }
@@ -380,6 +396,42 @@ apt_dependants() {
 }
 export -f apt_dependants
 
+# apt_record_added <key> <package>...: before an install, records in swizdb <key> those of the packages the server does not
+# have yet, for apt_remove_added. Those a try that failed recorded stay on the list
+function apt_record_added() {
+    local key=$1 added package
+    shift
+    read -ra added <<< "$(swizdb get "$key" 2> /dev/null)"
+    for package in "$@"; do
+        [[ " ${added[*]} " == *" $package "* ]] || check_installed "$package" || added+=("$package")
+    done
+    swizdb set "$key" "${added[*]}"
+}
+export -f apt_record_added
+
+# apt_remove_added <key> <message>: purges the packages apt_record_added recorded, then forgets them. Kept, with the
+# command to remove them, when other packages need them. Without a record (an install made before it), says <message>
+function apt_remove_added() {
+    local recorded added=() package others
+    if ! recorded=$(swizdb get "$1" 2> /dev/null); then
+        echo_info "$2"
+        return 0
+    fi
+    for package in $recorded; do
+        if check_installed "$package"; then added+=("$package"); fi
+    done
+    if ((${#added[@]})); then
+        others=$(apt_dependants "${added[@]}")
+        if [[ -n $others ]]; then
+            echo_warn "${added[*]} stay, removing them would also remove: ${others//$'\n'/ }. If you do not need those: apt purge ${added[*]}, then apt autoremove"
+        else
+            apt_remove --purge "${added[@]}"
+        fi
+    fi
+    swizdb clear "$1"
+}
+export -f apt_remove_added
+
 # Performs an autoremove
 apt_autoremove() {
     _apt_logcheck_mark
@@ -389,7 +441,7 @@ apt_autoremove() {
     _apt_simulate autoremove
     echo_progress_start "Cleaning up apt clutter"
     local rc=0
-    DEBIAN_FRONTEND=noninteractive apt-get autoremove -o DPkg::Lock::Timeout=600 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y >> "$log" 2>&1 || rc=$?
+    _apt_get autoremove || rc=$?
 
     _apt_logcheck "$rc"
 
@@ -449,11 +501,10 @@ function apt_repo_add() {
         echo "deb [signed-by=${keyring} arch=$(dpkg --print-architecture)] ${source}" > "$list"
         host=${source#*://}
         apt_pin_origin "$name" "${host%%/*}" "$*"
-        _apt_wait_locks
         # this source alone: another one of the server that fails is not this app's fault. any: apt only warns about a
         # server it cannot reach
         # shellcheck disable=SC2154 # log is exported by globals.sh
-        if ! apt-get update -o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 \
+        if ! _apt_wait_locks || ! apt-get update -o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 \
             -o APT::Update::Error-Mode=any >> "$log" 2>&1; then
             echo_error "apt cannot read the ${app} repository (see $log): it is not added"
             rc=1
@@ -470,3 +521,9 @@ function apt_repo_add() {
     apt_update
 }
 export -f apt_repo_add
+
+# apt_repo_remove <name> <keyring> <source list>: deletes what apt_repo_add wrote with these: the source, its pin and its key
+function apt_repo_remove() {
+    rm -f "$3" "/etc/apt/preferences.d/swizzin-$1" "$2"
+}
+export -f apt_repo_remove

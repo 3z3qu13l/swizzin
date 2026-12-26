@@ -1,6 +1,10 @@
 #!/bin/bash
-# Requestrr helpers: install a release in /opt/requestrr, read its port and address, set the master's account
+# Requestrr helpers: install a release in /opt/requestrr, read its port and address, set the master's account,
+# its address without nginx
 # https://github.com/thomst08/requestrr
+
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 
 requestrr_dir=/opt/requestrr
 requestrr_unit=/etc/systemd/system/requestrr.service
@@ -30,47 +34,26 @@ function _requestrr_answers() {
 # stops for the swap only. Exits on failure, the current version left in place, or put back with its settings
 # when the new one does not answer after starting
 function requestrr_download_latest() {
-    local arch version url tmp new="${requestrr_dir}.new"
-    case "$(_os_arch)" in
-        amd64) arch=x64 ;;
-        arm64) arch=arm64 ;;
-        *)
-            echo_error "$(_os_arch) is not supported by Requestrr"
-            exit 1
-            ;;
-    esac
-    version=$(github_latest_version thomst08/requestrr)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest Requestrr release"
-        exit 1
-    fi
-
-    echo_progress_start "Downloading Requestrr ${version}"
-    tmp=$(mktemp -d "${requestrr_dir}.XXXXXX")
-    url="https://github.com/thomst08/requestrr/releases/download/${version}/requestrr-linux-${arch}.tar.gz"
+    local version arch archive new="${requestrr_dir}.new"
+    version=$(github_latest_or_exit Requestrr thomst08/requestrr) || exit 1
+    arch=$(_os_arch_as x64)
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive" "$new"
+    release_fetch "Requestrr ${version}" "https://github.com/thomst08/requestrr/releases/download/${version}/requestrr-linux-${arch}.tar.gz" "$archive" digest
+    rm -rf "$new"
+    mkdir "$new"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$tmp/requestrr.tar.gz" >> "$log" 2>&1 ||
-        ! release_digest_ok "$tmp/requestrr.tar.gz" "$url" || ! tar xzf "$tmp/requestrr.tar.gz" -C "$tmp" --no-same-owner >> "$log" 2>&1 || [[ ! -f $tmp/requestrr-linux-${arch}/Requestrr.WebApi ]]; then
-        rm -rf "$tmp"
-        echo_error "Could not download, check (sha256) or extract Requestrr, see $log"
+    if ! tar -xzf "$archive" -C "$new" --strip-components=1 --no-same-owner >> "$log" 2>&1 || [[ ! -f $new/Requestrr.WebApi ]]; then
+        echo_error "The Requestrr archive is damaged"
         exit 1
     fi
     # root owns the code: the service must not be able to change what it runs
-    chmod -R u=rwX,go=rX "$tmp"
-    chmod 755 "$tmp/requestrr-linux-${arch}/Requestrr.WebApi"
+    chmod -R u=rwX,go=rX "$new"
+    chmod 755 "$new/Requestrr.WebApi"
     # the dashboard reads the installed version here
-    echo "${version#[vV]}" > "$tmp/requestrr-linux-${arch}/VERSION"
-    echo_progress_done
-
-    rm -rf "$new"
-    if ! mv "$tmp/requestrr-linux-${arch}" "$new"; then
-        rm -rf "$tmp" "$new"
-        echo_error "Could not install Requestrr in ${new}"
-        exit 1
-    fi
-    rm -rf "$tmp"
+    echo "${version#[vV]}" > "$new/VERSION"
     # the new version upgrades settings.json on its first start
-    release_swap Requestrr requestrr "$requestrr_dir" "$version" "$(cat "$requestrr_dir/VERSION" 2> /dev/null)" _requestrr_answers \
+    release_swap Requestrr requestrr "$requestrr_dir" "$version" "$(release_installed_version "$requestrr_dir")" _requestrr_answers \
         "$(_get_master_username)" "$(_requestrr_confdir)" settings.json notifications.json approval_requests.json
 }
 
@@ -78,20 +61,16 @@ function requestrr_download_latest() {
 # settings.json from the release's template when missing, so the registration page never opens. A new private
 # key salts the hash and signs the logins: every session is logged out. Stops the server while it writes
 function requestrr_set_password() {
-    local user=$1 pass=$2 active code ret=0
+    local user=$1 pass=$2 code
     # _get_user_password prints nothing without a password file for that user: that admin would open with no password
     if [[ -z $pass ]]; then
         echo "Requestrr: no password for ${user}, account left as it is" >> "$log"
         return 1
     fi
     code=$(swizpy_code swizlogin) || return 1
-    active=$(systemctl is-active requestrr 2> /dev/null)
-    systemctl stop requestrr >> "$log" 2>&1
     # the password comes on stdin, out of the process list; the hash is Requestrr's (PBKDF2-HMAC-SHA1, the key as salt)
-    printf '%s' "$pass" | runuser -u "$user" -- python3 -I -c "$code" requestrr \
-        "$(_requestrr_confdir)/settings.json" "$requestrr_dir/SettingsTemplate.json" "$user" >> "$log" 2>&1 || ret=1
-    [[ $active == active ]] && systemctl start requestrr >> "$log" 2>&1
-    return "$ret"
+    printf '%s' "$pass" | while_stopped requestrr runuser -u "$user" -- python3 -I -c "$code" requestrr \
+        "$(_requestrr_confdir)/settings.json" "$requestrr_dir/SettingsTemplate.json" "$user" >> "$log" 2>&1
 }
 
 # requestrr_has_login: true when Requestrr has its admin and asks for their login ("Disable web portal authentication")
@@ -103,4 +82,16 @@ function requestrr_has_login() {
 # requestrr_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
 function requestrr_chpasswd() {
     requestrr_set_password "$1" "$2" || echo_warn "Could not change the Requestrr password (see $log)"
+}
+
+# requestrr_off_nginx: box remove nginx: back on its own port at the root, open to the network, unless its login was
+# turned off
+function requestrr_off_nginx() {
+    if requestrr_has_login; then
+        _reopen Requestrr "http://<your server>:$(requestrr_port)" requestrr root "$requestrr_unit" \
+            sed -e 's|^Environment=Kestrel__Endpoints__Http__Url=http://127\.0\.0\.1:|Environment=Kestrel__Endpoints__Http__Url=http://0.0.0.0:|' \
+            -e 's|^Environment=REQUESTRR_BASE_URL=.*|Environment=REQUESTRR_BASE_URL=/|'
+    else
+        _stays_closed Requestrr "$(requestrr_port)"
+    fi
 }

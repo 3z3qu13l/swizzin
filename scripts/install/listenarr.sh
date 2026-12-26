@@ -1,8 +1,6 @@
 #!/bin/bash
 # Listenarr installer: audiobook manager like Sonarr, on its own port (it cannot run under a sub-path)
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/listenarr
 . /etc/swizzin/sources/functions/listenarr
 
@@ -26,6 +24,7 @@ listenarr_download
 
 echo_progress_start "Configuring Listenarr"
 runuser -u "$user" -- mkdir -p -m 700 "$datadir" "$datadir/config"
+# settings-kept: only the login of a kept file is turned on again
 # the login is on from the first start: Listenarr is open to anyone without it. It generates its API key
 if [[ ! -f $datadir/config/config.json ]]; then
     runuser -u "$user" -- tee "$datadir/config/config.json" > /dev/null <<- JSON
@@ -33,6 +32,8 @@ if [[ ! -f $datadir/config/config.json ]]; then
 		  "AuthenticationRequired": "true"
 		}
 	JSON
+else
+    _rewrite_file "$user" "$datadir/config/config.json" jq '.AuthenticationRequired = "true"'
 fi
 
 cat > "$listenarr_unit" <<- SERV
@@ -77,17 +78,12 @@ echo_progress_done
 
 if swizdb get listenarr/new > /dev/null 2>&1 && ! listenarr_no_account; then
     echo_warn "Listenarr has an account that swizzin did not make: delete ${datadir} before you install it again"
-    install_no_login listenarr Listenarr listenarr
+    install_no_login listenarr Listenarr
 fi
-listenarr_set_password "$user" "$(_get_user_password "$user")" || install_no_login listenarr Listenarr listenarr
+listenarr_set_password "$user" "$(_get_user_password "$user")" || install_no_login listenarr Listenarr
 swizdb clear listenarr/new > /dev/null 2>&1
 # after its account: its API has no site password
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for Listenarr"
-    bash /etc/swizzin/scripts/nginx/listenarr.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup listenarr Listenarr
 firststart_online listenarr
 app_must_start Listenarr listenarr _listenarr_answers
 touch /install/.listenarr.lock

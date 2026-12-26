@@ -1,8 +1,8 @@
 #!/bin/bash
 # Requestrr installer: a Discord bot that sends movie, series and music requests to Sonarr, Radarr, Lidarr, Overseerr or Ombi
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/requestrr
 . /etc/swizzin/sources/functions/requestrr
 
@@ -22,6 +22,10 @@ requestrr_download_latest
 echo_progress_start "Configuring Requestrr"
 runuser -u "$user" -- mkdir -p -m 700 "$confdir"
 
+# a kept file may have the login turned off
+if _as_user "$user" test -s "$confdir/settings.json"; then
+    _rewrite_file "$user" "$confdir/settings.json" jq '.DisableAuthentication = false'
+fi
 # the registration page would give the admin account to whoever opens it first
 if ! requestrr_set_password "$user" "$(_get_user_password "$user")"; then
     echo_error "Could not create the Requestrr account (see $log)"
@@ -59,12 +63,7 @@ SERV
 systemctl daemon-reload
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for Requestrr"
-    bash /etc/swizzin/scripts/nginx/requestrr.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup requestrr Requestrr
 
 systemctl enable -q --now requestrr >> "$log" 2>&1
 app_must_start Requestrr requestrr _requestrr_answers

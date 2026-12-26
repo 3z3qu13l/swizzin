@@ -24,7 +24,9 @@ if ($config['key'] === '' || !is_string($user) || !is_string($token) || !preg_ma
     die('No such file or it expired');
 }
 $_SERVER['REMOTE_USER'] = $user;
-// swizzin's ruTorrent pool: from now on only that user's files, links resolved
+// swizzin's ruTorrent pool: from now on only that user's files, links resolved. ruTorrent first: it resolves its own
+// folder, closed after that
+require_once __DIR__ . '/../../php/util.php';
 if (function_exists('swizzin_rutorrent_confine')) {
     swizzin_rutorrent_confine($user);
 }

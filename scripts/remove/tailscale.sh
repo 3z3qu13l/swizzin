@@ -15,5 +15,5 @@ else
 fi
 # the keyring package comes with tailscale and holds the same keyring file as the install's
 apt_remove --purge tailscale-archive-keyring
-rm -f /etc/apt/sources.list.d/tailscale.list /etc/apt/preferences.d/swizzin-tailscale /usr/share/keyrings/tailscale-archive-keyring.gpg
+apt_repo_remove tailscale /usr/share/keyrings/tailscale-archive-keyring.gpg /etc/apt/sources.list.d/tailscale.list
 rm -f /install/.tailscale.lock

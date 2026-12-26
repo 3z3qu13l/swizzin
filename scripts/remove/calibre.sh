@@ -1,5 +1,8 @@
 #!/bin/bash
 
+#shellcheck source=sources/functions/calibre
+. /etc/swizzin/sources/functions/calibre
+
 # before Calibre, which its content server runs: kept when that removal fails
 if [[ -f /install/.calibrecs.lock ]]; then
     if ! bash /etc/swizzin/scripts/remove/calibrecs.sh || [[ -f /install/.calibrecs.lock ]]; then
@@ -24,8 +27,4 @@ fi
 
 rm /install/.calibre.lock
 swizdb clear calibre/library_skip
-
-if [ ! -f /install/.calibreweb.lock ] && [ ! -f /install/.calibrecs.lock ]; then
-    echo_log_only "Clearing calibre swizdb"
-    swizdb clear calibre/library_path
-fi
+calibre_library_forget

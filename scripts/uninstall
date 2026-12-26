@@ -31,6 +31,9 @@ readarray -t users < <(_get_user_list)
 master=$(_get_master_username)
 packages=$(sed -n 's/^dependencies=(\(.*\))$/\1/p' /etc/swizzin/scripts/update/10-dependencies.sh)
 
+# the tool the builds package with (sources/functions/fpm)
+if [[ -d /opt/fpm ]]; then packages+=" ruby ruby-dev libffi-dev"; fi
+
 echo_warn "This removes every app swizzin installed and their settings (most removals ask before deleting the app's data),
 then swizzin itself: /etc/swizzin, the box command, /install, /root/logs, the web passwords (/etc/htpasswd) and the
 password files (/root/.master.info and ${swizzin_users_dir}).
@@ -90,6 +93,8 @@ rm -f /etc/logrotate.d/swizzin
 #shellcheck source=sources/functions/fail2ban
 . /etc/swizzin/sources/functions/fail2ban
 f2b_jail_remove "$f2b_sshd_jail" "$f2b_net6_filter" "$f2b_net6_action"
+rm -rf /opt/fpm /opt/fpm.new
+if grep -qs '^# swizzin: fpm' /usr/local/bin/fpm; then rm -f /usr/local/bin/fpm; fi
 # the temporary swap file of a build that did not finish
 if [[ -f /.swapfile ]] && ! grep -qsE '^\s*/\.swapfile\s' /etc/fstab && ! grep -qs '^What=/\.swapfile' /etc/systemd/system/*.swap; then
     swapoff /.swapfile > /dev/null 2>&1

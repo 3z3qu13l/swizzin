@@ -1,8 +1,29 @@
 #!/bin/bash
-# SABnzbd: its login when box chpasswd changes the master's password
+# SABnzbd: its release download, its address, its login when box chpasswd changes the master's password
 
 #shellcheck source=sources/functions/python
 . /etc/swizzin/sources/functions/python
+#shellcheck source=sources/functions/node_app
+. /etc/swizzin/sources/functions/node_app
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
+# sabnzbd_fetch <version> <folder> <owner>: installs the packages SABnzbd needs, then unpacks that release in the folder,
+# emptied first, for the owner. Exits on failure, the folder deleted
+function sabnzbd_fetch() {
+    apt_install par2 p7zip-full python3-dev python3-venv libffi-dev libssl-dev libglib2.0-dev libdbus-1-dev
+    node_app_fetch SABnzbd sabnzbd/sabnzbd "$1" "$2"
+    # the archive's files are group-writable, and the media servers are in the master's group
+    chmod -R go-w "$2"
+    chown -R "$3:$(id -gn "$3")" "$2"
+}
+
+# what puts sabnzbd.ini behind nginx, and back on every address. In [misc] only: each news server, under [servers], has a
+# host line too
+# shellcheck disable=SC2034 # read by the scripts that source this file
+sabnzbd_behind_nginx=(sed -e '/^\[misc\]$/,/^\[/ s|^host = .*|host = 127.0.0.1|'
+    -e '/^\[misc\]$/,/^\[/ s|^\s*url_base\s*=\s*""\s*$|url_base = "/sabnzbd"|')
+sabnzbd_open=(sed '/^\[misc\]$/,/^\[/ s/^host = 127\.0\.0\.1$/host = 0.0.0.0/')
 
 # sabnzbd_has_login <user>: true when SABnzbd, the user's, asks for a login: it asks none without a name or a password
 function sabnzbd_has_login() {
@@ -13,4 +34,16 @@ function sabnzbd_has_login() {
 function sabnzbd_chpasswd() {
     while_stopped sabnzbd python3_configobj_login sabnzbd "/home/$1/.config/sabnzbd/sabnzbd.ini" misc username password "$1" "$2" own ||
         echo_warn "SABnzbd keeps its password: its login may be another user's (see $log)"
+}
+
+# sabnzbd_off_nginx: box remove nginx: back on its own port, open to the network. It has had its password since its
+# install, unless the master emptied it
+function sabnzbd_off_nginx() {
+    local user
+    user=$(_get_master_username)
+    if sabnzbd_has_login "$user"; then
+        _reopen SABnzbd "http://<your server>:65080/sabnzbd/" sabnzbd "$user" "/home/${user}/.config/sabnzbd/sabnzbd.ini" "${sabnzbd_open[@]}"
+    else
+        _stays_closed SABnzbd "65080"
+    fi
 }

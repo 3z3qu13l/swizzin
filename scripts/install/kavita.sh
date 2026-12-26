@@ -7,9 +7,12 @@
 . /etc/swizzin/sources/functions/kavita
 
 user=$(_get_master_username)
-port=$(port 10001 32001)
 
 kavita_download_latest
+# the port of the settings box remove kept, if any
+# left running by an install that failed, it would hold its own port
+systemctl stop kavita >> "$log" 2>&1
+port=$(port_again "$(kavita_port)" 10001 32001)
 
 echo_progress_start "Configuring Kavita"
 # the token key signs the logins: one per server, kept off the command lines.
@@ -46,12 +49,7 @@ SERV
 systemctl daemon-reload
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for Kavita"
-    bash /etc/swizzin/scripts/nginx/kavita.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup kavita Kavita
 
 # until the master is its admin, no other local account reaches it either
 firststart_guard kavita "$port"
@@ -59,15 +57,10 @@ systemctl enable -q --now kavita >> "$log" 2>&1
 app_must_start Kavita kavita _kavita_answers
 kavita_create_admin
 admin=$?
-((admin == 2)) && install_no_login kavita Kavita kavita
+((admin == 2)) && install_no_login kavita Kavita
 touch /install/.kavita.lock
 # no account: closed, and why is said above
 ((admin == 0)) || exit 0
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_success "Kavita installed, on /kavita/"
-else
-    echo_success "Kavita installed, on port ${port}"
-    echo_warn_open Kavita "http://<your server>:${port}"
-fi
+app_installed_at Kavita /kavita/ "$port"
 echo_info "Add your libraries in Kavita's settings: folders under /home/${user} work"

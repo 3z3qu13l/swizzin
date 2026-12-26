@@ -38,50 +38,16 @@ if ! superstation_set_password "$user" "$pass"; then
     exit 1
 fi
 
-cat > "$superstation_unit" <<- SERV
-	[Unit]
-	Description=Superstation IPTV, player, TV guide and recorder
-	After=network-online.target
-	Wants=network-online.target
-
-	[Service]
-	User=${user}
-	Group=${user}
-	WorkingDirectory=${superstation_dir}
-	Environment=NODE_ENV=production
-	Environment=DATA_DIR=${datadir}
-	Environment=HOST=${host}
-	Environment=PORT=${port}
-	Environment=TRUST_PROXY=${trust_proxy}
-	ExecStart=${superstation_node} server.js
-	Restart=on-failure
-	RestartSec=5
-	TimeoutStopSec=20
-	$(unit_sandbox "${datadir}")
-	$(unit_hide_keys "$user")
-
-	[Install]
-	WantedBy=multi-user.target
-SERV
-systemctl daemon-reload
+node_app_unit superstation "Superstation IPTV, player, TV guide and recorder" "$superstation_dir" "$datadir" server.js \
+    "DATA_DIR=${datadir}" "HOST=${host}" "PORT=${port}" "TRUST_PROXY=${trust_proxy}"
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for Superstation"
-    bash /etc/swizzin/scripts/nginx/superstation.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup superstation Superstation
 
 systemctl enable -q --now superstation >> "$log" 2>&1
 app_must_start Superstation superstation _superstation_answers
 touch /install/.superstation.lock
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_success "Superstation installed, on https://<your server>:$(nginx_conf_port "$superstation_nginx_conf")"
-else
-    echo_success "Superstation installed, on http://<your server>:${port}"
-    echo_warn_open Superstation "http://<your server>:${port}"
-fi
+app_installed_at Superstation "https://<your server>:$(nginx_conf_port "$superstation_nginx_conf")" "$port"
 echo_info "The site password, shared with everyone who watches, is in ${superstation_password_file} (cat ${superstation_password_file}); the first profile you create is the admin"
 echo_info "To fill it, add IPTV lists (M3U playlists): public ones by country, language or category are at https://github.com/iptv-org/iptv/blob/master/PLAYLISTS.md"

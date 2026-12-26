@@ -1,0 +1,107 @@
+#!/bin/bash
+# What a script undoes when it ends, failed or not (the EXIT trap tmp_exit): temporary files and folders, /tmp mounted with
+# exec, the swap file of a build, the apps whose first start did not finish (firststart). Read by utils
+
+# check_swap_on: enables a temporary 2 GB /.swapfile when RAM and swap total less than 4 GB. check_swap_off turns it
+# off, and so does tmp_exit when the script ends first (a failed build). Leaves an existing /.swapfile alone. Exits if it
+# cannot be created
+function check_swap_on() {
+    check_ram 4G && return 0
+    # an admin's own swap file, or one still active: dd would write over it
+    if [[ -e /.swapfile ]] || grep -q '^/\.swapfile[[:space:]]' /proc/swaps; then
+        echo_warn "/.swapfile already exists: swizzin adds no temporary swap, the build may run out of memory. If an earlier swizzin build left it: swapoff /.swapfile 2>/dev/null; rm -f /.swapfile"
+        return 0
+    fi
+    echo_progress_start "Setup is enabling the use of a temporary 2GB swap file"
+    # read by check_swap_off, which tmp_exit also runs: a partial file is removed too
+    swap=true
+    tmp_exit_trap
+    dd if=/dev/zero of=/.swapfile bs=1M count=2048 > /dev/null 2>&1 || {
+        echo_error "Cannot continue with install because swap file could not be created. Does device have 2GB of free space?"
+        exit 1
+    }
+    # the swapped memory is root's only
+    chmod 600 /.swapfile
+    mkswap /.swapfile > /dev/null 2>&1
+    swapon /.swapfile > /dev/null 2>&1
+    echo_progress_done 'Swap enabled'
+}
+
+# check_swap_off: disables and deletes the swap file check_swap_on made, if it made one; warns when it is still in use
+function check_swap_off() {
+    [[ $swap == "true" ]] || return 0
+    # a file dd did not finish was never turned on
+    if grep -q '^/\.swapfile[[:space:]]' /proc/swaps && ! swapoff /.swapfile > /dev/null 2>&1; then
+        echo_warn "/.swapfile is still in use as swap: reboot, or run swapoff /.swapfile && rm /.swapfile"
+        return 0
+    fi
+    rm -f /.swapfile
+    swap=
+}
+
+# tmp_exec: remounts /tmp with exec when its live mount is noexec, to compile there; does nothing when /tmp is
+# already exec, so a second call keeps the options the first one saved. tmp_exit restores them when the script ends
+function tmp_exec() {
+    local options
+    # -f: only the top mount when several are stacked on /tmp
+    options=$(findmnt -fno OPTIONS /tmp) || return 0
+    [[ ,$options, == *,noexec,* ]] || return 0
+    # some file systems refuse part of their own options on remount
+    mount -o "remount,${options},exec" /tmp 2> /dev/null || mount -o remount,exec /tmp || {
+        echo_warn "Could not remount /tmp with exec, the build may fail"
+        return 0
+    }
+    tmp_exec_options=$options
+    tmp_exit_trap
+}
+
+# tmp_exec_restore: puts back the exact /tmp mount options tmp_exec found; does nothing if tmp_exec changed nothing
+function tmp_exec_restore() {
+    [[ -n $tmp_exec_options ]] || return 0
+    mount -o "remount,${tmp_exec_options}" /tmp || echo_warn "Could not restore the /tmp mount options: ${tmp_exec_options}"
+    tmp_exec_options=
+}
+
+# tmp_cleanup_add <path>...: removes these temporary files or folders (rm -rf) when the script ends, failed or not,
+# through tmp_exit. Call it right after mktemp, in the script's own shell (not in a $(...) or a pipe)
+function tmp_cleanup_add() {
+    tmp_cleanup_paths+=("$@")
+    tmp_exit_trap
+}
+
+# tmp_cleanup_keep <path>...: takes these paths out of what tmp_exit removes, such as a backup copy a failed restore
+# leaves for the admin
+function tmp_cleanup_keep() {
+    local path i
+    for path in "$@"; do
+        for i in "${!tmp_cleanup_paths[@]}"; do
+            [[ ${tmp_cleanup_paths[i]} == "$path" ]] && unset 'tmp_cleanup_paths[i]'
+        done
+    done
+}
+
+# tmp_exit_trap: makes tmp_exit the EXIT trap, unless the script has set its own (which calls tmp_exit)
+function tmp_exit_trap() {
+    [[ -n $(trap -p EXIT) ]] || trap tmp_exit EXIT
+}
+
+# tmp_exit: the EXIT trap of tmp_exec, tmp_cleanup_add, check_swap_on and firststart_offline: restores /tmp, removes
+# the registered paths and the temporary swap file, stops the apps whose first start did not finish. A script that
+# sets its own EXIT trap must call tmp_exit in it, and put back `trap tmp_exit EXIT` rather than `trap - EXIT`
+function tmp_exit() {
+    local unit
+    tmp_exec_restore
+    check_swap_off
+    if [[ ${#tmp_cleanup_paths[@]} -gt 0 ]]; then
+        rm -rf "${tmp_cleanup_paths[@]}"
+        tmp_cleanup_paths=()
+    fi
+    # an install that ended before firststart_online: its app may be on its defaults, with no login. The drop-in stays:
+    # still enabled, the app starts again at boot, closed to the network
+    for unit in "${firststart_units[@]}"; do
+        systemctl -q is-active "$unit" && systemctl stop "$unit"
+        _firststart_unload "$unit"
+        echo_warn "The install did not finish: ${unit} is stopped, and only this server reaches it while /etc/systemd/system/${unit}.service.d/swizzin-firststart.conf exists. Running its install again deletes that file"
+    done
+    firststart_units=()
+}

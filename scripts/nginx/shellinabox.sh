@@ -10,14 +10,16 @@
 #   under the GPL along with build & install instructions.
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/shellinabox
+. /etc/swizzin/sources/functions/shellinabox
 MASTER=$(_get_master_username)
 isactive=$(systemctl is-active shellinabox)
 # Behind nginx, shellinabox must only answer on 127.0.0.1, or its login prompt is open to the network without
 # nginx's password. Set in a drop-in of ours: /etc/default/shellinabox belongs to the package (Ubuntu 26.04's has
 # no SHELLINABOX_ARGS line, and a package upgrade can replace it). Keep ExecStart in step with install/shellinabox.sh
-before=$(nginx_sum root /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf)
-mkdir -p /etc/systemd/system/shellinabox.service.d
-cat > /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf << 'SIAB'
+before=$(nginx_sum root "$shellinabox_nginx_dropin")
+mkdir -p "${shellinabox_nginx_dropin%/*}"
+cat > "$shellinabox_nginx_dropin" << 'SIAB'
 [Service]
 # keys-visible: a login shell, which opens the user's whole home
 # no-sandbox: a login shell, sudo included
@@ -36,7 +38,7 @@ function _in_shellinabox() {
 }
 
 changed=
-if [[ $(nginx_sum root /etc/systemd/system/shellinabox.service.d/swizzin-nginx.conf) != "$before" ]]; then
+if [[ $(nginx_sum root "$shellinabox_nginx_dropin") != "$before" ]]; then
     changed=1
     systemctl daemon-reload
 fi

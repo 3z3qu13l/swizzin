@@ -1,8 +1,6 @@
 #!/bin/bash
 # Requestrr behind nginx: on 127.0.0.1 only, under /requestrr/
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
 #shellcheck source=sources/functions/requestrr
@@ -25,13 +23,11 @@ fi
 # no basic auth: Requestrr has its own login, its web UI sends its token in the same Authorization header
 nginx_login_zone
 nginx_app_conf /etc/nginx/apps/requestrr.conf "Requestrr" <<- NGX || exit 1
+	$(nginx_bare_redirect requestrr)
+
 	location /requestrr/ {
+	    include /etc/nginx/snippets/proxy-app.conf;
 	    proxy_pass http://127.0.0.1:${port};
-	    proxy_http_version 1.1;
-	    proxy_set_header Host \$host;
-	    proxy_set_header X-Real-IP \$remote_addr;
-	    proxy_set_header X-Forwarded-For \$remote_addr;
-	    proxy_set_header X-Forwarded-Proto \$scheme;
 	    auth_basic off;
 
 	    # its login, which nothing else slows down. It also takes it with a trailing slash

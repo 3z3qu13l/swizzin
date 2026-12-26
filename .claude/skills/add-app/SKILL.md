@@ -58,9 +58,9 @@ Run as root with `swizpy`; as the app's account with `code=$(swizpy_code swizlog
 
 The nginx lifecycle, which the reviews keep finding missing:
 
-- An nginx script that moves the app to `127.0.0.1` (or makes its cookie HTTPS only) needs the reverse in `scripts/remove/nginx.sh`, like its Transmission, Deluge and Uptime Kuma blocks (Gotify's for an HTTPS-only cookie): back on its own port, restarted only if it was running. Otherwise `box remove nginx` leaves it unreachable.
-- An app on its own HTTPS port copies the main site's certificate when its server block is written. Start that block with `nginx_ssl_server_head` (`sources/functions/nginx`): when the certificate is applied to the main site, `scripts/install/letsencrypt.sh` re-runs the nginx script of every installed app that calls it. Without it, the app keeps the self-signed certificate after `box install letsencrypt`.
-- Its nginx script picks that port with `nginx_own_port` (`sources/functions/nginx`), which keeps it in swizdb `<app>/nginx-port` across `box remove nginx`: add `swizdb clear <app>/nginx-port` to its remove script.
+- An nginx script that moves the app to `127.0.0.1` (or makes its cookie HTTPS only) needs the reverse in `function <app>_off_nginx()` of `sources/functions/<app>`, like Gotify's (an HTTPS-only cookie) and qBittorrent's (one per user): back on its own port, restarted only if it was running. One that only nginx reaches goes in `nginx_only` of `scripts/remove/nginx.sh`. Otherwise `box remove nginx` leaves it unreachable.
+- An app on its own HTTPS port copies the main site's certificate when its server block is written. Start that block with `nginx_own_head` (`sources/functions/nginx`): when the certificate is applied to the main site, `scripts/install/letsencrypt.sh` re-runs the nginx script of every installed app that calls it. Without it, the app keeps the self-signed certificate after `box install letsencrypt`.
+- `nginx_own_head` also picks that port, kept in swizdb `<app>/nginx-port` across `box remove nginx`; `remove_app` and `nginx_app_remove` forget it.
 - Check the port read back from the app's config before writing the nginx conf: an empty one breaks nginx for every app.
 
 Who can use the app, decided before writing the scripts: one instance per user, one instance with an account per user, or master only (the default: no owner chosen at install). Write it down, then make the nginx password file, the app's own login, its `<app>_chpasswd` function, the login `box test` uses (`check_nginx <path> "" <user>`) and `box adduser`/`deluser` all follow that one identity. Run family 7 of `.claude/qa/tests-vm.md` with a second user, and fill in the app's Users column in the wiki App catalog. A shared admin account is changed by `box chpasswd` only from its old password: any user may run `sudo box chpasswd <self>`.
@@ -69,14 +69,14 @@ Security rules for every app:
 
 - Refuse an empty password before creating the admin: `_get_user_password` prints nothing when the master's info file is missing.
 - Root never writes in the master's home with `cat >`, `sed -i`, `mkdir`, `chmod` or `chown`, and never runs the app's CLI there: a planted link would point it at a system file. Do it as the master with `_as_user` (`sources/functions/users`): `_as_user "$user" mkdir -p "$dir"`, `_as_user "$user" tee "$file" > /dev/null` (without the redirect, tee prints what it writes, passwords included); edit a file with `_rewrite_file "$user" "$file" sed ...`.
-- Downloads and builds run as root go in a `mktemp` file or folder (a fixed `/tmp` name can be created first by a local user), registered with `tmp_cleanup_add` (`sources/functions/utils`) so that a failed run removes it too.
+- Downloads and builds run as root go in a `mktemp` file or folder (a fixed `/tmp` name can be created first by a local user), registered with `tmp_cleanup_add` (`sources/functions/tmp`) so that a failed run removes it too.
 - Never put a password on a command line, which every local user can read. Pass it on stdin; if the app's CLI only takes arguments, write a hash to its database instead.
 - A value read from a file a user can edit (port, host, path) is checked before root uses it: for a port, `_user_conf_port` (TOML configs) or `_valid_port` on the value you read. Never `source` (`.`) such a file, and never put its value in `[[ … -lt … ]]`, `(( ))`, `$(( ))` or an array index: bash evaluates those as code, so `x[$(cmd)]` runs `cmd` as root.
 - Create a folder in a home as its user from the start (`_as_user "$user" mkdir -p`), never as root then `chown`: `_rewrite_file` writes a temporary file next to the original, which needs a folder the user can write.
 - Output that can echo a secret (mysql echoes the failed statement, `curl -v`, an app's CLI) goes to `/dev/null` or through a filter, never into `$log`.
 - A per-user setup (the install run by `box adduser` for one user) exits non-zero when any step fails, so `box adduser` does not start an instance left on its defaults.
 - An upgrade that swaps code or migrates a database backs up the database first, keeps the old version until the new one answers, and puts both back if it does not.
-- A downloaded release file is checked before use: `release_sum_ok` (`sources/functions/utils`) when its release publishes a sums file, a sha256 in the code for a pinned version. Say in the PR when the upstream publishes none.
+- A release file is downloaded with `release_fetch` (`sources/functions/releases`), which checks it: against the sums file its release publishes, GitHub's own sha256 (`digest`), or a sha256 in the code for a pinned version. Say in the PR when the upstream publishes none.
 - A wait for the app (its port, a file it writes) has a limit, `timeout <seconds> bash -c '…'` or a try count, then an error: an app that never starts must not hang `box install`.
 
 Giving an app a login (also when a fix adds one to an existing app), check what else talks to it:
@@ -127,7 +127,7 @@ The pass criteria of each command are in `docs/test-matrix.md`, "What it works m
 - Push to the fork and open the PR with `gh pr create --repo 3z3qu13l/swizzin`.
 - Title and body are in English, in commit format. No "Generated with Claude Code" line.
 - Merge only when the user says so.
-- Two apps developed in parallel touch the same lines (`peruser_apps` in `scripts/box`, `scripts/remove/nginx.sh`, `sources/lang_en`). Merge the first, rebase the second on master, resolve, run `python -m pre_commit run --all-files` (plus `python -m unittest discover -s tests/python` when Python changed), push with `--force-with-lease`, and wait for its CI before merging.
+- Two apps developed in parallel touch the same lines (`peruser_apps` in `scripts/box`, `sources/lang_en`). Merge the first, rebase the second on master, resolve, run `python -m pre_commit run --all-files` (plus `python -m unittest discover -s tests/python` when Python changed), push with `--force-with-lease`, and wait for its CI before merging.
 
 ## 5. Add it to the dashboard catalog
 

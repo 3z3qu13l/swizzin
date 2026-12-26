@@ -26,7 +26,7 @@ fi
 # Root's first, so no link planted in it is followed, then the account's, before the release swap copies it as swizdash
 if [[ -d /var/lib/swizdash && $(stat -c %U /var/lib/swizdash) != swizdash ]]; then
     if ! root_own_tree /var/lib/swizdash || ! chmod 700 /var/lib/swizdash ||
-        ! find /var/lib/swizdash -exec chown -h swizdash:swizdash {} +; then
+        ! find /var/lib/swizdash -execdir chown -h swizdash:swizdash {} +; then
         echo_error "Could not give the kept /var/lib/swizdash to the swizdash account (see $log)"
         exit 1
     fi
@@ -43,10 +43,7 @@ swizdash_token
 swizdash_systemd
 echo_progress_done
 
-echo_progress_start "Configuring nginx"
-bash /etc/swizzin/scripts/nginx/swizdash.sh || exit 1
-systemctl reload nginx
-echo_progress_done
+nginx_app_setup swizdash swizdash
 app_must_start swizdash swizdash _swizdash_answers
 
 touch /install/.swizdash.lock

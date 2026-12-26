@@ -2,23 +2,15 @@
 # autobrr nginx conf
 # ludviglundgren 2021 for Swizzin
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
-#shellcheck source=sources/functions/nginx
-. /etc/swizzin/sources/functions/nginx
-mapfile -t users < <(_get_user_list)
+#shellcheck source=sources/functions/peruser
+. /etc/swizzin/sources/functions/peruser
 
-for user in "${users[@]}"; do
-    port=$(_user_conf_port "$user" "/home/${user}/.config/autobrr/config.toml" port) || {
-        echo_warn "No valid autobrr port in /home/${user}/.config/autobrr/config.toml, autobrr skipped for ${user}"
-        continue
-    }
+for user in $(_get_user_list); do
+    peruser_port autobrr "$user" || continue
+    # shellcheck disable=SC2154 # port is set by peruser_port
     nginx_user_upstream "$user" autobrr "$port"
-
-    # change listening addr to 127.0.0.1, and the base URL box remove nginx set to the root back to /autobrr/
-    nginx_rewrite_restart "autobrr@${user}" "$user" "/home/${user}/.config/autobrr/config.toml" "Could not move autobrr of ${user} to 127.0.0.1, it may still answer on its own port" \
-        sed -e 's|host = "0.0.0.0"|host = "127.0.0.1"|g' -e 's|^baseUrl = "/"$|baseUrl = "/autobrr/"|'
-
+    # off nginx, its base URL is the root (peruser_open_filter)
+    peruser_local autobrr "$user" -e 's|^baseUrl = "/"$|baseUrl = "/autobrr/"|'
 done
 
 nginx_app_conf /etc/nginx/apps/autobrr.conf "autobrr" << 'AUTOBRR' || exit 1

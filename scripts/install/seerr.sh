@@ -2,8 +2,6 @@
 # Seerr installer: media requests for Plex, Jellyfin and Emby, on its own HTTPS port behind nginx (it cannot run
 # under a sub-path), built from its release
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/seerr
 . /etc/swizzin/sources/functions/seerr
 #shellcheck source=sources/functions/localguard
@@ -15,13 +13,6 @@ if [[ ! -f /install/.nginx.lock ]]; then
     echo_error "Seerr needs nginx: install nginx first"
     exit 1
 fi
-case "$(_os_arch)" in
-    amd64 | arm64) ;;
-    *)
-        echo_error "$(_os_arch) is not supported by Seerr"
-        exit 1
-        ;;
-esac
 user=$(_get_master_username)
 datadir=$(_seerr_datadir)
 port=$(port 10001 32001)
@@ -34,32 +25,8 @@ if ! runuser -u "$user" -- mkdir -p -m 700 "$datadir"; then
     exit 1
 fi
 
-cat > "$seerr_unit" <<- SERV
-	[Unit]
-	Description=Seerr, media requests
-	After=network-online.target
-	Wants=network-online.target
-
-	[Service]
-	User=${user}
-	Group=${user}
-	WorkingDirectory=${seerr_dir}
-	Environment=NODE_ENV=production
-	Environment=NEXT_TELEMETRY_DISABLED=1
-	Environment=CONFIG_DIRECTORY=${datadir}
-	Environment=HOST=127.0.0.1
-	Environment=PORT=${port}
-	ExecStart=${seerr_node} dist/index.js
-	Restart=on-failure
-	RestartSec=5
-	TimeoutStopSec=20
-	$(unit_sandbox "${datadir}")
-	$(unit_hide_keys "$user")
-
-	[Install]
-	WantedBy=multi-user.target
-SERV
-systemctl daemon-reload
+node_app_unit seerr "Seerr, media requests" "$seerr_dir" "$datadir" dist/index.js \
+    NEXT_TELEMETRY_DISABLED=1 "CONFIG_DIRECTORY=${datadir}" HOST=127.0.0.1 "PORT=${port}"
 
 # only the master, nginx and root reach its port: its first visitor would become its admin
 local_guard_update seerr
@@ -107,10 +74,7 @@ SETUP
 systemctl daemon-reload
 echo_progress_done
 
-echo_progress_start "Configuring nginx for Seerr"
-bash /etc/swizzin/scripts/nginx/seerr.sh || exit 1
-systemctl reload nginx
-echo_progress_done
+nginx_app_setup seerr Seerr
 
 systemctl enable -q --now seerr >> "$log" 2>&1
 app_must_start Seerr seerr _seerr_answers

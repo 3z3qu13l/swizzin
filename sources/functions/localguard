@@ -18,17 +18,15 @@ local_guard_nft_dropin=/etc/systemd/system/nftables.service.d/swizzin-local-guar
 # _local_guard_ports <app> <user>: prints the TCP ports of the user's instance of a per-user app, read as nginx's upstreams
 # are (deluged's daemon port too); nothing without its config. Unchecked: the caller keeps port numbers only
 function _local_guard_ports() {
-    local conf=/home/$2/.config
     case $1 in
         qbittorrent) qbittorrent_webui_setting "$2" Port ;;
-        transmission) _as_user "$2" timeout 5 jq -r '.["rpc-port"] // empty' "$conf/transmission-daemon/settings.json" ;;
-        # two JSON objects, the file's version then its settings
+        transmission) transmission_setting "$2" rpc-port ;;
         deluge)
-            _as_user "$2" timeout 5 jq -r '.port // empty' "$conf/deluge/web.conf" | tail -n 1
-            _as_user "$2" timeout 5 jq -r '.daemon_port // empty' "$conf/deluge/core.conf" | tail -n 1
+            deluge_setting "$2" web port
+            deluge_setting "$2" core daemon_port
             ;;
         flood) flood_port "$2" ;;
-        qui | autobrr) _user_conf_port "$2" "$conf/$1/config.toml" port ;;
+        qui | autobrr) _user_conf_port "$2" "/home/$2/.config/$1/config.toml" port ;;
         *) ;;
     esac 2> /dev/null
 }
@@ -75,8 +73,8 @@ function _local_guard_service_uid() {
 # port nginx hands requests to (proxy_pass, an upstream's server, in /etc/nginx/apps, sites-enabled and conf.d), the
 # users' upstreams left to their own rules, from 1024 up. <uid> is the account of the app's service (_local_guard_service_uid, its units from
 # the file's name); a port without one is left out. login: the apps that limit no password try themselves (their nginx
-# confs do, nginx_login_zone, or the site password in front of them), and Dispatcharr, Superstation and Tautulli, which
-# count them by the address nginx sends: anyone who reaches their port could make one up. loopback: Emby's, one of them, which other
+# confs do, nginx_login_zone, or the site password in front of them), and Dispatcharr, Navidrome, Superstation and
+# Tautulli, which count them by the address nginx sends: anyone who reaches their port could make one up. loopback: Emby's, one of them, which other
 # machines then no longer reach
 function _local_guard_nginx_apps() {
     local conf app p uid units mode master
@@ -91,7 +89,7 @@ function _local_guard_nginx_apps() {
         case $app in
             emby) mode=loopback ;;
             bazarr | btsync | calibrecs | calibreweb | filebrowserquantum | gotify | jellyfin | komga | listenarr | lounge | medusa) mode=login ;;
-            mylar | netronome | notifiarr | ombi | requestrr | shinkro | sickchill | sickgear | sportarr) mode=login ;;
+            mylar | navidrome | netronome | notifiarr | ombi | requestrr | shinkro | sickchill | sickgear | sportarr) mode=login ;;
             dispatcharr | superstation | syncthing | tautulli | uptimekuma) mode=login ;;
             # not Sonarr, Radarr, Lidarr, Prowlarr, Jackett, NZBHydra nor SABnzbd: another user's autobrr or qui may call them here
             *) ;;
@@ -101,8 +99,8 @@ function _local_guard_nginx_apps() {
             uid=$(_local_guard_service_uid "$((10#$p))" "${units[@]}") || continue
             echo "$((10#$p)) $uid $app $mode system $([[ $mode == answer ]] || echo "$master")"
         done 3< <({
-            # its second port, plain HTTP, which nginx does not use
-            [[ $app == jellyfin ]] && echo 127.0.0.1:8096
+            # it listens on both, plain HTTP and HTTPS, and nginx uses one of them
+            [[ $app == jellyfin ]] && printf '127.0.0.1:%s\n' 8096 8920
             grep -E '^\s*(proxy_pass|server|uwsgi_pass|fastcgi_pass|grpc_pass)\s' "$conf"
         } | grep -oE '(127\.0\.0\.1|localhost|\[::1\]):[0-9]+' | grep -oE '[0-9]+$' | sort -u)
     done
@@ -123,7 +121,7 @@ function _local_guard_entries() (
     for app in qbittorrent transmission deluge flood qui autobrr seerr jfago plex; do
         [[ -f /install/.$app.lock || " $* " == *" $app "* ]] || _local_guard_running "$app" || continue
         case $app in
-            qbittorrent | flood | seerr | plex)
+            qbittorrent | transmission | deluge | flood | seerr | plex)
                 # shellcheck source=/dev/null
                 . "/etc/swizzin/sources/functions/$app"
                 ;;

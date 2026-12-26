@@ -1,6 +1,9 @@
 #!/bin/bash
 # calibre-web: the password of its admin account in app.db, and kepubify for its Kobo conversion
 
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+
 # where box remove keeps app.db (users, shelves, settings), root's only, for the next install
 # shellcheck disable=SC2034 # read by the scripts that source this file
 calibreweb_kept=/opt/calibreweb-app.db.kept
@@ -39,23 +42,14 @@ function calibreweb_admin_state() {
 
 # kepubify_install: installs the latest kepubify release for this server's architecture as
 # /opt/kepubify/kepubify-linux-64bit, where calibre-web finds it to convert books for Kobo readers, linked from
-# /usr/local/bin/kepubify. Needs sources/functions/utils; warns and returns 1 when it cannot
+# /usr/local/bin/kepubify. Warns and returns 1 when it cannot
 function kepubify_install() {
-    local arch url kepubify
-    case "$(_os_arch)" in
-        amd64) arch=64bit ;;
-        arm64) arch=arm64 ;;
-        *)
-            echo_warn "kepubify has no build for $(_os_arch), Kobo conversion is not available"
-            return 1
-            ;;
-    esac
+    local url kepubify
     # a fixed /tmp file a local user made first is kept when curl cannot write it, and would land in /opt/kepubify
     kepubify=$(mktemp) || return 1
     tmp_cleanup_add "$kepubify"
-    if ! url=$(github_release_asset pgaskin/kepubify "/kepubify-linux-${arch}$") ||
-        ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$kepubify" >> "$log" 2>&1 ||
-        ! release_digest_ok "$kepubify" "$url"; then
+    if ! url=$(github_release_asset pgaskin/kepubify "/kepubify-linux-$(_os_arch_as 64bit)$") ||
+        ! (release_fetch kepubify "$url" "$kepubify" digest); then
         echo_warn "Could not download or check (sha256) kepubify, Kobo conversion is not available: install it as /opt/kepubify/kepubify-linux-64bit, then set /opt/kepubify in calibre-web's Admin page, Edit Basic Configuration, External binaries"
         return 1
     fi
@@ -72,4 +66,19 @@ function kepubify_install() {
 function calibreweb_chpasswd() {
     printf '%s\0%s' "$3" "$2" | while_stopped calibreweb calibreweb_change_admin >> "$log" 2>&1 ||
         echo_warn "calibre-web keeps its admin password: it is not ${1}'s old one, change it in calibre-web (see $log)"
+}
+
+# calibreweb_off_nginx: box remove nginx: back on every address, unless its admin still has the default password: it has had
+# the master's since its install. Only on a sure answer: calibre-web creates app.db with admin123 when it starts without one
+function calibreweb_off_nginx() {
+    local unit=/etc/systemd/system/calibreweb.service state
+    grep -q '^ExecStart=.* -i 127\.0\.0\.1' "$unit" || return 0
+    state=$(calibreweb_admin_state)
+    if [[ $state =~ ^(changed|renamed)$ ]]; then
+        _reopen calibre-web "http://<your server>:8083/" calibreweb root "$unit" sed '/^ExecStart=/ s/ -i 127\.0\.0\.1//g'
+    elif [[ $state == default ]]; then
+        echo_warn "calibre-web's admin still has the default password admin123, so it stays on 127.0.0.1: change it in calibre-web's settings (port 8083 through an SSH tunnel), then remove -i 127.0.0.1 from ExecStart in ${unit} and run systemctl daemon-reload && systemctl restart calibreweb"
+    else
+        echo_warn "Could not check calibre-web's admin password (see $log), so it stays on 127.0.0.1: once admin123 no longer logs in, remove -i 127.0.0.1 from ExecStart in ${unit}, then run systemctl daemon-reload && systemctl restart calibreweb"
+    fi
 }
