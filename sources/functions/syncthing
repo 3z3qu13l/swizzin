@@ -1,6 +1,9 @@
 #!/bin/bash
 # Syncthing helpers, shared by its install, update, nginx and remove scripts and box chpasswd: apt source, unit, web login
 
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+
 syncthing_list=/etc/apt/sources.list.d/syncthing.list
 syncthing_keyring=/usr/share/keyrings/syncthing-archive-keyring.gpg
 syncthing_unit=/etc/systemd/system/syncthing@.service
@@ -35,16 +38,20 @@ SYNC
     systemctl daemon-reload
 }
 
+# syncthing_configs <user>: prints where the user's Syncthing may have its config: version 2, then version 1
+function syncthing_configs() {
+    printf '%s\n' "/home/$1/.local/state/syncthing/config.xml" "/home/$1/.config/syncthing/config.xml"
+}
+
 # syncthing_set_login <user> <password>: makes <user> with this password the login of the user's Syncthing web page,
 # the one nginx passes on (Syncthing stores a bcrypt hash), generating its config (keys, defaults) when it has none yet.
-# Stops Syncthing while it writes, starts it again if it ran. Fails on an empty password, or with a Syncthing that
-# cannot read it from stdin
+# Stops Syncthing while it writes, starts it again if it ran: running, it would write back its own copy of the config. Fails
+# on an empty password, or with a Syncthing that cannot read it from stdin
 function syncthing_set_login() {
-    local user=$1 active ret=0
     # _get_user_password prints nothing without a password file for that user: that login would accept no password
     if [[ -z $2 ]]; then
         # shellcheck disable=SC2154 # log is exported by globals.sh
-        echo "Syncthing: no password for ${user}, login left as it is" >> "$log"
+        echo "Syncthing: no password for ${1}, login left as it is" >> "$log"
         return 1
     fi
     # generate reads the password from stdin ("-")
@@ -52,60 +59,50 @@ function syncthing_set_login() {
         echo "Syncthing: this version cannot read its password from stdin, login left as it is" >> "$log"
         return 1
     fi
-    active=$(systemctl is-active "syncthing@${user}")
-    # a running Syncthing would write back its own copy of the config
-    [[ $active == active ]] && systemctl stop "syncthing@${user}"
     # the user's environment, as in its unit: the config folder follows HOME and the XDG variables
-    printf '%s\n' "$2" | (cd / && runuser -u "$user" -- env -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_DATA_HOME \
-        -u STHOMEDIR -u STCONFDIR -u STDATADIR HOME="/home/${user}" /usr/bin/syncthing generate --gui-user="$user" --gui-password=-) >> "$log" 2>&1 || ret=1
-    [[ $active == active ]] && systemctl start "syncthing@${user}"
-    return "$ret"
+    printf '%s\n' "$2" | while_stopped "syncthing@$1" _as_user "$1" env -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_DATA_HOME \
+        -u STHOMEDIR -u STCONFDIR -u STDATADIR HOME="/home/$1" /usr/bin/syncthing generate --gui-user="$1" --gui-password=- >> "$log" 2>&1
 }
 
-# syncthing_has_login <user>: true when the user's Syncthing config names a web page user (v2 and v1 locations)
+# syncthing_has_login <user>: true when the user's Syncthing config names a web page user
 function syncthing_has_login() {
     local f
-    for f in "/home/$1/.local/state/syncthing/config.xml" "/home/$1/.config/syncthing/config.xml"; do
-        (cd / && runuser -u "$1" -- grep -qs '<user>[^<]' "$f") && return 0
+    for f in $(syncthing_configs "$1"); do
+        _as_user "$1" grep -qs '<user>[^<]' "$f" && return 0
     done
     return 1
 }
 
 # syncthing_crash_reports_off <user>: turns off the crash reports the user's Syncthing sends to crash.syncthing.net after
-# a panic (on by default; usage reporting stays opt-in), in its config (v2 and v1 locations), as the user. Stops
-# Syncthing while it writes, starts it again if it ran. Fails when no config holds the setting or a rewrite failed
+# a panic (on by default; usage reporting stays opt-in), in its config, as the user, Syncthing stopped meanwhile. Fails when
+# no config holds the setting or a rewrite failed
 function syncthing_crash_reports_off() {
-    local f active ret=1
-    active=$(systemctl is-active "syncthing@$1")
-    # a running Syncthing would write back its own copy of the config
-    [[ $active == active ]] && systemctl stop "syncthing@$1"
-    for f in "/home/$1/.local/state/syncthing/config.xml" "/home/$1/.config/syncthing/config.xml"; do
+    while_stopped "syncthing@$1" _syncthing_crash_reports_write "$1"
+}
+
+# _syncthing_crash_reports_write <user>: the rewrite of syncthing_crash_reports_off
+function _syncthing_crash_reports_write() {
+    local f found='' failed=''
+    for f in $(syncthing_configs "$1"); do
         _as_user "$1" grep -qs '<crashReportingEnabled>' "$f" || continue
-        _rewrite_file "$1" "$f" sed 's|<crashReportingEnabled>true</crashReportingEnabled>|<crashReportingEnabled>false</crashReportingEnabled>|' || {
-            ret=2
-            continue
-        }
-        [[ $ret == 1 ]] && ret=0
+        found=1
+        _rewrite_file "$1" "$f" sed 's|<crashReportingEnabled>true</crashReportingEnabled>|<crashReportingEnabled>false</crashReportingEnabled>|' || failed=1
     done
-    [[ $active == active ]] && systemctl start "syncthing@$1"
-    [[ $ret == 0 ]]
+    [[ -n $found && -z $failed ]]
 }
 
 # syncthing_gui_address <user> <from> <to>: moves the web page of the user's Syncthing from address <from> (127.0.0.1 or
-# 0.0.0.0) to <to>, same port, in the <gui> block of its config, as the user. A running Syncthing would write back its
-# own copy: it is stopped meanwhile. Returns 0 when it moved, 1 when the rewrite failed, 2 when it was not on <from>
+# 0.0.0.0) to <to>, same port, in the <gui> block of its config, as the user, Syncthing stopped meanwhile. Returns 0 when it
+# moved, 1 when the rewrite failed, 2 when it was not on <from>
 function syncthing_gui_address() {
-    local f active ret=2 from=${2//./\\.}
-    for f in "/home/$1/.local/state/syncthing/config.xml" "/home/$1/.config/syncthing/config.xml"; do
+    local f ret=2 from=${2//./\\.}
+    for f in $(syncthing_configs "$1"); do
         _as_user "$1" grep -qs "<address>${from}:[0-9]*</address>" "$f" || continue
-        active=$(systemctl is-active "syncthing@$1")
-        [[ $active == active ]] && systemctl stop "syncthing@$1"
-        if _rewrite_file "$1" "$f" sed "/<gui /,/<\/gui>/ s|<address>${from}:\([0-9]*\)</address>|<address>$3:\1</address>|"; then
+        if while_stopped "syncthing@$1" _rewrite_file "$1" "$f" sed "/<gui /,/<\/gui>/ s|<address>${from}:\([0-9]*\)</address>|<address>$3:\1</address>|"; then
             [[ $ret == 2 ]] && ret=0
         else
             ret=1
         fi
-        [[ $active == active ]] && systemctl start "syncthing@$1"
     done
     return "$ret"
 }
@@ -113,4 +110,21 @@ function syncthing_gui_address() {
 # syncthing_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
 function syncthing_chpasswd() {
     syncthing_set_login "$1" "$2" || echo_warn "Could not change the Syncthing password (see $log)"
+}
+
+# syncthing_off_nginx: box remove nginx: back on its own port, open to the network, once its web page has a login: the
+# master's, since its install
+function syncthing_off_nginx() {
+    local user
+    user=$(_get_master_username)
+    if ! syncthing_has_login "$user"; then
+        echo_warn "Syncthing's web page has no login, so it stays on 127.0.0.1: set one in its Settings > GUI through an SSH tunnel (ssh -L 8384:127.0.0.1:8384 <user>@<your server>), then its GUI listen address to 0.0.0.0:8384"
+        return 0
+    fi
+    syncthing_gui_address "$user" 127.0.0.1 0.0.0.0
+    case $? in
+        0) _now_open Syncthing "http://<your server>:8384/" ;;
+        1) echo_warn "Syncthing still only listens on 127.0.0.1 (see $log)" ;;
+        *) ;;
+    esac
 }

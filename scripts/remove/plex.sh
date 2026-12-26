@@ -16,6 +16,9 @@
 #   under the GPL along with build & install instructions.
 #
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 function _removePlex() {
     # disabled first: apt remove, unlike purge, leaves its start link
     # shellcheck disable=SC2154 # log is exported by globals.sh
@@ -28,9 +31,12 @@ function _removePlex() {
     # before the purge: it may delete the account, and its entries would stay under its uid, for the next account to
     # get it
     _media_access_drop plex >> "$log" 2>&1
-    # plexmediaserver.list and .sources: the older names install/plex.sh also clears
-    rm -f /etc/apt/sources.list.d/plex.list /etc/apt/preferences.d/swizzin-plex /etc/apt/sources.list.d/plexmediaserver.list /etc/apt/sources.list.d/plexmediaserver.sources /usr/share/keyrings/plexmediaserver.v2.gpg
+    apt_repo_remove plex /usr/share/keyrings/plexmediaserver.v2.gpg /etc/apt/sources.list.d/plex.list
+    # the older names install/plex.sh also clears
+    rm -f /etc/apt/sources.list.d/plexmediaserver.list /etc/apt/sources.list.d/plexmediaserver.sources
     rm -f /etc/systemd/system/plexmediaserver.service
+    # left by an install that did not finish: a Plex installed by hand would answer nobody
+    firststart_drop plexmediaserver
     systemctl daemon-reload -q
     rm -rf /usr/lib/plexmediaserver
     rm /etc/default/plexmediaserver > /dev/null 2>&1

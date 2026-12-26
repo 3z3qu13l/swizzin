@@ -10,6 +10,8 @@
 . /etc/swizzin/sources/functions/jfago
 #shellcheck source=sources/functions/localguard
 . /etc/swizzin/sources/functions/localguard
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 # Add the jfa-go official repository and key to our installation so we can use apt-get to install it.
 echo_progress_start "Setting up jfa-go repository"
@@ -58,17 +60,7 @@ fi
 systemctl daemon-reload -q
 echo_progress_done "Service installed"
 
-# Configure the nginx proxypass using positional parameters.
-if [[ -f /install/.nginx.lock ]]; then
-    #shellcheck source=sources/functions/nginx
-    . /etc/swizzin/sources/functions/nginx
-    bash /etc/swizzin/scripts/nginx/jfago.sh || exit 1
-    if nginx_config_ok; then
-        systemctl reload nginx
-    else
-        echo_warn "nginx refused its config (above) and was not reloaded: fix it, then run systemctl reload nginx"
-    fi
-fi
+nginx_app_setup jfago jfa-go
 
 # Start the service. Its setup page asks no login: of this server's accounts, only the master (an SSH tunnel), nginx
 # and root reach its port

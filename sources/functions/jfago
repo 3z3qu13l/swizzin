@@ -25,3 +25,17 @@ function jfago_local_only() {
 function jfago_setup_done() {
     [[ -f $jfago_config ]] && ! grep -qE '^first_run\s*=\s*true' "$jfago_config"
 }
+
+# jfago_off_nginx: box remove nginx: back on its own port, open to the network, once its setup is done: its setup page asks
+# no login
+function jfago_off_nginx() {
+    if ! jfago_setup_done; then
+        echo_warn "jfa-go stays on 127.0.0.1: finish its setup on http://localhost:8056 through an SSH tunnel (ssh -L 8056:127.0.0.1:8056 <user>@<your server>), then open it to the network with rm ${jfago_nginx_dropin} && systemctl daemon-reload && systemctl restart jfago"
+        return 0
+    fi
+    rm -f "$jfago_nginx_dropin"
+    rmdir --ignore-fail-on-non-empty "${jfago_nginx_dropin%/*}" 2> /dev/null
+    systemctl daemon-reload
+    systemctl try-restart jfago
+    _now_open jfa-go "http://<your server>:8056/jfa-go/"
+}

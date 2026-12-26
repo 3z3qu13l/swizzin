@@ -33,7 +33,7 @@ syncthing_write_unit
 # its web page has no login by default, and every local account reaches 127.0.0.1:8384: its config, with the login, is
 # generated before its first start
 if ! syncthing_set_login "$MASTER" "$(_get_user_password "$MASTER")"; then
-    syncthing_has_login "$MASTER" || install_no_login "syncthing@${MASTER}" Syncthing syncthing
+    syncthing_has_login "$MASTER" || install_no_login "syncthing@${MASTER}" Syncthing
     echo_warn "Syncthing keeps the login it already has: it could not be made the master's (see $log)"
 fi
 syncthing_crash_reports_off "$MASTER" || echo_warn "Could not turn off Syncthing's crash reports (see $log): untick Crash Reporting Enabled in its Actions > Advanced > Options"
@@ -41,14 +41,8 @@ systemctl enable -q "syncthing@${MASTER}" 2>&1 | tee -a "$log"
 systemctl start "syncthing@${MASTER}" >> "$log" 2>&1
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx"
-    bash /etc/swizzin/scripts/nginx/syncthing.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-else
+nginx_app_setup syncthing Syncthing ||
     echo_info "Syncthing's web page only answers on this server (127.0.0.1:8384): install nginx to open it from elsewhere"
-fi
 
 # its web page, on 127.0.0.1:8384 (what nginx proxies to)
 app_must_start Syncthing "syncthing@${MASTER}" wait_http http://127.0.0.1:8384/ 300

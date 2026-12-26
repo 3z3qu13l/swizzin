@@ -1,0 +1,11 @@
+#!/bin/bash
+# Webmin: its settings behind nginx, taken away with it
+
+# webmin_off_nginx: box remove nginx: back at the root of its own HTTPS port: it has its own login, an account with sudo
+function webmin_off_nginx() {
+    grep -qx 'bind=127.0.0.1' /etc/webmin/miniserv.conf || return 0
+    sed -i -e '/^bind=127\.0\.0\.1$/d' -e '/^sockets=$/d' /etc/webmin/miniserv.conf
+    sed -i -e '/^webprefix=\/webmin$/d' -e '/^webprefixnoredir=1$/d' /etc/webmin/config
+    systemctl try-restart webmin
+    echo_warn "Webmin is now on https://<your server>:10000/, open to the network with a self-signed certificate and its own login (any account with sudo)"
+}
