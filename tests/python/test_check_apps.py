@@ -73,6 +73,10 @@ class Apps(unittest.TestCase):
         self.assertEqual(self.found(install_app=SETTINGS, remove_app=remove), ["scripts/install/app.sh"])
         self.assertEqual(self.found(install_app="_keep_user_conf me x port\n" + SETTINGS, remove_app=remove), [])
 
+        shared = 'remove_app() {\n    cat << EOF\n}\nEOF\n    ask_purge "$1" "Delete?"\n}\nask_purge() {\n    :\n}\n'
+        found = self.found(install_app=SETTINGS, remove_app="remove_app app App\n", functions_app=shared)
+        self.assertEqual(found, ["scripts/install/app.sh"])
+
     def test_repository(self) -> None:
         add = "add-apt-repository ppa:app/ppa -y\n"
         self.assertEqual(self.found(functions_app=add), ["sources/functions/app"])

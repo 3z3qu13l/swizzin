@@ -92,7 +92,7 @@ ARRC
 _config() {
     #shellcheck source=sources/functions/bazarr
     . /etc/swizzin/sources/functions/bazarr
-    # a config.yaml box remove kept: its settings stay, the master's login gets their current password
+    # settings-kept: a config.yaml box remove kept stays as it is, but the master's login, which gets their current password
     if _as_user "$user" test -f "$bazarr_config"; then
         echo_info "Bazarr uses its kept settings again"
         password=$(_get_user_password "$user")

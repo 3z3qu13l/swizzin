@@ -20,7 +20,9 @@ import re
 import sys
 from pathlib import Path
 
-FUNCTION = re.compile(r"^(?:function )?([A-Za-z_]\w*) ?\(\) *[{(]\n(.*?)^[})]", re.M | re.S)
+FUNCTION = re.compile(r"(?:function )?([A-Za-z_]\w*) ?\(\) *[{(](.*)")
+AFTER = re.compile(r"$|#|export |function |[A-Za-z_]\w* ?\(\)")
+HEREDOC = re.compile(r"<<-?\s*['\"\\]?(\w+)")
 SETTINGS = re.compile(r"\b(?:_write_user_file|tee|cat)\b[^\n|]*\.(?:conf|json|ya?ml|ini|toml|js)\b[^\n]*<<")
 OWNERS = re.compile(r"-exec (?:chown|chgrp)\b[^;]*\{\} \+")
 REPOSITORY = re.compile(
@@ -39,6 +41,28 @@ def code(text: str) -> str:
     return "\n".join(line for line in text.split("\n") if not line.lstrip().startswith("#"))
 
 
+def functions(text: str) -> dict[str, str]:
+    """The body of each function the text defines: to the brace or parenthesis that starts a line, out of a heredoc, and
+    out of a quoted text, which goes on right after it."""
+    found: dict[str, str] = {}
+    name = end = ""
+    lines = text.split("\n")
+    for line, following in zip(lines, [*lines[1:], ""], strict=True):
+        if name:
+            if end:
+                end = "" if line.strip() == end else end
+            elif line[:1] in ("}", ")") and AFTER.match(following):
+                name = ""
+                continue
+            elif heredoc := HEREDOC.search(line):
+                end = heredoc[1]
+            found[name] += line + "\n"
+        elif match := FUNCTION.match(line):
+            found[match[1]] = match[2] + "\n"
+            name = "" if match[2].rstrip().endswith(("}", ")")) else match[1]
+    return found
+
+
 def excused(text: str, marker: str) -> bool:
     return re.search(rf"^\s*# {marker}: \S.{{9,}}", text, re.M) is not None
 
@@ -51,7 +75,7 @@ class Tree:
         self.functions: dict[str, str] = {}
         for path in sorted((root / "sources/functions").glob("*")):
             if path.is_file():
-                for name, body in FUNCTION.findall(self.read(path)):
+                for name, body in functions(self.read(path)).items():
                     self.functions[name] = code(body)
 
     @staticmethod
@@ -110,15 +134,16 @@ def login_limits(tree: Tree) -> list[str]:
 
 
 def kept_settings(tree: Tree) -> list[str]:
-    return [
-        f"scripts/install/{app}.sh: writes a settings file over the one box remove kept: use _keep_user_conf or"
-        ' _keep_user_copy, or say what keeps them on a "# settings-kept: <reason>" line'
-        for app in tree.apps("install")
-        if "ask_purge" in tree.script("remove", app)
-        and SETTINGS.search(text := tree.script("install", app))
-        and not tree.calls(text) & KEPT
-        and not excused(text, "settings-kept")
-    ]
+    found = []
+    for app in tree.apps("install"):
+        text, remove = tree.script("install", app), tree.script("remove", app)
+        asks = re.search(r"\bask_purge\b", remove) or "ask_purge" in tree.calls(remove)
+        if asks and SETTINGS.search(text) and not tree.calls(text) & KEPT and not excused(text, "settings-kept"):
+            found.append(
+                f"scripts/install/{app}.sh: writes a settings file over the one box remove kept: use _keep_user_conf or"
+                ' _keep_user_copy, or say what keeps them on a "# settings-kept: <reason>" line'
+            )
+    return found
 
 
 def lines(tree: Tree, pattern: re.Pattern[str], skip: str, marker: str, message: str) -> list[str]:
