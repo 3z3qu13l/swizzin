@@ -2,6 +2,9 @@
 # Sportarr helpers: install a release in /opt/sportarr, edit its config.xml (address, URL base, the master's login)
 # https://github.com/Sportarr/Sportarr
 
+#shellcheck source=sources/functions/servarr
+. /etc/swizzin/sources/functions/servarr
+
 sportarr_dir=/opt/sportarr
 
 # _sportarr_datadir: prints the master's Sportarr folder (config.xml, database, logs)
@@ -9,71 +12,40 @@ function _sportarr_datadir() {
     echo "/home/$(_get_master_username)/.config/sportarr"
 }
 
-# sportarr_port: prints the port in config.xml, read as the master: root must not follow a link planted there
+# sportarr_port: prints the port in config.xml (servarr_config)
 function sportarr_port() {
-    local port master
-    master=$(_get_master_username)
-    port=$(_as_user "$master" cat "$(_sportarr_datadir)/config.xml" 2> /dev/null | xml_value Port) || return 1
-    [[ $port =~ ^[0-9]+$ ]] || return 1
+    local port
+    port=$(servarr_config sportarr | xml_value Port) || return 1
+    _valid_port "$port" || return 1
     echo "$port"
-}
-
-# sportarr_login_method: prints the login config.xml names (Basic, Forms...), read as the master
-function sportarr_login_method() {
-    _as_user "$(_get_master_username)" cat "$(_sportarr_datadir)/config.xml" 2> /dev/null | xml_value AuthenticationMethod
 }
 
 # Downloads the latest stable release for this architecture and swaps it in place of $sportarr_dir (release_swap):
 # the service, if it runs, stops for the swap only. Exits on failure, the current version left in place, or put back
 # with its database and config.xml when the new one does not answer after starting
 function sportarr_download_latest() {
-    local arch version url tmp new="${sportarr_dir}.new"
-    case "$(_os_arch)" in
-        amd64) arch=x64 ;;
-        arm64) arch=arm64 ;;
-        *)
-            echo_error "Sportarr has no release for $(_os_arch)"
-            exit 1
-            ;;
-    esac
+    local version url archive new="${sportarr_dir}.new"
     # releases/latest is the newest stable release, the dev builds are prereleases
-    version=$(github_latest_version Sportarr/Sportarr)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest Sportarr release"
-        exit 1
-    fi
-
-    echo_progress_start "Downloading Sportarr ${version}"
-    tmp=$(mktemp)
-    url="https://github.com/Sportarr/Sportarr/releases/download/${version}/Sportarr-linux-${arch}-${version#v}.tar.gz"
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp" "$url" >> "$log" 2>&1; then
-        rm -f "$tmp"
-        echo_error "Could not download Sportarr"
-        exit 1
-    fi
-    if ! release_digest_ok "$tmp" "$url"; then
-        rm -f "$tmp"
-        echo_error "The Sportarr download did not pass its sha256 check, see $log"
-        exit 1
-    fi
+    version=$(github_latest_or_exit Sportarr Sportarr/Sportarr) || exit 1
+    archive=$(mktemp) || exit 1
+    tmp_cleanup_add "$archive" "$new"
+    url="https://github.com/Sportarr/Sportarr/releases/download/${version}/Sportarr-linux-$(_os_arch_as x64)-${version#v}.tar.gz"
+    release_fetch "Sportarr ${version}" "$url" "$archive" digest
     rm -rf "$new"
-    mkdir -p "$new"
-    if ! tar -xzf "$tmp" -C "$new" --no-same-owner >> "$log" 2>&1 || [[ ! -f $new/Sportarr ]]; then
-        rm -rf "$tmp" "$new"
+    mkdir "$new"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    if ! tar -xzf "$archive" -C "$new" --no-same-owner >> "$log" 2>&1 || [[ ! -f $new/Sportarr ]]; then
         echo_error "The Sportarr archive is damaged"
         exit 1
     fi
-    rm -f "$tmp"
     # root owns the code: the service must not be able to change what it runs
     chown -R root:root "$new"
     chmod -R u=rwX,go=rX "$new"
     # the dashboard reads the installed version here: the API's own version leaves out the build number of the tag
     echo "${version#v}" > "$new/VERSION"
-    echo_progress_done
 
     # the new version migrates the database on its first start
-    release_swap Sportarr sportarr "$sportarr_dir" "$version" "$(cat "$sportarr_dir/VERSION" 2> /dev/null)" sportarr_answers \
+    release_swap Sportarr sportarr "$sportarr_dir" "$version" "$(release_installed_version "$sportarr_dir")" sportarr_answers \
         "$(_get_master_username)" "$(_sportarr_datadir)" sportarr.db sportarr.db-wal sportarr.db-shm config.xml
 }
 
@@ -88,8 +60,8 @@ function sportarr_warn_no_nginx() {
 }
 
 # sportarr_listen <address> <URL base>: sets where Sportarr listens (127.0.0.1 behind nginx, * without) and the
-# path it is served under, the server stopped meanwhile (nginx_rewrite_stopped, of sources/functions/nginx, which the
-# caller sources). Fails, with a warning, when its config was not written
+# path it is served under, the server stopped meanwhile (nginx_rewrite_stopped). Fails, with a
+# warning, when its config was not written
 function sportarr_listen() {
     # an empty value is written <X /> by Sportarr
     nginx_rewrite_stopped sportarr "$(_get_master_username)" "$(_sportarr_datadir)/config.xml" "Could not set Sportarr's address and URL base" \
@@ -101,45 +73,31 @@ function sportarr_listen() {
 # matches nginx's: Sportarr checks the credentials nginx passes on. Stops the server while it writes, starts it
 # again if it ran
 function sportarr_set_password() {
-    local user=$1 pass=$2 config hash body active ret=0
-    config="$(_sportarr_datadir)/config.xml"
+    local hash
     # _get_user_password prints nothing without a password file for that user: that login would accept no password
-    if [[ -z $pass ]]; then
-        echo "Sportarr: no password for ${user}, login left as it is" >> "$log"
+    if [[ -z $2 ]]; then
+        echo "Sportarr: no password for ${1}, login left as it is" >> "$log"
         return 1
     fi
     # Sportarr's own hash, "<key> <salt>". The password comes on stdin, out of the process list; a plain <Password>
     # would stay in config.xml.backup
-    hash=$(printf '%s' "$pass" | swizpy swizlogin sportarr) || return 1
-    active=$(systemctl is-active sportarr)
-    [[ $active == active ]] && systemctl stop sportarr
-    if body=$(runuser -u "$user" -- sed -e '/<\/Config>/d' \
-        -e '/<\(Username\|Password\|PasswordHash\|PasswordSalt\|PasswordIterations\)\( *\/\)\?>/d' "$config"); then
-        printf '%s\n  <Username>%s</Username>\n  <PasswordHash>%s</PasswordHash>\n  <PasswordSalt>%s</PasswordSalt>\n  <PasswordIterations>210000</PasswordIterations>\n</Config>\n' \
-            "$body" "$user" "${hash% *}" "${hash#* }" | sportarr_write_config "$user" "$config" || ret=1
-    else
-        ret=1
-    fi
-    # a failed write left the previous config.xml in place
-    [[ $active == active ]] && systemctl start sportarr
-    return "$ret"
-}
-
-# sportarr_write_config <user> <file>: replaces <file> with stdin, as <user>, in one rename. An empty or cut file
-# would make Sportarr start with its defaults: no login, on every address. On failure the old file stays, returns 1
-function sportarr_write_config() {
-    local user=$1 file=$2 tmp
-    tmp=$(runuser -u "$user" -- mktemp "${file}.XXXXXX") || return 1
-    if runuser -u "$user" -- tee "$tmp" > /dev/null && runuser -u "$user" -- grep -q '^<Config' "$tmp" &&
-        runuser -u "$user" -- grep -q '^</Config>$' "$tmp" && runuser -u "$user" -- mv -f "$tmp" "$file"; then
-        return 0
-    fi
-    runuser -u "$user" -- rm -f "$tmp"
-    echo "Sportarr: could not write ${file}, left as it was" >> "$log"
-    return 1
+    hash=$(printf '%s' "$2" | swizpy swizlogin sportarr) || return 1
+    while_stopped sportarr servarr_config_set sportarr Password "<Username>$1</Username>" \
+        "<PasswordHash>${hash% *}</PasswordHash>" "<PasswordSalt>${hash#* }</PasswordSalt>" \
+        "<PasswordIterations>210000</PasswordIterations>"
 }
 
 # sportarr_chpasswd <user> <password>: box chpasswd: the login nginx passes on
 function sportarr_chpasswd() {
     sportarr_set_password "$1" "$2" || echo_warn "Could not change the Sportarr password (see $log)"
+}
+
+# sportarr_off_nginx: box remove nginx: back on its own port at the root, open to the network, unless its login was turned
+# off: it asks for the master's login itself, not on every path
+function sportarr_off_nginx() {
+    if [[ $(servarr_login_method sportarr) =~ ^(Forms|Basic)$ ]]; then
+        sportarr_listen '*' '' && sportarr_warn_no_nginx
+        return 0
+    fi
+    _stays_closed Sportarr "$(sportarr_port)"
 }
