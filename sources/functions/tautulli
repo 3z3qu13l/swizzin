@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tautulli helpers: its login, kept in its config.ini as Tautulli's own PBKDF2 hash
+# Tautulli helpers: its login, kept in its config.ini as Tautulli's own PBKDF2 hash, its address without nginx
 
 tautulli_config=/opt/tautulli/config.ini
 # puts a config.ini from behind nginx back on every address, at the root. http_proxy off: without nginx, anyone would
@@ -48,4 +48,13 @@ function tautulli_chpasswd() {
     [[ $(tautulli_username) == "$1" ]] || return 0
     # shellcheck disable=SC2154 # log is exported by globals.sh
     while_stopped tautulli tautulli_set_password "$1" "$2" || echo_warn "Could not change the Tautulli password (see $log)"
+}
+
+# tautulli_off_nginx: box remove nginx: back on its own port at the root, open to the network, once it has its own login
+function tautulli_off_nginx() {
+    if [[ -n $(tautulli_username) ]]; then
+        _reopen Tautulli "http://<your server>:8181" tautulli tautulli "$tautulli_config" "${tautulli_open[@]}"
+    else
+        echo_warn "Tautulli has no login, so it stays on 127.0.0.1: set one in its Settings > Web Interface (port 8181 through an SSH tunnel), then run box install nginx and box remove nginx again"
+    fi
 }

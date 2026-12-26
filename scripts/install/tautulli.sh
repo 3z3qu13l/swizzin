@@ -16,8 +16,8 @@
 
 #shellcheck source=sources/functions/python
 . /etc/swizzin/sources/functions/python
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
 
 user=$(_get_master_username)
 
@@ -109,14 +109,7 @@ app_must_start Tautulli tautulli wait_http http://127.0.0.1:8181/ 300
 
 echo_progress_done "Tautulli started"
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx"
-    bash /etc/swizzin/scripts/nginx/tautulli.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-else
-    echo_warn_open Tautulli "http://<your server>:8181"
-fi
+nginx_app_setup tautulli Tautulli || echo_warn_open Tautulli "http://<your server>:8181"
 touch /install/.tautulli.lock
 
 echo_success "Tautulli installed"
