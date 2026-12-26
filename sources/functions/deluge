@@ -108,20 +108,14 @@ function build_libtorrent_deluge() {
         exit 1
     }
     tag=" static with c++17 O3"
-    mkdir -p /root/dist
-    fpm -f -C "$libtorrent_tmp/dist" -p "/root/dist/${python}-libtorrent_VERSION.deb" -s dir -t deb -n "${python}-libtorrent" -d libzstd1 "${jitterentropy_dep[@]}" --version "${VERSION}" --description "Libtorrent rasterbar python binding compiled by swizzin$tag" >> "${log}" 2>&1 || {
-        echo_error "Error packaging ${python}-libtorrent. Setup will exit"
-        exit 1
-    }
+    build_deb "${python}-libtorrent" "$VERSION" "$libtorrent_tmp/dist" "Libtorrent rasterbar python binding compiled by swizzin$tag" \
+        -d libzstd1 "${jitterentropy_dep[@]}"
     cd /tmp || exit 1
     rm -rf "$libtorrent_tmp"
     echo_log_only "Checking python bindings for libtorrent"
     # dpkg -i replaces the installed binding, and keeps it when the new one fails: removed first, a failure would
     # leave Deluge unable to start again
-    dpkg -i "/root/dist/${python}-libtorrent_${VERSION}.deb" >> "${log}" 2>&1 || {
-        echo_error "Libtorrent python binding could not be installed. Setup will not proceed"
-        exit 1
-    }
+    install_deb "${python}-libtorrent" "$VERSION"
 }
 
 function build_deluge() {
@@ -148,11 +142,8 @@ function build_deluge() {
     cd "$deluge_tmp/deluge" || exit 1
     VERSION=$(git describe | cut -d- -f2)
     sed -i 's/-dev//g' setup.cfg
-    mkdir -p /root/dist
-    fpm "${args[@]}" --python-fix-dependencies "--python-bin=${pythonver}" "--python-package-name-prefix=${pythonver}" --python-setup-py-arguments=--install-layout=deb -n deluge-common -f -p /root/dist/deluge-common_VERSION.deb --description "Deluge compiled by swizzin" -s python -t deb "$deluge_tmp/deluge/setup.py" >> "${log}" 2>&1 || {
-        echo_error "Error packaging Deluge, check $log"
-        exit 1
-    }
+    build_deb deluge-common "$VERSION" "$deluge_tmp/deluge/setup.py" "Deluge compiled by swizzin" \
+        "${args[@]}" --python-fix-dependencies "--python-bin=${pythonver}" "--python-package-name-prefix=${pythonver}" --python-setup-py-arguments=--install-layout=deb
     # only once the package is built: the installed Deluge keeps running if the build fails
     cleanup_deluge
     if ! dpkg -i "/root/dist/deluge-common_${VERSION}.deb" >> "${log}" 2>&1; then
