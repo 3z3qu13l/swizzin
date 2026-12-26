@@ -52,11 +52,7 @@ fi
 . /etc/swizzin/sources/functions/rutorrent
 # ruTorrent's download listing goes first: the other listings, still there, keep the folders they go through
 if [[ -f /install/.rutorrent.lock ]]; then
-    served=$(_served_rel /etc/nginx/apps/rindex.conf torrents/rtorrent)
-    rm -f /etc/nginx/apps/rindex.conf
-    for u in $(_get_user_list); do
-        _www_acl_drop "$u" "$served" >> "$log" 2>&1
-    done
+    _download_listing_drop rindex torrents/rtorrent
     rutorrent_geoip_remove
 fi
 

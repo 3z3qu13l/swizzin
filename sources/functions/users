@@ -310,10 +310,15 @@ function username_check() {
 # Writes the sudo rule that lets a user run their own services. sudo only takes A-Z, 0-9 and _ in an alias name
 # and stops working for every account on a bad or duplicate one, so the alias is the user name in hex
 function _write_user_sudoers() {
-    local user="$1" alias
-    alias="SWIZZIN_$(printf %s "$user" | od -An -tx1 | tr -d ' 
-' | tr a-f A-F)"
-    _install_sudoers "$(_user_sudoers "$user")" "Cmnd_Alias   ${alias} = /bin/systemctl stop flood@${user}, /bin/systemctl restart flood@${user}, /bin/systemctl start flood@${user}, /bin/systemctl start rtorrent@${user}, /bin/systemctl stop rtorrent@${user}, /bin/systemctl restart rtorrent@${user}, /bin/systemctl start deluged@${user}, /bin/systemctl stop deluged@${user}, /bin/systemctl restart deluged@${user}, /bin/systemctl start deluge-web@${user}, /bin/systemctl stop deluge-web@${user}, /bin/systemctl restart deluge-web@${user}, /bin/systemctl start qbittorrent@${user}, /bin/systemctl stop qbittorrent@${user}, /bin/systemctl restart qbittorrent@${user}, /bin/systemctl start transmission@${user}, /bin/systemctl stop transmission@${user}, /bin/systemctl restart transmission@${user}, /bin/systemctl start autobrr@${user}, /bin/systemctl stop autobrr@${user}, /bin/systemctl restart autobrr@${user}, /bin/systemctl start qui@${user}, /bin/systemctl stop qui@${user}, /bin/systemctl restart qui@${user}, /usr/local/bin/swizzin/box chpasswd ${user}, /usr/local/bin/swizzin/box fix-downloads ${user}
+    local user="$1" alias unit verb commands=()
+    alias="SWIZZIN_$(printf %s "$user" | od -An -tx1 | tr -d ' \n' | tr a-f A-F)"
+    for unit in flood rtorrent deluged deluge-web qbittorrent transmission autobrr qui; do
+        for verb in start stop restart; do
+            commands+=("/bin/systemctl ${verb} ${unit}@${user}")
+        done
+    done
+    commands+=("/usr/local/bin/swizzin/box chpasswd ${user}" "/usr/local/bin/swizzin/box fix-downloads ${user}")
+    _install_sudoers "$(_user_sudoers "$user")" "Cmnd_Alias   ${alias} = $(printf '%s, ' "${commands[@]}" | sed 's/, $//')
 
 ${user}     ALL = (root) NOPASSWD: ${alias}" || {
         echo_error "The sudo rule for $user is invalid and was not installed"
@@ -695,13 +700,39 @@ function _www_acl_drop_all() {
 }
 export -f _www_acl_drop_all
 
+# _download_listing_drop <name> <default folder>: takes a download listing away: its conf, then what www-data got on the
+# folder it served, <default folder> when the conf is gone, in each user's home. The caller reloads nginx
+function _download_listing_drop() {
+    local conf=/etc/nginx/apps/$1.conf served u
+    # read before the conf goes, and dropped after it: _www_acl_drop keeps what a conf still there serves
+    served=$(_served_rel "$conf" "$2")
+    rm -f "$conf"
+    for u in $(_get_user_list); do
+        _www_acl_drop "$u" "$served" >> "$log" 2>&1
+    done
+}
+export -f _download_listing_drop
+
+# _acl_parents <owner> <folder> <-m|-x> <entry>: sets or removes an ACL entry, as the owner, on each parent of the folder
+# that is theirs. Run from /, which they can enter
+function _acl_parents() {
+    local p=$2
+    while
+        p=${p%/*}
+        [[ -n $p ]]
+    do
+        if [[ $(stat -c %U "$p") == "$1" ]]; then runuser -u "$1" -- setfacl -P "$3" "$4" "$p"; fi
+    done
+}
+export -f _acl_parents
+
 # Gives a media server's account ($1) $3 (rX, or rwX) on a folder ($2), on what is in it and, through a
 # default entry, on what is created there later, and x on each parent its owner also owns (the home).
 # Everything is set by the folder's owner, so a link planted there only reaches their own files, and a
 # file of another owner keeps its permissions. Checked as the account without its groups: fails with
 # the reason when the account still cannot read the folder
 function _media_acl() {
-    local a=$1 perm=$3 r p o
+    local a=$1 perm=$3 r o
     r=$(readlink -f -- "$2")
     if [[ ! -d $r ]]; then
         echo "$2 is not a folder"
@@ -720,13 +751,7 @@ function _media_acl() {
     fi
     (
         cd / || exit 1
-        p=$r
-        while
-            p=${p%/*}
-            [[ -n $p ]]
-        do
-            if [[ $(stat -c %U "$p") == "$o" ]]; then runuser -u "$o" -- setfacl -P -m "u:$a:x" "$p"; fi
-        done
+        _acl_parents "$o" "$r" -m "u:$a:x"
         # the owner keeps what the server creates there (Calibre-web adds books)
         _acl_tree "$o" "$r" "u:$a:${perm/X/x},d:u:$a:$perm,d:u:$o:rwX" "u:$a:$perm"
         _test_as "$a" -r "$r" -a -x "$r" || {
@@ -740,20 +765,14 @@ export -f _media_acl
 # Takes back what _media_acl gave an account ($1) on a folder ($2) and its parents, as the folder's owner.
 # Run before the account is deleted: its entries would stay under its uid, for the next account to get it
 function _media_acl_drop() {
-    local a=$1 r p o
+    local a=$1 r o
     r=$(readlink -f -- "$2")
     [[ -d $r ]] || return 0
     o=$(stat -c %U "$r")
     [[ $o == root ]] && return 0
     (
         cd / || exit 1
-        p=$r
-        while
-            p=${p%/*}
-            [[ -n $p ]]
-        do
-            if [[ $(stat -c %U "$p") == "$o" ]]; then runuser -u "$o" -- setfacl -P -x "u:$a" "$p"; fi
-        done
+        _acl_parents "$o" "$r" -x "u:$a"
         _acl_tree "$o" "$r" "u:$a,d:u:$a" "u:$a" -x
     )
 }
