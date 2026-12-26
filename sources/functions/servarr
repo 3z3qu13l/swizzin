@@ -330,8 +330,8 @@ EOF
 }
 
 # servarr_noauth <app>: prints the line that keeps the site password from an *arr app (lidarr, prowlarr, radarr, sonarr,
-# sportarr), which the browser sends to every path under /<app>, API and feed included. Nothing with a Basic login in the
-# app (Sportarr's, the install's, or one the admin chose): it checks the very login nginx asked, which goes on to it
+# sportarr), which the browser sends to every path under /<app>. Nothing with a Basic login in the app (Sportarr's, the
+# install's, or one the admin chose): it checks the very login nginx asked, which goes on to it
 function servarr_noauth() {
     [[ $(servarr_login_method "$1") == Basic ]] || printf '\n    proxy_set_header Authorization "";'
 }
@@ -363,11 +363,10 @@ ARRNGINX
 # behind the master's site password, its API and calendar feed with its API key instead, after the config.xml settings
 # behind nginx (servarr_nginx_config). Fails when nginx refuses it. The caller reloads nginx
 function servarr_nginx() {
-    local app=$1 match="^~" api host='' note="The API" noauth
+    local app=$1 match="^~" api host='' note="The API"
     _servarr_app "$app" || return 1
     # first: a conf nginx refuses then leaves the app on 127.0.0.1
     servarr_nginx_config "$app"
-    noauth=$(servarr_noauth "$app")
     api="^~ /${app}/api/"
     if [[ $app == prowlarr ]]; then
         match=''
@@ -377,16 +376,18 @@ function servarr_nginx() {
         host=$'\n    proxy_set_header Host $http_host;\n    proxy_set_header X-Forwarded-Host $http_host;\n    proxy_set_header X-Forwarded-Proto $scheme;'
     fi
     {
-        servarr_location "$app" "$servarr_port" "$noauth" "$match"
+        servarr_location "$app" "$servarr_port" "$(servarr_noauth "$app")" "$match"
         cat << ARRNGINX
 
-# ${note}, with the app's API key instead of the site password
+# ${note}, with the app's API key instead of the site password. Never a login: Prowlarr checks one, with no limit, on
+# the paths under these it does not know
 location ${api} {
     auth_basic off;
     proxy_pass http://127.0.0.1:${servarr_port};
     # the client's own address, never one it sent: the app skips its login for local addresses when set to
     proxy_set_header X-Forwarded-For \$remote_addr;
-    proxy_set_header X-Real-IP \$remote_addr;${host}${noauth}
+    proxy_set_header X-Real-IP \$remote_addr;${host}
+    proxy_set_header Authorization "";
     # Extend read timeout to allow long "Interactive Searches" to complete
     proxy_read_timeout 900;
 }
@@ -398,7 +399,8 @@ location ^~ /${app}/feed/${servarr_feed}/calendar/ {
     auth_basic off;
     proxy_pass http://127.0.0.1:${servarr_port};
     proxy_set_header X-Forwarded-For \$remote_addr;
-    proxy_set_header X-Real-IP \$remote_addr;${noauth}
+    proxy_set_header X-Real-IP \$remote_addr;
+    proxy_set_header Authorization "";
 }
 ARRNGINX
     } | nginx_app_conf "/etc/nginx/apps/${app}.conf" "${app^}"
@@ -432,9 +434,9 @@ function prowlarr_chpasswd() { servarr_chpasswd prowlarr "$1" "$2"; }
 function radarr_chpasswd() { servarr_chpasswd radarr "$1" "$2"; }
 function sonarr_chpasswd() { servarr_chpasswd sonarr "$1" "$2"; }
 
-# servarr_off_nginx <app>: box remove nginx: back on every address, at the same path, once it has a login of its own: the
+# servarr_reopen <app>: box remove nginx: back on every address, at the same path, once it has a login of its own: the
 # master's, as behind nginx, in place of none
-function servarr_off_nginx() {
+function servarr_reopen() {
     local app=$1 master xml url
     master=$(_get_master_username)
     xml=$(_servarr_file "$app")
@@ -454,7 +456,7 @@ function servarr_off_nginx() {
     fi
     _reopen "${app^}" "$url" "$app" "$master" "$xml" sed 's#<BindAddress>127.0.0.1</BindAddress>#<BindAddress>*</BindAddress>#'
 }
-function lidarr_off_nginx() { servarr_off_nginx lidarr; }
-function prowlarr_off_nginx() { servarr_off_nginx prowlarr; }
-function radarr_off_nginx() { servarr_off_nginx radarr; }
-function sonarr_off_nginx() { servarr_off_nginx sonarr; }
+function lidarr_off_nginx() { servarr_reopen lidarr; }
+function prowlarr_off_nginx() { servarr_reopen prowlarr; }
+function radarr_off_nginx() { servarr_reopen radarr; }
+function sonarr_off_nginx() { servarr_reopen sonarr; }
