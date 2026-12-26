@@ -7,6 +7,11 @@
 . /etc/swizzin/sources/functions/uptimekuma
 
 remove_unit uptimekuma
+if [[ -f $uptimekuma_ping_conf ]]; then
+    rm -f "$uptimekuma_ping_conf"
+    # the kernel's default, until the next boot reads what the system has
+    sysctl -q -w net.ipv4.ping_group_range="1 0" >> "$log" 2>&1
+fi
 rm_if_exists "$uptimekuma_dir"
 rm_if_exists "${uptimekuma_dir}.new"
 rm_if_exists "${uptimekuma_dir}.old"

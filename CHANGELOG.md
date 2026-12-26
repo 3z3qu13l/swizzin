@@ -73,6 +73,7 @@
 - `box remove nginx` puts Organizr's files in a new folder each time (`/root/organizr-saved-<date>-<random>`), and says when they could not be moved: with a copy from an earlier removal there, it left them in `/srv` and announced that they were saved.
 - Building qBittorrent or Deluge works when `archives.boost.io` is down: the second address for Boost, SourceForge, was always refused.
 - Transmission's install no longer fails when another program has port 9091, and a user can no longer give the next one a port that does not exist.
+- The Ping monitors of Uptime Kuma work on Debian 12. Installed before this update: `box test uptimekuma` gives the command to run.
 
 ## [4.1.0] (Dec 24 2026)
 
