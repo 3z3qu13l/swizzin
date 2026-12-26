@@ -4,3 +4,10 @@
 function netronome_download_latest() {
     release_bins_latest netronome autobrr/netronome x86_64 '\.tar\.gz$' checksums.txt netronome
 }
+
+# netronome_chpasswd <user> <password>: box chpasswd
+function netronome_chpasswd() {
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    printf %s "$2" | _as_user "$1" /usr/bin/netronome --config "/home/$1/.config/netronome/config.toml" change-password "$1" >> "$log" 2>&1 ||
+        echo_warn "Could not change the netronome password (see $log)"
+}

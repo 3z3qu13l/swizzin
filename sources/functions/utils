@@ -728,6 +728,25 @@ function unit_stays_up() {
     [[ -z $(units_stay_up "$1") ]]
 }
 
+# while_stopped <unit> <command...>: stops the unit if it runs, runs the command, then starts the unit again, its
+# unit file read again: the command edits the config of an app that writes it when it stops, or its unit. Returns the
+# command's status
+function while_stopped() {
+    local unit=$1 state ret
+    shift
+    state=$(systemctl is-active "$unit")
+    if [[ $state =~ ^(active|activating)$ ]]; then
+        systemctl -q stop "$unit"
+    fi
+    "$@"
+    ret=$?
+    systemctl daemon-reload
+    if [[ $state =~ ^(active|activating)$ ]]; then
+        systemctl -q start "$unit"
+    fi
+    return "$ret"
+}
+
 # app_must_start <name> <unit> <command...>: ends an install with an error, before its lock, unless the command, such as
 # wait_http, succeeds and the unit runs: another program may answer on the app's port
 function app_must_start() {

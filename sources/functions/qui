@@ -9,3 +9,14 @@ function qui_password_ok() {
 function qui_download_latest() {
     release_bins_latest qui autobrr/qui x86_64 '\.tar\.gz$' checksums.txt qui
 }
+
+# qui_chpasswd <user> <password>: box chpasswd; stdin keeps the password out of the process list
+function qui_chpasswd() {
+    if ! qui_password_ok "$2"; then
+        echo_warn "qui cannot take a password with a space from a script: its password is unchanged"
+    else
+        # shellcheck disable=SC2154 # log is exported by globals.sh
+        printf '%s\n' "$2" | _as_user "$1" /usr/bin/qui change-password --config-dir "/home/$1/.config/qui/" --username "$1" >> "$log" 2>&1 ||
+            echo_warn "Could not change the qui password (see $log)"
+    fi
+}

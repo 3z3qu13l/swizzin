@@ -119,3 +119,8 @@ function mylar_set_login() {
     [[ $active == active ]] && systemctl start mylar
     return "$ret"
 }
+
+# mylar_chpasswd <user> <password>: box chpasswd: the login nginx passes on; one of another name is the admin's
+function mylar_chpasswd() {
+    mylar_set_login "$1" "$2" own || echo_warn "Mylar keeps its password: its login may be another user's (see $log)"
+}

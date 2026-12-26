@@ -115,3 +115,9 @@ function lounge_from_yarn_global() {
     ln -sfn "${lounge_dir}/node_modules/thelounge/index.js" "$lounge_bin"
     echo_progress_done
 }
+
+# lounge_chpasswd <user> <password>: box chpasswd: only the master has an account
+function lounge_chpasswd() {
+    su -s /bin/sh lounge -c "thelounge reset $1 " <<< "$2" >> "$log" 2>&1 ||
+        echo_warn "Could not change the password of $1 in The Lounge (see $log)"
+}

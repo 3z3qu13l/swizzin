@@ -28,7 +28,7 @@ for u in "${users[@]}"; do
     addr=$(deluge_web_interface "$u")
     if [[ $addr == 0.0.0.0 || $addr == :: ]] ||
         { [[ $addr == 127.0.0.1 ]] && _as_user "$u" grep -qP '"https":\s*true' "/home/$u/.config/deluge/web.conf"; }; then
-        nginx_while_stopped "deluge-web@$u" deluge_web_listen "$u" 127.0.0.1 false ||
+        while_stopped "deluge-web@$u" deluge_web_listen "$u" 127.0.0.1 false ||
             echo_warn "Could not make the Deluge web interface of $u listen on 127.0.0.1 over http"
     fi
 

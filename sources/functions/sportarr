@@ -138,3 +138,8 @@ function sportarr_write_config() {
     echo "Sportarr: could not write ${file}, left as it was" >> "$log"
     return 1
 }
+
+# sportarr_chpasswd <user> <password>: box chpasswd: the login nginx passes on
+function sportarr_chpasswd() {
+    sportarr_set_password "$1" "$2" || echo_warn "Could not change the Sportarr password (see $log)"
+}

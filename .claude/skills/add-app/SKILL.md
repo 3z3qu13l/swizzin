@@ -13,7 +13,7 @@ Read the app's own docs for a non-Docker install. The user rejects Docker: serve
 
 - **Source**: a published release (`github_latest_version` gives the latest one; it does not pin a major version), never a moving branch. Check the real asset names for amd64 and arm64 (armhf is not supported).
 - **Sub-path**: can it run behind nginx under `/<app>/`? If not, it runs on its own port (catalog `link`), with its own login.
-- **First-run wizard**: a wizard open to whoever reaches the page first is a hole on a public server. Create the admin at install time as the master user with the master password (`_get_user_password`), and keep it in sync in the `chpasswd` loop of `scripts/box`.
+- **First-run wizard**: a wizard open to whoever reaches the page first is a hole on a public server. Create the admin at install time as the master user with the master password (`_get_user_password`), and keep it in sync with its `<app>_chpasswd` function (`sources/functions`).
 - **Memory**: the user cares. Measure idle PSS: the sum of `Pss` in `/proc/<pid>/smaps_rollup` over the app's processes.
 
 ## 2. Write the swizzin scripts
@@ -27,7 +27,7 @@ Give the app every `box` command it can support:
 - **install** and **remove** always;
 - **upgrade** (`scripts/upgrade/<app>.sh`), unless apt updates it, or the app has an updater the admin runs from its own UI: say which one in the PR;
 - **test** (`scripts/tests/<app>.sh`): required: without it `box test <app>` fails, saying the app has no test. Check it passes with the app running and fails with it stopped; for a command-line tool without a service, check the binary runs;
-- **chpasswd** (its branch in the `chpasswd` loop of `scripts/box`) when the app has its own login;
+- **chpasswd** (a function `<app>_chpasswd` in `sources/functions/<app>`, which `box chpasswd` finds by its name) when the app has its own login;
 - **adduser** and **deluser** (their loops in `scripts/box`) when each user gets their own instance.
 
 Say in the PR why any of them is missing.
@@ -35,8 +35,7 @@ Say in the PR why any of them is missing.
 The template for a single-binary app is FileBrowser Quantum:
 
 - `scripts/{install,nginx,remove,upgrade,tests}/filebrowserquantum.sh`;
-- `sources/functions/filebrowserquantum`;
-- its branch in the `chpasswd` loop of `scripts/box`.
+- `sources/functions/filebrowserquantum`, its `filebrowserquantum_chpasswd` included.
 
 A Node.js service: `sources/functions/npm` (`npm_install`), and how `sources/functions/swizdash` runs `/usr/bin/node`. npm 12 blocks install scripts by default, so check native modules.
 
@@ -64,7 +63,7 @@ The nginx lifecycle, which the reviews keep finding missing:
 - Its nginx script picks that port with `nginx_own_port` (`sources/functions/nginx`), which keeps it in swizdb `<app>/nginx-port` across `box remove nginx`: add `swizdb clear <app>/nginx-port` to its remove script.
 - Check the port read back from the app's config before writing the nginx conf: an empty one breaks nginx for every app.
 
-Who can use the app, decided before writing the scripts: one instance per user, one instance with an account per user, or master only (the default: no owner chosen at install). Write it down, then make the nginx password file, the app's own login, the `chpasswd` branch, the login `box test` uses (`check_nginx <path> "" <user>`) and `box adduser`/`deluser` all follow that one identity. Run family 7 of `.claude/qa/tests-vm.md` with a second user, and fill in the app's Users column in the wiki App catalog. A shared admin account is changed by `box chpasswd` only from its old password: any user may run `sudo box chpasswd <self>`.
+Who can use the app, decided before writing the scripts: one instance per user, one instance with an account per user, or master only (the default: no owner chosen at install). Write it down, then make the nginx password file, the app's own login, its `<app>_chpasswd` function, the login `box test` uses (`check_nginx <path> "" <user>`) and `box adduser`/`deluser` all follow that one identity. Run family 7 of `.claude/qa/tests-vm.md` with a second user, and fill in the app's Users column in the wiki App catalog. A shared admin account is changed by `box chpasswd` only from its old password: any user may run `sudo box chpasswd <self>`.
 
 Security rules for every app:
 
@@ -128,7 +127,7 @@ The pass criteria of each command are in `docs/test-matrix.md`, "What it works m
 - Push to the fork and open the PR with `gh pr create --repo 3z3qu13l/swizzin`.
 - Title and body are in English, in commit format. No "Generated with Claude Code" line.
 - Merge only when the user says so.
-- Two apps developed in parallel touch the same lines (the `chpasswd` app list in `scripts/box`, `scripts/remove/nginx.sh`, `sources/lang_en`). Merge the first, rebase the second on master, resolve, run `python -m pre_commit run --all-files` (plus `python -m unittest discover -s tests/python` when Python changed), push with `--force-with-lease`, and wait for its CI before merging.
+- Two apps developed in parallel touch the same lines (`peruser_apps` in `scripts/box`, `scripts/remove/nginx.sh`, `sources/lang_en`). Merge the first, rebase the second on master, resolve, run `python -m pre_commit run --all-files` (plus `python -m unittest discover -s tests/python` when Python changed), push with `--force-with-lease`, and wait for its CI before merging.
 
 ## 5. Add it to the dashboard catalog
 

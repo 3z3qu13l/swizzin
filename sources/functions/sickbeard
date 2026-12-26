@@ -86,3 +86,11 @@ function sickbeard_has_login() {
     (cd / && runuser -u "$(stat -c %U "/opt/$1")" -- sed -n 's/^[[:space:]]*web_password = //p' "/opt/$1/config.ini" 2> /dev/null) |
         grep -qvxE "|\"\"|''"
 }
+
+# sickbeard_chpasswd <app> <user> <password>: box chpasswd; a login of another name is the admin's
+function sickbeard_chpasswd() {
+    sickbeard_set_login "$@" own 30 || echo_warn "${1^} keeps its password: its config.ini is missing, encrypted, or its login is another user's (see $log)"
+}
+function medusa_chpasswd() { sickbeard_chpasswd medusa "$1" "$2"; }
+function sickchill_chpasswd() { sickbeard_chpasswd sickchill "$1" "$2"; }
+function sickgear_chpasswd() { sickbeard_chpasswd sickgear "$1" "$2"; }

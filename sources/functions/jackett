@@ -28,3 +28,9 @@ function jackett_set_password() {
     # shellcheck disable=SC2016 # the $ are jq's
     JACKETT_KEY="$key" JACKETT_HASH="$hash" _jackett_set '.APIKey = $ENV.JACKETT_KEY | .AdminPassword = $ENV.JACKETT_HASH'
 }
+
+# jackett_chpasswd <user> <password>: box chpasswd: its one admin password
+function jackett_chpasswd() {
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    while_stopped "jackett@$1" jackett_set_password "$2" || echo_warn "Could not change the Jackett password (see $log)"
+}

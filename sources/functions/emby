@@ -95,3 +95,6 @@ function emby_remote_filter() {
     return "$ret"
 }
 export -f emby_remote_filter
+
+# emby_chpasswd: box chpasswd
+function emby_chpasswd() { chpasswd_by_hand Emby; }

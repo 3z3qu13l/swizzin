@@ -57,3 +57,12 @@ function btsync_set_listen() {
 function btsync_public_ip() {
     ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p'
 }
+
+# btsync_chpasswd <user> <password>: box chpasswd: its one login, in Resilio Sync's config
+function btsync_chpasswd() {
+    if btsync_set_login "$1" "$2"; then
+        systemctl try-restart resilio-sync >> "$log" 2>&1
+    else
+        echo_warn "Could not change the Resilio Sync password (see $log)"
+    fi
+}

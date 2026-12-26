@@ -141,3 +141,8 @@ function nzbhydra_set_login() {
     [[ $active == active ]] && systemctl start nzbhydra
     return "$ret"
 }
+
+# nzbhydra_chpasswd <user> <password>: box chpasswd; its other accounts are the admin's
+function nzbhydra_chpasswd() {
+    nzbhydra_set_login "$1" "$2" own 30 || echo_warn "NZBHydra keeps its password: it has no account named $1 (see $log)"
+}

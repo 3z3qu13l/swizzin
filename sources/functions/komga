@@ -147,3 +147,6 @@ function komga_claim() {
     echo_warn "Komga is not claimed yet (see $log), so it stays closed: run box upgrade komga to retry, or claim it at /komga/, touch ${mark} as $(_get_master_username), then run it to open Komga"
     return 1
 }
+
+# komga_chpasswd: box chpasswd
+function komga_chpasswd() { chpasswd_by_hand Komga; }

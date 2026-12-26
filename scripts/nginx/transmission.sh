@@ -16,7 +16,7 @@ for u in "${users[@]}"; do
     # nginx is now the way in: the web interface no longer answers on every address. It saves its settings when it
     # stops: stopped only for a change
     if [[ -f $confpath ]] && ! transmission_rpc_is_local "$u"; then
-        nginx_while_stopped "transmission@$u" transmission_rpc_local "$u" ||
+        while_stopped "transmission@$u" transmission_rpc_local "$u" ||
             echo_warn "Could not make the Transmission web interface of $u listen on 127.0.0.1 only"
     fi
     # written each time: it follows a port changed since. Read as the user, who writes this file: a link must not

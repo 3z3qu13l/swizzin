@@ -158,3 +158,11 @@ function _apparmor_transmission() {
     fi
     echo_progress_done
 }
+
+# transmission_chpasswd <user> <password>: box chpasswd. It saves its settings over the file when it stops
+function transmission_chpasswd() {
+    # shellcheck disable=SC2016 # the $ are awk's
+    SWIZ_PASS=$(printf %s "$2" | jq -Rs .) while_stopped "transmission@$1" _rewrite_file "$1" "/home/$1/.config/transmission-daemon/settings.json" \
+        awk 'ENVIRON["SWIZ_PASS"] != "" && /"rpc-password"/ { $0 = "  \"rpc-password\": " ENVIRON["SWIZ_PASS"] "," } 1' ||
+        echo_warn "Could not change the Transmission password of $1 (see $log)"
+}

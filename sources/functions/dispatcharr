@@ -327,3 +327,9 @@ if 'M3U_EPG' not in CoreSettings.get_network_access_settings():
     CoreSettings._update_group(NETWORK_ACCESS_KEY, 'Network Access', {'M3U_EPG': '0.0.0.0/32,::/128'})
 " >> "$log" 2>&1
 }
+
+# dispatcharr_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
+function dispatcharr_chpasswd() {
+    dispatcharr_set_password "$1" "$2" || echo_warn "Could not change the Dispatcharr password (see $log)"
+    echo_info "Dispatcharr keeps its open sessions and API keys: revoke them in Dispatcharr's settings if needed"
+}

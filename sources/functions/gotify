@@ -90,3 +90,8 @@ function gotify_set_password() {
     [[ $active == active ]] && systemctl start gotify >> "$log" 2>&1
     return "$ret"
 }
+
+# gotify_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
+function gotify_chpasswd() {
+    gotify_set_password "$1" "$2" || echo_warn "Could not set the Gotify password (see $log)"
+}

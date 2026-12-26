@@ -16,7 +16,7 @@ MASTER=$(_get_master_username)
 # on 127.0.0.1 only: its own port would skip nginx's password. It writes its config when it stops: stopped only for a change
 if ! _as_user "$MASTER" jq -e '.BasePathOverride == "/jackett" and .AllowExternal == false' "$(jackett_config)" > /dev/null 2>&1; then
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    nginx_while_stopped "jackett@$MASTER" _jackett_set '.BasePathOverride = "/jackett" | .AllowExternal = false' ||
+    while_stopped "jackett@$MASTER" _jackett_set '.BasePathOverride = "/jackett" | .AllowExternal = false' ||
         echo_warn "Could not move Jackett to 127.0.0.1 under /jackett (see $log)"
 fi
 

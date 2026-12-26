@@ -619,3 +619,25 @@ function cleanup_deluge() {
     done
     echo_progress_done
 }
+
+# deluge_chpasswd <user> <password>: box chpasswd: the login of the user's daemon and the password of their web interface,
+# both stopped meanwhile
+function deluge_chpasswd() {
+    while_stopped "deluge-web@$1" while_stopped "deluged@$1" _deluge_set_password "$1" "$2"
+}
+
+# _deluge_set_password <user> <password>
+function _deluge_set_password() {
+    local salt sha1
+    salt=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
+    sha1=$(printf %s "$2" | swizpy swizlogin deluge-web "$salt" 2>> "$log")
+    # shellcheck disable=SC2016 # the $ are awk's
+    SWIZ_PASS="$2" _rewrite_file "$1" "/home/$1/.config/deluge/auth" \
+        awk -F: -v u="$1" '$1 == u { $0 = u ":" ENVIRON["SWIZ_PASS"] ":10" } 1' ||
+        echo_warn "Could not change the Deluge daemon password of $1 (see $log)"
+    # shellcheck disable=SC2016 # the $ are awk's
+    if [[ -z $sha1 ]] || ! SWIZ_SALT="$salt" SWIZ_SHA1="$sha1" _rewrite_file "$1" "/home/$1/.config/deluge/web.conf" \
+        awk '/pwd_salt/ { $0 = "  \"pwd_salt\": \"" ENVIRON["SWIZ_SALT"] "\"," } /pwd_sha1/ { $0 = "  \"pwd_sha1\": \"" ENVIRON["SWIZ_SHA1"] "\"," } 1'; then
+        echo_warn "Could not change the Deluge web password of $1 (see $log)"
+    fi
+}

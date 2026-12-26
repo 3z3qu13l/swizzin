@@ -35,3 +35,9 @@ function quassel_setup() {
     echo "$out" >> "$log"
     grep -qF "Added user $1 successfully" <<< "$out" || quassel_set_password "$1" "$2"
 }
+
+# quassel_chpasswd <user> <password>: box chpasswd: only the master's core account is swizzin's
+function quassel_chpasswd() {
+    while_stopped quasselcore quassel_set_password "$1" "$2" ||
+        echo_warn "Could not change the Quassel password: does the core have an account named $1? (see $log)"
+}
