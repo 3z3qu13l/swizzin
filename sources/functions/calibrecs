@@ -1,6 +1,9 @@
 #!/bin/bash
 # Calibre content server, run by the master: its login, in the user database it reads (--userdb), in the master's home
 
+#shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+
 # calibrecs_userdb <master>: prints the path of the user database in the master's home
 function calibrecs_userdb() {
     echo "/home/$1/.config/calibrecs/server-users.sqlite"
@@ -35,4 +38,15 @@ else:
 # calibrecs_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
 function calibrecs_chpasswd() {
     calibrecs_set_login "$1" "$2" || echo_warn "Could not change the Calibre content server password (see $log)"
+}
+
+# calibrecs_off_nginx: box remove nginx: back on every address, at the root of its port, unless its login was taken off
+function calibrecs_off_nginx() {
+    local unit=/etc/systemd/system/calibrecs.service
+    if grep -q '^ExecStart=.* --enable-auth' "$unit"; then
+        _reopen "The Calibre content server" "http://<your server>:8089/" calibrecs root "$unit" \
+            sed -E '/ExecStart=/ s/ --listen-on 127\.0\.0\.1 --url-prefix \/calibrecs( --auth-mode basic)?//g'
+    else
+        echo_warn "The Calibre content server has no login, so it stays on 127.0.0.1: add --enable-auth to ExecStart in ${unit} and run systemctl daemon-reload && systemctl restart calibrecs, then box install nginx and box remove nginx again"
+    fi
 }

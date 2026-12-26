@@ -12,7 +12,6 @@ calibre_library_path "$master"
 
 _install() {
     apt_install xdg-utils wget xz-utils libxcb-xinerama0 libfontconfig libgl1 libegl1 libopengl0 libxcb-cursor0 libxkbcommon0
-    echo_progress_start "Installing calibre"
     if calibre_archive_runs; then
         if ! calibre_run_installer; then
             echo_error "failed to install calibre"
@@ -22,7 +21,6 @@ _install() {
         echo_info "calibre's own release does not run on this server (it needs amd64 and glibc ${calibre_glibc}): the older one of $(_os_codename) is installed instead"
         apt_install calibre
     fi
-    echo_progress_done "Calibre installed"
 }
 
 _library() {

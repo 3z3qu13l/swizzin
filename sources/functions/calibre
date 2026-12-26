@@ -1,6 +1,9 @@
 #!/bin/bash
 # Calibre: the library path calibre, calibrecs and calibreweb share, and calibre's checked install from its GitHub release
 
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
+
 # calibre_library_path <master>: sets CALIBRE_LIBRARY_PATH to the one given in the environment, else the recorded one,
 # else the master's ~/Calibre Library, and records it (swizdb calibre/library_path)
 function calibre_library_path() {
@@ -11,6 +14,13 @@ function calibre_library_path() {
         echo_info "Setting calibre/library_path = $CALIBRE_LIBRARY_PATH"
     fi
     swizdb set calibre/library_path "$CALIBRE_LIBRARY_PATH"
+}
+
+# calibre_library_forget: forgets the recorded library once none of the three is installed, the removed one's lock gone
+function calibre_library_forget() {
+    [[ ! -f /install/.calibre.lock && ! -f /install/.calibrecs.lock && ! -f /install/.calibreweb.lock ]] || return 0
+    echo_log_only "Clearing calibre swizdb"
+    swizdb clear calibre/library_path
 }
 
 # what calibre's archives need since 9.20
@@ -34,13 +44,13 @@ function calibre_run_installer() {
     }
     tmp=$(mktemp -d) || return 1
     tmp_cleanup_add "$tmp"
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 60 -o "$tmp/calibre.txz" "$url" >> "$log" 2>&1 &&
-        release_digest_ok "$tmp/calibre.txz" "$url" || return 1
+    (release_fetch "${url##*/}" "$url" "$tmp/calibre.txz" digest) || return 1
+    echo_progress_start "Installing calibre"
     rm -rf "$new" "$old"
     mkdir -m 755 "$new" || return 1
     # an interrupted run leaves no 600 MB copy behind; nothing to delete once it is /opt/calibre
     tmp_cleanup_add "$new"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
     if ! tar -xJf "$tmp/calibre.txz" -C "$new" --no-same-owner >> "$log" 2>&1; then
         rm -rf "$new"
         return 1
@@ -62,4 +72,5 @@ function calibre_run_installer() {
         return 1
     fi
     rm -rf "$old"
+    echo_progress_done "Calibre installed"
 }

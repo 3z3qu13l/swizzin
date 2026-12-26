@@ -64,21 +64,11 @@ function _install_dependencies_calibreweb() {
 function _install_calibreweb() {
     apt_install python3-dev python3-venv
 
-    echo_progress_start "Downloading calibreweb source code archive"
-    tag=$(github_latest_version janeczku/calibre-web) || {
-        echo_error "Failed to query github"
-        exit 1
-    }
-
+    tag=$(github_latest_or_exit calibre-web janeczku/calibre-web) || exit 1
     # private to root: a local user could create a fixed /tmp folder first and swap the code before it moves to /opt
     cw_tmp=$(mktemp -d) || exit 1
     tmp_cleanup_add "$cw_tmp"
-    wget -q --timeout=30 --tries=3 "https://github.com/janeczku/calibre-web/archive/refs/tags/${tag}.zip" -O "$cw_tmp/calibreweb.zip" >> "$log" 2>&1 || {
-        echo_error "Failed to download source code"
-        exit 1
-    }
-
-    echo_progress_done
+    release_fetch "calibre-web ${tag}" "https://github.com/janeczku/calibre-web/archive/refs/tags/${tag}.zip" "$cw_tmp/calibreweb.zip" source
 
     echo_progress_start "Extracting archive"
     unzip "$cw_tmp/calibreweb.zip" -d "$cw_tmp/src" >> "$log" 2>&1 || {
@@ -125,23 +115,6 @@ function _install_calibreweb() {
     sed '/^PyDrive2/Id' -i "$calibrewebdir/optional-requirements.txt"
     python3_app_packages calibreweb || _calibreweb_failed "calibreweb's python dependencies failed to install, see $log"
     echo_progress_done
-}
-
-_install_kepubify() {
-    echo_progress_start "Installing kepubify"
-    kepubify_install
-    echo_progress_done
-}
-
-_nginx_calibreweb() {
-    if [[ -f /install/.nginx.lock ]]; then
-        echo_progress_start "Setting up nginx conf"
-        bash /etc/swizzin/scripts/nginx/calibreweb.sh || exit 1
-        systemctl reload nginx
-        echo_progress_done
-    else
-        echo_warn_open calibre-web "http://<your server>:8083"
-    fi
 }
 
 _systemd_calibreweb() {
@@ -205,13 +178,13 @@ _setup_calibreweb() {
 
 _install_dependencies_calibreweb
 _install_calibreweb
-_install_kepubify
+kepubify_install
 # its port answers no other machine or local account until the install has set the admin password (admin123 before)
 firststart_offline calibreweb 8083
 _systemd_calibreweb
 _setup_calibreweb
 # after the password: /calibreweb has no site password, and nginx reaches calibre-web from 127.0.0.1
-_nginx_calibreweb
+nginx_app_setup calibreweb calibre-web || echo_warn_open calibre-web "http://<your server>:8083"
 # while it is stopped: a restart right after a start waits for its stop timeout, then kills it
 firststart_online calibreweb
 systemctl start calibreweb

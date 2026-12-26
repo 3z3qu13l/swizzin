@@ -4,11 +4,8 @@
 #shellcheck source=sources/functions/calibre
 . /etc/swizzin/sources/functions/calibre
 
-if [ ! -f /install/.calibre.lock ]; then
-    echo_error "Calibre is not installed"
-    exit 1
-fi
-
+# no-rollback: calibre_run_installer runs the new release before it takes the place of the old one, which it puts back when a
+# step fails
 # the way it was installed: the distribution's package and calibre's own release never replace each other
 if [[ ! -d /opt/calibre ]]; then
     apt_install --only-upgrade calibre
