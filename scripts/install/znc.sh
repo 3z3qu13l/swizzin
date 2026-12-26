@@ -14,6 +14,8 @@
 
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 
 # with no terminal and no kept config, the config written below gives the master's password to ZNC's admin: checked
 # before anything is installed
@@ -56,6 +58,11 @@ echo_progress_done
 if [[ -f /home/znc/.znc/configs/znc.conf ]]; then
     # kept by box remove: its users, networks and certificate stay as they are
     echo_info "ZNC uses its kept configuration in /home/znc/.znc again"
+    listener='/<Listener/,/<\/Listener>/ s/^(\s*Port\s*=\s*)'
+    for kept in $(_as_user znc sed -nE "${listener}([0-9]+)\s*\$/\2/p" /home/znc/.znc/configs/znc.conf | sort -u); do
+        znc_port=$(port_again "$kept" 10001 32001) || exit 1
+        [[ $znc_port == "$kept" ]] || _as_user znc sed -i -E "${listener}${kept}\s*\$/\1${znc_port}/" /home/znc/.znc/configs/znc.conf || exit 1
+    done
 elif [[ -t 0 ]]; then
     echo_warn "ZNC configuration will now run. Please answer the following prompts"
     sleep 5
@@ -66,8 +73,6 @@ else
     # Nobody to answer --makeconf (unattended install, box run by a script): without a config ZNC does not start.
     # Write one: an SSL listener on a free port, the master as admin with the master password (salted SHA-256)
     echo_progress_start "Writing ZNC configuration"
-    #shellcheck source=sources/functions/utils
-    . /etc/swizzin/sources/functions/utils
     znc_port=${ZNC_PORT:-$(port 10001 32001)}
     znc_salt=$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c20)
     znc_hash=$(printf '%s%s' "$znc_pass" "$znc_salt" | sha256sum | cut -d' ' -f1)

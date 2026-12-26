@@ -49,13 +49,58 @@ function port() {
     echo "$p"
 }
 
-# _ports_taken: prints the TCP ports in use, those port handed out, and those nginx's configs name (its listen lines,
-# the 127.0.0.1 addresses of proxy_pass and upstreams)
+# _nginx_ports [<grep option>...]: prints the ports nginx's configs name (its listen lines, the 127.0.0.1 addresses of
+# proxy_pass and upstreams)
+function _nginx_ports() {
+    grep -rhoE "$@" '(127\.0\.0\.1|localhost|\[::1\]):[0-9]+|^\s*listen\s+[^;[:space:]]+' /etc/nginx 2> /dev/null | grep -oE '[0-9]+$'
+}
+
+# _ports_taken: prints the TCP ports in use, those port handed out, and those nginx's configs name
 # shellcheck disable=SC2154 # dbdir is exported by sources/functions/swizdb
 function _ports_taken() {
     ss -Htan | awk '{sub(/.*:/, "", $4); print $4}'
     find "$dbdir/ports" -maxdepth 1 -type f -printf '%f\n' 2> /dev/null
-    grep -rhoE '(127\.0\.0\.1|localhost|\[::1\]):[0-9]+|^\s*listen\s+[^;[:space:]]+' /etc/nginx 2> /dev/null | grep -oE '[0-9]+$'
+    _nginx_ports
+}
+
+# port_again <port> <low> <high> [<user>]: prints the port a kept config gives the app of the running script (its name
+# without .sh), or <user>'s instance of it, stopped first, when it is still free: nothing listens on it, port did not
+# hand it out to another app, and no nginx config but this app's own names it. Else, with a warning, a new one of that
+# range (port), which the caller writes in the config. A port of the range is recorded, as port does
+function port_again() {
+    local app p=$1
+    app=$(basename "$0" .sh)
+    [[ -z $4 ]] || systemctl -q stop "${app}@${4}" 2> /dev/null
+    if _valid_port "$p" && ((10#$p >= 1024)); then
+        p=$((10#$p))
+        if [[ -z $(ss -Htln "sport = :$p") ]] && ! grep -sqvxF "$app" "$dbdir/ports/$p" &&
+            ! _nginx_ports --exclude="$app.conf" --exclude="*$4.$app.conf" | grep -qxF "$p"; then
+            ((p < $2 || p > $3)) || swizdb set "ports/$p" "$app"
+            echo "$p"
+            return 0
+        fi
+    fi
+    p=$(port "$2" "$3") || return 1
+    [[ -z $1 ]] || echo_warn "Port ${1}, in the kept settings of ${app}${4:+ of $4}, is no longer free: it now uses ${p}" >&2
+    echo "$p"
+}
+
+# kept_port <user> <key> <low> <high> [<section>]: sets port to the one <key> gives in the config.toml that box remove
+# kept for <user>'s instance of the running script's app, or to a new one, written there, when it is no longer free
+# (port_again). Fails with a warning when it cannot be written
+function kept_port() {
+    local app file kept template
+    app=$(basename "$0" .sh)
+    file=/home/$1/.config/$app/config.toml
+    kept=$(_user_conf_port "$1" "$file" "$2")
+    port=$(port_again "$kept" "$3" "$4" "$1") || return 1
+    [[ $port == "$kept" ]] && return 0
+    template="$2 = $port"
+    [[ -z $5 ]] || template="[$5]"$'\n'"$template"
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    SWIZ_TEMPLATE=$template _rewrite_file "$1" "$file" swizpy swizconf "$2" 2>> "$log" && return 0
+    echo_warn "Could not write the port ${port} in ${file} (see $log)"
+    return 1
 }
 
 # port_release <app> [<port>...]: forgets the ports port handed out to that app's scripts, only the given ones if any:

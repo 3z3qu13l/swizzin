@@ -46,7 +46,7 @@ _add_master() {
     # a config kept by box remove, with its database and the account in it, is used again as it is
     if _as_user "$user" test -f "/home/$user/.config/shinkro/config.toml"; then
         echo_info "shinkro of $user uses its kept settings and database again"
-        port=$(_user_conf_port "$user" "/home/$user/.config/shinkro/config.toml" Port)
+        kept_port "$user" Port 10000 12000 || exit 1
     else
         # get random available port
         port=$(port 10000 12000)

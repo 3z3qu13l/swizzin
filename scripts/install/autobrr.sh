@@ -55,7 +55,11 @@ _add_users() {
         # a config kept by box remove, with its database and the account in it, is used again as it is
         if _as_user "$user" test -f "/home/$user/.config/autobrr/config.toml"; then
             echo_info "autobrr of $user uses its kept settings and database again"
-            port=$(_user_conf_port "$user" "/home/$user/.config/autobrr/config.toml" port)
+            if ! kept_port "$user" port 10000 12000; then
+                echo_progress_done
+                skipped=1
+                continue
+            fi
             _get_user_password "$user" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" change-password "$user" >> "$log" 2>&1 ||
                 # an install that stopped before the account: whoever opened it first would be its admin
                 _get_user_password "$user" | _as_user "$user" /usr/bin/autobrrctl --config "/home/$user/.config/autobrr" create-user "$user" >> "$log" 2>&1 ||

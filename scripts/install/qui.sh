@@ -56,7 +56,11 @@ _add_users() {
         # a config kept by box remove, with its database and the account in it, is used again as it is
         if _as_user "$user" test -f "/home/$user/.config/qui/config.toml"; then
             echo_info "qui of $user uses its kept settings and database again"
-            port=$(_user_conf_port "$user" "/home/$user/.config/qui/config.toml" port)
+            if ! kept_port "$user" port 10300 10500; then
+                echo_progress_done
+                skipped=1
+                continue
+            fi
             printf '%s\n' "$password" | _as_user "$user" /usr/bin/qui change-password --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 ||
                 # an install that stopped before the account: whoever opened it first would be its admin
                 printf '%s\n' "$password" | _as_user "$user" /usr/bin/qui create-user --config-dir "/home/$user/.config/qui/" --username "$user" >> "$log" 2>&1 ||

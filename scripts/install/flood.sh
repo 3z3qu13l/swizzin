@@ -33,9 +33,9 @@ _nginx() {
 }
 
 # _flood_port: gives $user's Flood its port, the one it has when it is set up already (a rerun: nginx's upstream and the
-# owner-only rule name it, and a running Flood listens on it)
+# owner-only rule name it) and that port is still free
 _flood_port() {
-    flood_port=$(flood_port "$user") || flood_port=$(port 3300 3400)
+    flood_port=$(port_again "$(flood_port "$user")" 3300 3400 "$user")
     { _as_user "${user}" mkdir -p "/home/${user}/.config/flood" &&
         flood_set_port "$user" "$flood_port"; } || {
         echo_warn "Could not write Flood's port for ${user}: Flood is not started for ${user}"

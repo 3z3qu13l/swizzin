@@ -52,7 +52,7 @@ _add_master() {
     # a config kept by box remove, with its database and the account in it, is used again as it is
     if _as_user "$user" test -f "/home/$user/.config/netronome/config.toml"; then
         echo_info "netronome of $user uses its kept settings and database again"
-        port=$(_user_conf_port "$user" "/home/$user/.config/netronome/config.toml" port)
+        kept_port "$user" port 10000 10200 server || exit 1
         _get_user_password "$user" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" change-password "$user" >> "$log" 2>&1 ||
             # an install that stopped before the account: whoever opened it first would be its admin
             _get_user_password "$user" | _as_user "$user" /usr/bin/netronome --config "/home/$user/.config/netronome/config.toml" create-user "$user" >> "$log" 2>&1 ||
