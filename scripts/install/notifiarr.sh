@@ -70,17 +70,8 @@ cat > "$notifiarr_unit" <<- SERV
 	Restart=on-failure
 	RestartSec=5
 	TimeoutStopSec=20
-	NoNewPrivileges=yes
+	$(unit_sandbox "${conf%/*}")
 	$(unit_hide_keys "$user")
-	PrivateTmp=yes
-	ProtectSystem=strict
-	ProtectHome=read-only
-	ReadWritePaths=${conf%/*}
-	ProtectKernelTunables=yes
-	ProtectKernelModules=yes
-	ProtectControlGroups=yes
-	RestrictSUIDSGID=yes
-	LockPersonality=yes
 
 	[Install]
 	WantedBy=multi-user.target

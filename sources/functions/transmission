@@ -139,6 +139,13 @@ function _apparmor_transmission() {
     echo_progress_done
 }
 
+# transmission_has_login <user>: true when the user's Transmission asks for a password. Transmission 4.1+ may save the
+# keys with underscores
+function transmission_has_login() {
+    _as_user "$1" timeout 5 jq -e '(.["rpc-authentication-required"] // .rpc_authentication_required) == true and
+        ((.["rpc-password"] // .rpc_password // "") != "")' "/home/$1/.config/transmission-daemon/settings.json" > /dev/null 2>&1
+}
+
 # transmission_chpasswd <user> <password>: box chpasswd. It saves its settings over the file when it stops
 function transmission_chpasswd() {
     # shellcheck disable=SC2016 # the $ are awk's

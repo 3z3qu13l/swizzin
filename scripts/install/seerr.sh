@@ -53,17 +53,8 @@ cat > "$seerr_unit" <<- SERV
 	Restart=on-failure
 	RestartSec=5
 	TimeoutStopSec=20
-	NoNewPrivileges=yes
+	$(unit_sandbox "${datadir}")
 	$(unit_hide_keys "$user")
-	PrivateTmp=yes
-	ProtectSystem=strict
-	ProtectHome=read-only
-	ReadWritePaths=${datadir}
-	ProtectKernelTunables=yes
-	ProtectKernelModules=yes
-	ProtectControlGroups=yes
-	RestrictSUIDSGID=yes
-	LockPersonality=yes
 
 	[Install]
 	WantedBy=multi-user.target
@@ -106,6 +97,7 @@ cat > /etc/systemd/system/seerr-setup.service <<- SETUP
 
 	[Service]
 	# keys-visible: root runs swizzin's own functions
+	# no-sandbox: they write nginx's confs
 	Type=oneshot
 	NoNewPrivileges=yes
 	# with box's functions, as box runs its scripts; their colours need a terminal type

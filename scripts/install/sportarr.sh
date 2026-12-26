@@ -65,15 +65,9 @@ cat > /etc/systemd/system/sportarr.service <<- SERV
 	Restart=on-failure
 	RestartSec=5
 	TimeoutStopSec=20
-	NoNewPrivileges=yes
+	$(unit_sandbox full)
 	$(unit_hide_keys "$user")
-	PrivateTmp=yes
-	ProtectSystem=full
-	ProtectKernelTunables=yes
-	ProtectKernelModules=yes
-	ProtectControlGroups=yes
 	RestrictSUIDSGID=yes
-	LockPersonality=yes
 
 	[Install]
 	WantedBy=multi-user.target

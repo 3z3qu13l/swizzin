@@ -43,7 +43,7 @@ After=network.target
 [Service]
 User=%i
 Group=%i
-NoNewPrivileges=yes
+$(unit_sandbox full)
 $(unit_hide_keys %i)
 Type=forking
 ExecStart=/bin/sh -c "/home/%i/nzbget/nzbget -D"

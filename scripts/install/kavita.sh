@@ -33,7 +33,7 @@ cat > /etc/systemd/system/kavita.service <<- SERV
 	[Service]
 	User=${user}
 	Group=${user}
-	NoNewPrivileges=yes
+	$(unit_sandbox "${kavita_dir}/config" "-${kavita_dir}/wwwroot/index.html")
 	$(unit_hide_keys "$user")
 	WorkingDirectory=${kavita_dir}
 	ExecStart=${kavita_dir}/Kavita

@@ -4,6 +4,9 @@
 # where box remove keeps app.db (users, shelves, settings), root's only, for the next install
 # shellcheck disable=SC2034 # read by the scripts that source this file
 calibreweb_kept=/opt/calibreweb-app.db.kept
+# and the key of the passwords in it (the mail server's): without it calibre-web empties them
+# shellcheck disable=SC2034 # read by the scripts that source this file
+calibreweb_kept_key=/opt/calibreweb-key.kept
 
 # calibreweb_set_admin <library>: sets the password of calibre-web's admin to the one on stdin, hashed as calibre-web
 # does, and its library folder when <library> is not empty. As the calibreweb account; calibre-web must be stopped:

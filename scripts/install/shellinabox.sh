@@ -26,6 +26,7 @@ After=sshd.service
 
 [Service]
 # keys-visible: a login shell, which opens the user's whole home
+# no-sandbox: a login shell, sudo included
 User=root
 Type=forking
 EnvironmentFile=/etc/default/shellinabox

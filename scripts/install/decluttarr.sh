@@ -51,19 +51,10 @@ cat > "$decluttarr_unit" <<- SERV
 	ExecStart=${decluttarr_current}/venv/bin/python ${decluttarr_current}/main.py
 	Restart=on-failure
 	RestartSec=10
-	NoNewPrivileges=yes
+	$(unit_sandbox "${datadir}")
 	$(unit_hide_keys "$user")
-	PrivateTmp=yes
 	PrivateDevices=yes
-	ProtectSystem=strict
-	ProtectHome=read-only
-	ReadWritePaths=${datadir}
-	ProtectKernelTunables=yes
-	ProtectKernelModules=yes
-	ProtectControlGroups=yes
 	RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-	RestrictSUIDSGID=yes
-	LockPersonality=yes
 
 	[Install]
 	WantedBy=multi-user.target

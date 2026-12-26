@@ -46,7 +46,7 @@ After=network-online.target
 # keys-visible: its own account, no user's keys are open to it
 ExecStart=/usr/bin/znc -f
 User=znc
-NoNewPrivileges=yes
+$(unit_sandbox /home/znc)
 Restart=always
      
 [Install]

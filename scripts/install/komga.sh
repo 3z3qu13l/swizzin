@@ -35,7 +35,7 @@ cat > /etc/systemd/system/komga.service <<- SERV
 	[Service]
 	User=${user}
 	Group=${user}
-	NoNewPrivileges=yes
+	$(unit_sandbox full)
 	$(unit_hide_keys "$user")
 	Environment=KOMGA_CONFIGDIR=${config}
 	WorkingDirectory=${config}

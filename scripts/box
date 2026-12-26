@@ -372,7 +372,7 @@ We URGE you to migrate to a supported release if/while you still have the chance
     # every script runs: one that fails (an app's certificate) must not hold back the others
     local f failed=()
     for f in /etc/swizzin/scripts/update/*; do
-        bash "$f" || failed+=("${f##*/}")
+        (_limit_user_commands && exec bash "$f") || failed+=("${f##*/}")
     done
     if ((${#failed[@]})); then
         echo_error "These update scripts failed: ${failed[*]}"
