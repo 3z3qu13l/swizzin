@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# units: the systemd units of each app, and what swizdash's catalog knows of it, for box logs and box status
+# units: the systemd units of each app, and what swizdash's catalog knows of it, for box logs and box status, and the unit
+# of an app each user has an instance of
 
 # app_units <app>: prints the app's units, one per line, a template (run as <name>@<user>) ending in @. Nothing for an
 # app without one (ffmpeg, a PHP page). Default: <app>@ or <app>, whichever unit file exists; the others are listed here.
@@ -46,4 +47,34 @@ function app_unit_for() {
 function catalog_rows() {
     [[ -f /opt/swizdash/catalog/apps.json ]] || return 0
     jq -r ".apps[] | [.id] + ($1 | map(. // \"\" | tostring)) | join(\"\\u001f\")" /opt/swizdash/catalog/apps.json 2> /dev/null
+}
+
+# unit_peruser_write <unit> <description> <ExecStart> [<[Service] line>...]: writes the template /etc/systemd/system/<unit>.service
+# (<unit> ends in @) of a program each user runs as themselves, then reloads systemd. The description ends with "for %i".
+# The lines go last: one of them replaces the setting above. It writes media, so in any folder of the user (unit_sandbox
+# full), unless the script set peruser_writes=(<folder>...), the only ones it writes in. Needs sources/functions/utils
+function unit_peruser_write() {
+    local unit=$1 description=$2 exec=$3
+    shift 3
+    cat > "/etc/systemd/system/${unit}.service" << EOF
+[Unit]
+Description=${description} for %i
+Wants=network-online.target
+After=network-online.target nss-lookup.target
+
+[Service]
+Type=exec
+User=%i
+Group=%i
+$(unit_sandbox "${peruser_writes[@]:-full}")
+$(unit_hide_keys %i)
+ExecStart=${exec}
+Restart=on-failure
+RestartSec=10
+$(printf '%s\n' "$@")
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
 }

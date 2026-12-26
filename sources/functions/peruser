@@ -13,36 +13,10 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/units
+. /etc/swizzin/sources/functions/units
 #shellcheck source=sources/functions/localguard
 . /etc/swizzin/sources/functions/localguard
-
-# _peruser_unit <app>: writes <app>@.service
-function _peruser_unit() {
-    echo_progress_start "Installing Systemd service"
-    # shellcheck disable=SC2154 # set by the app's install script
-    cat > "/etc/systemd/system/$1@.service" << EOF
-[Unit]
-Description=$1 service for %i
-Wants=network-online.target
-After=syslog.target network-online.target
-
-[Service]
-Type=exec
-User=%i
-Group=%i
-$(unit_sandbox "${peruser_writes[@]:-full}")
-$(unit_hide_keys %i)
-ExecStart=${peruser_exec}
-${peruser_unit_extra:+$peruser_unit_extra
-}Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-EOF
-    systemctl daemon-reload
-    echo_progress_done "Service installed"
-}
 
 # _peruser_setup <app> <user>: gives the user a config, or the one box remove kept, and an account with their swizzin
 # password, then starts their instance. Fails, with a message, the instance not started
@@ -112,7 +86,10 @@ function peruser_adduser() {
 function peruser_install() {
     local app=$1 user started=()
     "${app}_download_latest"
-    _peruser_unit "$app"
+    echo_progress_start "Installing Systemd service"
+    # shellcheck disable=SC2154 # set by the app's install script
+    unit_peruser_write "${app}@" "$app service" "$peruser_exec" "$peruser_unit_extra"
+    echo_progress_done "Service installed"
     for user in "${@:2}"; do
         _peruser_setup "$app" "$user" && started+=("$user")
     done

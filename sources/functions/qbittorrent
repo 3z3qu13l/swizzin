@@ -301,26 +301,7 @@ function build_qbittorrent() {
 
 function qbittorrent_service() {
     if [[ ! -f /etc/systemd/system/qbittorrent@.service ]]; then
-        cat > /etc/systemd/system/qbittorrent@.service << EOQBS
-[Unit]
-Description=qBittorrent-nox service for %i
-Documentation=man:qbittorrent-nox(1)
-Wants=network-online.target
-After=network-online.target nss-lookup.target
-
-[Service]
-Type=exec
-User=%i
-Group=%i
-$(unit_sandbox full)
-$(unit_hide_keys %i)
-ExecStart=/usr/bin/qbittorrent-nox
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-EOQBS
+        unit_peruser_write qbittorrent@ qBittorrent-nox /usr/bin/qbittorrent-nox
     fi
 }
 
