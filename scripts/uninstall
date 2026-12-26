@@ -29,7 +29,7 @@ done
 # read before the password files go
 readarray -t users < <(_get_user_list)
 master=$(_get_master_username)
-packages=$(sed -n 's/^dependencies="\(.*\)"$/\1/p' /etc/swizzin/scripts/update/10-dependencies.sh)
+packages=$(sed -n 's/^dependencies=(\(.*\))$/\1/p' /etc/swizzin/scripts/update/10-dependencies.sh)
 
 echo_warn "This removes every app swizzin installed and their settings (most removals ask before deleting the app's data),
 then swizzin itself: /etc/swizzin, the box command, /install, /root/logs, the web passwords (/etc/htpasswd) and the
@@ -82,7 +82,7 @@ echo_progress_done
 echo_progress_start "Removing swizzin's system settings"
 if grep -qsF /usr/local/bin/swizzin /etc/sudoers.d/secure_path; then rm -f /etc/sudoers.d/secure_path; fi
 if grep -qsxF 'Defaults  env_keep -="HOME"' /etc/sudoers.d/env_keep; then rm -f /etc/sudoers.d/env_keep; fi
-rm -rf /etc/htpasswd /etc/htpasswd.d
+rm -rf /etc/htpasswd /etc/htpasswd.d /etc/.htpasswd.??????
 rm -f /etc/sysctl.d/60-swizzin-bbr.conf
 sed -i '/^DefaultLimitNOFILE=500000$/d' /etc/systemd/system.conf
 rm -f /etc/systemd/system.conf.d/swizzin-nofile.conf
