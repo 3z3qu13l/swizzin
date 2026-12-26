@@ -31,8 +31,11 @@ for host in "${hosts[@]}"; do
         echo_warn "The certificate of $host expires in less than 21 days ($(openssl x509 -enddate -noout -in "$cert" 2> /dev/null)): acme.sh has not renewed it, see /root/.acme.sh/acme.sh --cron --home /root/.acme.sh"
         BAD=true
     fi
-    if [[ ! -f /root/.acme.sh/$host/$host.conf && ! -f /root/.acme.sh/${host}_ecc/$host.conf ]]; then
+    if ! conf=$(le_conf "$host"); then
         echo_warn "acme.sh does not renew the certificate of $host: no /root/.acme.sh/$host/$host.conf"
+        BAD=true
+    elif grep -qF "Le_Webroot='${le_webroot}'" "$conf" && ! le_webroot_answers "$host"; then
+        echo_warn "The certificate of $host cannot be renewed: nginx does not serve $le_webroot at http://$host/.well-known/acme-challenge/. Run box install letsencrypt for $host again"
         BAD=true
     fi
 done

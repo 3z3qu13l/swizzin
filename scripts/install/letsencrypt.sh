@@ -19,7 +19,7 @@ fi
 . /etc/swizzin/sources/functions/letsencrypt
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
-ip=$(ip route get 1 | sed -n 's/^.*src \([0-9.]*\) .*$/\1/p')
+ip=$(server_ip)
 
 if [[ -z $LE_HOSTNAME ]]; then
     echo_query "Enter domain name to secure with LE"
@@ -158,8 +158,6 @@ if [[ ${cf} == yes ]]; then
     fi
 fi
 
-apt_install socat
-
 if [[ ! -f /root/.acme.sh/acme.sh ]]; then
     echo_progress_start "Installing ACME script"
     le_acme_install || {
@@ -200,27 +198,17 @@ fi
 
 echo_progress_start "Registering certificates"
 if [[ ${cf} == yes ]]; then
-    /root/.acme.sh/acme.sh --force --issue --dns dns_cf -d "${hostname}" >> "$log" 2>&1 || {
-        echo_error "Certificate could not be issued."
-        exit 1
-    }
+    method=(--dns dns_cf)
+elif [[ $main != yes ]] && le_webroot_add && systemctl reload nginx && le_webroot_answers "$hostname"; then
+    method=(--webroot "$le_webroot")
 else
-    if [[ $main = yes ]]; then
-        /root/.acme.sh/acme.sh --force --issue --nginx -d "${hostname}" >> "$log" 2>&1 || {
-            echo_error "Certificate could not be issued."
-            exit 1
-        }
-    else
-        systemctl stop nginx
-        /root/.acme.sh/acme.sh --force --issue --standalone -d "${hostname}" --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx" >> "$log" 2>&1 || {
-            systemctl start nginx
-            echo_error "Certificate could not be issued. Please check your info and try again"
-            exit 1
-        }
-        sleep 1
-        systemctl start nginx
-    fi
+    # by its server block, the main site or one of the admin's own
+    method=(--nginx)
 fi
+/root/.acme.sh/acme.sh --force --issue "${method[@]}" -d "${hostname}" >> "$log" 2>&1 || {
+    echo_error "Certificate could not be issued. Please check your info and try again, see $log"
+    exit 1
+}
 echo_progress_done "Certificate acquired"
 
 echo_progress_start "Installing certificate"
