@@ -94,6 +94,12 @@ function requestrr_set_password() {
     return "$ret"
 }
 
+# requestrr_has_login: true when Requestrr has its admin and asks for their login ("Disable web portal authentication")
+function requestrr_has_login() {
+    _as_user "$(_get_master_username)" timeout 5 jq -e '.DisableAuthentication != true and ((.Authentication.Password // "") != "")' \
+        "$(_requestrr_confdir)/settings.json" > /dev/null 2>&1
+}
+
 # requestrr_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
 function requestrr_chpasswd() {
     requestrr_set_password "$1" "$2" || echo_warn "Could not change the Requestrr password (see $log)"

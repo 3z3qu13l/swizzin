@@ -136,6 +136,15 @@ function uptimekuma_open_ping() {
     sysctl -q -p "$uptimekuma_ping_conf" >> "$log" 2>&1 || echo_warn "The Ping monitors of Uptime Kuma will not work: could not set net.ipv4.ping_group_range (see $log)"
 }
 
+# uptimekuma_has_login: true when Uptime Kuma has an account and asks for its login ("Disable Auth" in its settings)
+function uptimekuma_has_login() {
+    [[ $(_as_user "$(_get_master_username)" python3 -I -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1], timeout=30)
+off = db.execute("SELECT 1 FROM setting WHERE key = ? AND value = ?", ("disableAuth", "true")).fetchone()
+print("off" if off else db.execute("SELECT count(*) FROM user WHERE active = 1").fetchone()[0])' \
+        "$(_uptimekuma_datadir)/kuma.db" 2>> "$log") =~ ^[1-9] ]]
+}
+
 # uptimekuma_chpasswd <user> <password>: box chpasswd: the only account swizzin made is the master's
 function uptimekuma_chpasswd() {
     uptimekuma_set_password "$1" "$2" || echo_warn "Could not change the Uptime Kuma password (see $log)"

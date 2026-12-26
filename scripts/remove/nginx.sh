@@ -140,6 +140,10 @@ master=$(_get_master_username)
 _now_open() {
     echo_warn "${1} is now on ${2}, plain HTTP: passwords cross the network unencrypted"
 }
+# _stays_closed <app> <port>: says that an app whose own login is off stays out of reach
+_stays_closed() {
+    echo_warn "${1} asks for no login, so it stays on 127.0.0.1, or anyone could use it: turn its login on again in its settings (ssh -L ${2}:127.0.0.1:${2} <user>@<your server>, then http://localhost:${2}), then run box install nginx and box remove nginx again"
+}
 # _reopen <app> <url> <unit> <owner> <file> <filter...>: puts an app back on every address: its config or unit rewritten
 # through the filter (nginx_rewrite_stopped), then says where it is now. It says so when the file did not change: the
 # address in it is the admin's own, or already open
@@ -161,7 +165,9 @@ if [[ -f /install/.transmission.lock ]]; then
         [[ -f /home/${u}/.config/transmission-daemon/settings.json ]] || continue
         transmission_rpc_is_local "$u" || continue
         p=$(_as_user "$u" jq -r '(.["rpc-port"] // .rpc_port) | numbers' "/home/${u}/.config/transmission-daemon/settings.json")
-        if while_stopped "transmission@$u" transmission_rpc_local "$u" 0.0.0.0; then
+        if ! transmission_has_login "$u"; then
+            _stays_closed "Transmission of $u" "$p"
+        elif while_stopped "transmission@$u" transmission_rpc_local "$u" 0.0.0.0; then
             _now_open "Transmission of $u" "http://<your server>:${p}/transmission/web/"
         else
             echo_warn "Transmission of $u still only listens on 127.0.0.1 (see $log)"
@@ -255,14 +261,18 @@ if [[ -f /install/.gotify.lock ]]; then
         sed '/^GOTIFY_SERVER_\(LISTENADDR\|TRUSTEDPROXIES\|SECURECOOKIE\)=/d'
 fi
 
-# FileBrowser Quantum back on its own port at the root, open to the network: it has its own login
+# FileBrowser Quantum back on its own port at the root, open to the network, unless its login was turned off (noauth)
 if [[ -f /install/.filebrowserquantum.lock ]]; then
     #shellcheck source=sources/functions/filebrowserquantum
     . /etc/swizzin/sources/functions/filebrowserquantum
     conf=$(_fbq_config)
-    _reopen "FileBrowser Quantum" "http://<your server>:$(_as_user "$master" sed -n 's/^  port: \([0-9]*\)$/\1/p' "$conf")" filebrowserquantum "$master" "$conf" \
-        sed -e 's|^  listen: .*|  listen: 0.0.0.0|' -e 's|^  baseURL: .*|  baseURL: /|' \
-        -e '/^  trustProxyHeaders: /d' -e '/^  trustedProxies:$/,/^\S\|^  \S/{/^  trustedProxies:$/d;/^    - /d}'
+    if ! _as_user "$master" grep -qE '^\s+noauth:\s*true' "$conf"; then
+        _reopen "FileBrowser Quantum" "http://<your server>:$(_as_user "$master" sed -n 's/^  port: \([0-9]*\)$/\1/p' "$conf")" filebrowserquantum "$master" "$conf" \
+            sed -e 's|^  listen: .*|  listen: 0.0.0.0|' -e 's|^  baseURL: .*|  baseURL: /|' \
+            -e '/^  trustProxyHeaders: /d' -e '/^  trustedProxies:$/,/^\S\|^  \S/{/^  trustedProxies:$/d;/^    - /d}'
+    else
+        _stays_closed "FileBrowser Quantum" "$(_as_user "$master" sed -n 's/^  port: \([0-9]*\)$/\1/p' "$conf")"
+    fi
 fi
 
 # Kavita, Komga, Navidrome and Ombi back on their own port at the root, open to the network once they have an admin
@@ -328,13 +338,17 @@ if [[ -f /install/.tautulli.lock ]]; then
     fi
 fi
 
-# Requestrr back on its own port at the root, open to the network: it has its own login
+# Requestrr back on its own port at the root, open to the network, unless its login was turned off
 if [[ -f /install/.requestrr.lock ]]; then
     #shellcheck source=sources/functions/requestrr
     . /etc/swizzin/sources/functions/requestrr
-    _reopen Requestrr "http://<your server>:$(requestrr_port)" requestrr root "$requestrr_unit" \
-        sed -e 's|^Environment=Kestrel__Endpoints__Http__Url=http://127\.0\.0\.1:|Environment=Kestrel__Endpoints__Http__Url=http://0.0.0.0:|' \
-        -e 's|^Environment=REQUESTRR_BASE_URL=.*|Environment=REQUESTRR_BASE_URL=/|'
+    if requestrr_has_login; then
+        _reopen Requestrr "http://<your server>:$(requestrr_port)" requestrr root "$requestrr_unit" \
+            sed -e 's|^Environment=Kestrel__Endpoints__Http__Url=http://127\.0\.0\.1:|Environment=Kestrel__Endpoints__Http__Url=http://0.0.0.0:|' \
+            -e 's|^Environment=REQUESTRR_BASE_URL=.*|Environment=REQUESTRR_BASE_URL=/|'
+    else
+        _stays_closed Requestrr "$(requestrr_port)"
+    fi
 fi
 
 # Resilio Sync's web UI back on the server's address, port 8888, with its self-signed certificate and its own login
@@ -348,12 +362,16 @@ if [[ -f /install/.btsync.lock ]]; then
     fi
 fi
 
-# Listenarr back on its own port, open to the network: it has its own login
+# Listenarr back on its own port, open to the network, unless its login was turned off
 if [[ -f /install/.listenarr.lock ]]; then
     #shellcheck source=sources/functions/listenarr
     . /etc/swizzin/sources/functions/listenarr
-    _reopen Listenarr "http://<your server>:$(listenarr_port)" listenarr root "$listenarr_unit" \
-        sed 's|^Environment=ASPNETCORE_URLS=http://127\.0\.0\.1:|Environment=ASPNETCORE_URLS=http://0.0.0.0:|'
+    if listenarr_has_login; then
+        _reopen Listenarr "http://<your server>:$(listenarr_port)" listenarr root "$listenarr_unit" \
+            sed 's|^Environment=ASPNETCORE_URLS=http://127\.0\.0\.1:|Environment=ASPNETCORE_URLS=http://0.0.0.0:|'
+    else
+        _stays_closed Listenarr "$(listenarr_port)"
+    fi
 fi
 
 # Superstation back on its own port, open to the network: it has its own site password
@@ -364,12 +382,16 @@ if [[ -f /install/.superstation.lock ]]; then
         sed -e 's/^Environment=HOST=.*/Environment=HOST=0.0.0.0/' -e 's/^Environment=TRUST_PROXY=.*/Environment=TRUST_PROXY=0/'
 fi
 
-# Uptime Kuma back on its own port, open to the network: it has its own login
+# Uptime Kuma back on its own port, open to the network, unless its login was turned off ("Disable Auth")
 if [[ -f /install/.uptimekuma.lock ]]; then
     #shellcheck source=sources/functions/uptimekuma
     . /etc/swizzin/sources/functions/uptimekuma
-    _reopen "Uptime Kuma" "http://<your server>:$(uptimekuma_port)" uptimekuma root "$uptimekuma_unit" \
-        sed 's/^Environment=UPTIME_KUMA_HOST=.*/Environment=UPTIME_KUMA_HOST=0.0.0.0/'
+    if uptimekuma_has_login; then
+        _reopen "Uptime Kuma" "http://<your server>:$(uptimekuma_port)" uptimekuma root "$uptimekuma_unit" \
+            sed 's/^Environment=UPTIME_KUMA_HOST=.*/Environment=UPTIME_KUMA_HOST=0.0.0.0/'
+    else
+        _stays_closed "Uptime Kuma" "$(uptimekuma_port)"
+    fi
 fi
 
 # Notifiarr back on its own port, open to the network: it has its own login
@@ -380,11 +402,16 @@ if [[ -f /install/.notifiarr.lock ]]; then
         sed 's/^Environment=DN_BIND_ADDR=[^:]*:/Environment=DN_BIND_ADDR=0.0.0.0:/'
 fi
 
-# Sportarr back on its own port at the root, open to the network: it asks for the master's login itself, not on every path
+# Sportarr back on its own port at the root, open to the network, unless its login was turned off: it asks for the master's
+# login itself, not on every path
 if [[ -f /install/.sportarr.lock ]]; then
     #shellcheck source=sources/functions/sportarr
     . /etc/swizzin/sources/functions/sportarr
-    sportarr_listen '*' '' && sportarr_warn_no_nginx
+    if [[ $(sportarr_login_method) =~ ^(Forms|Basic)$ ]]; then
+        sportarr_listen '*' '' && sportarr_warn_no_nginx
+    else
+        _stays_closed Sportarr "$(sportarr_port)"
+    fi
 fi
 
 # jfa-go back on its own port, open to the network, once its setup is done: its setup page asks no login
@@ -486,9 +513,15 @@ if [[ -f /install/.nzbhydra.lock ]]; then
     fi
 fi
 
-# SABnzbd has had its password since its install
+# SABnzbd has had its password since its install, unless the master emptied it
 if [[ -f /install/.sabnzbd.lock ]]; then
-    _reopen SABnzbd "http://<your server>:65080/sabnzbd/" sabnzbd "$master" "/home/${master}/.config/sabnzbd/sabnzbd.ini" sed 's/^host = 127\.0\.0\.1$/host = 0.0.0.0/'
+    #shellcheck source=sources/functions/sabnzbd
+    . /etc/swizzin/sources/functions/sabnzbd
+    if sabnzbd_has_login "$master"; then
+        _reopen SABnzbd "http://<your server>:65080/sabnzbd/" sabnzbd "$master" "/home/${master}/.config/sabnzbd/sabnzbd.ini" sed 's/^host = 127\.0\.0\.1$/host = 0.0.0.0/'
+    else
+        _stays_closed SABnzbd "65080"
+    fi
 fi
 
 # calibre-web has had its admin login since its install, unless it still has the default password
