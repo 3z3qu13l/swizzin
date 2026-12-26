@@ -6,6 +6,8 @@
 
 #shellcheck source=sources/functions/mylar
 . /etc/swizzin/sources/functions/mylar
+#shellcheck source=sources/functions/python
+. /etc/swizzin/sources/functions/python
 
 if [[ ! -f /install/.mylar.lock ]]; then
     echo_error "Mylar doesn't appear to be installed!"
@@ -46,7 +48,10 @@ _mylar_latest
 # the master's file: read as them, and only a version number goes into the backup's name
 current=$(_as_user "$master" head -c 32 /opt/mylar/.swizzin-version 2> /dev/null)
 [[ $current =~ ^[0-9]+(\.[0-9]+)*$ ]] || current=
-if [[ $current == "${mylar_latest#v}" ]]; then
+# a distribution upgrade changed the Python version, and box update could not repair the installed release
+rebuild=
+python3_venv_ok mylar || rebuild=1
+if [[ -z $rebuild && $current == "${mylar_latest#v}" ]]; then
     echo_info "Mylar is already at ${current}"
     exit 0
 fi
@@ -65,9 +70,12 @@ cp -a /opt/.venv/mylar "$venv_bak" || {
     echo_error "Could not copy Mylar's venv before upgrading it, not upgrading"
     exit 1
 }
+[[ -z $rebuild ]] || python3_venv "$master" mylar
 _download_latest
 
 was_active=$(systemctl is-active mylar)
+# the broken venv had left it stopped
+[[ -n $rebuild ]] && systemctl -q is-enabled mylar && was_active=active
 # a lost SSH session or a Ctrl-C would leave it stopped, between two versions
 trap '' INT HUP TERM
 # stopped only now, so a failed download leaves it running; it writes config.ini when it stops
@@ -113,6 +121,7 @@ while ((SECONDS < deadline)); do
     sleep 2
 done
 [[ -n $answered ]] || _mylar_rollback
+python3_venv_drop_old mylar
 rm -rf "$mylar_tmp"
 [[ $was_active == active ]] || systemctl -q stop mylar
 echo_info "config.ini and mylar.db from before the upgrade are in $backup"

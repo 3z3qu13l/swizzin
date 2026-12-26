@@ -194,6 +194,7 @@ None has a remove script left.
 | Command | What to check |
 |---|---|
 | `box update` | Ends with `0`; a second run changes nothing and shows no warning. Run it on a server installed with an older version, not only a fresh one. |
+| `box update` after a distribution upgrade | Bazarr, calibre-web, Mylar, SABnzbd, SickChill and SickGear: their Python environment is made again, each app says it works again and `box test <app>` passes, its settings kept. Without a real upgrade: `v=/opt/.venv/sickgear/lib; systemctl stop sickgear; mv $v/python3.* $v/python3.1`, then `box update`. With PyPI out of reach (`echo '127.0.0.1 pypi.org' >> /etc/hosts`): an error names the app and the command to run next, the exit code is `1`, and the next `box update` with PyPI back repairs it. A `box update` right after changes nothing |
 | `box upgrade --all` | See `box upgrade` above |
 | `box list` | Lists every app of the matrix, each with its description (none shows "Description missing") |
 | `box test` (no app) | Tests every installed app; a lock left by an app box no longer has (neither test nor install script, such as `/install/.dev.lock`) is skipped; the log path is shown at the end |

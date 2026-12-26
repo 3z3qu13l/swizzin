@@ -16,12 +16,10 @@ function _mylar_latest() {
 
 # _download_latest: after _mylar_latest, unpacks that release into $mylar_tmp/new, a folder next to /opt/mylar, with
 # its version in .swizzin-version, and installs its requirements into Mylar's venv. Sets mylar_tmp. Exits on a failed
-# download, /opt/mylar untouched
+# download, /opt/mylar untouched. Needs sources/functions/python
 function _download_latest() {
     local master
     master=$(_get_master_username)
-    #shellcheck source=sources/functions/python
-    . /etc/swizzin/sources/functions/python
     echo_progress_start "Grabbing Mylar ${mylar_latest}"
     # next to /opt/mylar: the swap renames. Root's 700 until the new tree is the master's
     mylar_tmp=$(mktemp -d /opt/mylar.XXXXXX) || exit 1
@@ -42,10 +40,7 @@ function _download_latest() {
     chmod 755 "$mylar_tmp"
     echo_progress_done
     echo_progress_start "Fixing dependencies"
-    python3_venv_run mylar pip install --upgrade pip &>> "${log}"
-    python3_venv_run mylar pip install -r "$mylar_tmp/new/requirements.txt" &>> "${log}" || echo_warn "Mylar's requirements failed to install, see ${log}"
-    # Mylar puts its own lib/ first, and its old bundled natsort needs distutils (gone in Python 3.12): setuptools brings it back
-    python3_venv_run mylar pip install setuptools &>> "${log}"
+    python3_app_packages mylar "$mylar_tmp/new" || echo_warn "Mylar's requirements failed to install, see ${log}"
     echo_progress_done
 }
 

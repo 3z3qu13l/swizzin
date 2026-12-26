@@ -237,7 +237,7 @@ If necessary, please append the `$log` forward with `2>&1` to redirect all `stde
 ## Python applications
 As a principle, please avoid installing Python2 applications. 
 
-Python apps run in a venv of the system Python, made with `python3_venv` and run with `python3_venv_run` (`sources/functions/python`).
+Python apps run in a venv of the system Python, made with `python3_venv` and run with `python3_venv_run` (`sources/functions/python`). `python3_app_packages <app>` installs their packages: give your app its branch. A release upgrade of Debian or Ubuntu changes the Python version, and those venvs no longer find their packages: add your app to `scripts/update/24-venv-python.sh`, which makes them again at the next `box update`, or have its upgrade check its venv (Decluttarr, Dispatcharr).
 
 ## Python helpers
 Bash calls the programs; whatever has to parse a structured file or compute a hash goes to Python, in a module of `sources/python` rather than in a `python3 -c '...'` string or a `grep`/`sed` on XML or JSON:

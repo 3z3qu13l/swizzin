@@ -49,9 +49,7 @@ chown -R "${user}:" /opt/sabnzbd
 echo_progress_done
 
 echo_progress_start "Installing pip requirements"
-
-python3_venv_run sabnzbd pip install --upgrade pip wheel >> "${log}" 2>&1
-python3_venv_run sabnzbd pip install -r /opt/sabnzbd/requirements.txt >> "${log}" 2>&1 || {
+python3_app_packages sabnzbd || {
     echo_error "SABnzbd's python dependencies failed to install, see ${log}"
     exit 1
 }

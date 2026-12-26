@@ -69,8 +69,7 @@ _install() {
     chown "${user}": /opt/bazarr
 
     echo_progress_start "Installing python dependencies"
-    # shellcheck disable=SC2024 # root writes its own log: the app account must not
-    sudo -u "${user}" bash -c "/opt/.venv/bazarr/bin/pip3 install -r /opt/bazarr/requirements.txt" >> "$log" 2>&1 || {
+    python3_app_packages bazarr || {
         echo_error "Dependencies failed to install"
         exit 1
     }
