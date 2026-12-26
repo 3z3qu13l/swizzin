@@ -21,19 +21,18 @@ declare -gA libtorrent_rakshasa_sha256=(
     ["0.16.31"]=d679ca5bc3566adb1c12a96e800a23a173223e297e9b484f7184a0d341ae3ce4
 )
 
+# whiptail_rtorrent: sets rtorrentver, one of these versions or repo, from RTORRENT_VERSION or the admin's choice. Exits
+# without a choice
 function whiptail_rtorrent() {
+    local version options=()
     if [[ -z $rtorrentver ]] && [[ -z $RTORRENT_VERSION ]]; then
         repov=$(get_candidate_version rtorrent)
 
         whiptail --title "rTorrent Install Advisory" --msgbox "We recommend the latest rTorrent version selection instead of repo (distro) releases. They will compile additional performance and stability improvements in 90s." 15 50
 
+        while read -r version; do options+=("$version" ""); done < <(printf '%s\n' "${!rtorrent_sha256[@]}" | sort -rV)
         function=$(whiptail --title "Choose an rTorrent version" --menu "All versions other than repo will be locally compiled from source" --ok-button "Continue" 14 50 5 \
-            0.16.31 "" \
-            0.15.7 "" \
-            0.15.5 "" \
-            0.15.3 "" \
-            0.15.1 "" \
-            Repo "(${repov})" 3>&1 1>&2 2>&3) || {
+            "${options[@]}" Repo "(${repov})" 3>&1 1>&2 2>&3) || {
             echo_error "rTorrent version choice aborted"
             exit 1
         }
@@ -45,42 +44,14 @@ function whiptail_rtorrent() {
 }
 
 function set_rtorrent_version() {
-    case $1 in
-        0.15.1)
-            export rtorrentver='0.15.1'
-            export libtorrentver='0.15.1'
-            ;;
-
-        0.15.3)
-            export rtorrentver='0.15.3'
-            export libtorrentver='0.15.3'
-            ;;
-
-        0.15.5)
-            export rtorrentver='0.15.5'
-            export libtorrentver='0.15.5'
-            ;;
-
-        0.15.7)
-            export rtorrentver='0.15.7'
-            export libtorrentver='0.15.7'
-            ;;
-
-        0.16.31)
-            export rtorrentver='0.16.31'
-            export libtorrentver='0.16.31'
-            ;;
-
-        Repo)
-            export rtorrentver='repo'
-            export libtorrentver='repo'
-            ;;
-
-        *)
-            echo_error "$1 is not a valid rTorrent version"
-            exit 1
-            ;;
-    esac
+    if [[ $1 == Repo ]]; then
+        export rtorrentver=repo
+    elif [[ -n $1 && -n ${rtorrent_sha256[$1]} ]]; then
+        export rtorrentver=$1
+    else
+        echo_error "$1 is not a valid rTorrent version"
+        exit 1
+    fi
 }
 
 # 0.16 renamed or removed some commands, the old names only work with rtorrent -D
@@ -198,142 +169,93 @@ function configure_rtorrent() {
 
 function depends_rtorrent() {
     if [[ ! $rtorrentver == repo ]]; then
-        APT=(bc screen zip unzip sysstat build-essential comerr-dev
-            automake libtool libssl-dev pkg-config libcurl4-openssl-dev
-            libsigc++-2.0-dev unzip curl libncurses-dev yasm fontconfig libfontconfig1
-            libfontconfig1-dev mediainfo autoconf-archive mktorrent)
+        APT=(screen zip unzip build-essential automake libtool pkg-config autoconf-archive
+            libssl-dev zlib1g-dev libcurl4-openssl-dev libncurses-dev curl mediainfo mktorrent)
         apt_install "${APT[@]}"
 
+        #shellcheck source=sources/functions/fpm
         . /etc/swizzin/sources/functions/fpm
         install_fpm
     else
-        APT=(screen zip unzip bc mediainfo curl mktorrent)
+        APT=(screen zip unzip mediainfo curl mktorrent)
         apt_install "${APT[@]}"
     fi
 }
 
-function build_libtorrent_rakshasa() {
-    download_libtorrent_rakshasa
-    apply_root_patch "libtorrent-rakshasa-${libtorrentver}.patch" libtorrent-rakshasa
+# build_rtorrent: builds libtorrent and rTorrent $rtorrentver and packages them in /root/dist. The installed ones stay until
+# install_rtorrent. Exits on failure
+function build_rtorrent() {
+    local staged
+    configure_rtorrent
+    _rakshasa_build libtorrent libtorrent-rakshasa "${libtorrent_rakshasa_sha256[$rtorrentver]}" --enable-aligned
+    # rTorrent is built against that libtorrent, not the one of the rTorrent installed now. Without its .la file, by which
+    # libtool would take the installed one's library, or write the build folder in rTorrent. The library path is for the
+    # test programs configure runs
+    staged=$rakshasa_tmp/dist/usr
+    rm -f "$staged"/lib/*.la
+    sed -i "s|^prefix=.*|prefix=${staged}|" "$staged/lib/pkgconfig/libtorrent.pc"
+    PKG_CONFIG_PATH=$staged/lib/pkgconfig CPPFLAGS=-I$staged/include LD_LIBRARY_PATH=$staged/lib \
+        _rakshasa_build rtorrent rtorrent "${rtorrent_sha256[$rtorrentver]}" --with-xmlrpc-tinyxml2
+}
 
-    if [[ ${libtorrentver} == "0.15.3" ]]; then
+# install_rtorrent: installs what build_rtorrent packaged, in place of the installed packages. Exits on failure
+function install_rtorrent() {
+    echo_progress_start "Installing rTorrent ${rtorrentver}"
+    install_deb libtorrent-rakshasa "$rtorrentver"
+    install_deb rtorrent "$rtorrentver" hold
+    ldconfig >> "$log" 2>&1
+    echo_progress_done
+}
+
+# _rakshasa_build <libtorrent|rtorrent> <package> <sha256> <configure option>...: downloads that project at $rtorrentver,
+# builds it with the admin's patch /root/<package>-<version>.patch, leaves its files in $rakshasa_tmp/dist and packages them
+# (build_deb). Exits on failure
+function _rakshasa_build() {
+    local name=$1 package=$2 sha256=$3
+    shift 3
+    { rakshasa_tmp=$(build_mktemp) && mkdir "$rakshasa_tmp/src"; } || {
+        echo_error "Could not create a build folder for ${name}"
+        exit 1
+    }
+    tmp_cleanup_add "$rakshasa_tmp"
+    release_fetch "${name} ${rtorrentver}" "https://github.com/rakshasa/${name}/archive/refs/tags/v${rtorrentver}.tar.gz" "$rakshasa_tmp/src.tar.gz" "$sha256"
+    { tar -xzf "$rakshasa_tmp/src.tar.gz" -C "$rakshasa_tmp/src" --strip-components=1 --no-same-owner >> "$log" 2>&1 && cd "$rakshasa_tmp/src"; } || {
+        echo_error "Could not unpack ${name} ${rtorrentver}, see $log"
+        exit 1
+    }
+    apply_root_patch "${package}-${rtorrentver}.patch" "$package"
+    if [[ $name == libtorrent && $rtorrentver == 0.15.3 ]]; then
         patch -p1 < /etc/swizzin/sources/patches/rtorrent/libtorrent-0.15.3-resume-fix.patch >> "$log" 2>&1 || {
             echo_error "The resume fix for libtorrent 0.15.3 did not apply, see $log"
             exit 1
         }
     fi
 
+    echo_progress_start "Building ${name} ${rtorrentver} from source"
     autoreconf -vfi >> "$log" 2>&1
-    ./configure --prefix=/usr --enable-aligned >> "$log" 2>&1 || {
-        echo_error "Something went wrong while configuring libtorrent"
+    if ! { ./configure --prefix=/usr "$@" &&
+        TMPDIR=$rakshasa_tmp make -j"$build_jobs" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" &&
+        make DESTDIR="$rakshasa_tmp/dist" install; } >> "$log" 2>&1; then
+        echo_error "Could not build ${name} ${rtorrentver}, see $log"
         exit 1
-    }
-    TMPDIR=$libtorrent_tmp make -j"$build_jobs" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> "$log" 2>&1 || {
-        echo_error "Something went wrong while making libtorrent"
-        exit 1
-    }
-
-    install_libtorrent_rakshasa
-}
-
-function download_libtorrent_rakshasa() {
-    libtorrentloc="https://github.com/rakshasa/libtorrent/archive/refs/tags/v${libtorrentver}.tar.gz"
-    { libtorrent_tmp=$(build_mktemp) && mkdir "$libtorrent_tmp/src"; } || {
-        echo_error "Could not create a build folder for libtorrent"
-        exit 1
-    }
-    tmp_cleanup_add "$libtorrent_tmp"
-    { curl -sfL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "${libtorrentloc}" -o "$libtorrent_tmp/libtorrent.tar.gz" &&
-        sha256sum -c --status <<< "${libtorrent_rakshasa_sha256[$libtorrentver]:-none}  $libtorrent_tmp/libtorrent.tar.gz" &&
-        tar -xf "$libtorrent_tmp/libtorrent.tar.gz" -C "$libtorrent_tmp/src" --strip-components=1 --no-same-owner >> "$log" 2>&1; } || {
-        echo_error "Could not download libtorrent ${libtorrentver}, or it does not match its sha256"
-        exit 1
-    }
-    cd "$libtorrent_tmp/src" || exit 1
-}
-
-function install_libtorrent_rakshasa() {
-    VERSION=$libtorrentver
-    make DESTDIR="$libtorrent_tmp/dist" install >> "$log" 2>&1 || {
-        echo_error "Something went wrong while installing libtorrent, check $log"
-        exit 1
-    }
-    mkdir -p /root/dist
-    fpm -f -C "$libtorrent_tmp/dist" -p /root/dist/libtorrent-rakshasa_VERSION.deb -s dir -t deb -n libtorrent-rakshasa --version "${VERSION}" --description "libtorrent-rakshasa compiled by swizzin" >> "$log" 2>&1 || {
-        echo_error "Error packaging libtorrent-rakshasa, check $log"
-        exit 1
-    }
-    dpkg -i "/root/dist/libtorrent-rakshasa_${VERSION}.deb" >> "$log" 2>&1 || {
-        echo_error "libtorrent-rakshasa could not be installed, check $log"
-        exit 1
-    }
+    fi
+    build_deb "$package" "$rtorrentver" "$rakshasa_tmp/dist" "${package} compiled by swizzin"
     cd /tmp || exit 1
-    rm -rf "$libtorrent_tmp"
-}
-
-function build_rtorrent() {
-    download_rtorrent
-    apply_root_patch "rtorrent-${rtorrentver}.patch" rTorrent
-
-    autoreconf -vfi >> "$log" 2>&1
-    ./configure --prefix=/usr --with-xmlrpc-tinyxml2 >> "$log" 2>&1 || {
-        echo_error "Something went wrong while configuring rtorrent with tinyxml2"
-        exit 1
-    }
-    TMPDIR=$rtorrent_tmp make -j"$build_jobs" CXXFLAGS="-w ${rtorrentlevel} ${rtorrentflto} ${rtorrentpipe}" >> "$log" 2>&1 || {
-        echo_error "Something went wrong while making rtorrent"
-        exit 1
-    }
-
-    install_rtorrent
-}
-
-function download_rtorrent() {
-    rtorrentloc="https://github.com/rakshasa/rtorrent/archive/refs/tags/v${rtorrentver}.tar.gz"
-    { rtorrent_tmp=$(build_mktemp) && mkdir "$rtorrent_tmp/src"; } || {
-        echo_error "Could not create a build folder for rtorrent"
-        exit 1
-    }
-    tmp_cleanup_add "$rtorrent_tmp"
-    { curl -sfL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "${rtorrentloc}" -o "$rtorrent_tmp/rtorrent.tar.gz" &&
-        sha256sum -c --status <<< "${rtorrent_sha256[$rtorrentver]:-none}  $rtorrent_tmp/rtorrent.tar.gz" &&
-        tar -xzf "$rtorrent_tmp/rtorrent.tar.gz" -C "$rtorrent_tmp/src" --strip-components=1 --no-same-owner >> "$log" 2>&1; } || {
-        echo_error "Could not download rtorrent ${rtorrentver}, or it does not match its sha256"
-        exit 1
-    }
-    cd "$rtorrent_tmp/src" || exit 1
-}
-
-function install_rtorrent() {
-    VERSION=$rtorrentver
-    make DESTDIR="$rtorrent_tmp/dist" install >> "$log" 2>&1 || {
-        echo_error "Something went wrong while installing rtorrent, check $log"
-        exit 1
-    }
-    mkdir -p /root/dist
-    fpm -f -C "$rtorrent_tmp/dist" -p /root/dist/rtorrent_VERSION.deb -s dir -t deb -n rtorrent --version "${VERSION}" --description "rtorrent compiled by swizzin" >> "$log" 2>&1 || {
-        echo_error "Error packaging rtorrent, check $log"
-        exit 1
-    }
-    dpkg -i "/root/dist/rtorrent_${VERSION}.deb" >> "$log" 2>&1 || {
-        echo_error "rtorrent could not be installed, check $log"
-        exit 1
-    }
-    cd "/tmp" || exit 1
-    ldconfig >> "$log" 2>&1
-    rm -rf "$rtorrent_tmp"
-    apt-mark hold rtorrent >> "${log}" 2>&1
+    rm -rf "$rakshasa_tmp"/src*
+    echo_progress_done
 }
 
 function rtorrent_apt() {
     apt_install rtorrent
 }
 
-# Removes the installed rTorrent packages: swizzin's builds, or the distribution's rtorrent and its libtorrentNN.
-# Only installed ones: apt stops on a package it does not know (libtorrent-rakshasa is in no repository)
+# remove_rtorrent [<package or pattern>...]: removes the installed rTorrent packages: swizzin's builds, or the distribution's
+# rtorrent and its libtorrentNN, or the ones given. Only installed ones: apt stops on a package it does not know
+# (libtorrent-rakshasa is in no repository)
 function remove_rtorrent() {
     local pkgs
-    mapfile -t pkgs < <(dpkg-query -W -f='${db:Status-Status} ${Package}\n' rtorrent libtorrent-rakshasa 'libtorrent[0-9]*' 2> /dev/null | awk '$1 == "installed" {print $2}')
+    (($#)) || set -- rtorrent libtorrent-rakshasa 'libtorrent[0-9]*'
+    mapfile -t pkgs < <(dpkg-query -W -f='${db:Status-Status} ${Package}\n' "$@" 2> /dev/null | awk '$1 == "installed" {print $2}')
     ((${#pkgs[@]})) || return 0
     apt_remove "${pkgs[@]}"
 }
@@ -406,7 +328,7 @@ function rutorrent_account_ok() {
     uid=$(id -u rutorrent 2> /dev/null) && [[ -f /install/.rutorrent.account && $uid == "$(< /install/.rutorrent.account)" ]]
 }
 
-# The account ruTorrent's PHP runs as: rutorrent once nginx sends it to its own pool (rutorrent_nginx_php
+# The account ruTorrent's PHP runs as: rutorrent once nginx sends it to its own pool (rutorrent_setup
 # only does after the pool answered), www-data before
 function rutorrent_web_account() {
     if rutorrent_account_ok && grep -qs 'fastcgi_pass unix:/run/php-fpm-rutorrent.sock;' /etc/nginx/apps/rutorrent.conf; then
