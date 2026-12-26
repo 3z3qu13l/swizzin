@@ -25,7 +25,7 @@ for u in "${users[@]}"; do
     fi
 done
 
-_transmission_ppa_available && add-apt-repository --remove ppa:transmissionbt/ppa -y >> "$log" 2>&1
+transmission_ppa_remove
 apt_remove --purge transmission-common transmission-cli transmission-daemon
 # masked by an install that stopped during apt
 systemctl unmask -q transmission-daemon.service >> "$log" 2>&1

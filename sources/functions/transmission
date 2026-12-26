@@ -2,6 +2,9 @@
 # Transmission: source menu (repo or PPA), install, per-user RPC ports, AppArmor profile
 # Author Flying_sausages for Swizzin 2020
 
+# the PPA, as apt_repo_add names it: its pin, keyring and source list
+transmission_ppa=(transmission /usr/share/keyrings/transmission-archive-keyring.gpg /etc/apt/sources.list.d/transmission.list)
+
 # transmission_peer_port: prints the peer port of a new user, from 51314 up: none a socket listens on, none another
 # user's settings.json names (read as them: only a plain number counts), nor a user's WireGuard port (50000 + uid), UDP
 # like Transmission's uTP, even if not set up yet. Fails when none is left
@@ -54,6 +57,24 @@ function whiptail_transmission_source() {
 
 }
 
+# _transmission_ppa_add: adds the PPA, limited to Transmission's packages. Fails, with an error, when apt cannot use it
+function _transmission_ppa_add() {
+    # apt refuses the two entries of one repository when their keys are not in the same place
+    transmission_ppa_remove
+    # its key by its fingerprint, as Launchpad gives it (signing_key_fingerprint of
+    # https://api.launchpad.net/1.0/~transmissionbt/+archive/ubuntu/ppa)
+    apt_repo_add "${transmission_ppa[0]}" "Transmission PPA" "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x0E85507B6CC37DA238D16C52D9F0E442C9C05DDD" \
+        "${transmission_ppa[@]:1}" "https://ppa.launchpadcontent.net/transmissionbt/ppa/ubuntu $(_os_codename) main" 'transmission*' || return 1
+    # that host serves every PPA: pinned by the name of this one, the admin's others keep their priority
+    sed -i 's/^Pin: origin .*/Pin: release o=LP-PPA-transmissionbt/' "/etc/apt/preferences.d/swizzin-${transmission_ppa[0]}"
+}
+
+# transmission_ppa_remove: deletes the PPA that _transmission_ppa_add added, or add-apt-repository on an older install
+function transmission_ppa_remove() {
+    apt_repo_remove "${transmission_ppa[@]}"
+    rm -f /etc/apt/sources.list.d/transmissionbt-ubuntu-ppa-* /etc/apt/trusted.gpg.d/transmissionbt-ubuntu-ppa.gpg*
+}
+
 function _install_transmission() {
     whiptail_transmission_source
     if [[ $TRANSMISSION_SOURCE = "PPA" ]]; then
@@ -61,11 +82,10 @@ function _install_transmission() {
             echo_warn "PPA not available on this system, using normal repo."
         else
             echo_progress_start "Adding Transmission PPA"
-            # shellcheck disable=SC2154 # log is exported by globals.sh
-            if add-apt-repository ppa:transmissionbt/ppa -y >> "$log" 2>&1; then
+            if _transmission_ppa_add; then
                 echo_progress_done "PPA Added"
             else
-                echo_warn "Could not add the Transmission PPA (see $log), using the Ubuntu repo"
+                echo_warn "Transmission is installed from the Ubuntu repo instead"
             fi
         fi
     fi
