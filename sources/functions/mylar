@@ -54,7 +54,9 @@ $(unit_hide_keys "$master")
 ExecStart=/opt/.venv/mylar/bin/python3 /opt/mylar/Mylar.py --datadir /home/${master}/.config/mylar/ -v --daemon  --nolaunch --quiet
 WorkingDirectory=/opt/mylar
 GuessMainPID=no
-Restart=on-failure
+# always: with no main process known, systemd takes a crash for a normal end
+Restart=always
+RestartSec=10
 
 [Install]
 WantedBy=multi-user.target

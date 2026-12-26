@@ -76,6 +76,7 @@
 - Transmission's install no longer fails when another program has port 9091, and a user can no longer give the next one a port that does not exist.
 - The Ping monitors of Uptime Kuma work on Debian 12. Installed before this update: `box test uptimekuma` gives the command to run.
 - `box upgrade mylar` goes back to the old version when the new one only answers errors, and no longer goes on when its Python packages could not be installed.
+- Mylar starts again after a crash. Installed before this update: `sed -i 's/^Restart=.*/Restart=always\nRestartSec=10/' /etc/systemd/system/mylar.service && systemctl daemon-reload`.
 
 ## [4.1.0] (Dec 24 2026)
 
