@@ -818,6 +818,16 @@ function user_app_answers() {
     port=$(_user_conf_port "$2" "$file" '[Pp]ort') && wait_http "$(local_url http "$host" "$port")" 120
 }
 
+# peruser_open_filter <app>: sets peruser_open, the command that puts the config.toml of an instance, on stdin, back on
+# every address when it only listens on 127.0.0.1. autobrr goes to the root of its port: its default (legacy) base URL
+# mode only works behind a proxy that strips /autobrr/
+function peruser_open_filter() {
+    local key=host
+    [[ $1 == shinkro ]] && key=Host
+    # shellcheck disable=SC2034 # read by the caller
+    peruser_open=(sed -e "s|^${key} = \"127\.0\.0\.1\"$|${key} = \"0.0.0.0\"|" -e 's|^baseUrl = "/autobrr/"$|baseUrl = "/"|')
+}
+
 # peruser_answers <app> [<user>...]: at the end of an install that started <app>@<user> for each of them, names those that
 # do not answer (user_app_answers), and fails, as peruser_down
 function peruser_answers() {

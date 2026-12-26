@@ -556,19 +556,18 @@ if [[ -f /install/.qbittorrent.lock ]]; then
     done
 fi
 
-# Each user's autobrr and qui, and the master's Netronome and shinkro, have had their login since their install. autobrr goes to the root
-# of its port: its default (legacy) base URL mode only works behind a proxy that strips /autobrr/
+# Each user's autobrr and qui, and the master's Netronome and shinkro, have had their login since their install
 for app in autobrr netronome qui shinkro; do
     [[ -f /install/.${app}.lock ]] || continue
     name=$app key=host portkey=port path=/${app}/
     [[ $app == netronome ]] && name=Netronome
     [[ $app == shinkro ]] && key=Host portkey=Port
     [[ $app == autobrr ]] && path=/
+    peruser_open_filter "$app"
     for u in $(_get_user_list); do
         conf=/home/${u}/.config/${app}/config.toml
         _as_user "$u" grep -qsx "${key} = \"127.0.0.1\"" "$conf" || continue
-        _reopen "$name of $u" "http://<your server>:$(_user_conf_port "$u" "$conf" "$portkey")${path}" "${app}@${u}" "$u" "$conf" \
-            sed -e "s|^${key} = \"127\.0\.0\.1\"$|${key} = \"0.0.0.0\"|" -e 's|^baseUrl = "/autobrr/"$|baseUrl = "/"|'
+        _reopen "$name of $u" "http://<your server>:$(_user_conf_port "$u" "$conf" "$portkey")${path}" "${app}@${u}" "$u" "$conf" "${peruser_open[@]}"
     done
 done
 

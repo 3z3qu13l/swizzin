@@ -78,6 +78,12 @@ function _peruser_setup() {
             echo_warn "$app of $user has no account and is not started (see $log)"
             return 1
         fi
+        # settings kept from when nginx was there
+        if [[ ! -f /install/.nginx.lock ]]; then
+            peruser_open_filter "$app"
+            _rewrite_file "$user" "$dir/config.toml" "${peruser_open[@]}" ||
+                echo_warn "Could not write $dir/config.toml: $app of $user may only answer on 127.0.0.1"
+        fi
     else
         port=$(port "${peruser_ports[@]:0:2}") || return 1
         # behind nginx from its first start: the app's nginx script only moves one installed before nginx
