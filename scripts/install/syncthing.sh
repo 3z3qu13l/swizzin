@@ -25,7 +25,6 @@ MASTER=$(_get_master_username)
 echo_progress_start "Adding Syncthing Repository"
 syncthing_apt_source || exit 1
 echo_progress_done "Repo added"
-apt_update
 
 apt_install syncthing
 

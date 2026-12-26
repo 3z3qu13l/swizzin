@@ -39,6 +39,7 @@ Run the server with **two users**: the master and a second one added with `box a
 - [ ] autobrr, qui, netronome, shinkro, NZBGet and ZNC reinstalled over kept settings: the port in them is used again, and `/var/lib/swizzin/db/ports/<port>` names the app when it is in the range swizzin picks from. With something on that port during the install (`python3 -m http.server <port>`): a warning gives the new port, the config, nginx's conf and the register have it, the rest of the config is unchanged, and `box test <app>` passes.
 
 - [ ] An app that cannot start (port 21 in use for vsftpd, `ZNC_PORT` set to a port in use, ZNC's questions left with Ctrl-D, a kept config it cannot read): the install ends with an error naming its journal, `echo $?` is not `0`, `/install/.<app>.lock` does not exist, and `box install <app>` works once the cause is gone. Per-user apps (autobrr, qui, rTorrent) with two users: the other user's instance alone not starting gives a warning and the app is installed.
+- [ ] Jellyfin, Plex, Netdata, jfa-go, Syncthing, Tailscale, Webmin, Resilio Sync, and an app that needs Node.js: with the repository out of reach (`127.0.0.1 repo.plex.tv` in `/etc/hosts` for Plex, whose key is on another host, or a suite that does not exist), the install fails, `/etc/apt/sources.list.d`, `/etc/apt/preferences.d` and `/usr/share/keyrings` are as before, and `box install` of another app works.
 
 ### `box upgrade <app>`
 

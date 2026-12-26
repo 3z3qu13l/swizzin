@@ -77,15 +77,10 @@ CONFIG
 
 #
 # Add the jellyfin official repository and key to our installation so we can use apt-get to install jellyfin.
-apt_key_install "https://repo.jellyfin.org/$(_os_distro)/jellyfin_team.gpg.key" /usr/share/keyrings/jellyfin-archive-keyring.gpg || {
-    echo_error "The Jellyfin signing key could not be downloaded"
-    exit 1
-}
-echo "deb [signed-by=/usr/share/keyrings/jellyfin-archive-keyring.gpg arch=$(_os_arch)] https://repo.jellyfin.org/$(_os_distro) $(_os_codename) main" > /etc/apt/sources.list.d/jellyfin.list
-apt_pin_origin jellyfin repo.jellyfin.org 'jellyfin*'
+apt_repo_add jellyfin Jellyfin "https://repo.jellyfin.org/$(_os_distro)/jellyfin_team.gpg.key" /usr/share/keyrings/jellyfin-archive-keyring.gpg \
+    /etc/apt/sources.list.d/jellyfin.list "https://repo.jellyfin.org/$(_os_distro) $(_os_codename) main" 'jellyfin*' || exit 1
 #
 # install jellyfin (it pulls its own jellyfin-ffmpeg) using apt functions.
-apt_update #forces apt refresh
 # before its first start: an admin found later, unless swizdb already says so, comes from an earlier install
 grep -qs '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' /etc/jellyfin/system.xml || swizdb set jellyfin/new yes
 # the package starts it: its wizard answers no other machine or local account until the master is its admin

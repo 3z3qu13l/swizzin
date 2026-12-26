@@ -10,15 +10,13 @@ function node_package_field() {
 # The NodeSource major version npm_install sets up, and npm_update moves an older one to
 nodesource_major=26
 
-# _nodesource_repo: points apt at NodeSource's Node.js $nodesource_major repository. Returns 1 when its signing
-# key cannot be downloaded
+# _nodesource_repo: points apt at NodeSource's Node.js $nodesource_major repository. Returns 1, the former one put back,
+# when it cannot
 function _nodesource_repo() {
     apt_update
     apt_install ca-certificates curl gnupg
-    apt_key_install https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key /etc/apt/keyrings/nodesource.gpg || return 1
-    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${nodesource_major}.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
-    apt_pin_origin nodesource deb.nodesource.com nodejs
-    apt_update
+    apt_repo_add nodesource NodeSource https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key /etc/apt/keyrings/nodesource.gpg \
+        /etc/apt/sources.list.d/nodesource.list "https://deb.nodesource.com/node_${nodesource_major}.x nodistro main" nodejs
 }
 
 # _node_native_check: after a Node.js major upgrade, warns about each installed app whose native modules, built
@@ -41,10 +39,7 @@ EOF
 function npm_install() {
     # a list kept after nodejs was removed may name an older major: written again, as on a new server
     if [[ ! -f /etc/apt/sources.list.d/nodesource.list ]] || ! check_installed nodejs; then
-        _nodesource_repo || {
-            echo_error "The NodeSource signing key could not be downloaded"
-            exit 1
-        }
+        _nodesource_repo || exit 1
         apt_install nodejs
     else
         npm_update
@@ -63,7 +58,7 @@ function npm_update() {
         if (($(_node_major) < nodesource_major)); then
             echo_progress_start "Upgrading nodejs to version $nodesource_major LTS"
             _nodesource_repo || {
-                echo_warn "The NodeSource signing key could not be downloaded, Node.js is left as it is"
+                echo_warn "Node.js is left as it is"
                 return 0
             }
             # nodejs alone: a full apt upgrade would also upgrade and restart the server's other services.

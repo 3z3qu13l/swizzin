@@ -5,19 +5,9 @@
 
 _install_webmin() {
     echo_progress_start "Installing Webmin repo"
-    rm -f /etc/apt/sources.list.d/webmin.list /usr/share/keyrings/webmin-archive-keyring.gpg
-
-    apt_key_install https://download.webmin.com/developers-key.asc /usr/share/keyrings/webmin-archive-keyring.gpg || {
-        echo_error "The Webmin signing key could not be downloaded"
-        exit 1
-    }
-
-    cat > /etc/apt/sources.list.d/webmin.list << EOF
-deb [signed-by=/usr/share/keyrings/webmin-archive-keyring.gpg] https://download.webmin.com/download/newkey/repository stable contrib
-EOF
-    apt_pin_origin webmin download.webmin.com webmin
+    apt_repo_add webmin Webmin https://download.webmin.com/developers-key.asc /usr/share/keyrings/webmin-archive-keyring.gpg \
+        /etc/apt/sources.list.d/webmin.list "https://download.webmin.com/download/newkey/repository stable contrib" webmin || exit 1
     echo_progress_done "Repo added"
-    apt_update
     apt_install webmin
 }
 
