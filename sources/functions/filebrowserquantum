@@ -1,5 +1,8 @@
 #!/bin/bash
-# FileBrowser Quantum helpers
+# FileBrowser Quantum helpers: its settings file, release download, the password of the master's account
+
+#shellcheck source=sources/functions/webapp
+. /etc/swizzin/sources/functions/webapp
 
 fbq_dir=/opt/filebrowserquantum
 fbq_bin=$fbq_dir/filebrowser
@@ -8,10 +11,8 @@ function _fbq_config() {
     echo "/home/$(_get_master_username)/.config/filebrowserquantum/config.yaml"
 }
 
-# Prints the installed version, written by fbq_download_latest
-function fbq_installed_version() {
-    cat "${fbq_dir}/.swizzin-version" 2> /dev/null
-}
+# takes away from config.yaml the lines nginx/filebrowserquantum.sh adds: no proxy in front any more
+fbq_no_proxy=(sed -e '/^  trustProxyHeaders: /d' -e '/^  trustedProxies:$/,/^\S\|^  \S/{/^  trustedProxies:$/d;/^    - /d}')
 
 # fbq_url: prints FileBrowser Quantum's local address, its base URL included, ending with a slash; fails when config.yaml,
 # read as the master, who owns it, has no valid port
@@ -19,8 +20,7 @@ function fbq_url() {
     local user conf port base
     user=$(_get_master_username)
     conf=$(_fbq_config)
-    port=$(_as_user "$user" sed -n 's/^  port: \([0-9]*\)$/\1/p' "$conf")
-    _valid_port "$port" || return 1
+    port=$(yaml_port "$conf") || return 1
     base=$(_as_user "$user" sed -n 's|^  baseURL: \(/[^ ]*\)$|\1|p' "$conf")
     base=${base%/}
     echo "http://127.0.0.1:${port}${base}/"
@@ -37,43 +37,20 @@ function _fbq_answers() {
 # Downloads the latest FileBrowser Quantum release and swaps it in place of $fbq_dir (release_swap): the service, if
 # it runs, stops for the swap only. Exits on failure, the current version left in place, or put back with its database
 # when the new one does not answer after starting
-function fbq_download_latest() {
-    local arch version url new="${fbq_dir}.new"
-    case "$(_os_arch)" in
-        amd64 | arm64) arch=$(_os_arch) ;;
-        *)
-            echo_error "$(_os_arch) is not supported by FileBrowser Quantum"
-            exit 1
-            ;;
-    esac
+function filebrowserquantum_download_latest() {
+    local version new="${fbq_dir}.new"
     # releases/latest is the newest stable release, the betas are tagged apart
-    version=$(github_latest_version gtsteffaniak/filebrowser)
-    if [[ -z $version ]]; then
-        echo_error "Could not find the latest FileBrowser Quantum release"
-        exit 1
-    fi
-
-    echo_progress_start "Downloading FileBrowser Quantum ${version}"
+    version=$(github_latest_or_exit "FileBrowser Quantum" gtsteffaniak/filebrowser) || exit 1
     rm -rf "$new"
+    tmp_cleanup_add "$new"
     mkdir -p "$new"
-    url="https://github.com/gtsteffaniak/filebrowser/releases/download/${version}/linux-${arch}-filebrowser"
-    # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 60 "$url" -o "$new/filebrowser" >> "$log" 2>&1; then
-        rm -rf "$new"
-        echo_error "Could not download FileBrowser Quantum"
-        exit 1
-    fi
-    if ! release_digest_ok "$new/filebrowser" "$url"; then
-        rm -rf "$new"
-        echo_error "The FileBrowser Quantum download did not pass its sha256 check, see $log"
-        exit 1
-    fi
+    release_fetch "FileBrowser Quantum ${version}" \
+        "https://github.com/gtsteffaniak/filebrowser/releases/download/${version}/linux-$(_os_arch)-filebrowser" "$new/filebrowser" digest
     chmod 755 "$new/filebrowser"
     echo "${version#v}" > "$new/.swizzin-version"
-    echo_progress_done
 
     # the new version may migrate the database on its first start
-    release_swap "FileBrowser Quantum" filebrowserquantum "$fbq_dir" "$version" "$(fbq_installed_version)" _fbq_answers \
+    release_swap "FileBrowser Quantum" filebrowserquantum "$fbq_dir" "$version" "$(release_installed_version "$fbq_dir")" _fbq_answers \
         "$(_get_master_username)" "$(dirname "$(_fbq_config)")" filebrowser.sqlite filebrowser.sqlite-wal filebrowser.sqlite-shm
 }
 
@@ -99,4 +76,18 @@ function fbq_set_password() {
 # filebrowserquantum_chpasswd <user> <password>: box chpasswd: the server holds its database
 function filebrowserquantum_chpasswd() {
     while_stopped filebrowserquantum fbq_set_password "$1" "$2" || echo_warn "FileBrowser Quantum refused the password (see $log)"
+}
+
+# filebrowserquantum_off_nginx: box remove nginx: back on its own port at the root, open to the network, unless its login was
+# turned off (noauth)
+function filebrowserquantum_off_nginx() {
+    local user conf
+    user=$(_get_master_username)
+    conf=$(_fbq_config)
+    if _as_user "$user" grep -qE '^\s+noauth:\s*true' "$conf"; then
+        _stays_closed "FileBrowser Quantum" "$(yaml_port "$conf")"
+    else
+        _reopen "FileBrowser Quantum" "http://<your server>:$(yaml_port "$conf")" filebrowserquantum "$user" "$conf" \
+            "${fbq_no_proxy[@]}" -e 's|^  listen: .*|  listen: 0.0.0.0|' -e 's|^  baseURL: .*|  baseURL: /|'
+    fi
 }

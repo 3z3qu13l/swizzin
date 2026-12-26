@@ -7,17 +7,22 @@
 . /etc/swizzin/sources/functions/filebrowserquantum
 
 user=$(_get_master_username)
-port=$(port 10001 32001)
 confdir="/home/${user}/.config/filebrowserquantum"
+# the port of the settings box remove kept, if any
+port=$(port_again "$(yaml_port "$confdir/config.yaml")" 10001 32001)
 
-fbq_download_latest
+filebrowserquantum_download_latest
 
 echo_progress_start "Configuring FileBrowser Quantum"
 _as_user "$user" mkdir -p -m 700 "$confdir" || {
     echo_error "Could not create $confdir"
     exit 1
 }
-_as_user "$user" tee "$confdir/config.yaml" > /dev/null <<- YAML
+# kept settings go back to every address, until nginx/filebrowserquantum.sh runs
+if _as_user "$user" test -s "$confdir/config.yaml"; then
+    _rewrite_file "$user" "$confdir/config.yaml" "${fbq_no_proxy[@]}"
+fi
+_keep_user_conf "$user" "$confdir/config.yaml" port listen baseURL <<- YAML || exit 1
 	http:
 	  port: ${port}
 	  listen: 0.0.0.0
@@ -73,21 +78,11 @@ SERV
 systemctl daemon-reload
 echo_progress_done
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_progress_start "Configuring nginx for FileBrowser Quantum"
-    bash /etc/swizzin/scripts/nginx/filebrowserquantum.sh || exit 1
-    systemctl reload nginx
-    echo_progress_done
-fi
+nginx_app_setup filebrowserquantum "FileBrowser Quantum"
 
 systemctl enable -q --now filebrowserquantum >> "$log" 2>&1
 app_must_start "FileBrowser Quantum" filebrowserquantum _fbq_answers
 touch /install/.filebrowserquantum.lock
 
-if [[ -f /install/.nginx.lock ]]; then
-    echo_success "FileBrowser Quantum installed, on /filebrowserquantum/"
-else
-    echo_success "FileBrowser Quantum installed, on port ${port}"
-    echo_warn_open "FileBrowser Quantum" "http://<your server>:${port}"
-fi
+app_installed_at "FileBrowser Quantum" /filebrowserquantum/ "$port"
 echo_info "Log in with your swizzin credentials. The first start takes about a minute"
