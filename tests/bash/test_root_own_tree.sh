@@ -7,10 +7,10 @@
 mode() { stat -c '%U:%G %a' "$@" | paste -sd ' '; }
 
 echo outside >/home/user1/outside
-chown user1: /home/user1/outside
+chown user1:user1 /home/user1/outside
 chmod 600 /home/user1/outside
 mkdir /home/user1/folder
-chown user1: /home/user1/folder
+chown user1:user1 /home/user1/folder
 chmod 700 /home/user1/folder
 
 tree=/opt/tree
@@ -21,7 +21,7 @@ echo c >"$tree/sub/group program"
 mkfifo "$tree/sub/pipe"
 ln -s /home/user1/outside "$tree/sub/link"
 ln -s /home/user1/folder "$tree/folder link"
-chown -hR user1: "$tree"
+chown -hR user1:user1 "$tree"
 chmod 666 "$tree/sub/deep/file"
 chmod 700 "$tree/sub/program"
 chmod 610 "$tree/sub/group program"
@@ -39,7 +39,7 @@ check_rc "no such folder" 1 root_own_tree /opt/none
 # as chown and chmod do, a folder the admin linked to another disk is changed itself
 mkdir /srv/disk
 ln -s /srv/disk /opt/linked
-chown user1: /srv/disk
+chown user1:user1 /srv/disk
 check_rc "a linked top folder" 0 root_own_tree /opt/linked
 check "is root's" "root:root 755" "$(mode /srv/disk)"
 
@@ -47,7 +47,7 @@ check "is root's" "root:root 755" "$(mode /srv/disk)"
 rm -rf "$tree"
 mkdir -p "$tree/many"
 for i in {1..300}; do echo x >"$tree/many/$i"; done
-chown -R user1: "$tree"
+chown -R user1:user1 "$tree"
 # shellcheck disable=SC2016 # expanded by the bash it starts
 (cd "$tree/many" && exec runuser -u user1 -- bash -c 'while :; do for f in {1..300}; do ln -sfn /home/user1/outside "$f" || exit; done; done' 2>/dev/null) &
 sleep 0.2
