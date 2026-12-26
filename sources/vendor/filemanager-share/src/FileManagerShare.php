@@ -199,12 +199,14 @@ class FileManagerShare extends WebController
 
         $fpath = $this->flm()->getFsPath($this->data['file']);
 
-        if (!SendFile::send($fpath, null, null, false)) {
+        if (!LFS::is_file($fpath) || !LFS::is_readable($fpath)) {
             $this->showNotFound();
-        } else {
-            $this->data['downloads']++;
-            $this->write();
         }
+        // counted before it is sent: written after, a share deleted meanwhile came back
+        $this->data['downloads']++;
+        $this->write();
+        // stops with the visitor, who would else hold a PHP process until the whole file was read
+        SendFile::send($fpath);
 
         exit;
     }
