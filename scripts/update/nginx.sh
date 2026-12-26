@@ -89,6 +89,13 @@ function update_nginx() {
         done
     done
 
+    # the apps with a pool of their own: it moves to a new PHP version too
+    for f in "nextcloud Nextcloud 30" "organizr Organizr" "librespeed LibreSpeed"; do
+        grep -qsF "unix:/run/php-fpm-${f%% *}.sock;" "/etc/nginx/apps/${f%% *}.conf" || continue
+        # shellcheck disable=SC2086 # its three arguments
+        php_app_pool $f
+    done
+
     #shellcheck source=sources/functions/fancyindex
     . /etc/swizzin/sources/functions/fancyindex
     # the header loads the theme with its version in the URLs

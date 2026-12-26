@@ -19,8 +19,9 @@ fi
 
 ###################################
 
-phpv=$(php_service_version)
-sock="php${phpv}-fpm"
+#shellcheck source=sources/functions/organizr
+. /etc/swizzin/sources/functions/organizr
+php_app_pool organizr Organizr || exit 1
 
 # The master's site password in front. ORGANIZR_SETUP=<token>: while the install runs the setup itself, only its own
 # request, from this server with the token, reaches it. At server level: the nested PHP location would skip its if
@@ -44,7 +45,7 @@ location /organizr {
 
   location ~ \.php$ {
     include snippets/fastcgi-php.conf;
-    fastcgi_pass unix:/run/php/$sock.sock;
+    fastcgi_pass unix:/run/php-fpm-organizr.sock;
     fastcgi_param SCRIPT_FILENAME /srv\$fastcgi_script_name;
     fastcgi_param HTTP_AUTHORIZATION "";
     fastcgi_buffers 32 32k;
@@ -61,6 +62,8 @@ location ^~ /organizr_db {
   deny all;
 }
 ORGNGINX
+# once nginx took the config that sends Organizr to its new account
+organizr_own
 
 # shellcheck disable=SC2154 # log is exported by globals.sh
 reload_php_fpm || echo_warn "PHP did not reload, see $log"

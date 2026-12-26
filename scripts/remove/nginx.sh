@@ -125,6 +125,7 @@ if [[ -d /srv/organizr || -d /srv/organizr_db ]]; then
         echo_warn "Organizr was removed with nginx: its files, settings and database included, are in ${organizr_saved} (delete it if you do not need them)"
     fi
 fi
+php_app_pool_remove organizr
 rm_if_exists "/install/.organizr.lock"
 
 # LibreSpeed needs nginx and goes with it, as ruTorrent does: it keeps no data. .new and .old are left by an interrupted
@@ -132,6 +133,7 @@ rm_if_exists "/install/.organizr.lock"
 if [[ -f /install/.librespeed.lock ]]; then
     rm -rf /srv/librespeed /srv/librespeed.new /srv/librespeed.old
     rm -f /install/.librespeed.lock
+    php_app_pool_remove librespeed
     echo_warn "LibreSpeed needs nginx and was removed with it: run box install librespeed after box install nginx to get it back"
 fi
 

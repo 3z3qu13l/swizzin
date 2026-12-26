@@ -16,4 +16,13 @@ else
     BAD="true"
 fi
 
+# an install before Nextcloud had an account of its own keeps www-data, which owns its files
+if id -u swizzin-nextcloud > /dev/null 2>&1; then
+    check_php_account nextcloud "Nextcloud" || BAD="true"
+    if _test_as www-data -r /srv/nextcloud/config/config.php; then
+        echo_warn "nginx's account can read Nextcloud's passwords in /srv/nextcloud/config/config.php"
+        BAD="true"
+    fi
+fi
+
 evaluate_bad "nextcloud"

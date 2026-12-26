@@ -31,6 +31,9 @@ fi
 rm -rf /srv/nextcloud
 rm -f /etc/nginx/apps/nextcloud.conf /root/nextcloud.nginx.conf
 nginx_reload
+#shellcheck source=sources/functions/php
+. /etc/swizzin/sources/functions/php
+php_app_pool_remove nextcloud
 # dropped even when the server goes: apt keeps /var/lib/mysql, where a later install would find them
 echo_progress_start "Dropping nextcloud tables and user"
 # the password goes in the environment, which only root can read, unlike the command line

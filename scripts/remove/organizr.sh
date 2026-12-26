@@ -22,3 +22,6 @@ rm -rf /install/.organizr.lock
 organizr_f2b_remove
 
 nginx_reload
+#shellcheck source=sources/functions/php
+. /etc/swizzin/sources/functions/php
+php_app_pool_remove organizr

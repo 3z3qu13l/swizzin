@@ -7,12 +7,37 @@ function organizr_setup_done() {
     [[ -f /srv/organizr/data/config/config.php || -f /srv/organizr/api/config/config.php ]]
 }
 
-# _organizr_db <php code> <args>...: runs the PHP code as www-data with $db, a PDO handle on Organizr's SQLite
+# organizr_own: gives Organizr's folders to its account, swizzin-organizr (php_app_pool): an install before it had them
+# www-data's. Its PHP writes and updates them, nginx only reads what it serves, never its config nor its database. Can
+# run again at any time. Fails with a warning
+# shellcheck disable=SC2154 # log is exported by globals.sh
+function organizr_own() {
+    local d rc=0
+    [[ -d /srv/organizr ]] || return 0
+    {
+        for d in /srv/organizr /srv/organizr_db; do
+            # each file named from its own folder, links never followed: www-data can change the tree while root walks it
+            [[ ! -d $d ]] || find "$d" ! -user swizzin-organizr -execdir chown -h swizzin-organizr:swizzin-organizr {} + || rc=1
+        done
+        # never its config, even for a moment
+        _as_user swizzin-organizr find /srv/organizr \( -path /srv/organizr/data/config -o -path /srv/organizr/api/config \) -prune -o \
+            -type d -exec setfacl -m u:www-data:rx,d:u:www-data:rX {} + -o ! -type l -exec setfacl -m u:www-data:rX {} + || rc=1
+        # made before Organizr does: what its setup writes there takes these rights
+        for d in /srv/organizr/data/config /srv/organizr/api/config; do
+            [[ $d == */api/config && ! -d $d ]] && continue
+            _as_user swizzin-organizr mkdir -p "$d" && _as_user swizzin-organizr setfacl -R -P -m u:www-data:-,d:u:www-data:- "$d" || rc=1
+        done
+    } >> "$log" 2>&1
+    ((rc == 0)) || echo_warn "Could not give all of Organizr's files to its account (see $log): run box upgrade nginx again"
+    return "$rc"
+}
+
+# _organizr_db <php code> <args>...: runs the PHP code as Organizr's account with $db, a PDO handle on Organizr's SQLite
 # database, and the args from $argv[3]; stdin goes through to it
 function _organizr_db() {
     # PHP, not swizlogin.py or _bcrypt: the database path is in config.php, PHP code
     # shellcheck disable=SC2016 # PHP code
-    (cd / && runuser -u www-data -- php -r '
+    (cd / && runuser -u "$(stat -c %U /srv/organizr)" -- php -r '
         $c = include (is_file($argv[1]) ? $argv[1] : $argv[2]);
         $db = new PDO("sqlite:" . rtrim($c["dbLocation"], "/") . "/" . $c["dbName"]);
         $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);

@@ -125,8 +125,7 @@ else
     echo_progress_start "Configuring nginx and php"
     #shellcheck source=sources/functions/php
     . /etc/swizzin/sources/functions/php
-    phpversion=$(php_service_version)
-    sock="php${phpversion}-fpm"
+    php_app_pool nextcloud Nextcloud 30 || exit 1
 
     # Until the setup is done, only the install's own request reaches Nextcloud: from this server, with this token.
     # The file stays readable by root only while it holds the token: any local account could send it from 127.0.0.1
@@ -203,7 +202,7 @@ location ^~ /nextcloud {
         fastcgi_param modHeadersAvailable true;
         # Enable pretty urls
         fastcgi_param front_controller_active true;
-        fastcgi_pass unix:/run/php/$sock.sock;
+        fastcgi_pass unix:/run/php-fpm-nextcloud.sock;
         fastcgi_intercept_errors on;
         fastcgi_request_buffering off;
         # the setup the install runs takes longer than nginx's default 60 s
@@ -270,31 +269,14 @@ EOF
     #Set permissions as per nextcloud
     echo_progress_start "Configuring permissions"
     ocpath='/srv/nextcloud'
-    htuser='www-data'
-    htgroup='www-data'
-    rootuser='root'
-
-    mkdir -p "$ocpath/data"
-    mkdir -p "$ocpath/assets"
-    mkdir -p "$ocpath/updater"
-    find "${ocpath}/" -type f -print0 | xargs -0 chmod 0640
-    find "${ocpath}/" -type d -print0 | xargs -0 chmod 0750
-    chown -R "${rootuser}:${htgroup}" "${ocpath}/"
-    chown -R "${htuser}:${htgroup}" "${ocpath}/apps/"
-    chown -R "${htuser}:${htgroup}" "${ocpath}/assets/"
-    chown -R "${htuser}:${htgroup}" "${ocpath}/config/"
-    chown -R "${htuser}:${htgroup}" "${ocpath}/data/"
-    chown -R "${htuser}:${htgroup}" "${ocpath}/themes/"
-    chown -R "${htuser}:${htgroup}" "${ocpath}/updater/"
+    htuser=swizzin-nextcloud
+    # the code is root's, read by nginx, which serves its scripts and images, and by Nextcloud's account. Nextcloud
+    # writes in these folders only; its files and passwords are closed to the others, nginx included
+    mkdir -p "$ocpath"/{data,assets,updater}
+    root_own_tree "$ocpath"
+    chown -R "${htuser}:${htuser}" "$ocpath"/{apps,assets,config,data,themes,updater}
+    chmod 700 "$ocpath"/{config,data}
     chmod +x "${ocpath}/occ"
-    if [ -f "${ocpath}/.htaccess" ]; then
-        chmod 0644 "${ocpath}/.htaccess"
-        chown "${rootuser}:${htgroup}" "${ocpath}/.htaccess"
-    fi
-    if [ -f "${ocpath}/data/.htaccess" ]; then
-        chmod 0644 "${ocpath}/data/.htaccess"
-        chown "${rootuser}:${htgroup}" "${ocpath}/data/.htaccess"
-    fi
     echo_progress_done "Permissions set"
 
     echo_progress_start "Configuring database"
@@ -329,7 +311,7 @@ SQL
     done
     # it holds the master and database passwords: gone whatever happens, a cut session included
     tmp_cleanup_add "${ocpath}/config/autoconfig.php"
-    (umask 027 && runuser -u www-data -- tee "${ocpath}/config/autoconfig.php" > /dev/null) << EOF
+    (umask 027 && runuser -u "$htuser" -- tee "${ocpath}/config/autoconfig.php" > /dev/null) << EOF
 <?php
 \$AUTOCONFIG = [
   'dbtype' => 'mysql',
@@ -369,5 +351,5 @@ EOF
     echo_success "Nextcloud installed"
 
     echo_info "Nextcloud is on https://${ip}/nextcloud: log in as ${master}, with your password"
-    echo_info "It answers only on localhost, ${ip} and the site's server names: behind NAT, add your public address with sudo -u www-data php ${ocpath}/occ config:system:set trusted_domains 5 --value=<host>"
+    echo_info "It answers only on localhost, ${ip} and the site's server names: behind NAT, add your public address with sudo -u ${htuser} php ${ocpath}/occ config:system:set trusted_domains 5 --value=<host>"
 fi
