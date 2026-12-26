@@ -271,11 +271,10 @@ EOF
     echo_progress_start "Configuring permissions"
     ocpath='/srv/nextcloud'
     htuser=swizzin-nextcloud
-    # the code is root's, read by nginx, which serves its scripts and images, and by Nextcloud's account. Nextcloud
-    # writes in these folders only; its files and passwords are closed to the others, nginx included
-    mkdir -p "$ocpath"/{data,assets,updater}
-    root_own_tree "$ocpath"
-    chown -R "${htuser}:${htuser}" "$ocpath"/{apps,assets,config,data,themes,updater}
+    # Nextcloud's, code included: it updates itself from its administration page, which refuses to start when it cannot write
+    # one of its files. nginx reads what it serves, but not its files nor its passwords
+    mkdir -p "$ocpath"/{data,updater}
+    chown -R "${htuser}:${htuser}" "$ocpath"
     chmod 700 "$ocpath"/{config,data}
     chmod +x "${ocpath}/occ"
     echo_progress_done "Permissions set"
