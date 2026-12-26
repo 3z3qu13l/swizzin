@@ -250,6 +250,7 @@ function _preparation() {
         exit 1
     fi
 
+    bash /etc/swizzin/scripts/update/07-ptrace.sh
     bash /etc/swizzin/scripts/update/08-bbr.sh
 
     # with its own section: /etc/systemd/system.conf may be missing, and a line added there outside [Manager] is ignored

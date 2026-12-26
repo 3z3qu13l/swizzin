@@ -27,13 +27,6 @@ else
     keep_account=1
     echo_info "swizdash's usage history stays in /var/lib/swizdash, with its swizdash account: a new install uses both again"
 fi
-# swizdash only writes this file when ptrace_scope was 0: back to 0, then the system's
-# own sysctl files apply again in case one of them sets it
-if [[ -f /etc/sysctl.d/60-swizdash-ptrace.conf ]]; then
-    rm -f /etc/sysctl.d/60-swizdash-ptrace.conf
-    sysctl -q -w kernel.yama.ptrace_scope=0 > /dev/null 2>&1
-    sysctl -q --system > /dev/null 2>&1
-fi
 [[ -n $keep_account ]] || userdel swizdash > /dev/null 2>&1
 # the settings swizdash saved before removing apps: the admin's to keep or delete
 if compgen -G '/var/backups/swizdash/*.tar.gz' > /dev/null; then
