@@ -5,8 +5,11 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/letsencrypt
 . /etc/swizzin/sources/functions/letsencrypt
+#shellcheck source=sources/functions/znc
+. /etc/swizzin/sources/functions/znc
 
 remove_unit znc
+znc_jail_remove
 # the renewal hook would go on writing znc.pem as the deleted znc account, and fail at each renewal
 le_posthook_drop " /home/znc/.znc/znc.pem"
 apt_remove znc

@@ -93,7 +93,7 @@ function seerr_download_latest() {
                 npx --yes "$PM" install --prod --frozen-lockfile' \
             CI=true CYPRESS_INSTALL_BINARY=0 NEXT_TELEMETRY_DISABLED=1 PM="$pm" ||
         [[ ! -f $new/dist/index.js ]] ||
-        ! (cd "$new" && runuser -u "$user" -- "$seerr_node" -e 'require("sqlite3"); require("bcrypt"); require("sharp")') >> "$log" 2>&1; then
+        ! _as_builder "$user" "$new" "$seerr_node" -e 'require("sqlite3"); require("bcrypt"); require("sharp")' >> "$log" 2>&1; then
         rm -rf "$new"
         echo_error "Could not build Seerr (see $log)"
         exit 1

@@ -6,6 +6,8 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/dispatcharr
 . /etc/swizzin/sources/functions/dispatcharr
+#shellcheck source=sources/functions/redis
+. /etc/swizzin/sources/functions/redis
 
 # its web interface, WebSockets and static files share one address only through nginx
 if [[ ! -f /install/.nginx.lock ]]; then
@@ -29,21 +31,11 @@ if mountpoint -q /data; then
     echo_warn "/data is a mount point: Dispatcharr's services mount ${datadir} over it and do not see its files; the server keeps seeing them"
 fi
 
-# the packages Dispatcharr brought, removed with it; an existing Redis or PostgreSQL stays. A failed install run
-# again keeps the first list
-added=$(swizdb get dispatcharr/packages)
-for pkg in postgresql redis-server redis-tools; do
-    check_installed "$pkg" || added+=" $pkg"
-done
+# PostgreSQL is removed with Dispatcharr when Dispatcharr brought it
+apt_record_added dispatcharr/packages postgresql
 # ffmpeg probes and remuxes streams; python3-dev builds uWSGI
 apt_install postgresql ffmpeg build-essential python3-dev
-# Dispatcharr runs its own Redis, with a password: the package's own one, which would wait on localhost without any, never
-# starts. A Redis already there is the admin's
-if ! check_installed redis-server; then
-    apt_install_masked redis-server -- redis-server
-    systemctl disable --now -q redis-server >> "$log" 2>&1
-fi
-swizdb set dispatcharr/packages "$added"
+redis_install
 
 echo_progress_start "Configuring Dispatcharr"
 # port never hands out a port twice

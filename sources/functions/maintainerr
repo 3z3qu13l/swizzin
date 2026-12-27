@@ -69,7 +69,7 @@ function maintainerr_download_latest() {
                 "$NODE_BIN" "$YARN" workspaces focus --all --production' \
             CI=true TURBO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 SCARF_ANALYTICS=false NODE_BIN="$maintainerr_node" YARN="$yarn" ||
         [[ ! -f $new/apps/server/dist/main.js || ! -f $new/apps/ui/dist/index.html ]] ||
-        ! (cd "$new/apps/server" && runuser -u "$user" -- "$maintainerr_node" -e 'require("better-sqlite3"); require("canvas"); require("sharp")') >> "$log" 2>&1; then
+        ! _as_builder "$user" "$new/apps/server" "$maintainerr_node" -e 'require("better-sqlite3"); require("canvas"); require("sharp")' >> "$log" 2>&1; then
         rm -rf "$new"
         echo_error "Could not build Maintainerr (see $log)"
         exit 1

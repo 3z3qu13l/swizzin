@@ -222,6 +222,17 @@ check_f2b_jails() {
     f2b_jails_run "$@"
 }
 
+# check_app_jail <app> <what makes it>: fails when nothing bans who guesses the passwords of an app that listens on every
+# address itself (f2b_app_jail_write), an install made before it included. Passes without fail2ban
+check_app_jail() {
+    systemctl -q is-active fail2ban || return 0
+    if [[ ! -f /etc/fail2ban/jail.d/swizzin-$1.conf ]]; then
+        echo_warn "Nothing bans an address that guesses ${1}'s passwords: ${2}"
+        return 1
+    fi
+    check_f2b_jails "swizzin-$1"
+}
+
 # _port_of <port or app>: sets port to that number, or to the port get_port finds for the app. Fails with a warning
 _port_of() {
     if [[ $1 =~ ^[0-9]+$ ]]; then

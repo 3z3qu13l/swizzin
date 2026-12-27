@@ -38,7 +38,7 @@ function skip_libtorrent_deluge() {
         # a -march=native build crashes on another CPU: built again
         if libtorrent_is_pinned "$libtorrent_current_version" &&
             dpkg -s python3-libtorrent 2> /dev/null | grep -q swizzin && ! dpkg -s python3-libtorrent | grep -q march=native &&
-            whiptail_skip_libtorrent_rasterbar; then
+            libtorrent_keep_build "$libtorrent_current_version"; then
             return
         fi
     fi
@@ -318,7 +318,7 @@ function ltconfig() {
 # _dconf: writes the Deluge config of every user in $users; one it could not write is dropped from $users, and it fails
 function _dconf() {
     local failed=() ok remote=false
-    # the daemon port takes the user's password with no limit on attempts: open to every address only on request
+    # the daemon port takes the user's password: open to every address only on request
     [[ ${DELUGE_REMOTE,,} == yes ]] && remote=true
     for u in "${users[@]}"; do
         ok=1
@@ -548,7 +548,34 @@ function _dservice() {
 
     echo_progress_done "Services added and started"
 
+    deluge_jail_write
     nginx_app_setup deluge Deluge
+}
+
+# deluge_jail_write: has fail2ban ban who guesses the users' passwords on their web interfaces, open to every address
+# without nginx, and on their daemons, once a user allows remote connections. What comes through nginx, which has its own
+# limit, is from 127.0.0.1, never banned. journalflags=1: what a user's service logs is in that user's journal, which fail2ban
+# leaves out by default
+function deluge_jail_write() {
+    local u port key remote='' ports='' units=''
+    #shellcheck source=sources/functions/fail2ban
+    . /etc/swizzin/sources/functions/fail2ban
+    for u in $(_get_user_list); do
+        for key in "web port" "core daemon_port"; do
+            # shellcheck disable=SC2086 # the file, then its key
+            port=$(deluge_setting "$u" $key)
+            if _valid_port "$port"; then ports+=${ports:+,}$port; fi
+        done
+        [[ $(deluge_setting "$u" core allow_remote) != true ]] || remote=1
+        units+="${units:+ + }_SYSTEMD_UNIT=deluge-web@${u}.service + _SYSTEMD_UNIT=deluged@${u}.service"
+    done
+    [[ -n $ports ]] || return 0
+    f2b_app_jail_write deluge "$ports" '^\S+ deluge(?:d|-web)\[\d+\]: \S+ \[ERROR\s*\]\[deluge\.\S+\s*:\d+\s*\] (?:Login failed \(ClientIP|Deluge client authentication error made from:) <ADDR>(?:\)$|:\d+ \()' \
+        "backend = systemd[journalflags=1]" "journalmatch = ${units}"
+    if [[ -n $remote ]] && ! grep -qsF 'authentication error made from' /usr/lib/python3/dist-packages/deluge/core/rpcserver.py \
+        /usr/local/lib/python3*/dist-packages/deluge/core/rpcserver.py; then
+        echo_warn "This Deluge does not log the wrong passwords its daemon gets, and nothing limits them: a user's password, which also opens SSH, can be guessed on the daemon port of who allows remote connections. Deluge 2.2 logs them: DELUGE_VERSION=2.2.x box upgrade deluge"
+    fi
 }
 
 # Removes the distribution's Deluge packages, whose files the swizzin deluge-common replaces, and lists them in
@@ -592,6 +619,7 @@ function _deluge_set_password() {
 # address: it has its own password
 function deluge_off_nginx() {
     local u
+    deluge_jail_write
     for u in $(_get_user_list); do
         [[ $(deluge_setting "$u" web interface) == 127.0.0.1 ]] || continue
         if while_stopped "deluge-web@$u" deluge_web_listen "$u" 0.0.0.0 true; then

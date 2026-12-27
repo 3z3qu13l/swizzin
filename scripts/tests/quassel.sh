@@ -2,9 +2,11 @@
 
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
+#shellcheck source=sources/functions/quassel
+. /etc/swizzin/sources/functions/quassel
 
 check_service "quasselcore" || BAD=true
-port=$(sed -n "s/^PORT=[\"']\?\([0-9]\+\).*/\1/p" /etc/default/quasselcore 2> /dev/null | tail -n1)
-check_port "${port:-4242}" || BAD=true
+check_port "$(quassel_port)" || BAD=true
+check_app_jail quassel "run box remove quassel (answer no: its settings stay), then box install quassel" || BAD=true
 
 evaluate_bad "quassel"

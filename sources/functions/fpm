@@ -30,8 +30,8 @@ function install_fpm() {
     mkdir -p "$new"
     chown "$user:$user" "$new"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! (cd "$new" && runuser -u "$user" -- env HOME="$new" GEM_HOME="$new" GEM_PATH="$new" \
-        gem install --install-dir "$new" --bindir "$new/bin" --no-document --ignore-dependencies "${fpm_gems[@]}") >> "$log" 2>&1 ||
+    if ! _as_builder "$user" "$new" env HOME="$new" GEM_HOME="$new" GEM_PATH="$new" \
+        gem install --install-dir "$new" --bindir "$new/bin" --no-document --ignore-dependencies "${fpm_gems[@]}" >> "$log" 2>&1 ||
         [[ ! -f $new/bin/fpm ]]; then
         rm -rf "$new"
         echo_error "Could not install fpm, check $log"

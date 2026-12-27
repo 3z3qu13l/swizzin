@@ -34,6 +34,7 @@ if [[ -n $1 ]]; then
     _dconf || exit 1
     # box adduser starts it next: only its owner, nginx and root reach its web and daemon ports from then on
     local_guard_update
+    deluge_jail_write
     if [[ -f /install/.nginx.lock ]]; then
         bash /etc/swizzin/scripts/nginx/deluge.sh "$1" || exit 1
         systemctl reload nginx

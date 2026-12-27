@@ -43,10 +43,10 @@ function _decluttarr_build() {
     echo_progress_start "Installing the Decluttarr Python packages"
     # upstream's whole list, its test and lint tools included: the code imports packages only they bring (packaging).
     # Compiled now: root then owns the code, and the service cannot write next to it
-    if ! (cd "$dir" && runuser -u "$user" -- env HOME="$dir/.build" PIP_CACHE_DIR="$dir/.build/cache" sh -c '
+    if ! _as_builder "$user" "$dir" env HOME="$dir/.build" PIP_CACHE_DIR="$dir/.build/cache" sh -c '
             python3 -m venv venv &&
             venv/bin/pip install -q --disable-pip-version-check -r docker/requirements.txt &&
-            venv/bin/python -m compileall -q main.py src') >> "$log" 2>&1 || ! root_own_tree "$dir"; then
+            venv/bin/python -m compileall -q main.py src' >> "$log" 2>&1 || ! root_own_tree "$dir"; then
         rm -rf "$dir"
         echo_progress_done
         return 1
@@ -73,7 +73,7 @@ function _decluttarr_runs() {
 # _decluttarr_venv_ok <build>: succeeds when the build's venv imports Decluttarr's main packages. Run as the master,
 # who built it: root never runs code from it
 function _decluttarr_venv_ok() {
-    runuser -u "$(_get_master_username)" -- "$1/venv/bin/python" -I -c 'import requests, yaml' 2> /dev/null
+    _as_builder "$(_get_master_username)" / "$1/venv/bin/python" -I -c 'import requests, yaml' 2> /dev/null
 }
 
 # _decluttarr_warn_new_settings <old build> <new build>: names the settings the new example config has and the old

@@ -32,6 +32,11 @@ if [[ -d $dir/assets || -n $(find "$dir" -path "$dir/data" -prune -o ! -user "$(
     BAD="true"
 fi
 
+# an install made before this cache has none
+if [[ -f /etc/systemd/system/swizzin-nextcloud-redis.service ]]; then
+    check_service swizzin-nextcloud-redis || BAD="true"
+fi
+
 # an install made before this timer runs these jobs when someone opens a page
 if [[ -f /etc/systemd/system/swizzin-nextcloud-cron.timer ]]; then
     check_service swizzin-nextcloud-cron.timer || BAD="true"

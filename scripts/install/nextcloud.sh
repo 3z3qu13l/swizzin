@@ -116,7 +116,10 @@ else
         exit 1
     fi
     #Depends
-    apt_install unzip php-mysql php-common php-gd php-curl php-zip php-xml php-mbstring
+    apt_install unzip php-mysql php-common php-gd php-curl php-zip php-xml php-mbstring php-redis
+    #shellcheck source=sources/functions/redis
+    . /etc/swizzin/sources/functions/redis
+    redis_install
     #a2enmod rewrite > /dev/null 2>&1
     # private to root: in /tmp a local user could create the nextcloud folder or zip first and swap the code
     nc_tmp=$(mktemp -d) || exit 1
@@ -375,6 +378,34 @@ EOF
     systemctl daemon-reload
     systemctl enable -q --now swizzin-nextcloud-cron.timer >> "$log" 2>&1 ||
         echo_warn "Nextcloud's background jobs only run when someone opens a page: their timer did not start (journalctl -u swizzin-nextcloud-cron.timer)"
+
+    # its cache, which it otherwise reads again from the database and the disk at each request. A Redis of its own: APCu, in
+    # PHP's memory, is open to every PHP app of the server
+    cat > /etc/systemd/system/swizzin-nextcloud-redis.service << EOF
+[Unit]
+Description=Nextcloud's cache (Redis)
+
+[Service]
+# keys-visible: runs as Nextcloud's own account, which no home is open to
+Type=notify
+User=${htuser}
+Group=${htuser}
+RuntimeDirectory=swizzin-nextcloud-redis
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/redis-server --port 0 --unixsocket /run/swizzin-nextcloud-redis/redis.sock --unixsocketperm 700 --save "" --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru --supervised systemd --dir /run/swizzin-nextcloud-redis
+Restart=always
+RestartSec=5
+$(unit_sandbox /run/swizzin-nextcloud-redis)
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    if ! systemctl enable -q --now swizzin-nextcloud-redis >> "$log" 2>&1 || ! (cd / && runuser -u "$htuser" -- php "${ocpath}/occ" config:import) >> "$log" 2>&1 << 'EOF'; then
+{"system": {"memcache.local": "\\OC\\Memcache\\Redis", "redis": {"host": "/run/swizzin-nextcloud-redis/redis.sock", "port": 0}}}
+EOF
+        echo_warn "Nextcloud runs without its cache (see $log)"
+    fi
 
     touch /install/.nextcloud.lock
     echo_success "Nextcloud installed"

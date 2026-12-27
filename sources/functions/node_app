@@ -29,7 +29,7 @@ function node_app_build() {
     local user=$1 dir=$2 cmd=$3
     shift 3
     chown -R "$user:$user" "$dir"
-    (cd "$dir" && runuser -u "$user" -- env HOME="$dir" npm_config_cache="$dir/.npm-cache" "$@" sh -c "$cmd") >> "$log" 2>&1
+    _as_builder "$user" "$dir" env HOME="$dir" npm_config_cache="$dir/.npm-cache" "$@" sh -c "$cmd" >> "$log" 2>&1
 }
 
 # node_app_seal <user> <dir> <path>...: deletes these build leftovers (relative to <dir>) as the user, who owns them

@@ -10,7 +10,7 @@ function _install() {
     echo_progress_start "Installing the zenburn theme"
     # in ~/.thelounge/packages of the lounge account
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    _as_user lounge env HOME=/opt/lounge "$lounge_bin" install thelounge-theme-zenburn >> "$log" 2>&1 ||
+    _as_builder lounge / env HOME=/opt/lounge "$lounge_bin" install thelounge-theme-zenburn >> "$log" 2>&1 ||
         echo_warn "Could not install The Lounge's zenburn theme (see $log)"
     echo_progress_done
 
@@ -28,7 +28,6 @@ function _install() {
 module.exports = {
 	host: undefined,
 	reverseProxy: false,
-	maxHistory: -1,
 	theme: "thelounge-theme-zenburn",
 	defaults: {
 		realname: "The Lounge User",

@@ -171,8 +171,19 @@ function transmission_chpasswd() {
         echo_warn "Could not change the Transmission password of $1 (see $log)"
 }
 
-# transmission_off_nginx: box remove nginx: each user's back on every address, where its own port is the only way in, unless
-# its login was turned off
+# transmission_remote: true when the admin asks for the users' ports open to every address without nginx
+# (TRANSMISSION_REMOTE=yes): nothing limits the tries on their passwords there, and Transmission logs none for fail2ban
+function transmission_remote() {
+    [[ ${TRANSMISSION_REMOTE,,} == yes ]]
+}
+
+# transmission_says_local <user> <port>: how to reach it without nginx
+function transmission_says_local() {
+    echo_warn "Transmission of $1 only listens on 127.0.0.1: its password, which also opens SSH, could be tried there without limit. From your computer: ssh -L ${2}:127.0.0.1:${2} $1@<your server>, then http://localhost:${2}/transmission/web/. Or box install nginx"
+}
+
+# transmission_off_nginx: box remove nginx: each user's stays on 127.0.0.1, or goes back on every address when the admin asks
+# for it (transmission_remote), unless its login was turned off
 function transmission_off_nginx() {
     local u p
     for u in $(_get_user_list); do
@@ -180,6 +191,8 @@ function transmission_off_nginx() {
         p=$(transmission_setting "$u" rpc-port)
         if [[ $(transmission_setting "$u" rpc-authentication-required) != true || -z $(transmission_setting "$u" rpc-password) ]]; then
             _stays_closed "Transmission of $u" "$p"
+        elif ! transmission_remote; then
+            transmission_says_local "$u" "$p"
         elif while_stopped "transmission@$u" transmission_set "$u" rpc-bind-address 0.0.0.0; then
             _now_open "Transmission of $u" "http://<your server>:${p}/transmission/web/"
         else

@@ -1,4 +1,6 @@
 #!/bin/bash
+#shellcheck source=sources/functions/utils
+. /etc/swizzin/sources/functions/utils
 
 # Nextcloud stays, out of reach without nginx, and no script of scripts/nginx writes its config: box install nginx puts
 # this copy back
@@ -14,6 +16,22 @@ fi
 # ZNC keeps its own copy, in znc.pem, but the renewals no longer reach it
 if [[ -f /install/.znc.lock ]] && le_cert_ready "$(nginx_main_host)"; then
     echo_warn "ZNC keeps its copy of the Let's Encrypt certificate, no longer renewed: run box install letsencrypt after box install nginx before it expires"
+fi
+# apt and this script delete the whole folders, with the sites, certificates and PHP settings the admin added: a copy
+# stays, and nothing goes without it. A folder of its own each time: an earlier copy may still be there
+nginx_saved=$(mktemp -d "/root/nginx-saved-$(date +%Y%m%d)-XXXXXX") && tmp_cleanup_add "$nginx_saved" || exit 1
+for d in /etc/nginx /etc/php; do
+    # a second run after one that was cut: what it deleted is in the first copy
+    [[ -d $d ]] || continue
+    if ! cp -a "$d" "$nginx_saved/" 2>> "$log"; then
+        echo_error "Could not copy ${d} to ${nginx_saved} (full disk? see $log): nginx was not removed"
+        exit 1
+    fi
+done
+# before apt, which ends this script when it fails: the copy may then be the only one left
+if [[ -n $(ls -A "$nginx_saved") ]]; then
+    tmp_cleanup_keep "$nginx_saved"
+    echo_info "The sites, certificates and PHP settings of the server, yours included, are copied to ${nginx_saved} (delete it if you do not need them)"
 fi
 # ssl-cert stays: cups and postgresql-common depend on it, vsftpd uses its certificate, and apt would remove
 # what depends on it
@@ -43,12 +61,14 @@ elif [[ -n $php_dependants ]]; then
 else
     apt_remove php php-cli php-fpm php-dev php-xml php-curl php-xmlrpc php-json php-opcache
     apt_remove --purge 'php-*'
+    # the modules removed before without a purge (box remove nextcloud): installed again, they would not write their settings
+    # deleted here, and PHP would not load them
+    mapfile -t php_left < <(dpkg-query -W -f='${db:Status-Status} ${Package}\n' 'php*' 2> /dev/null | awk '$1 == "config-files" {print $2}')
+    ((${#php_left[@]})) && dpkg --purge "${php_left[@]}" >> "$log" 2>&1
     rm -rf /etc/php
     swizdb clear nginx/packages > /dev/null 2>&1
 fi
 
-#shellcheck source=sources/functions/utils
-. /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
 #shellcheck source=sources/functions/rtorrent

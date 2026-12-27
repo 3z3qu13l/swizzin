@@ -1,11 +1,25 @@
 #!/bin/bash
 # Webmin: its settings behind nginx, taken away with it
 
-# webmin_off_nginx: box remove nginx: back at the root of its own HTTPS port: it has its own login, an account with sudo
-function webmin_off_nginx() {
-    grep -qx 'bind=127.0.0.1' /etc/webmin/miniserv.conf || return 0
+# webmin_url [<address>]: prints its own address, with the port and the scheme of its config: box remove may have kept one
+function webmin_url() {
+    local conf=/etc/webmin/miniserv.conf port scheme=https
+    port=$(sed -n 's/^port=//p' "$conf" 2> /dev/null | tail -n 1)
+    _valid_port "$port" || port=10000
+    if grep -qsx 'ssl=0' "$conf"; then scheme=http; fi
+    echo "${scheme}://${1:-127.0.0.1}:${port}/"
+}
+
+# webmin_own_port: takes out of its config what its nginx script wrote there. Fails when there is nothing to take out
+function webmin_own_port() {
+    grep -qsx 'bind=127.0.0.1' /etc/webmin/miniserv.conf || return 1
     sed -i -e '/^bind=127\.0\.0\.1$/d' -e '/^sockets=$/d' /etc/webmin/miniserv.conf
     sed -i -e '/^webprefix=\/webmin$/d' -e '/^webprefixnoredir=1$/d' /etc/webmin/config
+}
+
+# webmin_off_nginx: box remove nginx: back at the root of its own HTTPS port: it has its own login, an account with sudo
+function webmin_off_nginx() {
+    webmin_own_port || return 0
     systemctl try-restart webmin
-    echo_warn "Webmin is now on https://<your server>:10000/, open to the network with a self-signed certificate and its own login (any account with sudo)"
+    echo_warn "Webmin is now on $(webmin_url "<your server>"), open to the network with its own login (any account with sudo)"
 }

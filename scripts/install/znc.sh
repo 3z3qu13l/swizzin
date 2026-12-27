@@ -18,6 +18,8 @@
 . /etc/swizzin/sources/functions/letsencrypt
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
+#shellcheck source=sources/functions/znc
+. /etc/swizzin/sources/functions/znc
 
 # with no terminal and no kept config, the config written below gives the master's password to ZNC's admin: checked
 # before anything is installed
@@ -116,6 +118,7 @@ if [[ -f /install/.nginx.lock ]]; then
     le_znc_hook
 fi
 
+znc_jail_write
 systemctl enable -q --now znc >> "$log" 2>&1
 app_must_start ZNC znc unit_stays_up znc
 grep Port /home/znc/.znc/configs/znc.conf | sed -e 's/^[ \t]*//' > /install/.znc.lock

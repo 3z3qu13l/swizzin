@@ -35,8 +35,9 @@ systemctl enable -q --now quasselcore >> "${log}" 2>&1
 # it stops when it cannot listen on its port
 app_must_start "The quassel core" quasselcore unit_stays_up quasselcore
 echo_progress_done
+quassel_jail_write
 
 echo_success "Quassel installed"
-echo_info "Please install quassel-client on your personal computer and connect to the core at $(server_ip):4242 as ${user}, with your password"
+echo_info "Please install quassel-client on your personal computer and connect to the core at $(server_ip):$(quassel_port) as ${user}, with your password"
 
 touch /install/.quassel.lock

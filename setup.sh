@@ -415,10 +415,10 @@ function _post() {
     fi
     chmod 440 /etc/sudoers.d/secure_path /etc/sudoers.d/env_keep 2> /dev/null
 
-    ring_the_bell
     if [[ $install_failed == true ]]; then
         echo_warn "Swizzin is installed, but some apps are not: see the errors above, then box install <app> to retry"
     else
+        printf '%s' "$term_bell"
         echo_success "Swizzin installation complete!"
     fi
     if [[ -f /install/.nginx.lock ]]; then

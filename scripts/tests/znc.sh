@@ -17,4 +17,6 @@ if [[ $port =~ ^[0-9]+$ ]] && ! grep -qiE '^\s*AllowWeb\s*=\s*false' <<< "$conf"
     check_login_form "ZNC" "${scheme}://127.0.0.1:${port}/" 'name="pass"' -k || BAD=true
 fi
 
+check_app_jail znc "run box remove znc (answer no: its settings stay), then box install znc" || BAD=true
+
 evaluate_bad "znc"

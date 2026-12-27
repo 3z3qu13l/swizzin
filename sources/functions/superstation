@@ -86,7 +86,7 @@ function superstation_set_password() {
 # _superstation_write_password <user>: writes the site password given on stdin, Superstation stopped. Its own code does
 # it, with the starting values the server itself uses when no SITE_PASSWORD is set
 function _superstation_write_password() {
-    (cd "$superstation_dir" && runuser -u "$1" -- "$superstation_node" -e '
+    _as_builder "$1" "$superstation_dir" "$superstation_node" -e '
         const fs = require("fs");
         const { Accounts } = require("./lib/accounts");
         try {
@@ -96,7 +96,7 @@ function _superstation_write_password() {
         } catch (e) {
             console.error(e.message);
             process.exit(1);
-        }' "$(_superstation_datadir)")
+        }' "$(_superstation_datadir)"
 }
 
 # superstation_off_nginx: box remove nginx: back on its own port, open to the network: it has its own site password

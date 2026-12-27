@@ -32,4 +32,19 @@ settings 'not json'
 check "a file it cannot change says so" yes "$(transmission_chpasswd user1 "$password" 2>&1 | grep -q 'Could not change' && echo yes)"
 check "and stays" "not json" "$(cat "$conf")"
 
+# box remove nginx: open to every address only when the admin asks for it
+# shellcheck source=sources/functions/nginx
+. /etc/swizzin/sources/functions/nginx
+_get_user_list() { echo user1; }
+behind() { settings "{\"rpc-port\": 9118, \"rpc-bind-address\": \"127.0.0.1\", \"rpc-password\": \"$1\", \"rpc-authentication-required\": true}"; }
+address() { transmission_setting user1 rpc-bind-address; }
+behind x
+transmission_off_nginx >/root/out 2>&1
+check "without nginx it stays on 127.0.0.1" "127.0.0.1 yes" "$(address) $(grep -q 'ssh -L 9118' /root/out && echo yes)"
+TRANSMISSION_REMOTE=yes transmission_off_nginx >/dev/null 2>&1
+check "unless the admin asks" 0.0.0.0 "$(address)"
+behind ""
+TRANSMISSION_REMOTE=yes transmission_off_nginx >/dev/null 2>&1
+check "never without a login" 127.0.0.1 "$(address)"
+
 exit "$fails"

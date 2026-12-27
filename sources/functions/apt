@@ -398,6 +398,36 @@ apt_dependants() {
 }
 export -f apt_dependants
 
+# apt_purge_keeping <folder>... -- <package>...: purges the packages but not these folders, which their scripts read, then
+# delete: a copy made of links, instant and of no size (<folder>.swizzin-kept), takes their place however apt ends, in a
+# subshell, whose EXIT trap is its own
+function apt_purge_keeping() {
+    local dirs=() dir
+    while [[ $# -gt 0 && $1 != -- ]]; do
+        if [[ -e $1.swizzin-kept ]]; then
+            echo_error "$1.swizzin-kept, left by a removal that was cut, is in the way: move it to $1 if files are missing there, else delete it, then try again"
+            exit 1
+        fi
+        if [[ -d $1 ]]; then dirs+=("$1"); fi
+        shift
+    done
+    shift
+    for dir in "${dirs[@]}"; do
+        if ! cp -al "$dir" "$dir.swizzin-kept" 2>> "$log"; then
+            rm -rf "${dirs[@]/%/.swizzin-kept}"
+            echo_error "Could not keep ${dir} (see $log): nothing was removed, but its service is stopped"
+            exit 1
+        fi
+    done
+    (
+        trap 'for dir in "${dirs[@]}"; do rm -rf "$dir" && mv -T "$dir.swizzin-kept" "$dir" || echo_error "Could not put ${dir} back: it is in ${dir}.swizzin-kept"; done' EXIT
+        apt_remove --purge "$@"
+        # apt_remove exits when it fails
+        exit 0
+    ) || exit
+}
+export -f apt_purge_keeping
+
 # apt_record_added <key> <package>...: before an install, records in swizdb <key> those of the packages the server does not
 # have yet, for apt_remove_added. Those a try that failed recorded stay on the list
 function apt_record_added() {

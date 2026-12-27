@@ -3,6 +3,8 @@
 # flying_sausages for swizzin 2020
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/webmin
+. /etc/swizzin/sources/functions/webmin
 
 MASTER=$(_get_master_username)
 
@@ -25,7 +27,7 @@ location /webmin/ {
 
     # Tell nginx that we want to proxy everything here to the local webmin server
     # Last slash is important
-    proxy_pass https://127.0.0.1:10000/;
+    proxy_pass $(webmin_url);
     proxy_redirect https://\$host /webmin;
     proxy_set_header Host \$host:\$server_port;
 

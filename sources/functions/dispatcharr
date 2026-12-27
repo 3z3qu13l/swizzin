@@ -91,7 +91,7 @@ function _dispatcharr_node_ok() {
 # _dispatcharr_venv_ok <release dir>: succeeds when the release's venv imports Django. Run as the master, who built it:
 # root never runs code from it
 function _dispatcharr_venv_ok() {
-    (cd / && runuser -u "$(_get_master_username)" -- "$1/env/bin/python" -I -c 'import django') 2> /dev/null
+    _as_builder "$(_get_master_username)" / "$1/env/bin/python" -I -c 'import django' 2> /dev/null
 }
 
 # Waits up to 3 minutes for Dispatcharr to answer on its port
@@ -127,19 +127,19 @@ for dep in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
 
     echo_progress_start "Installing the Dispatcharr Python packages"
     # upstream's Python 3.13: the distribution's when it has it, else uv's own copy, kept in the release dir
-    if ! (cd "$dir" && runuser -u "$user" -- env HOME="$build" UV_CACHE_DIR="$build/cache" UV_PYTHON_INSTALL_DIR="$dir/python" \
+    if ! _as_builder "$user" "$dir" env HOME="$build" UV_CACHE_DIR="$build/cache" UV_PYTHON_INSTALL_DIR="$dir/python" \
         UV_PYTHON_PREFERENCE=system UV_COMPILE_BYTECODE=1 UV_NO_PROGRESS=1 sh -c '
             .build/uv venv --python 3.13 env &&
             .build/uv pip install --python env/bin/python -r .build/requirements.txt &&
-            env/bin/python -m compileall -q apps core dispatcharr') >> "$log" 2>&1; then
+            env/bin/python -m compileall -q apps core dispatcharr' >> "$log" 2>&1; then
         return 1
     fi
     echo_progress_done
 
     echo_progress_start "Building the Dispatcharr web interface, this takes a few minutes"
     # npm 12 runs no install script without package.json's allow list: the build needs none
-    if ! (cd "$dir/frontend" && runuser -u "$user" -- env HOME="$build" npm_config_cache="$build/npm" sh -c \
-        '/usr/bin/npm ci --legacy-peer-deps --no-audit --no-fund && /usr/bin/npm run build') >> "$log" 2>&1 ||
+    if ! _as_builder "$user" "$dir/frontend" env HOME="$build" npm_config_cache="$build/npm" sh -c \
+        '/usr/bin/npm ci --legacy-peer-deps --no-audit --no-fund && /usr/bin/npm run build' >> "$log" 2>&1 ||
         [[ ! -f $dir/frontend/dist/index.html ]] ||
         ! _dispatcharr_manage "$dir" collectstatic --noinput >> "$log" 2>&1; then
         return 1

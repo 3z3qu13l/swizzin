@@ -107,7 +107,7 @@ function skip_libtorrent_qbittorrent() {
         if libtorrent_is_pinned "$libtorrent_current_version"; then
             # a -march=native build crashes on another CPU: built again
             if dpkg -s libtorrent-rasterbar | grep -q "${stdcver}" && ! dpkg -s libtorrent-rasterbar | grep -q march=native &&
-                whiptail_skip_libtorrent_rasterbar; then
+                libtorrent_keep_build "$libtorrent_current_version"; then
                 return
             fi
         fi

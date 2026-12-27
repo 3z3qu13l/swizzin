@@ -43,7 +43,7 @@ function python3_venv_run() {
         echo_error "$venv belongs to root: give it to its app's user first"
         return 1
     }
-    (cd / && runuser -u "$(stat -c %U "$venv")" -- "$venv/bin/$2" "${@:3}")
+    _as_builder "$(stat -c %U "$venv")" / "$venv/bin/$2" "${@:3}"
 }
 
 # python3_app_packages <app> [<code folder>]: installs in the app's venv the Python packages its code, in /opt/<app> or

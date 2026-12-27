@@ -33,9 +33,10 @@ function libtorrent_remove_leftovers() {
     done
 }
 
-# whiptail_skip_libtorrent_rasterbar: asks whether to skip the libtorrent build; true when the admin says yes
-function whiptail_skip_libtorrent_rasterbar() {
-    whiptail --title "Skip Libtorrent?" --yesno "Setup has determined that you can skip compiling/reinstalling libtorrent. Do you want to?" 12 50
+# libtorrent_keep_build <version>: true, with a message, when the libtorrent already built is kept: unless LIBTORRENT_REBUILD=yes
+function libtorrent_keep_build() {
+    [[ ${LIBTORRENT_REBUILD,,} != yes ]] || return 1
+    echo_info "libtorrent $1 is already built, it is not compiled again (LIBTORRENT_REBUILD=yes does it)"
 }
 
 # libtorrent_set_branch <deluge|qbittorrent>: sets libtorrent_branch from LIBTORRENT_VERSION (RC_1_2 or RC_2_0), exits on
