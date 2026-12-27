@@ -1449,28 +1449,23 @@ RUU
     return "$rc"
 }
 
+# rutorrent_fix_quota: has ruTorrent's disk indicator show the user's quota, or the disk when they have none
 function rutorrent_fix_quota() {
     cat > /srv/rutorrent/plugins/diskspace/action.php << 'DSKSP'
 <?php
-#################################################################################
-##  [Quick Box - action.php modified for quota systems use]
-#################################################################################
-# QUICKLAB REPOS
-# QuickLab _ packages:   https://github.com/QuickBox/QB/tree/master/rtplugins/diskspace
-# LOCAL REPOS
-# Local _ packages   :   ~/QuickBox/rtplugins
-# Author             :   QuickBox.IO
-#
-#################################################################################
-  require_once( '../../php/util.php' );
-  if (isset($quotaUser) && file_exists('/install/.quota.lock')) {
-    $total = shell_exec("sudo /usr/bin/quota -wu ".$quotaUser."| tail -n 1 | sed -e 's|^[ \t]*||' | awk '{print $3*1024}'");
-    $used = shell_exec("sudo /usr/bin/quota -wu ".$quotaUser."| tail -n 1 | sed -e 's|^[ \t]*||' | awk '{print $2*1024}'");
-    $free = sprintf($total - $used);
-    CachedEcho::send('{ "total": '.$total.', "free": '.$free.' }',"application/json");
-  } else {
-      CachedEcho::send('{ "total": '.disk_total_space($topDirectory).', "free": '.disk_free_space($topDirectory).' }',"application/json");
-  }
-?>
+// written by swizzin: the user's quota. $quotaUser and $topDirectory come from conf/users/<user>/config.php
+require_once( '../../php/util.php' );
+$total = disk_total_space($topDirectory);
+$free = disk_free_space($topDirectory);
+if (isset($quotaUser) && file_exists('/install/.quota.lock')) {
+    // the last line, in KB: file system, used (with a * when over), limit. "...: none" without a limit
+    $lines = explode("\n", trim((string) shell_exec('sudo /usr/bin/quota -wu '.escapeshellarg($quotaUser))));
+    $quota = preg_split('/\s+/', trim(end($lines)));
+    if (count($quota) > 3 && ctype_digit($quota[2]) && $quota[2] > 0) {
+        $total = $quota[2] * 1024;
+        $free = max(0, $total - (int) $quota[1] * 1024);
+    }
+}
+CachedEcho::send('{ "total": '.$total.', "free": '.$free.' }',"application/json");
 DSKSP
 }

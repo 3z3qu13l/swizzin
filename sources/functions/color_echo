@@ -2,12 +2,6 @@
 
 # A little tool to help make more stylish bash output with colours and indentation
 
-export bell="true"                 # Whether or not Warning and Error should trigger the bell
-export fold="true"                 # Whether or not to apply line wrapping to terminal for indentation
-export full_width="true"           # Whether output should be as wide as the terminal. Setting to false will still wrap when terminal is less than default width
-export width_cap="140"             # Applies when full-width is false. If terminal has less cols then this, the max terminal width is used.
-export strip_ansi_from_log="false" # Whether the log should keep ansi escape characters (colors, etc) or not to ensure human readability
-
 # without TERM (cron, the dashboard) tput fails: no colours then, rather than an error for each
 # colours
 red=$(tput setaf 1 2> /dev/null || tput AF 1 2> /dev/null)
@@ -23,12 +17,11 @@ nc="$(tput sgr0 2> /dev/null)"
 bold=$(tput bold 2> /dev/null || tput md 2> /dev/null)   # Start bold
 dim=$(tput dim 2> /dev/null)                             # Start dim
 italic=$(tput sitm 2> /dev/null || tput ZH 2> /dev/null) # Start italic
-export red green yellow blue cyan nc bold dim italic
-
-ring_the_bell() {
-    [[ $bell == "true" ]] && tput bel 2> /dev/null
-}
-export -f ring_the_bell
+term_bell=$(tput bel 2> /dev/null)                       # rung by warnings and errors, unless bell=false
+# read once: a terminal resized while box runs keeps this width. No TERM (cron, systemd, ssh without -t): 80
+term_width=$(tput cols 2> /dev/null)
+[[ $term_width =~ ^[0-9]+$ ]] && ((term_width > 20)) || term_width=80
+export red green yellow blue cyan nc bold dim italic term_bell term_width
 
 ############ FUNCTIONS
 # Unless otherwise specified, the following parameters apply:
@@ -42,7 +35,7 @@ export -f ring_the_bell
 # Parameters:
 # - `$1` = message
 echo_warn() {
-    ring_the_bell
+    [[ ${bell:-} == false ]] || printf '%s' "$term_bell"
     colorprint "${yellow}${bold}WARN" "$1"
 }
 export -f echo_warn
@@ -65,7 +58,7 @@ export -f echo_warn_open
 # Parameters:
 # - `$1` = message
 echo_error() {
-    ring_the_bell
+    [[ ${bell:-} == false ]] || printf '%s' "$term_bell"
     colorprint "${red}${bold}ERROR" "$1"
     colorprint "${red}${italic}" "Please consult the above and/or check the log (less -R +G $log)"
 }
@@ -167,60 +160,36 @@ export -f echo_log_only
 #    could otherwise rewrite the screen, or fake a message of box
 # - `$3` = Colours of the body (optional)
 # $log = location of the file to log into
+# In bash alone but for a long line: box update prints a hundred
 function colorprint() {
-    local heading="$1\t" body
+    local heading="$1\t" body=$2 stamp LC_ALL=C
     # bytes, whatever the locale: \xc2 starts U+0080 to U+009F, control codes too in a UTF-8 terminal
-    body=$(printf '%s' "$2" | LC_ALL=C sed 's/\xc2[\x80-\x9f]/?/g; s/[\x01-\x08\x0b-\x1f\x7f]/?/g')
+    body=${body//$'\xc2'[$'\x80'-$'\x9f']/?}
+    body=${body//[$'\x01'-$'\x08'$'\x0b'-$'\x1f'$'\x7f']/?}
     # \n and \t only: its other \ sequences would reach the terminal as codes
     body=${body//\\n/$'\n'}
     body=$3${body//\\t/$'\t'}
-    # If the optional logfile was specified...
     if [[ -n $log ]]; then
-        printf '%b' "${dim}[$(LANG=en_US date +"%a %b %d %T")]${nc} " | strip_ansi >> "$log"
-        # ...and if function called was `echo_log_only`, do not print to stdout ad forward straight to file
-        # echo "${FUNCNAME[ 1 ]}"
-        if [[ ${FUNCNAME[1]} == "echo_log_only" ]]; then
-            printf '%b%s%s\n' "${heading}" "${body}" "${nc}" | strip_ansi >> "$log"
-        else # otherwise append it
-            #Wrapped for the user
-            printf '%b' "${heading}"
-            printf '%s%s\n' "${body}" "${nc}" | do_the_wrap
-            #Unwrapped for the log
-            printf '%b%s%s\n' "${heading}" "${body}" "${nc}" | strip_ansi >> "$log"
-        fi
-    else # If log was not specified...
+        printf -v stamp '%(%a %b %d %T)T' -1
+        printf '%b%b%s%s\n' "${dim}[${stamp}]${nc} " "${heading}" "${body}" "${nc}" >> "$log"
+    fi
+    if [[ -z $log || ${FUNCNAME[1]} != echo_log_only ]]; then
         printf '%b' "${heading}"
-        printf '%s%s\n' "${body}" "${nc}" | do_the_wrap
+        _print_wrapped "${body}${nc}"
     fi
 }
 export -f colorprint
 
-# Wraps indents the text according to variables / terminal output
-function do_the_wrap() {
-    if [[ $fold = true ]]; then
-        # width to use for folding and wrapping (excludes tab for indentation, subtract 8 char to account for that)
-        # no TERM (cron, systemd, ssh without -t): tput fails and fold would drop the whole message
-        width=$(tput cols 2> /dev/null)
-        [[ $width =~ ^[0-9]+$ ]] || width=80
-        if [[ $full_width == "false" ]]; then
-            if [[ $width -gt $width_cap ]]; then
-                width=$width_cap
-            fi
+# _print_wrapped <text>: prints it folded to the terminal's width, less the 8 columns of the heading, its lines after the
+# first indented as much
+function _print_wrapped() {
+    local line text=$1 width=$((${term_width:-80} - 8))
+    while IFS= read -r line; do
+        if ((${#line} > width)) || [[ $line == *$'\t'* ]]; then
+            text=$(fold -s "-w${width}" <<< "$text")
+            break
         fi
-        width=$((width - 8))
-        fold -s "-w${width}" | sed -e '2,$s/^/\t/'
-    else
-        cat
-    fi
+    done <<< "$text"
+    printf '%s\n' "${text//$'\n'/$'\n\t'}"
 }
-export -f do_the_wrap
-
-# Removes color exit codes from stdin
-function strip_ansi() {
-    if [[ $strip_ansi_from_log == "true" ]]; then
-        sed 's/\x1B\[[0-9;]\+[A-Za-z]//g'
-    else
-        cat
-    fi
-}
-export -f strip_ansi
+export -f _print_wrapped

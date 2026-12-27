@@ -19,6 +19,15 @@ _box_installed() {
     done
 }
 
+# _box_scripts <folder>: the apps with a script in that folder of scripts/
+_box_scripts() {
+    local script
+    for script in "/etc/swizzin/scripts/$1"/*.sh; do
+        script=${script##*/}
+        echo "${script%.sh}"
+    done
+}
+
 # _box_users: swizzin's users, from root's password files: nothing for an account that cannot read them
 _box_users() {
     # shellcheck source=sources/functions/users
@@ -30,9 +39,6 @@ _command_complete() {
     cur=${COMP_WORDS[COMP_CWORD]}
     sub_cmd=${COMP_WORDS[1]}
 
-    mapfile -t apps_array < '/var/lib/swizzin/db/bash_completion/apps.list'
-    mapfile -t upgrade_array < '/var/lib/swizzin/db/bash_completion/upgrade.list'
-
     case ${COMP_CWORD} in
         1)
             mapfile -t COMPREPLY < <(compgen -W "install remove adduser deluser chpasswd fix-downloads media-access update upgrade test logs status rtx list uninstall help" -- "${cur}")
@@ -40,14 +46,14 @@ _command_complete() {
         *)
             case ${sub_cmd} in
                 install)
-                    mapfile -t COMPREPLY < <(compgen -W "$(printf "%s " "${apps_array[@]%.*}")" -- "${cur}")
+                    mapfile -t COMPREPLY < <(compgen -W "$(_box_scripts install)" -- "${cur}")
                     ;;
                 remove)
                     # what box remove can remove: a lock and its remove script
                     mapfile -t COMPREPLY < <(compgen -W "$(_box_installed remove)" -- "${cur}")
                     ;;
                 upgrade)
-                    mapfile -t COMPREPLY < <(compgen -W "--all --dev $(printf "%s " "${upgrade_array[@]%.*}")" -- "${cur}")
+                    mapfile -t COMPREPLY < <(compgen -W "--all --dev $(_box_scripts upgrade)" -- "${cur}")
                     ;;
                 update)
                     mapfile -t COMPREPLY < <(compgen -W "--dev" -- "${cur}")
