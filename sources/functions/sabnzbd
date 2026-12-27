@@ -19,11 +19,15 @@ function sabnzbd_fetch() {
 }
 
 # what puts sabnzbd.ini behind nginx, and back on every address. In [misc] only: each news server, under [servers], has a
-# host line too
+# host line too. inet_exposure 0, its default, refuses every visitor from outside the server's own network: 4 lets them
+# reach its login page, behind the site password. Back to 0 without nginx: before 5.2, nothing limits the tries on its
+# password, which is also the SSH one. Any other value is the admin's
 # shellcheck disable=SC2034 # read by the scripts that source this file
 sabnzbd_behind_nginx=(sed -e '/^\[misc\]$/,/^\[/ s|^host = .*|host = 127.0.0.1|'
-    -e '/^\[misc\]$/,/^\[/ s|^\s*url_base\s*=\s*""\s*$|url_base = "/sabnzbd"|')
-sabnzbd_open=(sed '/^\[misc\]$/,/^\[/ s/^host = 127\.0\.0\.1$/host = 0.0.0.0/')
+    -e '/^\[misc\]$/,/^\[/ s|^\s*url_base\s*=\s*""\s*$|url_base = "/sabnzbd"|'
+    -e '/^\[misc\]$/,/^\[/ s|^inet_exposure = 0$|inet_exposure = 4|')
+sabnzbd_open=(sed -e '/^\[misc\]$/,/^\[/ s/^host = 127\.0\.0\.1$/host = 0.0.0.0/'
+    -e '/^\[misc\]$/,/^\[/ s/^inet_exposure = 4$/inet_exposure = 0/')
 
 # sabnzbd_has_login <user>: true when SABnzbd, the user's, asks for a login: it asks none without a name or a password
 function sabnzbd_has_login() {
