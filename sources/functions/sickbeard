@@ -11,7 +11,7 @@
 # checkout, its Python packages, its unit, started off the network (firststart_offline) until its login and address are
 # set, then its lock. Exits on failure
 function sickbeard_install() {
-    local app=$1 name=$2 user background=1 restart=always
+    local app=$1 name=$2 user root background=1 restart=always
     user=$(_get_master_username)
     # SickGear stays in the foreground, where systemd sees it crash
     [[ $app != sickgear ]] || background='' restart=on-failure
@@ -76,7 +76,9 @@ UNIT
     fi
     echo_progress_done
 
-    nginx_app_setup "$app" "$name" || echo_warn_open "$name" "http://<your server>:8081"
+    # still /<app>/ in settings that box remove nginx opened
+    root=$(_as_user "$user" sed -nE 's|^[[:space:]]*web_root = "?/?([A-Za-z0-9_-]+)/?"?$|\1/|p' "/opt/$app/config.ini" 2> /dev/null | head -n 1)
+    nginx_app_setup "$app" "$name" || nginx_none_open "$app" "$name" "http://<your server>:8081/${root}"
     firststart_online "$app"
     systemctl start -q "$app"
     app_must_start "$name" "$app" sickbeard_answers "$app"
@@ -197,7 +199,7 @@ function sickbeard_reopen() {
     [[ -f $conf ]] || return 0
     master=$(_get_master_username)
     if sickbeard_has_login "$app" || sickbeard_set_login "$app" "$master" "$(_get_user_password "$master")"; then
-        _reopen "$name" "http://<your server>:8081/${app}/" "$app" "$(stat -c %U "/opt/$app")" "$conf" sed 's/^\([[:space:]]*web_host = \).*/\10.0.0.0/'
+        _reopen "$name" "http://<your server>:8081/${app}/" "$app" "$(stat -c %U "/opt/$app")" "$conf" sed 's/^\([[:space:]]*web_host = \)"\?127\.0\.0\.1"\?$/\10.0.0.0/'
     else
         echo_warn "${name} has no login of its own, so it stays on 127.0.0.1 (see $log)"
     fi

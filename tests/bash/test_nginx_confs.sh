@@ -40,6 +40,21 @@ check "an app's conf from stdin" "from stdin" "$(cat "$apps/one.conf")"
 check_rc "an empty one is refused" 1 nginx_app_conf "$apps/one.conf" App </dev/null
 check "and changes nothing" "from stdin" "$(cat "$apps/one.conf")"
 
+# an install without nginx, over settings kept from behind nginx or not
+kept=$apps/kept.ini
+app_off_nginx() { _reopen App http://server:1/app/ app root "$kept" sed 's/^host = 127\.0\.0\.1$/host = 0.0.0.0/'; }
+# opened <host>: installs over a config with that host; prints the host it has then, and the address the install gave
+opened() {
+    echo "host = $1" >"$kept"
+    nginx_none_open app App http://server:1 >/root/out 2>&1
+    echo "$(cat "$kept") $(grep -oE 'http://server:1(/app/)?' /root/out | paste -sd ' ')"
+}
+check "kept from behind nginx: open again" "host = 0.0.0.0 http://server:1/app/" "$(opened 127.0.0.1)"
+check "already open" "host = 0.0.0.0 http://server:1" "$(opened 0.0.0.0)"
+check "the admin's own address stays" "host = 10.0.0.1 http://server:1" "$(opened 10.0.0.1)"
+check "box remove nginx says so" 1 "$(app_off_nginx 2>&1 | grep -c "keeps the address")"
+rm -f "$kept"
+
 # its functions only: without the lock it updates nothing
 rm -f /install/.nginx.lock
 # shellcheck source=scripts/update/nginx.sh

@@ -616,15 +616,28 @@ function _stays_closed() {
     echo_warn "${1} asks for no login, so it stays on 127.0.0.1, or anyone could use it: turn its login on again in its settings (ssh -L ${2}:127.0.0.1:${2} <user>@<your server>, then http://localhost:${2}), then run box install nginx and box remove nginx again"
 }
 
+# nginx_none_open <app> <Name> <url>: in an install without nginx, the app stopped or not: says where the app is. One whose kept
+# settings come from behind nginx is still on 127.0.0.1: <app>_off_nginx puts it back on its own port first, and says so
+function nginx_none_open() {
+    # read and set by _reopen
+    local reopen=install
+    "${1}_off_nginx"
+    [[ $reopen == said ]] || echo_warn_open "$2" "$3"
+}
+
 # _reopen <app> <url> <unit> <owner> <file> <filter...>: puts an app back on every address: its config or unit rewritten
 # through the filter (nginx_rewrite_stopped), then says where it is now. It says so when the file did not change: the
-# address in it is the admin's own, or already open
+# address in it is the admin's own, or already open. Not in an install (nginx_none_open), where that is the usual case
 function _reopen() {
     local app=$1 url=$2 unit=$3 owner=$4 file=$5
     shift 5
     if ! nginx_filter_changes "$owner" "$file" "$@"; then
-        echo_warn "${app} keeps the address set in ${file}, which is not the one swizzin sets behind nginx"
-    elif nginx_rewrite_stopped "$unit" "$owner" "$file" "${app} still only listens on 127.0.0.1" "$@"; then
+        [[ $reopen == install ]] ||
+            echo_warn "${app} keeps the address set in ${file}, which is not the one swizzin sets behind nginx"
+        return 0
+    fi
+    reopen=said
+    if nginx_rewrite_stopped "$unit" "$owner" "$file" "${app} still only listens on 127.0.0.1" "$@"; then
         _now_open "$app" "$url"
     fi
 }
