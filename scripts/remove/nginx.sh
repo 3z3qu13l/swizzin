@@ -17,6 +17,9 @@ fi
 if [[ -f /install/.znc.lock ]] && le_cert_ready "$(nginx_main_host)"; then
     echo_warn "ZNC keeps its copy of the Let's Encrypt certificate, no longer renewed: run box install letsencrypt after box install nginx before it expires"
 fi
+# nginx_hsts: browsers keep to HTTPS for this name long after nginx is gone
+hsts_host=
+if grep -qsE '^\s*add_header Strict-Transport-Security ' /etc/nginx/sites-enabled/default; then hsts_host=$(nginx_main_host); fi
 # apt and this script delete the whole folders, with the sites, certificates and PHP settings the admin added: a copy
 # stays, and nothing goes without it. A folder of its own each time: an earlier copy may still be there
 nginx_saved=$(mktemp -d "/root/nginx-saved-$(date +%Y%m%d)-XXXXXX") && tmp_cleanup_add "$nginx_saved" || exit 1
@@ -157,5 +160,9 @@ for app in $(_get_installed_apps); do
     # shellcheck source=/dev/null # found by its content
     (. "$helper" && "${app}_off_nginx") || echo_warn "${app} may not be back on its own port (see $log)"
 done
+
+if [[ -n $hsts_host ]]; then
+    echo_warn "Browsers that opened https://${hsts_host} only use HTTPS for that name, on every port, for 6 months after their last visit: the http:// addresses above do not open there, nor the https:// ones with a self-signed certificate. Use the server's IP address in place of the name, or run box install nginx, then box install letsencrypt"
+fi
 
 rm /install/.nginx.lock
