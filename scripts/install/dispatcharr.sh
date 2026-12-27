@@ -57,8 +57,8 @@ if [[ ! -e /data ]]; then
 fi
 
 mkdir -p "$dispatcharr_dir"
-secret=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 64)
-redis_pass=$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 48)
+secret=$(tr -dc 'A-Za-z0-9' < /dev/urandom 2> /dev/null | head -c 64)
+redis_pass=$(tr -dc 'A-Za-z0-9' < /dev/urandom 2> /dev/null | head -c 48)
 # PostgreSQL through its socket, as the master's own role: peer authentication, no password
 (
     umask 027

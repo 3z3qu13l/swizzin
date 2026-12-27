@@ -77,21 +77,13 @@ else
     swizdb clear nginx/packages > /dev/null 2>&1
 fi
 
-#shellcheck source=sources/functions/php
-. /etc/swizzin/sources/functions/php
-#shellcheck source=sources/functions/rtorrent
-. /etc/swizzin/sources/functions/rtorrent
 #shellcheck source=sources/functions/rutorrent
 . /etc/swizzin/sources/functions/rutorrent
 # ruTorrent needs nginx and goes with it. First: the other download listings, still there, keep the folders they go through.
 # Without the lock too: a removal that could not move the users' settings left them in its folder
 if [[ -f /install/.rutorrent.lock || -d /srv/rutorrent ]]; then
-    # rm would empty the profiles through the mount
-    if ! rutorrent_shared_drop; then
-        echo_warn "/srv/rutorrent was kept"
-        rutorrent_teardown keep-files
     # the users' settings and share links stay unless the master asks; RUTORRENT_PURGE=yes answers without a question
-    elif rutorrent_keep_profiles; then
+    if rutorrent_keep_profiles; then
         rutorrent_teardown
     else
         echo_warn "Could not move the users' ruTorrent settings to ${rutorrent_kept} (full disk? see $log): they stay in /srv/rutorrent/share/users"

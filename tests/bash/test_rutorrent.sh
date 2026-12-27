@@ -1,6 +1,6 @@
 #!/bin/bash
-# sources/functions/rutorrent: each user's folders and share links are theirs, their former common account goes, and the
-# users' profiles box remove keeps
+# sources/functions/rutorrent: each user's folders and share links are theirs, and so are the profiles box remove
+# kept for them
 # shellcheck disable=SC2329 # the commands it stands in for are called by the functions tested
 
 # shellcheck source=tests/bash/lib.sh
@@ -59,62 +59,18 @@ check_rc "nothing to do the next time" 1 rutorrent_nginx_needed
 _rutorrent_nginx_write >/dev/null
 check "the same conf again" "$before" "$(cat "$rutorrent_nginx_conf")"
 
-# what the former account owned in the profiles goes to their users while a process of theirs is still there. It swaps a
-# folder for a link just before root's first chown runs, once find has listed the files
-id rutorrent >/dev/null 2>&1 || useradd --system --user-group rutorrent
-id -u rutorrent >/install/.rutorrent.account
-rm -rf "$r/share/users"
-mkdir -p "$r"/share/users/user1/settings /srv/system /opt/bin
+# a profile box remove kept, of an earlier account of that name, whose number another one has now
+rm -rf "$r/share/users/user1"
+mkdir -p "$r/share/users/user1/settings" /srv/system
 echo "root's" >/srv/system/file
-echo "rutorrent's" >"$r/share/users/user1/settings/file"
-chown -R user1:user1 "$r/share/users/user1"
-chown rutorrent: "$r/share/users/user1/settings/file"
-touch "$r/share/users/user1/other"
-chown user2: "$r/share/users/user1/other"
-mkdir -p /home/user1/.sessions /home/user1/torrents/rtorrent
-touch /home/user1/torrents/rtorrent/file
-chown -R user1: /home/user1/.sessions /home/user1/torrents
-setfacl -m u:rutorrent:rx /home/user1
-setfacl -m u:rutorrent:rx,d:u:rutorrent:r /home/user1/.sessions
-setfacl -R -m u:rutorrent:rX /home/user1/torrents
-# nginx still sends its requests to the former account
-touch "$r/conf/config.php"
-# shellcheck disable=SC2329 # check_rc calls it
-no_reload() { (
-    rutorrent_php() { :; }
-    rutorrent_nginx_update() { :; }
-    nginx_reload() { false; }
-    rutorrent_setup
-); }
-check_rc "nothing goes while nginx does not reload" 1 no_reload
-check "the former account is still there" rutorrent "$(id -un rutorrent)"
-mkfifo -m 666 /opt/swap /opt/swapped
-# shellcheck disable=SC2016 # the user's sh expands it
-timeout 30 runuser -u user1 -- sh -c 'cd /srv/rutorrent/share/users/user1 && echo in >/opt/swapped && read -r _ </opt/swap && mv settings moved && ln -s /srv/system settings; echo done >/opt/swapped' &
-read -r _ </opt/swapped
-cat >/opt/bin/chown <<'CHOWN'
-#!/bin/bash
-if [[ $* == *user1:user1* ]] && mkdir /opt/once 2>/dev/null; then
-    echo go >/opt/swap
-    read -r _ </opt/swapped
-fi
-exec /usr/bin/chown "$@"
-CHOWN
-chmod 755 /opt/bin/chown
-# shellcheck disable=SC2329 # check_rc calls it
-drop() { (
-    export PATH=/opt/bin:$PATH
-    rutorrent_shared_drop
-); }
-check_rc "the former account is taken away" 0 drop
-wait
-check "the swap took place" "/srv/system" "$(readlink "$r/share/users/user1/settings")"
-check "a file of the system behind it stays root's" root "$(stat -c %U /srv/system/file)"
-check "the file ruTorrent wrote is the user's" user1 "$(stat -c %U "$r/share/users/user1/moved/file")"
-check "not one of another user" user2 "$(stat -c %U "$r/share/users/user1/other")"
-check "the account is gone" "" "$(getent passwd rutorrent)"
-check "with its access to the home, the session and the downloads" "" "$(getfacl -cpRn /home/user1 | grep -E '^(default:)?user:[0-9]')"
-check_rc "nothing is left to do" 1 rutorrent_shared_account
+echo "kept" >"$r/share/users/user1/settings/file"
+ln -s /srv/system/file "$r/share/users/user1/link"
+ln /srv/system/file "$r/share/users/user1/hard"
+chown -Rh user2: "$r/share/users/user1/settings" "$r/share/users/user1/link"
+chown user2: "$r/share/users/user1"
+check_rc "it goes to the new account" 0 _rutorrent_user_dirs user1
+check "with its files" "user1 user1" "$(stat -c %U "$r/share/users/user1" "$r/share/users/user1/settings/file" | paste -sd ' ')"
+check "not a file of the system behind a link, soft or hard" root "$(stat -c %U /srv/system/file)"
 
 # shellcheck disable=SC2034 # read by the function: on the disk of /srv, as on a server, where mv keeps the folders
 rutorrent_kept=/srv/kept
@@ -122,6 +78,6 @@ rutorrent_kept=/srv/kept
 RUTORRENT_PURGE=no
 check_rc "box remove keeps the profiles" 0 rutorrent_keep_profiles
 check "for root only" "700 root" "$(stat -c '%a %U' /srv/kept)"
-check "with their files" "rutorrent's" "$(cat /srv/kept/user1/moved/file)"
+check "with their files" kept "$(cat /srv/kept/user1/settings/file)"
 
 exit "$fails"

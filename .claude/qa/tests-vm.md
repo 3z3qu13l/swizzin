@@ -16,7 +16,7 @@ What "fresh install that succeeds" tests do not see. Drawn from the checklists o
 
 ## 1. Starting state of the server
 
-- [ ] **Old server updated** (installed with an earlier release of the fork, then `box update`), not only a fresh install. Every server ran `box update` on 2026-12-27 or later: a state only an older version produced needs no test, except by a remove script (2026-12-01). Typical leftover: uninstalled packages in "rc" state. [deb_to_tarball]
+- [ ] **Old server updated** (installed with an earlier release of the fork, then `box update`), not only a fresh install. Every server ran `box update` at `17b7ff85` (2026-12-27) or later: a state only an older version produced needs no test, except by a remove script (2026-12-01). Typical leftover: uninstalled packages in "rc" state. [deb_to_tarball]
 - [ ] **At least two users**, one of them not the master. Check that the other user was not restarted or reconfigured for no reason. [update_repair_blocks]
 - [ ] **`box update` run twice in a row**: the second pass changes nothing and shows no warning. [vendored_plugin_migration, acl_migration]
 - [ ] **Interrupted migration** (Ctrl+C halfway, then rerun): the server picks up from an intermediate state without breaking. [bash_installer, ownership_migration]

@@ -18,8 +18,6 @@ fi
 . /etc/swizzin/sources/functions/php
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
-#shellcheck source=sources/functions/rtorrent
-. /etc/swizzin/sources/functions/rtorrent
 #shellcheck source=sources/functions/rutorrent
 . /etc/swizzin/sources/functions/rutorrent
 

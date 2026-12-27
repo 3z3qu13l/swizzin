@@ -133,7 +133,7 @@ else
 
     # Until the setup is done, only the install's own request reaches Nextcloud: from this server, with this token.
     # The file stays readable by root only while it holds the token: any local account could send it from 127.0.0.1
-    setup_token=$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 32)
+    setup_token=$(tr -dc A-Za-z0-9 < /dev/urandom 2> /dev/null | head -c 32)
     rm -f /etc/nginx/apps/nextcloud.conf
     (umask 077 && cat > /etc/nginx/apps/nextcloud.conf) << EOF
 # The following 2 rules are only needed for the user_webfinger app.

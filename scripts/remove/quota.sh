@@ -39,6 +39,4 @@ if [[ -f /srv/rutorrent/plugins/diskspace/action.php ]]; then
 fi
 
 apt_remove --purge quota
-# until 2026-12-27, for ruTorrent's disk indicator
-rm -f /etc/sudoers.d/quota
 rm /install/.quota.lock

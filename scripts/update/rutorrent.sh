@@ -1,7 +1,5 @@
 #!/bin/bash
 
-# ruTorrent's disk indicator read the quota through it until 2026-12-27
-rm -f /etc/sudoers.d/quota
 rc=0
 if [ -f /install/.rutorrent.lock ]; then
     cqbdir="/srv/rutorrent/plugins/theme/themes/club-QuickBox"
@@ -9,22 +7,8 @@ if [ -f /install/.rutorrent.lock ]; then
     . /etc/swizzin/sources/functions/rutorrent
     #shellcheck source=sources/functions/php
     . /etc/swizzin/sources/functions/php
-    #shellcheck source=sources/functions/rtorrent
-    . /etc/swizzin/sources/functions/rtorrent
-    # swizzin's disk indicator read the quota through sudo, which the PHP of each user cannot use
-    if [[ -f /install/.quota.lock ]] && grep -qs 'sudo /usr/bin/quota' /srv/rutorrent/plugins/diskspace/action.php; then rutorrent_fix_quota; fi
     # also after a PHP version change. What a step refuses is said, and tried again at the next box update
-    if rutorrent_shared_account; then
-        echo_progress_start "Running the ruTorrent of each user as that user"
-        if rutorrent_user_config && rutorrent_setup; then
-            echo_progress_done
-        else
-            rc=1
-        fi
-        if rutorrent_shared_account; then echo_warn "ruTorrent still has one account for all its users: fix what is said above, then run box update"; fi
-    else
-        rutorrent_user_config && rutorrent_setup || rc=1
-    fi
+    rutorrent_user_config && rutorrent_setup || rc=1
 
     # Only a clone of its own: a copy without .git would make git act on /srv/rutorrent itself.
     if [[ -d $cqbdir/.git && $(git -C "$cqbdir" config --get remote.origin.url) == "$(rutorrent_cqb_url)" ]]; then
@@ -52,8 +36,6 @@ if [ -f /install/.rutorrent.lock ]; then
         fmplugs=1
         echo_progress_done
     fi
-    # the share plugin's link of before 2026-12-27, which nginx no longer reads
-    if [[ -L /srv/fancyindex/share.php ]]; then rm -f /srv/fancyindex/share.php; fi
     if [[ -d /srv/rutorrent/plugins/geoip ]] && [[ ! -f /etc/systemd/system/swizzin-rutorrent-geoip.timer || ! -d /srv/rutorrent/plugins/geoip-dbip ]]; then
         # added with box rtx before swizzin downloaded a database for it, or geoip-dbip could not be installed
         rutorrent_plugin_confs

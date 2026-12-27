@@ -21,7 +21,7 @@ function organizr_install() {
     # its setup page makes admin whoever runs it: only organizr_setup's own request reaches it until then, with a token.
     # The conf is root's while it holds it: any local account could send it from 127.0.0.1. Before the clone: without
     # its conf, the default site would serve /srv/organizr as plain files
-    setup_token=$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 32)
+    setup_token=$(tr -dc A-Za-z0-9 < /dev/urandom 2> /dev/null | head -c 32)
     rm -f /etc/nginx/apps/organizr.conf
     (umask 077 && : > /etc/nginx/apps/organizr.conf)
     ORGANIZR_SETUP=$setup_token nginx_app_setup organizr Organizr
