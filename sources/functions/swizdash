@@ -126,16 +126,16 @@ function swizdash_token() {
 function swizdash_units() {
     local master
     master=$(_get_master_username)
-    # systemd opens the socket for nginx (www-data), the dashboard never joins that group
+    # systemd opens the socket for nginx: the user www-data, never its group, in which an admin may have put users
     cat > /etc/systemd/system/swizdash.socket << 'SOCKET'
 [Unit]
 Description=swizdash dashboard socket
 
 [Socket]
 ListenStream=/run/swizdash/http.sock
-SocketUser=swizdash
-SocketGroup=www-data
-SocketMode=0660
+SocketUser=www-data
+SocketGroup=root
+SocketMode=0600
 DirectoryMode=0755
 
 [Install]

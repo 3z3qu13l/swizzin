@@ -26,6 +26,13 @@ if [[ -z $own_format ]] && grep -qsF -- "$mark" /var/log/nginx/access.log; then
     BAD="true"
 fi
 
+# the PHP of the apps without an account of their own: who opens its socket runs what they want as nginx does
+for socket in /run/php/php[0-9]*-fpm.sock; do
+    [[ -S $socket && $(stat -c '%G %a' "$socket") == "www-data 660" ]] || continue
+    echo_warn "The group www-data can open ${socket}, which is nginx's: run box update"
+    BAD="true"
+done
+
 check_f2b_jails sshd nginx-http-auth swizzin-refused || BAD="true"
 
 evaluate_bad "nginx"

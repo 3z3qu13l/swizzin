@@ -30,9 +30,9 @@ function php_service_version() {
     printf '%s\n' "${units[@]##*/}" | sort | tail -1 | grep -o -P '(?<=php).*(?=-fpm)'
 }
 
-# php_fpm_settings <version>: sets swizzin's php.ini values (upload sizes, memory, OPcache) and env[PATH] in the FPM
-# config of PHP <version>, where they still have the distribution's default, or one swizzin gave before; true when it
-# changed a file
+# php_fpm_settings <version>: sets swizzin's php.ini values (upload sizes, memory, OPcache) and the pool of PHP <version>
+# (env[PATH], a socket for nginx's account and not its group, in which an admin may have put users), where they still have
+# the distribution's default, or one swizzin gave before; true when it changed a file
 function php_fpm_settings() {
     local ini=/etc/php/$1/fpm/php.ini pool=/etc/php/$1/fpm/pool.d/www.conf
     # post_max_size, the whole request, must exceed upload_max_filesize, one file in it (64M: older swizzin versions)
@@ -41,11 +41,12 @@ function php_fpm_settings() {
         -e "s/^memory_limit = 128M/memory_limit = 768M/"
         -e "s/;cgi.fix_pathinfo=1/cgi.fix_pathinfo=0/"
         -e "s/;opcache.revalidate_freq=2/opcache.revalidate_freq=240/")
-    if sed "${edits[@]}" "$ini" 2> /dev/null | cmp -s - "$ini" && ! grep -qs ';env\[PATH\]' "$pool"; then
+    local pool_edits=(-e "s/;env\[PATH\]/env[PATH]/g" -e "s/^listen\.group = www-data$/listen.group = root/")
+    if sed "${edits[@]}" "$ini" 2> /dev/null | cmp -s - "$ini" && sed "${pool_edits[@]}" "$pool" 2> /dev/null | cmp -s - "$pool"; then
         return 1
     fi
     sed -i "${edits[@]}" "$ini"
-    sed -i 's/;env\[PATH\]/env[PATH]/g' "$pool"
+    sed -i "${pool_edits[@]}" "$pool"
 }
 
 # php_pool_section <name> <account> <processes>: prints a pool run as <account>, at /run/php-fpm-<name>.sock, which only
