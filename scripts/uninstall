@@ -100,9 +100,7 @@ if [[ -f /.swapfile ]] && ! grep -qsE '^\s*/\.swapfile\s' /etc/fstab && ! grep -
     swapoff /.swapfile > /dev/null 2>&1
     rm -f /.swapfile
 fi
-for f in /etc/bash_completion.d/box /etc/profile.d/debug; do
-    if [[ $(readlink "$f") == /etc/swizzin/* ]]; then rm -f "$f"; fi
-done
+if [[ $(readlink /etc/bash_completion.d/box) == /etc/swizzin/* ]]; then rm -f /etc/bash_completion.d/box; fi
 rm -f /etc/profile.d/swizzin-debug.sh
 # shellcheck disable=SC2016 # matches the literal line $PATH:...
 sed -i '/^export PATH=\$PATH:\/usr\/local\/bin\/swizzin$/d' /root/.bashrc

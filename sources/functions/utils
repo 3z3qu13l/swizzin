@@ -297,26 +297,6 @@ function unit_hide_keys() {
         "InaccessiblePaths=-/home/${1}/.ssh -/home/${1}/.gnupg"
 }
 
-# unit_dropin <unit> <name> <setting> <line>...: adds these [Service] lines to a unit of /etc/systemd/system written before
-# them (10-swizzin-<name>.conf, read before the override.conf of systemctl edit), unless the unit, or a drop-in of it or of
-# an instance, already has the setting: the admin's stays. <setting>: a name (NoNewPrivileges), or name=regex for a list,
-# when this start of its value is there. Fails when it wrote nothing. The caller reloads systemd, and restarts nothing: the
-# unit takes the lines at its next start
-function unit_dropin() {
-    local unit=/etc/systemd/system/$1.service name=$1 dropin=$2 key=${3%%=*} value='' files
-    [[ $3 != *=* ]] || value=${3#*=}
-    shift 3
-    [[ -f $unit ]] || return 1
-    files=("$unit" "$unit.d"/*.conf)
-    [[ $name != *@ ]] || files+=("/etc/systemd/system/$name"*.service.d/*.conf)
-    grep -qsE "^\s*${key}\s*=\s*${value}" "${files[@]}" && return 1
-    dropin=$unit.d/10-swizzin-$dropin.conf
-    mkdir -p "$unit.d" && printf '%s\n' '[Service]' "$@" > "$dropin" && return 0
-    rm -f "$dropin"
-    echo_warn "Could not write ${dropin}: ${name} goes on without its ${key}"
-    return 1
-}
-
 # remove_unit <unit>...: stops and disables each unit (a service, unless it has another type's suffix: app.timer; an
 # instance, app@user, goes with its template), clears its failed state, deletes its file and the drop-ins swizzin made,
 # those of a first start included, then reloads systemd once. The admin's own drop-ins stay

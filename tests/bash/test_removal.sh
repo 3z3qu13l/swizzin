@@ -1,6 +1,5 @@
 #!/bin/bash
-# sources/functions/utils: remove_app, remove_instances and remove_unit delete what they should and keep the rest,
-# unit_dropin never goes over the admin's setting
+# sources/functions/utils: remove_app, remove_instances and remove_unit delete what they should and keep the rest
 # shellcheck disable=SC2329 # the commands it stands in for are called by the functions tested
 
 # shellcheck source=tests/bash/lib.sh
@@ -79,25 +78,5 @@ remove_units=(app-setup.timer app)
 touch "$systemd"/app{,-setup}.service "$systemd/app-setup.timer"
 APP_PURGE=no remove_app app App settings "$data" user1 >/dev/null
 check "the units the script names" "app-setup.service " "$(there "$systemd"/app{,-setup}.service "$systemd/app-setup.timer")"
-
-# dropin <setting>: adds PrivateTmp and prints the drop-in
-dropin() {
-    rm -f "$systemd/app@.service.d/10-swizzin-tmp.conf"
-    unit_dropin app@ tmp "$1" PrivateTmp=yes
-    echo "$? $(paste -sd ' ' "$systemd/app@.service.d/10-swizzin-tmp.conf" 2>/dev/null)"
-}
-rm -rf "$systemd"/app*
-check "no unit, no drop-in" "1 " "$(dropin PrivateTmp)"
-echo $'[Service]\nExecStart=/bin/true' >"$systemd/app@.service"
-check "a unit without the setting gets it" "0 [Service] PrivateTmp=yes" "$(dropin PrivateTmp)"
-check_rc "written once" 1 unit_dropin app@ tmp PrivateTmp PrivateTmp=yes
-mkdir -p "$systemd/app@user1.service.d"
-echo $'[Service]\n PrivateTmp = no' >"$systemd/app@user1.service.d/override.conf"
-check "the admin's, on one instance, stays" "1 " "$(dropin PrivateTmp)"
-rm "$systemd/app@user1.service.d/override.conf"
-echo $'[Service]\nInaccessiblePaths=/srv' >"$systemd/app@.service.d/override.conf"
-check "a list without the entry gets it" "0 [Service] PrivateTmp=yes" "$(dropin 'InaccessiblePaths=.*/\.ssh')"
-echo 'InaccessiblePaths=-/home/%i/.ssh' >>"$systemd/app@.service.d/override.conf"
-check "a list that has it does not" "1 " "$(dropin 'InaccessiblePaths=.*/\.ssh')"
 
 exit "$fails"
