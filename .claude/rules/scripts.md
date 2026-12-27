@@ -80,6 +80,8 @@ Before turning on a check (CSRF, login limit, HSTS, a bind address, a stricter p
 
 A runtime switch that needs a server-side part (an nginx location, a unit, a key) is turned on for existing servers only once that part is in place and reloaded: switched on first, it locks the clients out.
 
+An nginx cache sends the app the very address it keeps the copy under (a `rewrite` that always matches): with the one the visitor wrote, a crafted address (`//<path>`) stores another page there for everyone.
+
 Never `return` in an nginx location meant to be protected: `return` runs before `auth_basic`, which then never asks.
 
 ## Dead code and duplication

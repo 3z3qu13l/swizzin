@@ -58,6 +58,7 @@
 - New installs of The Lounge keep the last 10,000 messages of each channel in memory, its default, no longer all of them until its next restart. The logs on disk stay whole. Existing servers: delete the line `maxHistory: -1,` of `/opt/lounge/.thelounge/config.js`, then `systemctl restart lounge`.
 - The install of Sonarr, Radarr, Lidarr, Prowlarr, Medusa, SickChill, SickGear and NZBHydra starts the app twice, no longer three to five times, and SickGear's no longer waits a fixed 15 seconds.
 - The firewall rules `box` writes at the end of each install, removal and update take a few seconds less with many apps, and so does `box status`: they no longer have systemd list every unit of the server, nor go through its processes again for each app. `box upgrade nginx` starts two Pythons for each *arr app, not eight to ten.
+- nginx keeps Dispatcharr's channel logos and film pictures for 24 hours, and its guide's posters for 14 days, in `/var/cache/swizzin-dispatcharr` (512 MB at most), as Dispatcharr's own image does: each visit fetched all of them again from the provider, through the one process that also carries the live streams. A logo you change may take a day to reach the players: after `rm -rf /var/cache/swizzin-dispatcharr/*`, nginx fetches it again. Existing servers: `box upgrade nginx`.
 - With quotas, ruTorrent's disk indicator starts three programs at each refresh, no longer a dozen, and shows the disk to a user without a limit: it showed them a full disk. Existing servers: `box upgrade rutorrent`.
 - `box` prints and logs its messages, and completes its commands, without starting a dozen programs each time.
 - `box install` and `box remove` call apt once for all the packages of an app, not once for each. When another apt still holds its lock after 10 minutes, they stop and name it.
@@ -90,6 +91,7 @@
 - `box upgrade mylar` keeps the last copy of `config.ini` and `mylar.db` next to them (`.bak`). Delete the older `~/.config/mylar/swizzin-backup-*` folders: they hold the password.
 
 ### Fixed
+- Seerr no longer stays behind the site password when nginx refuses its new config once at the end of its setup: it tries again every minute.
 - `box remove nginx` goes on when apt refuses to remove PHP: it stopped there, nginx already gone, the apps closed to the network and swizzin sure that nginx was still installed. PHP then stays, and a message gives the command to remove it.
 - Nextcloud can be installed again after `box remove nextcloud`, then `box remove nginx`: PHP no longer loaded its images module (`gd`), and the install stopped. A server already in that state: `ucf --purge /etc/php/<version>/mods-available/gd.ini`, then `apt install --reinstall php<version>-gd`.
 - **Nextcloud updates itself again from its administration page (Administration settings > Overview).** Its code belonged to root, and that page refused to start: its security updates never came. Existing servers: `box update`, then update Nextcloud there.

@@ -97,7 +97,8 @@ if [[ -f /install/.rutorrent.lock || -d /srv/rutorrent ]]; then
     echo_warn "ruTorrent needs nginx and was removed with it: run box install rutorrent after box install nginx to get it back"
 fi
 
-rm -rf /etc/nginx
+# and the copy nginx keeps of Dispatcharr's images
+rm -rf /etc/nginx /var/cache/swizzin-dispatcharr
 # acme.sh would go on renewing into /etc/nginx/ssl and fail each time. After the apt removal, which can stop this
 # script with nginx still there. This also drops the post-hooks of vsftpd and ZNC. box install letsencrypt after
 # box install nginx asks for the certificate again

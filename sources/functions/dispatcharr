@@ -21,6 +21,9 @@ dispatcharr_unit=/etc/systemd/system/dispatcharr.service
 dispatcharr_redis_unit=/etc/systemd/system/dispatcharr-redis.service
 # shellcheck disable=SC2034 # read by the scripts that source this file
 dispatcharr_nginx_conf=/etc/nginx/sites-enabled/dispatcharr
+# nginx's copy of the logos and posters, made by nginx
+# shellcheck disable=SC2034 # read by the scripts that source this file
+dispatcharr_image_cache=/var/cache/swizzin-dispatcharr
 dispatcharr_db=dispatcharr
 # root 600: the master's Xtream Codes password swizzin set
 dispatcharr_xc_file=/root/.dispatcharr-xc
