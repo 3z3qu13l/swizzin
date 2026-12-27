@@ -15,6 +15,7 @@ ask_purge dispatcharr "Delete Dispatcharr's database, recordings and files in ${
 remove_unit dispatcharr dispatcharr-redis
 rm -rf "$dispatcharr_dir"
 nginx_app_remove dispatcharr "$dispatcharr_nginx_conf"
+rm -rf "$dispatcharr_image_cache"
 if [[ $(swizdb get dispatcharr/data-mountpoint) == yes ]]; then
     rmdir /data 2> /dev/null
     swizdb clear dispatcharr/data-mountpoint

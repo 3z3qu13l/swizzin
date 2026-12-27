@@ -17,7 +17,17 @@ nginx_login_zone
 # No basic auth: the web interface sends its own Authorization header (a JWT), which basic auth would refuse, and
 # players cannot answer it. Dispatcharr checks its users itself: the interface and API need a login, Xtream Codes
 # clients a user's XC password, and the M3U and EPG links answer no address until allowed in its settings
+# Its images are open to anyone in Dispatcharr itself: a copy kept for all gives nothing away
 nginx_app_conf "$dispatcharr_nginx_conf" Dispatcharr << NGINX || exit 1
+# the logos and posters, fetched from the provider: without a cache, each visit would fetch them all again, through the
+# one worker that also carries the live streams
+proxy_cache_path ${dispatcharr_image_cache} levels=1:2 keys_zone=dispatcharr_images:10m inactive=14d max_size=512m use_temp_path=off;
+# a poster's address changes at each refresh of the guide, not its version. Any other query keeps its own address
+map \$args \$dispatcharr_poster_key {
+  "~^v=(?<dispatcharr_poster_v>[0-9a-f]{12})\$" \$dispatcharr_poster_v;
+  default \$uri\$is_args\$args;
+}
+
 server {
 ${head}
   # for each location below. Dispatcharr's network access rules and its stream limits read the client's address in it
@@ -43,6 +53,42 @@ ${head}
   location ~ ^/api/accounts/(?:token|auth/login)/?$ {
     $(nginx_login_limit login)
     proxy_pass http://127.0.0.1:${port};
+  }
+
+  # without their last slash too: some players take it off. The rewrite always matches: Dispatcharr gets the
+  # very address the copy is kept under, cleaned up by nginx, never the one the visitor wrote
+  location ~ ^/api/(?:channels/logos/\d+/cache|vod/vodlogos/\d+/cache|vod/(?:movies|series|episodes)/\d+/image)/?$ {
+    rewrite ^(.*?)/?$ \$1/ break;
+    proxy_pass http://127.0.0.1:${port};
+    proxy_cache dispatcharr_images;
+    proxy_cache_key \$uri\$is_args\$args;
+    # whatever the provider says of its image
+    proxy_ignore_headers Cache-Control Expires;
+    proxy_cache_valid 200 24h;
+    proxy_cache_valid 404 1m;
+    proxy_cache_use_stale error timeout updating;
+    # nginx caches nothing without it
+    proxy_buffering on;
+    # not the day of the live streams: the copy kept is then served
+    proxy_read_timeout 60s;
+  }
+
+  location ~ ^/api/epg/programs/\d+/poster/?$ {
+    rewrite ^(.*?)/?$ \$1/ break;
+    proxy_pass http://127.0.0.1:${port};
+    proxy_cache dispatcharr_images;
+    proxy_cache_key poster:\$dispatcharr_poster_key;
+    # no 404: the provider's come and go. Its Vary would keep one copy per kind of browser
+    proxy_cache_valid 200 14d;
+    proxy_ignore_headers Cache-Control Expires Vary;
+    # a guide asks for all of them at once: one fetch for each, up to 25 seconds long
+    proxy_cache_lock on;
+    proxy_cache_lock_timeout 30s;
+    proxy_cache_lock_age 30s;
+    proxy_cache_use_stale error timeout updating;
+    proxy_buffering on;
+    # not the day of the live streams: the copy kept is then served
+    proxy_read_timeout 60s;
   }
 
   location /ws/ {
