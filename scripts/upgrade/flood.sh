@@ -13,3 +13,5 @@ if [[ ! -f /install/.nginx.lock ]]; then
     # shellcheck disable=SC2119 # its arguments are optional, none needed here
     flood_listen_no_nginx
 fi
+# upgraded, but not for them: named above
+((${#_flood_down[@]} == 0)) || exit 1
