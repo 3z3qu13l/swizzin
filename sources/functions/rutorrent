@@ -538,7 +538,8 @@ function rutorrent_shared_drop() {
 # opens it without giving the user's name. The same at each install, as the key stays: the links open again
 function _rutorrent_share_id() {
     if [[ ! -s $rutorrent_share_key ]]; then
-        (umask 077 && tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 > "$rutorrent_share_key")
+        # under systemd, which ignores SIGPIPE, tr complains once head has enough
+        (umask 077 && tr -dc 'A-Za-z0-9' < /dev/urandom 2> /dev/null | head -c 32 > "$rutorrent_share_key")
     fi
     printf '%s %s' "$(< "$rutorrent_share_key")" "$1" | sha256sum | head -c 16
 }

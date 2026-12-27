@@ -339,8 +339,8 @@ function _dconf() {
             echo_progress_done
             continue
         fi
-        DWSALT=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
-        localpass=$(tr -dc 'a-f0-9' < /dev/urandom | fold -w 40 | head -n 1)
+        DWSALT=$(tr -dc 'a-zA-Z0-9' < /dev/urandom 2> /dev/null | fold -w 32 2> /dev/null | head -n 1)
+        localpass=$(tr -dc 'a-f0-9' < /dev/urandom 2> /dev/null | fold -w 40 2> /dev/null | head -n 1)
         DWP=$(printf %s "$pass" | swizpy swizlogin deluge-web "${DWSALT}")
         DUDID=$(swizpy swizlogin deluge-host-id)
         # Behind nginx the web interface is only reached through it, without nginx its port is the only way in
@@ -602,7 +602,7 @@ function deluge_chpasswd() {
 # _deluge_set_password <user> <password>: warns for each file it could not change, one without the login included
 function _deluge_set_password() {
     local salt sha1
-    salt=$(tr -dc 'a-zA-Z0-9' < /dev/urandom | fold -w 32 | head -n 1)
+    salt=$(tr -dc 'a-zA-Z0-9' < /dev/urandom 2> /dev/null | fold -w 32 2> /dev/null | head -n 1)
     sha1=$(printf %s "$2" | swizpy swizlogin deluge-web "$salt" 2>> "$log")
     # shellcheck disable=SC2016 # the $ are awk's
     SWIZ_PASS="$2" _rewrite_file "$1" "/home/$1/.config/deluge/auth" \

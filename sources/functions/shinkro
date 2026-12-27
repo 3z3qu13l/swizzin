@@ -28,7 +28,7 @@ function shinkro_set_password() {
         return 1
     fi
     # shinkro (alexedwards/argon2id) reads the parameters from the hash; the salt is no secret
-    hash=$(printf '%s' "$2" | argon2 "$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 16)" -id -t 1 -k 65536 -p 2 -l 32 -e)
+    hash=$(printf '%s' "$2" | argon2 "$(tr -dc A-Za-z0-9 < /dev/urandom 2> /dev/null | head -c 16)" -id -t 1 -k 65536 -p 2 -l 32 -e)
     # shellcheck disable=SC2016 # a literal hash prefix
     [[ $hash == '$argon2id$'* ]] || return 1
     code=$(swizpy_code swizlogin) || return 1
@@ -38,7 +38,7 @@ function shinkro_set_password() {
 # shinkro_account create-user|change-password <user>: the account of the user's instance, its password on stdin
 function shinkro_account() {
     # the password on its command line is a throwaway one, every local account can read it there
-    [[ $1 != create-user ]] || _as_user "$2" /usr/bin/shinkro setup --config="/home/$2/.config/shinkro" --username="$2" --password="$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 16)" || return 1
+    [[ $1 != create-user ]] || _as_user "$2" /usr/bin/shinkro setup --config="/home/$2/.config/shinkro" --username="$2" --password="$(tr -dc A-Za-z0-9 < /dev/urandom 2> /dev/null | head -c 16)" || return 1
     shinkro_set_password "$2" "$(cat)"
 }
 
