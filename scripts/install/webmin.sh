@@ -15,17 +15,21 @@ _install_webmin() {
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/webmin
+. /etc/swizzin/sources/functions/webmin
 # the package starts it on every address: no other machine reaches it until nginx's settings are in
 firststart_offline webmin
 _install_webmin
 # a run after an install that did not finish: apt finds the package installed and starts nothing
 systemctl enable -q --now webmin
 if ! nginx_app_setup webmin Webmin; then
-    echo_warn_open Webmin "https://<your server>:10000"
+    # settings kept by box remove, from behind nginx
+    if webmin_own_port; then systemctl try-restart webmin; fi
+    echo_warn_open Webmin "$(webmin_url "<your server>")"
     echo_warn "Any account with sudo logs in to it as root, outside of sshd's rules (AllowUsers, PermitRootLogin, keys only)"
 fi
 firststart_online webmin
-app_must_start Webmin webmin wait_http https://127.0.0.1:10000/ 60 -k
+app_must_start Webmin webmin wait_http "$(webmin_url)" 60 -k
 
 echo_success "Webmin installed"
 echo_info "Please use any account with sudo permissions to log in"
