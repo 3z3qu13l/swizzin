@@ -267,7 +267,7 @@ function remove_rtorrent() {
 function rtorrent_socket_acl() {
     local u=$1 line f s=/run/${1}/.rtorrent.sock
     f=$(_user_tmpfiles "$u")
-    line=$(_rtorrent_socket_line "$u")
+    line="a+ /run/${u} - - - - u:root:x,d:u:root:rw"
     [[ -f $f ]] || echo "D /run/${u} 0750 ${u} ${u} -" > "$f"
     if ! grep -qxF "$line" "$f"; then
         # tmpfiles takes one line per path and kind
@@ -279,18 +279,4 @@ function rtorrent_socket_acl() {
         cd / || exit
         if [[ -S $s ]]; then runuser -u "$u" -- setfacl -P -m "g::r-x,u:root:rw" "$s"; fi
     ) >> "$log" 2>&1
-}
-
-function _rtorrent_socket_line() {
-    echo "a+ /run/$1 - - - - u:root:x,d:u:root:rw"
-}
-
-# rtorrent_socket_acl_sync: gives every user's socket its entries, where rTorrent is installed and they are not there
-function rtorrent_socket_acl_sync() {
-    local u
-    [[ -f /install/.rtorrent.lock ]] || return 0
-    for u in $(_get_user_list); do
-        id -u "$u" > /dev/null 2>&1 || continue
-        grep -qxF "$(_rtorrent_socket_line "$u")" "$(_user_tmpfiles "$u")" 2> /dev/null || rtorrent_socket_acl "$u"
-    done
 }

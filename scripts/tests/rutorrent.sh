@@ -48,10 +48,6 @@ if [[ -f /install/.nginx.lock ]]; then
             done
         done
     done
-    if rutorrent_shared_account; then
-        echo_warn "ruTorrent still has one account for all its users: run box update"
-        BAD="true"
-    fi
 
     # the users' settings and tracker logins are there. A file name: the folders answer 403 without that rule too
     for folder in conf share; do
