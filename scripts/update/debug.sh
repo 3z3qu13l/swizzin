@@ -1,7 +1,5 @@
 #!/bin/bash
 
-# The old link had no .sh, so /etc/profile never loaded it
-if [[ $(readlink /etc/profile.d/debug) == /etc/swizzin/* ]]; then rm -f /etc/profile.d/debug; fi
 # A snippet, not a link: every login shell reads profile.d, and the functions file is readable by root only
 if [[ ! -e /etc/profile.d/swizzin-debug.sh ]]; then
     cat > /etc/profile.d/swizzin-debug.sh << 'SNIPPET'

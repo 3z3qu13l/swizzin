@@ -27,8 +27,16 @@ fi
 
 # its administration page refuses to update it when a file is not its account's, or for a folder it does not know
 dir=$(realpath /srv/nextcloud)
-if [[ -d $dir/assets || -n $(find "$dir" -path "$dir/data" -prune -o ! -user "$(stat -L -c %U "$dir/config")" -print -quit) ]]; then
-    echo_warn "Nextcloud cannot update itself: some of its files are not its account's, or $dir has an assets folder. Run box update"
+owner=$(stat -L -c %U:%G "$dir/config")
+if [[ $owner == root:* ]]; then
+    echo_warn "Nextcloud cannot update itself: its config folder, $dir/config, belongs to root. Give it back to the account its PHP runs as, then run box test nextcloud again"
+    BAD="true"
+elif [[ -n $(find "$dir" -path "$dir/data" -prune -o ! -user "${owner%:*}" -print -quit) ]]; then
+    echo_warn "Nextcloud cannot update itself: some of its files are not its account's (copied or restored as root, for example). Run:\nfind $dir -path $dir/data -prune -o ! -user ${owner%:*} -execdir chown -h $owner {} +"
+    BAD="true"
+fi
+if [[ -d $dir/assets ]]; then
+    echo_warn "Nextcloud cannot update itself: it does not know the folder $dir/assets. Move it away"
     BAD="true"
 fi
 

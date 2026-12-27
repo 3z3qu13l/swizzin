@@ -6,13 +6,6 @@ readarray -t users < <(_get_user_list)
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
 
-# a unit written before unit_hide_keys: a drop-in adds it, applied at rTorrent's next start (no restart for it, it
-# would stop the downloads). ruTorrent's file manager runs its commands through rTorrent: this closes the folders to it too
-if unit_dropin rtorrent@ keys 'InaccessiblePaths=.*/\.ssh' "$(unit_hide_keys %i)"; then
-    systemctl daemon-reload
-    echo_info "From its next start, rTorrent and the scripts it runs can no longer use the user's SSH and GPG keys. To allow a script that needs them (rsync, scp): systemctl edit rtorrent@, add [Service] and an empty InaccessiblePaths= line"
-fi
-
 for u in "${users[@]}"; do
     restart=0
     if [[ -f /home/${u}/.rtorrent.rc ]]; then

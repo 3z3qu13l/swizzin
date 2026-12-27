@@ -43,16 +43,6 @@ if [ -f /install/.rutorrent.lock ]; then
     elif [[ -d /srv/rutorrent/plugins/filemanager-share ]] && _rutorrent_v5; then
         rutorrent_fm_share_link
     fi
-    # installed before the patch. Only root's files: root never works in a folder another account could swap
-    for plug in filemanager filemanager-media; do
-        rutorrent_fm_escape_needed "$plug" && [[ $(stat -c %U /srv/rutorrent/plugins "/srv/rutorrent/plugins/$plug" | sort -u) == root ]] || continue
-        echo_progress_start "Keeping scripts in file names out of ruTorrent's ${plug}"
-        rutorrent_fm_escape "$plug" ||
-            echo_warn "Could not patch ${plug} (see $log): a file name in a torrent can run a script in ruTorrent. Remove it, then install it again, with box rtx (this resets its conf.php)"
-        fmplugs=1
-        echo_progress_done
-    done
-
     if [[ -d /srv/rutorrent/plugins/geoip ]] && [[ ! -f /etc/systemd/system/swizzin-rutorrent-geoip.timer || ! -d /srv/rutorrent/plugins/geoip-dbip ]]; then
         # added with box rtx before swizzin downloaded a database for it, or geoip-dbip could not be installed
         rutorrent_plugin_confs
@@ -77,20 +67,6 @@ if [ -f /install/.rutorrent.lock ]; then
     if rutorrent_nginx_needed; then
         echo_progress_start "Updating ruTorrent's nginx config"
         rutorrent_nginx_update
-        echo_progress_done
-    fi
-    # written off before: a page on another site could make a logged-in browser drive its user's rTorrent. Only once
-    # nginx gives the API clients, which send no Origin or Referer, one: they would get 403
-    # shellcheck disable=SC2016 # matches the PHP variable as written
-    if grep -q '^\s*\$enableCSRFCheck = false;' /srv/rutorrent/conf/config.php 2> /dev/null; then
-        echo_progress_start "Turning on ruTorrent's check that requests come from its own page"
-        if [[ -f $rutorrent_nginx_conf ]] && ! rutorrent_nginx_needed && systemctl reload nginx >> "$log" 2>&1; then
-            # shellcheck disable=SC2016 # matches the PHP variable as written
-            sed -i 's/^\(\s*\)\$enableCSRFCheck = false;/\1$enableCSRFCheck = true;/' /srv/rutorrent/conf/config.php
-            fmplugs=1
-        else
-            echo_warn "ruTorrent's check stays off, box update tries again"
-        fi
         echo_progress_done
     fi
     if [[ $fmplugs == 1 ]]; then reload_php_opcache; fi
