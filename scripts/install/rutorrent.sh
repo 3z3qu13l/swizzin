@@ -11,7 +11,7 @@ if [[ ! -f /install/.rtorrent.lock ]]; then
     exit 1
 fi
 
-# box adduser: the new user's conf and profile only, nginx/rutorrent.sh restarts the php-fpm every PHP app shares
+# box adduser: the new user's conf, profile and PHP only
 if [[ -n $1 ]]; then
     #shellcheck source=sources/functions/php
     . /etc/swizzin/sources/functions/php
@@ -19,7 +19,7 @@ if [[ -n $1 ]]; then
     . /etc/swizzin/sources/functions/utils
     #shellcheck source=sources/functions/rutorrent
     . /etc/swizzin/sources/functions/rutorrent
-    rutorrent_user_config && rutorrent_setup && rtorrent_socket_acl_sync
+    rutorrent_user_config && rutorrent_setup
     exit
 fi
 

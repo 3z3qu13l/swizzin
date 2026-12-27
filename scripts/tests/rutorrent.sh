@@ -2,8 +2,8 @@
 
 #shellcheck source=sources/functions/tests
 . /etc/swizzin/sources/functions/tests
-#shellcheck source=sources/functions/rtorrent
-. /etc/swizzin/sources/functions/rtorrent
+#shellcheck source=sources/functions/rutorrent
+. /etc/swizzin/sources/functions/rutorrent
 
 # _share_page <link>: prints the page of a public share link, then its status on its own line
 _share_page() {
@@ -29,25 +29,27 @@ if [[ -f /install/.nginx.lock ]]; then
             echo_warn "ruTorrent answered $code, not 403, to a request from another site with the login of $user"
             BAD="true"
         fi
-        # shellcheck disable=SC2016 # PHP's variables
-        if [[ $(rutorrent_web_account) == rutorrent ]] && ! (cd / && runuser -u rutorrent -- php -d realpath_cache_size=0 -r '
-            $_SERVER["REMOTE_USER"] = $argv[1];
-            require "/etc/php/swizzin-rutorrent-prepend.php";
-            exit($rootPath === "/srv/rutorrent" && @is_dir("/srv/rutorrent/share/users/$argv[1]") && !@is_dir("/srv/rutorrent/share/users") ? 0 : 1);' "$user") >> "$log" 2>&1; then
-            echo_warn "The ruTorrent of $user does not find its own folder or their profile, or can open the other users': run box update"
+        # who can open its sockets runs what they want as the user
+        if [[ $(systemctl show -p User --value "swizzin-rutorrent@${user}.service") != "$user" ]] || ! systemctl is-active -q "swizzin-rutorrent@${user}.service"; then
+            echo_warn "The ruTorrent of $user does not run as $user: run box update, then see journalctl -u swizzin-rutorrent@${user}"
             BAD="true"
         fi
+        for path in "/run/swizzin-rutorrent/$user.sock" "/run/swizzin-rutorrent/$user.share.sock"; do
+            [[ $(stat -c '%U %a' "$path" 2>> "$log") == "www-data 600" ]] && continue
+            echo_warn "$path is missing or open to more than nginx: run box update"
+            BAD="true"
+        done
+        for other in "${users[@]}"; do
+            [[ $other != "$user" ]] || continue
+            for path in "/srv/rutorrent/share/users/$other" "/srv/rutorrent/conf/users/$other" "/run/$other/.rtorrent.sock"; do
+                { _test_as "$user" -r "$path" || _test_as "$user" -w "$path"; } || continue
+                echo_warn "$user can open $path, which is the ruTorrent of $other: run box update"
+                BAD="true"
+            done
+        done
     done
-
-    # the requests above ran ruTorrent's PHP, whose process stays a minute: its account tells what the running nginx does,
-    # which the conf alone does not
-    if [[ ! -f /etc/nginx/apps/rutorrent.conf ]]; then
-        echo_warn "ruTorrent is not served by /etc/nginx/apps/rutorrent.conf: the account its PHP runs under is not checked"
-    elif [[ $(rutorrent_web_account) != rutorrent ]]; then
-        echo_warn "ruTorrent runs as www-data, the account of the other PHP apps: a flaw in one of them reaches every user's rTorrent. Run box update. If an account named rutorrent exists that swizzin did not create, rename it first"
-        BAD="true"
-    elif ! pgrep -u rutorrent php-fpm > /dev/null; then
-        echo_warn "The running nginx does not send ruTorrent to its own PHP account: check nginx -t, then systemctl reload nginx"
+    if rutorrent_shared_account; then
+        echo_warn "ruTorrent still has one account for all its users: run box update"
         BAD="true"
     fi
 
@@ -61,30 +63,18 @@ if [[ -f /install/.nginx.lock ]]; then
     done
 
     if [[ -d /srv/rutorrent/plugins/filemanager-share ]]; then
-        # a link to a share that does not exist, sealed as the plugin does by the account that reads its key: ruTorrent opens
-        # it and finds no file. An invented link is refused before, with another page
-        # shellcheck disable=SC2016 # PHP's variables
-        link=$(cd / && runuser -u "$(rutorrent_web_account)" -- php -r '
-            require "/srv/rutorrent/plugins/filemanager-share/src/Crypt.php";
-            Flm\Share\Crypt::setEncryptionKey((include "/srv/rutorrent/plugins/filemanager-share/conf.php")["key"]);
-            echo Flm\Share\Crypt::encrypt(json_encode([$argv[1], str_repeat("0", 32)]));' "$(_get_master_username)" 2>> "$log")
-        if [[ -z $link || $(_share_page "$link") != $'File not found\n404' ]]; then
+        # a link to a share that does not exist: ruTorrent opens it and finds no file. An invented one stops at nginx
+        link=$(cat "/srv/rutorrent/conf/users/$(_get_master_username)/share.id" 2> /dev/null)-$(printf '0%.0s' {1..32})
+        if [[ $(_share_page "$link") != $'File not found\n404' ]]; then
             echo_warn "ruTorrent's public share links do not open (see $log and /var/log/rutorrent): run box update, or install their plugin again with box rtx"
             BAD="true"
         fi
-        if [[ $(_share_page invented) != $'No such file or it expired\n404' ]]; then
-            echo_warn "ruTorrent does not refuse an invented share link as it should"
+        if ! grep -q '<center>nginx' <<< "$(_share_page "0000000000000000-${link#*-}")"; then
+            echo_warn "nginx does not refuse an invented share link as it should"
             BAD="true"
         fi
-        check_login_limit -d pw=x "ruTorrent's share links" fancyindex/share.php/invented || BAD="true"
+        check_login_limit -d pw=x "ruTorrent's share links" "fancyindex/share.php/$link" || BAD="true"
     fi
-fi
-
-# nginx starts without the socket of the public share links, which then answer 502
-socket=$(sed -n 's|^ *fastcgi_pass unix:\(.*\);|\1|p' /etc/nginx/apps/rutorrent-public.conf 2> /dev/null)
-if [[ -n $socket && ! -S $socket ]]; then
-    echo_warn "The PHP socket of ruTorrent's public share links is missing: ${socket}"
-    BAD=true
 fi
 
 evaluate_bad "rutorrent"

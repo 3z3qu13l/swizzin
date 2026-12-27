@@ -84,8 +84,6 @@ function _rutorrent_upgrade_to() {
 }
 
 rc=0
-# root git only reads ruTorrent's clone once it is root's
-if rutorrent_perms_needed; then rutorrent_perms; fi
 current=$(rutorrent_git describe --tags --abbrev=0 2> /dev/null)
 latest=$(github_latest_version Novik/ruTorrent)
 if [[ -z $current ]]; then
@@ -106,14 +104,14 @@ fi
 
 bash /etc/swizzin/scripts/nginx/rutorrent.sh || rc=1
 systemctl reload nginx
-# the opcache would keep serving the old release's files, mixed with the new ones, for minutes
+# their opcache would keep serving the old release's files, mixed with the new ones, for minutes
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
-reload_php_opcache
+rutorrent_php_restart
 if [[ -n $upgraded && -n $worked ]] && ! bash /etc/swizzin/scripts/tests/rutorrent.sh; then
     echo_error "ruTorrent ${latest} fails its test (above), which ${current} passed: going back to it"
     _rutorrent_go_back
-    reload_php_opcache
+    rutorrent_php_restart
     rc=1
 elif [[ -n $upgraded && ${#replaced[@]} == 0 ]]; then
     rm -f "$saved"

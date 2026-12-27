@@ -30,7 +30,7 @@ download_theme() {
         return 1
     fi
     rm -rf "$tmp"
-    # the Naereen theme's files, from any of its installs; share.php, which ruTorrent links here, stays
+    # the Naereen theme's files, from any of its installs
     rm -rf /srv/fancyindex/{addNginxFancyIndexForm.js,footer.html,header.html,jquery.min.js,purify.min.js,showdown.min.js,styles.css,sw.js,README.md,HEADER.md,Nginx-Fancyindex}
 }
 

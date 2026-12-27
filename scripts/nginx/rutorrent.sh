@@ -25,22 +25,18 @@ fi
 
 if [[ ! -f /install/.rutorrent.lock ]]; then
     rutorrent_install
-    # the PHP modules it installed. Later runs leave it alone: rutorrent_setup restarts it when ruTorrent's pool changes
+    # the PHP modules it installed
     restart_php_fpm
 fi
-rutorrent_nginx_config || exit 1
 rutorrent_user_config
-
-rutorrent_setup
-# kept by box remove. Once rutorrent_setup chose ruTorrent's account, which alone reads the key of the links
+# before nginx sends anything there
+rutorrent_php || exit 1
+rutorrent_nginx_config || exit 1
+rutorrent_setup || exit 1
+# kept by box remove
 if [[ -f $rutorrent_kept_share_conf ]]; then
     rutorrent_fm_share_install && echo_info "The share links made before ruTorrent was removed open again"
-elif [[ -d /srv/rutorrent/plugins/filemanager-share ]]; then
-    # box remove nginx, unable to move the settings away, left the plugin without its public link
-    rutorrent_fm_share_link
 fi
-# ruTorrent as www-data (an account named rutorrent swizzin did not create) gets the sockets here
-rtorrent_socket_acl_sync
 if [[ -z $SWIZZIN_NGINX_BATCH ]]; then
     echo_progress_start "Reloading nginx"
     systemctl reload nginx >> "$log" 2>&1

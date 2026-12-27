@@ -84,7 +84,7 @@ function update_nginx() {
         mapfile -t versions < <(grep -oP 'fastcgi_pass unix:/run/php/php\K[0-9.]+(?=-fpm\.sock;)' "$f" | sort -u)
         for version in "${versions[@]}"; do
             [[ $version != "$phpversion" ]] || continue
-            [[ $f =~ ^/etc/nginx/apps/(fancyindex|librespeed|nextcloud|organizr|rutorrent)\.conf$ || ! -x /usr/sbin/php-fpm$version ]] || continue
+            [[ $f =~ ^/etc/nginx/apps/(fancyindex|librespeed|nextcloud|organizr)\.conf$ || ! -x /usr/sbin/php-fpm$version ]] || continue
             echo_progress_start "Moving ${f} from PHP ${version} to PHP ${phpversion}"
             sed -i "s#fastcgi_pass unix:/run/php/php${version//./\\.}-fpm\.sock;#fastcgi_pass unix:/run/php/php${phpversion}-fpm.sock;#g" "$f"
             echo_progress_done

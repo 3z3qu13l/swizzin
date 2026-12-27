@@ -67,14 +67,12 @@ env[PATH] = /usr/local/bin:/usr/bin:/bin
 EOF
 }
 
-# php_pool_set <file name> <app name> <pool conf> <php.ini lines> <restart> <socket>...: writes an app's pools and their
-# php.ini in the PHP version swizzin uses (php_service_version), and restarts it when they changed, <restart> is not
-# empty or a socket is missing. php-fpm checks the new pool first: one it refuses would stop every PHP app. Then another
+# php_pool_set <file name> <app name> <pool conf> <php.ini lines> <socket>: writes an app's pool and its php.ini in the PHP
+# version swizzin uses (php_service_version), and restarts it when they changed or the socket is missing. php-fpm checks the new pool first: one it refuses would stop every PHP app. Then another
 # version's pool, which would take the same socket, is removed and that version restarted before the current one, as a
 # master deletes its sockets when it stops. Fails with a warning, the former files put back, when a pool does not start
 function php_pool_set() {
-    local file=$1 name=$2 conf=$3 lines=$4 restart=$5 v f o s ini old=() keep_f='' keep_ini='' missing
-    shift 5
+    local file=$1 name=$2 conf=$3 lines=$4 sock=$5 restart='' v f o ini old=() keep_f='' keep_ini=''
     v=$(php_service_version)
     f=/etc/php/$v/fpm/pool.d/${file}.conf
     ini=/etc/php/$v/fpm/conf.d/99-swizzin-${file}.ini
@@ -106,15 +104,12 @@ function php_pool_set() {
         readarray -t old < <(printf '%s\n' "${old[@]}" | sort -u)
         systemctl try-restart "${old[@]}" >> "$log" 2>&1
     fi
-    for s in "$@"; do [[ -S $s ]] || restart=1; done
-    [[ -n $restart ]] && restart_php_fpm
+    [[ -n $restart || ! -S $sock ]] && restart_php_fpm
     for _ in {1..20}; do
-        missing=
-        for s in "$@"; do [[ -S $s ]] || missing+=" $s"; done
-        [[ -n $missing ]] || return 0
+        [[ -S $sock ]] && return 0
         sleep 0.5
     done
-    echo_warn "${name}'s PHP did not open${missing}"
+    echo_warn "${name}'s PHP did not open ${sock}"
     return 1
 }
 
@@ -133,7 +128,7 @@ function php_app_pool() {
     # it cannot read the file
     php_pool_set "$user" "$2" "; $2, written by swizzin: rewritten at each box update
 $(php_pool_section "$1" "$user" "${3:-10}")" "; written by swizzin: $2 has its own pool, whose opcache is shared with the other PHP apps
-opcache.validate_permission = 1" '' "/run/php-fpm-$1.sock"
+opcache.validate_permission = 1" "/run/php-fpm-$1.sock"
 }
 
 # php_app_pool_remove <app>: takes that pool and account away, once the app's files are gone

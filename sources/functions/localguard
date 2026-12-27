@@ -280,8 +280,8 @@ function local_guard_update() {
     system=0-$((${uid_min:-1000} - 1))
     ((${uid_max:=60000} >= 65535)) || system+=", $((uid_max + 1))-65535"
     # these fetch any address a user types, with a login in it (an RSS feed, a link's preview), and tell what it
-    # answered. A ruTorrent that still runs as www-data, nginx's account, cannot be told from nginx
-    fetchers=$(for account in rutorrent lounge; do id -u "$account" 2> /dev/null; done | paste -sd, | sed 's/,/, /g')
+    # answered
+    fetchers=$(id -u lounge 2> /dev/null)
     mkdir -p "${local_guard_file%/*}"
     tmp=$(mktemp "${local_guard_file%/*}/.local-guard.XXXXXX") || return 1
     {

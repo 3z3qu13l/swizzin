@@ -7,7 +7,8 @@ $theSettings->registerEventHook($plugin["name"], "File_move", 10, true);
 $theSettings->registerPlugin($plugin["name"]);
 
 
-if(!empty($config['key'])) {unset($config['key']);}
+// in the conf.php of an earlier version, unused since
+unset($config['key']);
 
 $jResult .= 'plugin.config = ' . json_encode($config) . ';';
 

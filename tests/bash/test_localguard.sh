@@ -82,7 +82,7 @@ check "a service that is not there" "" "$(_local_guard_service_uid 10000 gone)"
 check "Shell In A Box, by the name of its nginx conf" shellinabox "$(app_units shell)"
 
 # the rules, as they are written
-id rutorrent >/dev/null 2>&1 || useradd --system rutorrent
+id lounge >/dev/null 2>&1 || useradd --system lounge
 nft() { :; }
 rm -f /etc/nginx/apps/* /etc/nginx/conf.d/*
 listeners=()
@@ -92,7 +92,7 @@ unit_user[ombi.service]=daemon unit_user[ombi]=daemon
 local_guard_update
 connect=$(grep "dport 3000" "$local_guard_file" | grep -oE 'meta skuid.*|reject.*')
 www=$(id -u www-data)
-fetchers=$(for name in rutorrent lounge; do id -u "$name" 2>/dev/null; done | paste -sd, | sed 's/,/, /g')
+fetchers=$(id -u lounge)
 min=$(awk '$1 == "UID_MIN" {print $2}' /etc/login.defs) max=$(awk '$1 == "UID_MAX" {print $2}' /etc/login.defs)
 check "the users' accounts, but the master's, do not connect to an app without a limit, nor what fetches their feeds" \
     "meta skuid { $(printf '%s\n' 0 "$(id -u daemon)" "$www" "$masteruid" | sort -n | paste -sd, | sed 's/,/, /g') } accept
