@@ -85,8 +85,12 @@ function servarr_config_set() {
 # sonarr, sportarr), from its config.xml (servarr_config). Fails when the app is not installed or its
 # config.xml has no port or key
 function servarr_api() {
+    [[ -f /install/.${1}.lock ]] && _servarr_api "$1"
+}
+
+# _servarr_api <app>: servarr_api for an app being installed, without its lock yet
+function _servarr_api() {
     local app=$1 xml key port base
-    [[ -f /install/.${app}.lock ]] || return 1
     xml=$(servarr_config "$app") || return 1
     { read -r key && read -r port && read -r base; } < <(xml_value ApiKey Port UrlBase <<< "$xml")
     # the values go into a URL and a header: anything but what the app writes is refused, a URL base ignored
@@ -325,7 +329,7 @@ EOF
             [[ $(servarr_login_method "$app") =~ ^(Forms|Basic)$ ]] || install_no_login "$app" "${app^}"
             echo_warn "${app^} keeps the login it already has: it could not be made the master's (see $log)"
         fi
-        echo_warn_open "${app^}" "http://<your server>:${servarr_port}"
+        nginx_none_open "$app" "${app^}" "http://<your server>:${servarr_port}"
     fi
     firststart_online "$app"
     systemctl start -q "$app"
@@ -389,6 +393,7 @@ function servarr_nginx() {
 # the paths under these it does not know
 location ${api} {
     auth_basic off;
+    $(nginx_error_quiet)
     proxy_pass http://127.0.0.1:${servarr_port};
     # the client's own address, never one it sent: the app skips its login for local addresses when set to
     proxy_set_header X-Forwarded-For \$remote_addr;
@@ -403,6 +408,7 @@ ARRNGINX
 # The calendar feed, with the app's API key instead of the site password
 location ^~ /${app}/feed/${servarr_feed}/calendar/ {
     auth_basic off;
+    $(nginx_error_quiet)
     proxy_pass http://127.0.0.1:${servarr_port};
     proxy_set_header X-Forwarded-For \$remote_addr;
     proxy_set_header X-Real-IP \$remote_addr;
@@ -454,7 +460,7 @@ function servarr_reopen() {
         echo_warn "${app^} has no login of its own, so it stays on 127.0.0.1: set one in its Settings > General (through an SSH tunnel), then BindAddress to * in ${xml}"
         return 0
     fi
-    if url=$(servarr_api "$app"); then
+    if url=$(_servarr_api "$app"); then
         url=${url% *}
         url=${url/127.0.0.1/<your server>}/
     else

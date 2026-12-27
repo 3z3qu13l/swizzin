@@ -40,6 +40,21 @@ check "an app's conf from stdin" "from stdin" "$(cat "$apps/one.conf")"
 check_rc "an empty one is refused" 1 nginx_app_conf "$apps/one.conf" App </dev/null
 check "and changes nothing" "from stdin" "$(cat "$apps/one.conf")"
 
+# an install without nginx, over settings kept from behind nginx or not
+kept=$apps/kept.ini
+app_off_nginx() { _reopen App http://server:1/app/ app root "$kept" sed 's/^host = 127\.0\.0\.1$/host = 0.0.0.0/'; }
+# opened <host>: installs over a config with that host; prints the host it has then, and the address the install gave
+opened() {
+    echo "host = $1" >"$kept"
+    nginx_none_open app App http://server:1 >/root/out 2>&1
+    echo "$(cat "$kept") $(grep -oE 'http://server:1(/app/)?' /root/out | paste -sd ' ')"
+}
+check "kept from behind nginx: open again" "host = 0.0.0.0 http://server:1/app/" "$(opened 127.0.0.1)"
+check "already open" "host = 0.0.0.0 http://server:1" "$(opened 0.0.0.0)"
+check "the admin's own address stays" "host = 10.0.0.1 http://server:1" "$(opened 10.0.0.1)"
+check "box remove nginx says so" 1 "$(app_off_nginx 2>&1 | grep -c "keeps the address")"
+rm -f "$kept"
+
 # its functions only: without the lock it updates nothing
 rm -f /install/.nginx.lock
 # shellcheck source=scripts/update/nginx.sh
@@ -57,6 +72,23 @@ check "the site stays a link" "$site" "$(readlink "$link")"
 printf '%s\n' 'server {' '  listen 443 ssl http2;' >"$site"
 check_rc "a site whose braces do not match" 1 _nginx_http2_edit "$site"
 check "is left alone" 1 "$(grep -c 'ssl http2;' "$site")"
+open=('http { # {')
+# logs <line>...: with these lines in the http block of nginx.conf, the log lines of a site of swizzin's
+logs() {
+    printf '%s\n' '# access_log none;' 'stream {' '    access_log /stream.log basic;' '}' "${open[@]}" "$@" '    server {' '        access_log /nested.log;' '    }' '}' >/etc/nginx/nginx.conf
+    nginx_access_log | sed 's/^ *//' | grep -v swizzin_refused
+}
+check "nginx's usual log, without the keys" "access_log /var/log/nginx/access.log swizzin_access;" "$(logs '	access_log /var/log/nginx/access.log;')"
+check "with the refused logins" 2 "$(nginx_access_log | grep -c swizzin_refused)"
+check "the admin's second log stays" "access_log /var/log/nginx/access.log swizzin_access;
+access_log syslog:server=unix:/dev/log main;" "$(logs 'access_log /var/log/nginx/access.log;' 'access_log syslog:server=unix:/dev/log main;')"
+check "their own format too" "access_log /var/log/nginx/access.log main;" "$(logs 'access_log /var/log/nginx/access.log main;')"
+check "not a line cut in two" "" "$(logs 'access_log /var/log/nginx/access.log' '    main;')"
+open=(http '{')
+check "the brace on its own line" "access_log off;" "$(logs 'access_log off;')"
+check "and no log at all" "access_log off;" "$(logs 'access_log off;')"
+rm -f /etc/nginx/nginx.conf /etc/nginx/conf.d/swizzin.login-limit.conf
+
 # the tests that follow share this /etc
 rm -f "$apps/one.conf" "$apps/two.conf" "$site" "$link"
 rmdir "$apps"

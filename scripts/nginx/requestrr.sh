@@ -29,6 +29,7 @@ nginx_app_conf /etc/nginx/apps/requestrr.conf "Requestrr" <<- NGX || exit 1
 	    include /etc/nginx/snippets/proxy-app.conf;
 	    proxy_pass http://127.0.0.1:${port};
 	    auth_basic off;
+	    $(nginx_error_quiet)
 
 	    # its login, which nothing else slows down. It also takes it with a trailing slash
 	    location ~* ^/requestrr/api/auth/login {

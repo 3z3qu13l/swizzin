@@ -71,7 +71,7 @@ function bazarr_off_nginx() {
     local master
     master=$(_get_master_username)
     if bazarr_has_login || { bazarr_set_login "$master" "$(_get_user_password "$master")" own && bazarr_has_login; }; then
-        _reopen Bazarr "http://<your server>:6767/bazarr/" bazarr "$(stat -c %U /opt/bazarr)" "$bazarr_config" sed '/^general:$/,/^[^ ]/ s|^  ip: .*|  ip: 0.0.0.0|'
+        _reopen Bazarr "http://<your server>:6767/bazarr/" bazarr "$(stat -c %U /opt/bazarr)" "$bazarr_config" sed '/^general:$/,/^[^ ]/ s|^  ip: 127\.0\.0\.1$|  ip: 0.0.0.0|'
     else
         echo_warn "Bazarr has no login of its own, so it stays on 127.0.0.1 (see $log)"
     fi

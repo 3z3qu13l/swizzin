@@ -75,7 +75,9 @@ if ! nzbhydra_set_login "$username" "$(_get_user_password "$username")" set 0; t
 fi
 echo_progress_done
 
-nginx_app_setup nzbhydra NZBHydra || echo_warn_open NZBHydra "http://<your server>:5076"
+# still /nzbhydra/ in settings that box remove nginx opened
+base=$(_as_user "$username" sed -nE 's|^ *urlBase: "?/?([A-Za-z0-9_-]+)/?"?$|\1/|p' "$(nzbhydra_config "$username")" 2> /dev/null | head -n 1)
+nginx_app_setup nzbhydra NZBHydra || nginx_none_open nzbhydra NZBHydra "http://<your server>:5076/${base}"
 firststart_online nzbhydra
 systemctl start -q nzbhydra
 app_must_start NZBHydra nzbhydra _nzbhydra_answers

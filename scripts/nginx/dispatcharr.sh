@@ -43,7 +43,7 @@ ${head}
   # Xtream Codes clients put the user's XC password in many forms of address (/live/<user>/<password>/, /<user>/<password>/,
   # player_api.php?password=): kept out of nginx's logs. Its error lines name the address too: crit leaves almost none
   access_log off;
-  error_log /var/log/nginx/error.log crit;
+  $(nginx_error_quiet)
 
   location / {
     proxy_pass http://127.0.0.1:${port};

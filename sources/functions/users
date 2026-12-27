@@ -12,6 +12,16 @@ function _user_info_file() {
 }
 export -f _user_info_file
 
+# _write_info <user> <password> <file>: writes a password file, readable by root only, and its folder: it also passes on with
+# backups of /root. Written beside it, then renamed over it: a full disk or a power cut leaves the old one whole
+function _write_info() {
+    local tmp
+    tmp=$(umask 077 && mkdir -p "${3%/*}" && mktemp "$3.XXXXXX") || return 1
+    if printf '%s\n' "$1:$2" > "$tmp" && sync "$tmp" && mv -f "$tmp" "$3"; then return 0; fi
+    rm -f "$tmp"
+    return 1
+}
+
 # _user_tmpfiles <user>: prints the path of the tmpfiles.d entry of the user's /run folder. The swizzin- prefix of these
 # three keeps a user's name off a file of the same name that a package or the admin put there
 function _user_tmpfiles() {

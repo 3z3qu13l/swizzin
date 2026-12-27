@@ -11,6 +11,15 @@ echo "user1:other" >"/root/.swizzin/users/bad name.info"
 ln -s /root/.master.info /root/.swizzin/users/link.info
 check "a stray file, a bad name or a link is no user" "master1 user1 user2" "$(_get_user_list | paste -sd ' ')"
 rm /root/.swizzin/users/{stray,"bad name",link}.info
+info=/root/.swizzin/users/user1.info
+chmod 644 "$info"
+check_rc "a password file is written again" 0 _write_info user1 "New:one" "$info"
+check "for root only" "600 New:one" "$(stat -c %a "$info") $(_get_user_password user1)"
+sync() { return 1; }
+check_rc "a full disk" 1 _write_info user1 lost "$info"
+unset -f sync
+check "leaves the last one, and nothing beside it" "New:one 1" "$(_get_user_password user1) $(find /root/.swizzin/users -name 'user1*' | wc -l)"
+_write_info user1 "Pw one" "$info"
 check "a password with a colon" "Pw:two" "$(_get_user_password user2)"
 check_rc "no password for another account" 1 _get_user_password www-data
 

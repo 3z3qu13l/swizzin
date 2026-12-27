@@ -51,7 +51,7 @@ function _install() {
     fi
     echo_progress_done "Nzbget installed for $u"
 
-    nginx_app_setup nzbget NZBGet || echo_warn_open NZBGet "http://<your server>:${port}"
+    nginx_app_setup nzbget NZBGet || nginx_none_open nzbget NZBGet "http://<your server>:${port}"
     echo_info "NZBGet's login is ${master} and a random password, ControlPassword in ~/nzbget/nzbget.conf (readable by ${master} and root only): enter both in the NZBGet download client of Sonarr, Radarr, Prowlarr or nzbhydra. Do not change it in NZBGet's Settings > Security: nginx would keep sending the old one (if done, run . /etc/swizzin/sources/globals.sh; bash /etc/swizzin/scripts/nginx/nzbget.sh && nginx -t && systemctl reload nginx)"
 
     echo_progress_start "Enabling nzbget"

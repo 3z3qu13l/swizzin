@@ -25,6 +25,7 @@ location /tautulli {
   # Tautulli builds its addresses with it: never the one a visitor sends
   proxy_set_header  X-Forwarded-Host \$http_host;
   proxy_pass        http://127.0.0.1:8181/tautulli;
+  $(nginx_error_quiet)
 
   # its login, which itself counts each IPv6 address apart
   location ~* ^/tautulli/(.*/)?auth/signin {

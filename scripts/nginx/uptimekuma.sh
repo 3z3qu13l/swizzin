@@ -24,6 +24,7 @@ ${head}
   location / {
     proxy_pass http://127.0.0.1:${port};
     include /etc/nginx/snippets/proxy-app.conf;
+    $(nginx_error_quiet)
 
     # it takes the password too, without the limit of the login page
     location ~* ^/metrics {

@@ -36,9 +36,12 @@ ${head}
 
   location ^~ /api/ {
     auth_basic off;
+    $(nginx_error_quiet)
     proxy_pass http://127.0.0.1:${port};
 
     location ~* ^/api/(v[^/]+/)?(account|antiforgery|configuration/bootstrap|configuration/apikey/generate-initial|system/ready)(/|\$) {
+      # with its wrong passwords, for fail2ban
+      error_log /var/log/nginx/error.log;
       auth_basic "What's the password?";
       proxy_pass http://127.0.0.1:${port};
     }

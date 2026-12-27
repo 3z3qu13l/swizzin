@@ -18,6 +18,8 @@
 . /etc/swizzin/sources/functions/emby
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
 
 disable_rival_apps emby jellyfin
 
@@ -30,6 +32,8 @@ echo_progress_start "Installing emby package"
 mediabrowser_kept "$emby_xml" || swizdb set emby/new yes
 # the package starts it: its wizard answers no other machine or local account until the master is its admin
 firststart_offline emby-server 8096 8920
+# with a Jellyfin behind nginx, only its account could answer on the port they share
+local_guard_update emby
 dpkg -i "$emby_tmp/emby.deb" >> "$log" 2>&1 || {
     echo_error "Failed to install package"
     exit 1
@@ -45,8 +49,6 @@ emby_finish_wizard || install_no_login emby-server Emby
 # after the wizard: /emby/ has no site password, and nginx reaches Emby from 127.0.0.1
 if nginx_app_setup emby Emby; then
     # now, not at the end of box install: Emby goes on the network below, and other apps may install after it
-    #shellcheck source=sources/functions/localguard
-    . /etc/swizzin/sources/functions/localguard
     # shellcheck disable=SC2119 # its arguments are optional, none needed here
     local_guard_update
 else

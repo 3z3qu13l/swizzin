@@ -23,8 +23,9 @@ nginx_login_zone
 # no site password: Ombi's own login, the master's (its install fails when it cannot make the master its admin)
 {
     nginx_bare_redirect ombi
+    echo "location ^~ /ombi/ {"
+    nginx_error_quiet
     cat << 'RAD'
-location ^~ /ombi/ {
     proxy_pass http://127.0.0.1:3000/ombi/;
     proxy_pass_header Server;
     proxy_set_header Host $http_host;

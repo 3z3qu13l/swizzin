@@ -47,6 +47,7 @@ nginx_app_conf /etc/nginx/apps/jellyfin.conf "Jellyfin" <<- NGINXCONF || exit 1
 		proxy_redirect                          off;
 		proxy_buffering                         off;
 		auth_basic                              off;
+		$(nginx_error_quiet)
 		#
 		# Jellyfin's own login, which locks no account by default, and password reset. It also takes them with a trailing
 		# slash, and after /emby or /mediabrowser

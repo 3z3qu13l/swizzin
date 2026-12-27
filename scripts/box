@@ -552,11 +552,6 @@ function _list() {
     done
 }
 
-# Writes a user's password file, readable by root only, and its folder: it also passes on with backups of /root
-function _write_info() {
-    (umask 077 && mkdir -p "${3%/*}" && : >> "$3" && chmod 600 "$3" && printf '%s\n' "$1:$2" > "$3")
-}
-
 # _adduser_app <app> <user>: sets up and starts a per-user app for a user who has none yet, or whose setup failed. Adds
 # its units to started
 function _adduser_app() {

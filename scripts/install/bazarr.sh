@@ -151,6 +151,8 @@ _nginx() {
 
     if nginx_app_setup bazarr Bazarr; then
         echo_warn "If the bazarr wizard comes up, ensure that baseurl is set to: /bazarr/"
+    elif _as_user "$user" test -f "$bazarr_config"; then
+        nginx_none_open bazarr Bazarr "http://<your server>:6767"
     else
         echo_warn_open Bazarr "http://<your server>:6767"
     fi

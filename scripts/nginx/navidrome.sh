@@ -39,7 +39,7 @@ nginx_app_conf /etc/nginx/apps/navidrome.conf "Navidrome" <<- NGX || exit 1
 	    # the apps of phones can send that password in the address (/rest/ping?u=&p=): kept out of nginx's logs, as
 	    # Dispatcharr's
 	    access_log off;
-	    error_log /var/log/nginx/error.log crit;
+	    $(nginx_error_quiet)
 
 	    # the login of its web page. Navidrome limits its apps', sent with each request
 	    location /navidrome/auth/ {

@@ -128,6 +128,24 @@ check "nor Navidrome's, which believes the address nginx sends" 1 "$(grep -c "tc
 check "nginx and the master do" "meta skuid { $(printf '%s\n' 0 "$www" "$masteruid" | sort -n | paste -sd, | sed 's/,/, /g') } accept" \
     "$(grep "dport 4533" "$local_guard_file" | grep -oE 'meta skuid.*' | head -n 1)"
 
+# Jellyfin disabled for Emby, on the same port, its nginx conf still there
+unit_user["emby-server"]=user2
+on=jellyfin
+_local_guard_media_on() { [[ $1 == "$on" ]]; }
+# media <app being installed>...: "<port>:<uid>" of the ports of these two
+media() { _local_guard_nginx_apps "$@" | awk '$3 == "emby" || $3 == "jellyfin" {print $1 ":" $2 ":" $3}' | sort -t: -k3,3 -k1,1 | paste -sd ' '; }
+daemonuid=$(id -u daemon)
+check "Jellyfin runs: both ports are its own" "8096:$daemonuid:jellyfin 8920:$daemonuid:jellyfin" "$(media)"
+check "Emby being installed gets the port" "8096:$uid2:emby" "$(media emby)"
+on=emby
+check "and keeps it" "8096:$uid2:emby" "$(media)"
+echo "proxy_pass http://127.0.0.1:8096/;" >/etc/nginx/apps/emby.conf
+on=jellyfin
+check "back to Jellyfin, Emby's conf still there" "$daemonuid" "$(media | grep -oE '8096:[0-9]+' | cut -d: -f2 | sort -u)"
+on=none
+check "both stopped by hand: each keeps its own" "8096:$uid2:emby 8096:$daemonuid:jellyfin 8920:$daemonuid:jellyfin" "$(media)"
+rm -f /etc/nginx/apps/emby.conf
+
 rm -f /root/asked
 echo "# no port" >/etc/nginx/apps/empty.conf
 listeners[3000]="$uid2 999999999"
