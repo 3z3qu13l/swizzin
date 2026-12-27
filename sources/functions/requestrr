@@ -75,7 +75,7 @@ function requestrr_set_password() {
 
 # requestrr_has_login: true when Requestrr has its admin and asks for their login ("Disable web portal authentication")
 function requestrr_has_login() {
-    _as_user "$(_get_master_username)" timeout 5 jq -e '.DisableAuthentication != true and ((.Authentication.Password // "") != "")' \
+    _as_user "$(_get_master_username)" jq -e '.DisableAuthentication != true and ((.Authentication.Password // "") != "")' \
         "$(_requestrr_confdir)/settings.json" > /dev/null 2>&1
 }
 

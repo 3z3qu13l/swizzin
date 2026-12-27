@@ -432,8 +432,7 @@ export -f _as_www_data
 function _rewrite_file() {
     local owner="$1" file="$2" new
     shift 2
-    # timeout: a FIFO in place of the file would block the read forever
-    new=$(cd / && runuser -u "$owner" -- timeout 5 cat -- "$file" 2>> "$log" | "$@") || return 1
+    new=$(_as_user "$owner" cat -- "$file" 2>> "$log" | "$@") || return 1
     [[ -n $new ]] || return 1
     printf '%s\n' "$new" | _write_user_file "$owner" "$file"
 }
@@ -493,11 +492,33 @@ function _bcrypt() {
 export -f _bcrypt
 
 # _as_user <user> <command...>: runs a command as that user from /, e.g. mkdir -p, or tee <file> > /dev/null to write
-# stdin to their file: a link they planted in their home then only reaches what they could already change
+# stdin to their file: a link they planted in their home then only reaches what they could already change. The programs that
+# only read a file get 5 seconds (_limit_user_commands): a FIFO in its place would hold root, and box's lock, for good
 function _as_user() {
-    (cd / && runuser -u "$1" -- "${@:2}")
+    local user_limit=$user_limit
+    if [[ $2 =~ ^(awk|cat|grep|head|jq|sed)$ ]]; then
+        user_limit=5
+        (cd / && _limit_user_commands && runuser -u "$1" -- "${@:2}")
+    else
+        (cd / && runuser -u "$1" -- "${@:2}")
+    fi
 }
 export -f _as_user
+
+# _read_owned <file>: prints a file from an app's folder, read as the owner of that folder, who could put a link or a FIFO in
+# its place (_as_user). Fails, silent, when it cannot be read: not the same as a file without what the caller looks for
+function _read_owned() {
+    _as_user "$(timeout 5 stat -c %U "${1%/*}" 2> /dev/null)" cat "$1" 2> /dev/null
+}
+export -f _read_owned
+
+# _user_file_lacks <user> <grep argument>...: true when the file was read, as the user, and no line of it matches. Not when it
+# could not be read, as "! grep" is: a setting would be written twice, or an app without a login opened
+function _user_file_lacks() {
+    _as_user "$1" grep -q "${@:2}" 2>> "$log"
+    [[ $? == 1 ]]
+}
+export -f _user_file_lacks
 
 # _as_builder <user> <folder> <command...>: runs in that folder, as the user, a command that runs the code of others (npm,
 # pip, gem), without the variables box has: setup.sh --env leaves tokens and passwords in them, which any package could read
@@ -526,13 +547,14 @@ function _limit_user_commands() {
     setpriv() { timeout -k 5 "${user_limit:-60}" unshare --pid --fork --kill-child setpriv "$@"; }
     export -f runuser setpriv
 }
+export -f _limit_user_commands
 
 # _user_conf_port <user> <file> <key>: prints the number of the first `<key> = N` line of a user's TOML config, read as
 # that user, its [database] section left out (a PostgreSQL server's port). Fails unless it is a port number: the user
 # writes the file, and the value goes into nginx or a curl call
 function _user_conf_port() {
     local port
-    port=$(_as_user "$1" timeout 5 sed -nE "/^\[database\]/,/^\[/d; s/^$3[[:space:]]*=[[:space:]]*\"?([0-9]+)\"?[[:space:]]*(#.*)?$/\1/p" "$2" 2> /dev/null | head -1)
+    port=$(_as_user "$1" sed -nE "/^\[database\]/,/^\[/d; s/^$3[[:space:]]*=[[:space:]]*\"?([0-9]+)\"?[[:space:]]*(#.*)?$/\1/p" "$2" 2> /dev/null | head -1)
     _valid_port "$port" || return 1
     echo "$port"
 }

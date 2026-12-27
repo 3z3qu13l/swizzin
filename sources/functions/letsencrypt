@@ -226,8 +226,9 @@ function le_znc_hook() {
     echo_progress_start "Installing certificate into ZNC"
     ssl=/etc/nginx/ssl/$host
     # written by znc, whose home it is: as root, a link znc put in place of znc.pem would be followed. The files
-    # are checked first: the write empties znc.pem even when cat fails. Full path: cron's PATH lacks /usr/sbin
-    copy="([ -s $ssl/key.pem ] && [ -s $ssl/fullchain.pem ] && umask 077 && cat $ssl/key.pem $ssl/fullchain.pem | /usr/sbin/runuser -u znc -- tee$pem > /dev/null)"
+    # are checked first: the write empties znc.pem even when cat fails. Full path: cron's PATH lacks /usr/sbin. timeout: a
+    # FIFO in place of znc.pem would hold box, and each renewal, for good
+    copy="([ -s $ssl/key.pem ] && [ -s $ssl/fullchain.pem ] && umask 077 && cat $ssl/key.pem $ssl/fullchain.pem | timeout -k 5 5 /usr/sbin/runuser -u znc -- tee$pem > /dev/null)"
     rest=$(le_posthook_without "$conf" "$pem")
     kept=$copy${rest:+; $rest}
     if [[ $kept != "$hook" ]]; then

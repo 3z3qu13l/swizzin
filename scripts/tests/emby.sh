@@ -11,7 +11,7 @@ check_port_curl "emby" || BAD=true
 # its own login is the only one, nginx asks none
 check_login_asked "Emby" "http://127.0.0.1:8096/emby/System/Configuration" || BAD=true
 # while its first-run wizard is open, its first visitor makes the admin account
-if ! grep -q '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' "$emby_xml" 2> /dev/null; then
+if ! _read_owned "$emby_xml" | grep -q '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>'; then
     echo_warn "Emby's first-run wizard is still open: finish it now at /emby, whoever does it first becomes Emby's admin"
     BAD=true
 fi
@@ -26,9 +26,9 @@ if [[ -f /install/.nginx.lock ]]; then
         echo_warn "Other machines reach Emby on port 8096, over plain HTTP: no firewall rule refuses them (box update writes it; journalctl -u swizzin-local-guard)"
         BAD=true
     fi
-    remote=$(xml_value EnableRemoteAccess 2> /dev/null < "$emby_xml")
-    headers=$(xml_value ProxyHeaderMode 2> /dev/null < "$emby_xml")
-    subnets=$(tr -d ' \t\r\n' < "$emby_xml")
+    xml=$(_read_owned "$emby_xml")
+    { read -r remote && read -r headers; } < <(xml_value EnableRemoteAccess ProxyHeaderMode <<< "$xml" 2> /dev/null)
+    subnets=$(tr -d ' \t\r\n' <<< "$xml")
     if [[ $remote != false || $headers != None ||
         $subnets != *'<LocalNetworkSubnets><string>127.0.0.1/32</string></LocalNetworkSubnets>'* ]]; then
         echo_warn "Emby's own settings let other machines in on port 8096, over plain HTTP: run bash /etc/swizzin/scripts/nginx/emby.sh"

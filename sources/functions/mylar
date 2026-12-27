@@ -53,12 +53,12 @@ EOS
 
 # mylar_port <master>: prints the port Mylar listens on, from the master's config.ini. Fails when it is not a number
 function mylar_port() {
-    grep -m1 -oP '^http_port\s*=\s*\K[0-9]+$' "/home/$1/.config/mylar/config.ini"
+    _as_user "$1" grep -m1 -oP '^http_port\s*=\s*\K[0-9]+$' "/home/$1/.config/mylar/config.ini"
 }
 
 # mylar_has_login <master>: true when the master's Mylar asks for a login (authentication 1, basic, or 2, a form)
 function mylar_has_login() {
-    (cd / && runuser -u "$1" -- grep -qsE '^authentication = [12]$' "/home/$1/.config/mylar/config.ini")
+    _as_user "$1" grep -qsE '^authentication = [12]$' "/home/$1/.config/mylar/config.ini"
 }
 
 # mylar_set_login <master> <password> [own]: makes the master, with this password, the basic login of Mylar (the one
@@ -73,7 +73,7 @@ function mylar_set_login() {
         return 1
     fi
     if [[ $3 == own ]]; then
-        cur=$(cd / && runuser -u "$1" -- sed -n 's/^http_username = //p' "$conf" 2> /dev/null)
+        cur=$(_as_user "$1" sed -n 's/^http_username = //p' "$conf" 2> /dev/null)
         if [[ -n $cur && $cur != None && $cur != "$1" ]]; then
             echo "Mylar: its login is ${cur}, not ${1}, left as it is" >> "$log"
             return 1

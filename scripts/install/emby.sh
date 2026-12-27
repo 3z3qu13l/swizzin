@@ -27,7 +27,7 @@ release_fetch "Emby ${latest}" "$(emby_deb_url "$latest")" "$emby_tmp/emby.deb" 
 
 echo_progress_start "Installing emby package"
 # before its first start: an admin found later, unless swizdb already says so, comes from an earlier install
-grep -qs '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' "$emby_xml" || swizdb set emby/new yes
+mediabrowser_kept "$emby_xml" || swizdb set emby/new yes
 # the package starts it: its wizard answers no other machine or local account until the master is its admin
 firststart_offline emby-server 8096 8920
 dpkg -i "$emby_tmp/emby.deb" >> "$log" 2>&1 || {
@@ -51,7 +51,7 @@ if nginx_app_setup emby Emby; then
     local_guard_update
 else
     # data kept from an install behind nginx would still refuse every other machine
-    if grep -qs '<EnableRemoteAccess>false</EnableRemoteAccess>' "$emby_xml"; then
+    if _read_owned "$emby_xml" | grep -q '<EnableRemoteAccess>false</EnableRemoteAccess>'; then
         emby_remote_filter on || echo_warn "Emby refuses every machine but this server: turn on \"Allow remote connections to this Emby Server\" in its Network settings"
     fi
     echo_info "Emby will run on port 8096"

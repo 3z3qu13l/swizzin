@@ -9,7 +9,7 @@
 # owns the file. Fails unless it is a port number: it goes into nginx's config or a URL
 function yaml_port() {
     local port
-    port=$(_as_user "$(_get_master_username)" timeout 5 sed -n 's/^  port: \([0-9]*\)$/\1/p' "$1" 2> /dev/null | head -n 1)
+    port=$(_as_user "$(_get_master_username)" sed -n 's/^  port: \([0-9]*\)$/\1/p' "$1" 2> /dev/null | head -n 1)
     _valid_port "$port" || return 1
     echo "$port"
 }

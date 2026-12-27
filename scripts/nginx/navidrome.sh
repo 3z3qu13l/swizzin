@@ -20,7 +20,7 @@ fi
 edit=(sed -e 's|^Address = .*|Address = "127.0.0.1"|' -e 's|^BaseUrl = .*|BaseUrl = "/navidrome"|')
 # told that nginx is its proxy, it counts the wrong passwords of each visitor apart, not everyone's together. No header
 # names who logged in: every local account could send it one. Never over the admin's own login by a proxy
-_as_user "$user" grep -qiE '^\s*\[?(ExtAuth|ReverseProxy)' "${dir}/navidrome.toml" ||
+_user_file_lacks "$user" -iE '^\s*\[?(ExtAuth|ReverseProxy)' "${dir}/navidrome.toml" &&
     edit+=(-e '1i ExtAuth.TrustedSources = "127.0.0.1/32"' -e '1i ExtAuth.UserHeader = ""')
 # restarted only when one of them changes
 nginx_rewrite_stopped navidrome "$user" "${dir}/navidrome.toml" "Could not set Navidrome's address, base URL and known proxy" "${edit[@]}"

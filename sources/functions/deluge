@@ -242,7 +242,7 @@ function deluge_disable_system_units() {
 # read as them, nothing without one. Each file holds two JSON objects, its version then its settings
 function deluge_setting() {
     # shellcheck disable=SC2016 # the $ is jq's
-    _as_user "$1" timeout 5 jq -r --arg k "$3" '.[$k] | values' "/home/$1/.config/deluge/$2.conf" 2> /dev/null | tail -n 1
+    _as_user "$1" jq -r --arg k "$3" '.[$k] | values' "/home/$1/.config/deluge/$2.conf" 2> /dev/null | tail -n 1
 }
 
 # Sets the address ($2) and https (true/false, $3) of a user's Deluge web interface. deluge-web must be stopped:
@@ -266,12 +266,12 @@ function dweb_check() {
         systemctl stop "deluge-web@${u}"
         # read and written as the user: root must not follow links planted in the user's config
         dconf="/home/$u/.config/deluge"
-        localpass=$(_as_user "$u" timeout 5 grep localclient "$dconf/auth" | cut -d: -f2)
+        localpass=$(_as_user "$u" grep localclient "$dconf/auth" | cut -d: -f2)
         DUDID=$(swizpy swizlogin deluge-host-id)
         DPORT=$(deluge_setting "$u" core daemon_port)
 
         # the local daemon's entry, rewritten only when missing or outdated: the daemons the user added stay
-        hosts=$(_as_user "$u" timeout 5 cat "$dconf/hostlist.conf" 2> /dev/null)
+        hosts=$(_as_user "$u" cat "$dconf/hostlist.conf" 2> /dev/null)
         local_id=$(SWIZ_PASS=$localpass jq -rs --argjson port "${DPORT:-0}" 'last.hosts[]? | select(.[1] == "127.0.0.1" and .[2] == $port and .[3] == "localclient" and .[4] == $ENV.SWIZ_PASS) | .[0]' <<< "$hosts" 2> /dev/null | head -1)
         if [[ $local_id =~ ^[0-9a-f]+$ ]]; then
             DUDID=$local_id

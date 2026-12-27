@@ -27,7 +27,7 @@ sabnzbd_open=(sed '/^\[misc\]$/,/^\[/ s/^host = 127\.0\.0\.1$/host = 0.0.0.0/')
 
 # sabnzbd_has_login <user>: true when SABnzbd, the user's, asks for a login: it asks none without a name or a password
 function sabnzbd_has_login() {
-    [[ $(_as_user "$1" timeout 5 sed -nE '/^\[misc\]$/,/^\[[^[]/ s/^(username|password) = "?[^"[:space:]].*/\1/p' "/home/$1/.config/sabnzbd/sabnzbd.ini" 2> /dev/null | sort -u | wc -l) == 2 ]]
+    [[ $(_as_user "$1" sed -nE '/^\[misc\]$/,/^\[[^[]/ s/^(username|password) = "?[^"[:space:]].*/\1/p' "/home/$1/.config/sabnzbd/sabnzbd.ini" 2> /dev/null | sort -u | wc -l) == 2 ]]
 }
 
 # sabnzbd_chpasswd <user> <password>: box chpasswd; a login of another name is the admin's. It writes its config when it stops

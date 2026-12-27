@@ -51,7 +51,7 @@ function _nzbhydra_answers() {
 
 # nzbhydra_has_login <user>: true when the user's NZBHydra asks for a login (authType other than NONE)
 function nzbhydra_has_login() {
-    (cd / && runuser -u "$1" -- grep -qsE '^ +authType: "?(BASIC|FORM|OIDC)"?$' "$(nzbhydra_config "$1")")
+    _as_user "$1" grep -qsE '^ +authType: "?(BASIC|FORM|OIDC)"?$' "$(nzbhydra_config "$1")"
 }
 
 # _nzbhydra_obf <text>: prints the text as NZBHydra writes account names in its config ("{OBF}" and base64 of an

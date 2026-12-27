@@ -16,7 +16,7 @@ if ! port=$(_gotify_port); then
     exit 1
 fi
 
-if ! grep -q '^GOTIFY_SERVER_LISTENADDR=' "$config"; then
+if _user_file_lacks "$(_get_master_username)" '^GOTIFY_SERVER_LISTENADDR=' "$config"; then
     # the forwarded client address is trusted from nginx only
     runuser -u "$(_get_master_username)" -- tee -a "$config" > /dev/null <<- ENV
 		GOTIFY_SERVER_LISTENADDR=127.0.0.1

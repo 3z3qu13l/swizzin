@@ -27,7 +27,7 @@ function emby_finish_wizard() {
     systemctl -q is-active emby-server || return 1
     # on a first start system.xml is only written once Emby is up
     wait_http "$emby_api/System/Info/Public" 300 -f
-    grep -q '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' "$emby_xml" 2> /dev/null && finished=true
+    _read_owned "$emby_xml" | grep -q '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' && finished=true
     mediabrowser_wizard emby Emby emby-server 8096 "$emby_api" X-Emby-Authorization "$finished" /var/lib/emby
 }
 
@@ -87,7 +87,7 @@ function emby_chpasswd() { chpasswd_by_hand Emby; }
 # emby_off_nginx: box remove nginx: open again to other machines on its own port, with its own login. The master stays hidden
 # from its login screens: its name is typed, as behind nginx
 function emby_off_nginx() {
-    grep -qs '<EnableRemoteAccess>false</EnableRemoteAccess>' "$emby_xml" || return 0
+    _read_owned "$emby_xml" | grep -q '<EnableRemoteAccess>false</EnableRemoteAccess>' || return 0
     if emby_remote_filter on; then
         _now_open Emby "http://<your server>:8096/emby/"
     else

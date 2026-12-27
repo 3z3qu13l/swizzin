@@ -11,7 +11,7 @@ transmission_ppa=(transmission /usr/share/keyrings/transmission-archive-keyring.
 # that no test takes one for the other
 function transmission_setting() {
     # shellcheck disable=SC2016 # the $ are jq's
-    _as_user "$1" timeout 5 jq -r --arg k "$2" '[.[$k], .[$k | gsub("-"; "_")]] | map(values) | unique[]' \
+    _as_user "$1" jq -r --arg k "$2" '[.[$k], .[$k | gsub("-"; "_")]] | map(values) | unique[]' \
         "/home/$1/.config/transmission-daemon/settings.json" 2> /dev/null
 }
 

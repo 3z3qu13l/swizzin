@@ -20,7 +20,7 @@ function jackett_set_password() {
         echo_warn "No password found for the master, so Jackett's admin password was not set"
         return 1
     fi
-    key=$(runuser -u "$(_get_master_username)" -- jq -r '.APIKey // ""' "$(jackett_config)") || return 1
+    key=$(_as_user "$(_get_master_username)" jq -r '.APIKey // ""' "$(jackett_config)") || return 1
     # 32 lowercase letters and digits, like the keys Jackett makes
     [[ -z $key ]] && key=$(tr -dc 'a-z0-9' < /dev/urandom | head -c 32)
     hash=$(printf '%s%s' "$1" "$key" | iconv -f UTF-8 -t UTF-16LE | sha512sum | cut -d' ' -f1)

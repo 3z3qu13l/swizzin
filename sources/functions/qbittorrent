@@ -363,7 +363,7 @@ QBTCONF
 function qbittorrent_webui_setting() {
     # [WebUI] wins: the one 5.3 reads if a stale [Preferences] key is left behind
     # shellcheck disable=SC2016 # the $ are awk's
-    runuser -u "$1" -- timeout 5 awk -F= -v k="$2" '/^\[/ {s = $0} s == "[WebUI]" && $1 == k {print $2; f = 1; exit} s == "[Preferences]" && $1 == "WebUI\\" k && !o {o = 1; v = $2} END {if (!f && o) print v}' "/home/$1/.config/qBittorrent/qBittorrent.conf" 2> /dev/null
+    _as_user "$1" awk -F= -v k="$2" '/^\[/ {s = $0} s == "[WebUI]" && $1 == k {print $2; f = 1; exit} s == "[Preferences]" && $1 == "WebUI\\" k && !o {o = 1; v = $2} END {if (!f && o) print v}' "/home/$1/.config/qBittorrent/qBittorrent.conf" 2> /dev/null
 }
 
 # qbittorrent_webui_before_53 <user>: moves the user's [WebUI] settings back to WebUI\Key in [Preferences], the only
@@ -371,7 +371,7 @@ function qbittorrent_webui_setting() {
 # qBittorrent is stopped first, as it writes its config when it stops, and left so: the caller starts it. Warns when it fails
 function qbittorrent_webui_before_53() {
     local user=$1 conf=/home/$1/.config/qBittorrent/qBittorrent.conf
-    runuser -u "$user" -- timeout 5 grep -qx '\[WebUI\]' "$conf" 2> /dev/null || return 0
+    _as_user "$user" grep -qx '\[WebUI\]' "$conf" 2> /dev/null || return 0
     systemctl stop "qbittorrent@${user}"
     # [WebUI] goes: 5.3 would read it first, over settings changed meanwhile. MigrationVersion goes back to 10, the
     # step before 5.3 moved the keys, so 5.3 moves them again even if this instance never starts on the older version

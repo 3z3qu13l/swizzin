@@ -14,7 +14,7 @@ znc_logrotate=/etc/logrotate.d/swizzin-znc
 # listens on every address, and has no limit of its own
 function znc_jail_write() {
     local ports
-    if ! _as_user znc grep -qiE '^LoadModule\s*=\s*adminlog\b' "$znc_conf"; then
+    if _user_file_lacks znc -iE '^LoadModule\s*=\s*adminlog\b' "$znc_conf"; then
         _rewrite_file znc "$znc_conf" sed '1i LoadModule = adminlog' || {
             echo_warn "Could not have ZNC log its logins (see $log): who guesses its passwords is not banned"
             return 0

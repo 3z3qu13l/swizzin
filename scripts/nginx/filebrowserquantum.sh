@@ -14,7 +14,7 @@ if ! port=$(yaml_port "$config"); then
     exit 1
 fi
 
-if ! grep -q '^  trustProxyHeaders:' "$config"; then
+if _user_file_lacks "$(_get_master_username)" '^  trustProxyHeaders:' "$config"; then
     # the forwarded headers are trusted from nginx only
     nginx_rewrite_stopped filebrowserquantum "$(_get_master_username)" "$config" "Could not move FileBrowser Quantum to 127.0.0.1 under /filebrowserquantum" \
         sed -e 's|^  listen: .*|  listen: 127.0.0.1|' \

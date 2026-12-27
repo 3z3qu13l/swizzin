@@ -11,7 +11,7 @@ quassel_core=(runuser -u quasselcore -- quasselcore --configdir="$quassel_dir")
 
 # Succeeds once the core has a storage backend: until then the first client to connect sets it up and creates the admin
 function quassel_configured() {
-    grep -qs '^StorageSettings=' "$quassel_dir/quasselcore.conf"
+    _read_owned "$quassel_dir/quasselcore.conf" | grep -q '^StorageSettings='
 }
 
 # quassel_set_password <user> <password>: changes the password of that core account; fails when there is none. The

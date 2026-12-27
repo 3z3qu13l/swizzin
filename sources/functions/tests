@@ -311,7 +311,7 @@ local_base_url() {
 # the line <key> = "..." of its config
 user_local_url() {
     local base
-    base=$(_as_user "$1" timeout 5 sed -nE "s/^$4[[:space:]]*=[[:space:]]*\"([^\"]*)\".*/\1/p" "$3" 2> /dev/null | head -1)
+    base=$(_as_user "$1" sed -nE "s/^$4[[:space:]]*=[[:space:]]*\"([^\"]*)\".*/\1/p" "$3" 2> /dev/null | head -1)
     local_base_url "$2" "$base"
 }
 
@@ -355,7 +355,7 @@ check_login_asked() {
 # /opt/<app>/config.ini (read as its owner), refuses its home page to a request without its login
 check_sickbeard_login() {
     local root
-    root=$(cd / && runuser -u "$(stat -c %U "/opt/$1")" -- sed -n 's/^[[:space:]]*web_root = //p' "/opt/$1/config.ini" 2> /dev/null | head -1)
+    root=$(_as_user "$(stat -c %U "/opt/$1")" sed -n 's/^[[:space:]]*web_root = //p' "/opt/$1/config.ini" 2> /dev/null | head -1)
     check_login_asked "${1^}" "$(local_base_url 8081 "$root")home/" login
 }
 

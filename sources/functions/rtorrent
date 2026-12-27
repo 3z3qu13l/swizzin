@@ -83,7 +83,7 @@ function rtorrent_rc_convert() {
     fi
     # from 0.16.25 the session files are written 0600, a mask no ACL entry gets past (rtorrent_session_acl)
     if rtorrent_installed_atleast 0.16.26; then
-        _as_user "$u" grep -qE '^\s*session\.umask\.set\b' "$rc" || e+=(-e '/^\s*session(\.path\.set)?\s*=/a session.umask.set = 0027')
+        _user_file_lacks "$u" -E '^\s*session\.umask\.set\b' "$rc" && e+=(-e '/^\s*session(\.path\.set)?\s*=/a session.umask.set = 0027')
     else
         e+=(-e '/^\s*session\.umask\.set\b/d')
     fi
@@ -118,7 +118,7 @@ function rtorrent_port_range() {
         ss -Htln | awk '{sub(/.*:/, "", $4); print $4, $4}'
         echo 51314 51414
         for u in $(_get_user_list); do
-            _as_user "$u" timeout 5 sed -nE 's/^\s*network\.(port_range|listen\.port\.range)\.set\s*=\s*([0-9]+)-([0-9]+)\s*$/\2 \3/p' "/home/$u/.rtorrent.rc" 2> /dev/null | tail -n 1
+            _as_user "$u" sed -nE 's/^\s*network\.(port_range|listen\.port\.range)\.set\s*=\s*([0-9]+)-([0-9]+)\s*$/\2 \3/p' "/home/$u/.rtorrent.rc" 2> /dev/null | tail -n 1
         done
     } | awk '$2 - $1 <= 1500 {lo[NR] = $1; hi[NR] = $2} END {
         for (s = 33000; s + 100 <= 65535; s += 101) {

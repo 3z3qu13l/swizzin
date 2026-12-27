@@ -57,7 +57,7 @@ function _kavita_answers() {
 
 # _kavita_get <jq filter>: prints a value of appsettings.json, read as the master: the folder is theirs
 function _kavita_get() {
-    _as_user "$(_get_master_username)" timeout 5 jq -r "$1" "$kavita_settings" 2> /dev/null
+    _as_user "$(_get_master_username)" jq -r "$1" "$kavita_settings" 2> /dev/null
 }
 
 # kavita_port: prints Kavita's port; fails unless it is a port number, which then goes into nginx or a URL

@@ -12,7 +12,7 @@ latestversion=$(github_latest_or_exit SABnzbd sabnzbd/sabnzbd) || exit 1
 function _sab_answers() {
     local host port https https_port scheme=http
     # shellcheck disable=SC2016 # the $ are awk's
-    read -r host port https https_port < <(_as_user "$user" timeout 5 awk -F' *= *' '
+    read -r host port https https_port < <(_as_user "$user" awk -F' *= *' '
         /^\[/ { s = $0; next }
         s == "[misc]" && $1 ~ /^(host|port|enable_https|https_port)$/ { gsub(/"/, "", $2); v[$1] = $2 }
         END { print (v["host"] == "" ? "-" : v["host"]), (v["port"] == "" ? "-" : v["port"]), v["enable_https"] + 0, (v["https_port"] == "" ? "-" : v["https_port"]) }' \

@@ -16,7 +16,7 @@ function _bazarr_md5() {
 
 # bazarr_has_login: true when Bazarr asks for a login (auth type basic or form)
 function bazarr_has_login() {
-    (cd / && runuser -u "$(stat -c %U /opt/bazarr)" -- sed -n '/^auth:$/,/^[^ ]/p' "$bazarr_config" 2> /dev/null) |
+    _as_user "$(stat -c %U /opt/bazarr)" sed -n '/^auth:$/,/^[^ ]/p' "$bazarr_config" 2> /dev/null |
         grep -qE "^  type: '?(basic|form)'?$"
 }
 
@@ -32,7 +32,7 @@ function bazarr_set_login() {
     fi
     owner=$(stat -c %U /opt/bazarr) || return 1
     if [[ $3 == own ]]; then
-        cur=$(cd / && runuser -u "$owner" -- sed -n '/^auth:$/,/^[^ ]/ s/^  username: //p' "$bazarr_config" 2> /dev/null | tr -d "'\"")
+        cur=$(_as_user "$owner" sed -n '/^auth:$/,/^[^ ]/ s/^  username: //p' "$bazarr_config" 2> /dev/null | tr -d "'\"")
         if [[ -n $cur && $cur != "$1" ]]; then
             echo "Bazarr: its login is ${cur}, not ${1}, left as it is" >> "$log"
             return 1

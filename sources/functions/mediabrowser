@@ -45,3 +45,12 @@ function mediabrowser_wizard() {
     echo_info "${name}'s admin is ${user}, with the master password"
     swizdb clear "$app/new" > /dev/null 2>&1
 }
+
+# mediabrowser_kept <system.xml>: before an install, true when an earlier one left its first-run wizard done, or a file that
+# cannot be read: its admin is then checked, never taken for the one this install makes
+function mediabrowser_kept() {
+    local xml
+    [[ -e $1 ]] || return 1
+    xml=$(_read_owned "$1") || return 0
+    [[ $xml == *'<IsStartupWizardCompleted>true</IsStartupWizardCompleted>'* ]]
+}

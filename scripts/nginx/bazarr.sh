@@ -28,7 +28,7 @@ fi
 if [[ -n $conf ]]; then
     nginx_rewrite_stopped bazarr "$user" "$conf" "Could not set Bazarr's address and base URL" "${edit[@]}"
 fi
-if [[ $conf == *.yaml ]] && ! runuser -u "$user" -- sed -n '/^general:$/,/^[^ ]/p' "$conf" | grep -q '^  base_url: /bazarr$'; then
+if [[ $conf == *.yaml ]] && ! _as_user "$user" sed -n '/^general:$/,/^[^ ]/p' "$conf" | grep -q '^  base_url: /bazarr$'; then
     echo_warn "Could not set Bazarr's base URL: set base_url to /bazarr and ip to 127.0.0.1 under general in $conf"
 fi
 

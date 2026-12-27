@@ -9,7 +9,7 @@
 check_service "tautulli" || BAD=true
 check_port_curl 8181 || BAD=true
 # without a session it sends to its login page (303), at its http_root: tautulli behind nginx
-root=$(sed -n 's/^http_root = //p' "$tautulli_config" 2> /dev/null | head -1)
+root=$(_as_user tautulli sed -n 's/^http_root = //p' "$tautulli_config" 2> /dev/null | head -1)
 check_login_asked "Tautulli" "$(local_base_url 8181 "$root")home" 303 || BAD=true
 check_nginx --open "tautulli" || BAD=true
 check_login_limit "Tautulli" tautulli/auth/signin{,/} || BAD=true
