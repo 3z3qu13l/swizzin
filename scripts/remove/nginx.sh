@@ -38,7 +38,9 @@ fi
 nginx_dependants=$(apt_dependants nginx libnginx-mod-http-fancyindex | grep -vE '^(nginx|libnginx-mod-|python3-certbot-nginx$)')
 [[ -n $nginx_dependants ]] && echo_warn "Removing nginx also removes: ${nginx_dependants//$'\n'/ }"
 apt_remove nginx libnginx-mod-http-fancyindex
-apt_remove --purge 'nginx-*'
+# from here on a refusal of apt (a broken or pinned package) stops nothing: nginx is gone, and the apps would stay on
+# 127.0.0.1, out of reach. In a subshell, which apt_remove ends when it fails
+(apt_remove --purge 'nginx-*') || echo_warn "apt did not delete the settings of nginx's packages (see $log): run apt-get purge 'nginx-*' before box install nginx, or nginx comes back without its nginx.conf"
 # not before apt agreed to remove it: a removal it refuses would leave every site down
 systemctl stop -q nginx 2> /dev/null
 # vsftpd reads the Let's Encrypt certificate in /etc/nginx/ssl, deleted below: it would no longer start. Back to the
@@ -58,9 +60,12 @@ elif recorded=$(swizdb get nginx/packages 2> /dev/null) && [[ " $recorded " != *
     echo_warn "PHP stays: the server had it before nginx"
 elif [[ -n $php_dependants ]]; then
     echo_warn "PHP stays, removing it would also remove: ${php_dependants//$'\n'/ }"
-else
+elif ! (
     apt_remove php php-cli php-fpm php-dev php-xml php-curl php-xmlrpc php-json php-opcache
     apt_remove --purge 'php-*'
+); then
+    echo_warn "apt could not remove PHP (see $log): it stays, with /etc/php. Once apt works again: apt-get purge 'php*'"
+else
     # the modules removed before without a purge (box remove nextcloud): installed again, they would not write their settings
     # deleted here, and PHP would not load them
     mapfile -t php_left < <(dpkg-query -W -f='${db:Status-Status} ${Package}\n' 'php*' 2> /dev/null | awk '$1 == "config-files" {print $2}')
