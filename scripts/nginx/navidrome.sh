@@ -36,6 +36,10 @@ nginx_app_conf /etc/nginx/apps/navidrome.conf "Navidrome" <<- NGX || exit 1
 	    proxy_set_header Remote-User "";
 	    # its own login, the master's: its install fails when it cannot make the master its admin
 	    auth_basic off;
+	    # the apps of phones can send that password in the address (/rest/ping?u=&p=): kept out of nginx's logs, as
+	    # Dispatcharr's
+	    access_log off;
+	    error_log /var/log/nginx/error.log crit;
 
 	    # the login of its web page. Navidrome limits its apps', sent with each request
 	    location /navidrome/auth/ {

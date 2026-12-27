@@ -17,6 +17,7 @@ check_nginx_port --open Dispatcharr dispatcharr "$dispatcharr_nginx_conf" || BAD
 if [[ -f $dispatcharr_nginx_conf ]]; then
     # its limit on tries counts the address nginx sends, which another account could make up on its ports
     check_login_guard "Dispatcharr" "$(dispatcharr_port)" "$(_dispatcharr_env DISPATCHARR_WS_PORT)" || BAD=true
+    check_login_guard "Dispatcharr's Redis" "$(_dispatcharr_env REDIS_PORT)" || BAD=true
     # without their trailing slash: with it, Dispatcharr would count these as failed logins, and tell the admin
     check_login_limit "Dispatcharr" ":$(nginx_conf_port "$dispatcharr_nginx_conf")/api/accounts/"{token,auth/login} || BAD=true
 fi

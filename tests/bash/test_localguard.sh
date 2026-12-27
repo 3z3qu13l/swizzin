@@ -134,4 +134,13 @@ listeners[3000]="$uid2 999999999"
 _local_guard_nginx_apps >/dev/null
 check "systemd and ss asked once for all the confs" "ss -Hltnep systemctl" "$(sort /root/asked | paste -sd ' ')"
 
+# Dispatcharr's Redis, which no nginx conf names
+touch /install/.dispatcharr.lock
+mkdir -p /opt/dispatcharr
+echo "REDIS_PORT=17272" >/opt/dispatcharr/dispatcharr.env
+# shellcheck disable=SC2119 # its arguments are optional
+local_guard_update
+check "only the master connects to it, and answers there" "1 meta skuid { 0, $masteruid } accept" \
+    "$(grep -c "dport 17272 reject" "$local_guard_file") $(grep "sport 17272" "$local_guard_file" | grep -o 'meta skuid.*accept')"
+
 exit "$fails"
