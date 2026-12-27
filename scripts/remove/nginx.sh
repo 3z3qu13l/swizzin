@@ -87,8 +87,8 @@ fi
 # Without the lock too: a removal that could not move the users' settings left them in its folder
 if [[ -f /install/.rutorrent.lock || -d /srv/rutorrent ]]; then
     # rm would empty the profiles through the mount
-    if ! rutorrent_profiles_unmount; then
-        echo_warn "/srv/rutorrent/share/users is still mounted, /srv/rutorrent was kept"
+    if ! rutorrent_shared_drop; then
+        echo_warn "/srv/rutorrent was kept"
         rutorrent_teardown keep-files
     # the users' settings and share links stay unless the master asks; RUTORRENT_PURGE=yes answers without a question
     elif rutorrent_keep_profiles; then

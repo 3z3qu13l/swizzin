@@ -1,5 +1,5 @@
 #!/bin/bash
-# rutorrent_web_account, rtorrent_socket_acl and rtorrent_session_acl; nginx_edit_confs
+# ruTorrent: its install, the PHP of each user, its nginx confs, its plugins, and what box remove keeps
 #shellcheck source=sources/functions/rtorrent
 . /etc/swizzin/sources/functions/rtorrent
 #shellcheck source=sources/functions/nginx
@@ -9,12 +9,14 @@
 rutorrent_kept=/root/rutorrent-profiles.kept
 # the settings of the share plugin, kept with them when it was installed: the next install puts it back with them
 rutorrent_kept_share_conf=/install/.rutorrent.share.conf.php
-# ruTorrent's nginx confs: /rutorrent, its public share links, and the Referer nginx gives its PHP
+# root's only: what the address of each user's share links is made from (_rutorrent_share_id)
+rutorrent_share_key=/install/.rutorrent.share.key
+# ruTorrent's nginx confs: /rutorrent, its public share links, and the maps both read
 rutorrent_nginx_conf=/etc/nginx/apps/rutorrent.conf
 rutorrent_public_conf=/etc/nginx/apps/rutorrent-public.conf
-rutorrent_referer_map=/etc/nginx/conf.d/swizzin.rutorrent-referer.conf
-# the socket of its own PHP pool (rutorrent_php_pool)
-rutorrent_sock=/run/php-fpm-rutorrent.sock
+rutorrent_maps=/etc/nginx/conf.d/swizzin.rutorrent-referer.conf
+RUTORRENT_GEOIP_DB=/var/lib/swizzin-geoip/dbip-city-lite.mmdb
+RUTORRENT_GEOIP_BIN=/usr/local/sbin/swizzin-rutorrent-geoip
 
 function rutorrent_install() {
     # php-sqlite3: the geoip plugin keeps the comments users write on peers in an SQLite file
@@ -43,13 +45,12 @@ function rutorrent_install() {
         rm -rf /srv/rutorrent/conf/config.php
         # the admin deleted the kept settings: nothing of them comes back
         [[ -d $rutorrent_kept ]] || rm -f "$rutorrent_kept_share_conf"
-        # root's and closed until rutorrent_perms, which a share/users that is not sticky calls for
         if [[ -d $rutorrent_kept ]]; then
             rm -rf /srv/rutorrent/share/users
             if mv "$rutorrent_kept" /srv/rutorrent/share/users; then
                 echo_info "ruTorrent uses the users' kept settings again"
                 # kept before swizzin kept the plugin's settings, or the admin removed the plugin
-                if [[ -f /install/.rutorrent.share.key && ! -f $rutorrent_kept_share_conf ]]; then
+                if [[ -f $rutorrent_share_key && ! -f $rutorrent_kept_share_conf ]]; then
                     echo_info "Their share links open again once their plugin is installed: box rtx install-plugin filemanager-share"
                 fi
             fi
@@ -124,7 +125,7 @@ function rutorrent_config_php() {
 	$do_diagnostic = true;			// Diagnose ruTorrent. Recommended to keep enabled, unless otherwise required.
 	$al_diagnostic = true;			// Diagnose auto-loader. Set to "false" to make composer plugins work.
 	
-	$log_file = '/var/log/rutorrent/errors.log';		// path to log file (comment or leave blank to disable logging)
+	$log_file = '/var/log/rutorrent/errors-' . posix_getpwuid(posix_geteuid())['name'] . '.log';	// path to log file (comment or leave blank to disable logging)
 
 	$saveUploadedTorrents = true;		// Save uploaded torrents to profile/torrents directory or not
 	$overwriteUploadedTorrents = false;     // Overwrite existing uploaded torrents in profile/torrents directory or make unique name
@@ -193,210 +194,14 @@ function rutorrent_plugin_confs() {
     return 0
 }
 
-# ruTorrent's code belongs to root: owned by www-data, a PHP bug that writes files (path traversal, upload)
-# could rewrite php/initplugins.php, which every rTorrent runs as its user. ruTorrent's PHP runs as rutorrent
-# (rutorrent_php_pool); a bug that runs code there still reaches every rTorrent through its socket.
-# Each user's profile (share/users/<user>) and conf are shared by rutorrent and that user only, profiles were
-# 0777, then www-data's. A link a user places in their profile is not followed once share/users is mounted
-# nosymfollow. rutorrent and the users write share/users, so root never walks a profile to change its
-# permissions: each account sets the ACL on its own files, a link or hard link placed there then only
-# reaches what that account could already change.
+# ruTorrent's code belongs to root, readable by all: a PHP bug that writes files (path traversal, upload) could else rewrite
+# php/initplugins.php, which every rTorrent runs as its user. rutorrent_perms gives back to root what an admin's command, or
+# a release put there with other rights. Not the profiles nor the users' confs (_rutorrent_user_dirs)
 function rutorrent_perms() {
     local r=/srv/rutorrent
     [[ -d $r && ! -L $r ]] || return 0
-    # box update and box rtx both call it
-    {
-        flock -w 600 9 || return 1
-        _rutorrent_perms
-    } 9> /run/swizzin-rutorrent-perms.lock
-}
-
-function _rutorrent_perms() {
-    local r=/srv/rutorrent g d u l t main_git="" theme=/srv/rutorrent/plugins/theme/themes/club-QuickBox theme_git="" probe tag w
-    local readers xd=() xf=() strip=""
-    # www-data until nginx sends ruTorrent's PHP to its own pool. rutorrent is given everything as soon as
-    # its account exists, www-data is only removed once nginx no longer uses it for ruTorrent
-    w=$(rutorrent_web_account)
-    readers=$w
-    if [[ $w == rutorrent ]]; then
-        # shellcheck disable=SC2054 # one setfacl argument
-        xd=(-x u:www-data,d:u:www-data)
-        xf=(-x u:www-data)
-        strip=1
-    elif rutorrent_account_ok; then
-        readers+=,rutorrent
-    fi
-    # without ACLs, share/users would end up closed to ruTorrent: nothing is changed
-    probe=$(mktemp -p "$r") || return 1
-    if ! setfacl -m "u:$w:r" "$probe" 2>> "$log"; then
-        rm -f "$probe"
-        echo_warn "ACLs do not work on $r, ruTorrent keeps its permissions"
-        return 1
-    fi
-    rm -f "$probe"
-
-    # git, run as root, must never use a .git folder www-data could prepare (hooks, fsmonitor...): those
-    # are dropped once the tree is root's, ruTorrent's own and the theme's cloned again below
-    local gits=()
-    readarray -d '' gits < <(find "$r" -path "$r/share" -prune -o -name .git ! -user root -prune -print0)
-    if [[ -d $r/.git && $(stat -c %U "$r/.git") != root ]]; then
-        # read as www-data, whose folder it is, and kept by root for another try if the fetch fails
-        tag=$(cd / && timeout 30 setpriv --reuid=www-data --regid=www-data --clear-groups -- git -c core.fsmonitor= -C "$r" describe --tags --abbrev=0 2> /dev/null)
-        if [[ $tag =~ ^v?[0-9][0-9A-Za-z.+-]*$ ]]; then echo "$tag" > /install/.rutorrent.tag; fi
-    fi
-
-    # one entry at a time from the top: a folder is root's, and no longer writable by others, before what it
-    # holds is changed, so nothing can be swapped under it. A file with other hard links may be one www-data
-    # placed there: it is replaced by a copy, which ends the link
-    find "$r" -path "$r/share" -prune -o -type f -links +1 \
-        -exec sh -c 'cp -p -- "$1" "$1.swizzin" && chown root:root -- "$1.swizzin" && chmod go-w -- "$1.swizzin" && mv -f -- "$1.swizzin" "$1"' sh {} \; \
-        -o -type f -links +1 -fprintf /dev/stderr 'Could not replace %p, which has other hard links\n' -o \
-        ! -user root \( -type l -exec chown -h root:root {} \; -o -exec chown root:root {} \; -exec chmod go-w {} \; \)
-    # a link out of the code could still lead to what www-data writes
-    while IFS= read -r -d '' l; do
-        t=$(readlink -f "$l")
-        if [[ $t != "$r/"* || $t == "$r/share" || $t == "$r/share/"* ]]; then
-            rm -f "$l"
-            echo_warn "Removed $l, it led out of ruTorrent's code to $t"
-        fi
-    done < <(find "$r" -path "$r/share" -prune -o -type l -print0)
-    for g in "${gits[@]}"; do
-        # a link swapped into the path before its folder became root's
-        [[ $(readlink -f "$g") == "$g" ]] || continue
-        if [[ $g == "$r/.git" ]]; then
-            # kept until the new one is there
-            main_git=1
-            continue
-        fi
-        [[ $g == "$theme/.git" ]] && theme_git=1
-        rm -rf "$g"
-    done
-    [[ -n $theme_git ]] && rm -rf "$theme"
-    find "$r" \( -path "$r/share" -o -path "$r/conf/users" \) -prune -o ! -type l \( -type d -o -links 1 \) \
-        \( ! -perm -a+r -o -perm /022 \) -exec chmod a+rX,go-w {} +
-    for d in "$r"/conf/users/*/; do
-        d=${d%/}
-        [[ -d $d && ! -L $d ]] || continue
-        u=${d##*/}
-        local acl="u:${readers//,/:rX,u:}:rX"
-        if id -u "$u" > /dev/null 2>&1; then acl+=",u:$u:rX"; fi
-        if ! { find "$d" ! -type l \( -type d -o -links 1 \) -exec chmod u=rwX,g=rX,o= {} + &&
-            find "$d" -type d -exec setfacl -P "${xd[@]}" -m "$acl,d:${acl//,/,d:}" {} + &&
-            find "$d" -type f -links 1 -exec setfacl -P "${xf[@]}" -m "$acl" {} +; }; then
-            echo_warn "Could not give ruTorrent and $u access to $d"
-        fi
-    done
-    # both write the profile: ruTorrent's PHP from the web, the user's rTorrent through initplugins.php
-    # shellcheck disable=SC2016 # matches the PHP variable as written
-    sed -i 's/^\(\s*\$profileMask\s*=\s*\)0777;/\10770;/' "$r/conf/config.php"
-
-    # share first, root's and closed to others: share/users can then no longer be swapped for a link
-    # while root changes it. share/users is sticky: ruTorrent creates profiles but cannot replace a user's
-    # one. Once ruTorrent runs as rutorrent, it is closed to others: each user is let through by name
-    [[ -L $r/share ]] && rm -f "$r/share"
-    mkdir -p "$r/share"
-    chown -h root:root "$r/share"
-    chmod 0755 "$r/share"
-    setfacl -b "$r/share"
-    [[ -L $r/share/users ]] && rm -f "$r/share/users"
-    mkdir -p "$r/share/users"
-    chown -h root:root "$r/share/users"
-    if [[ -n $strip ]]; then chmod 1750 "$r/share/users"; else chmod 1755 "$r/share/users"; fi
-    setfacl -P "${xf[@]}" -m "u:${readers//,/:rwx,u:}:rwx" "$r/share/users" || echo_warn "Could not let ruTorrent create its profiles"
-    for u in $(_get_user_list); do
-        id -u "$u" > /dev/null 2>&1 || continue
-        setfacl -P -m "u:$u:x" "$r/share/users"
-        d=$r/share/users/$u
-        [[ -L $d ]] && rm -f "$d"
-        # the user's: ruTorrent's diagnostics read the owner's mode bits. Root's until then, nobody can plant
-        # anything in it
-        if [[ ! -e $d ]] && ! { mkdir -m 0770 "$d" && mkdir -m 0770 "$d"/settings "$d"/torrents "$d"/tmp &&
-            chown -h "$u:$u" "$d"/settings "$d"/torrents "$d"/tmp "$d"; }; then
-            echo_warn "Could not create the ruTorrent profile of $u"
-        fi
-    done
-    _rutorrent_profiles_nosymfollow
-    for d in "$r"/share/users/*; do
-        [[ -L $d ]] && rm -f "$d"
-        [[ -d $d ]] || continue
-        u=${d##*/}
-        # each owner in turn: www-data, while it still reaches share/users, then the user, then rutorrent
-        # a profile www-data neither enters nor owns holds nothing it can reach: its owner's own pass closes it
-        [[ -z $strip ]] && { _test_as www-data -x "$d" || [[ $(stat -c %U "$d") == www-data ]]; } && { _rutorrent_profile_acl "$readers" www-data "$u" "$d" || echo_warn "Could not close the ruTorrent profile $d to other users"; }
-        if id -u "$u" > /dev/null 2>&1; then
-            _rutorrent_profile_acl "$readers" "$u" "$u" "$d" "$strip" || echo_warn "Could not share the ruTorrent profile $d between $u and ruTorrent"
-        fi
-        if rutorrent_account_ok; then
-            _rutorrent_profile_acl "$readers" rutorrent "$u" "$d" "$strip" || echo_warn "Could not close the ruTorrent profile $d to other users"
-        fi
-        if [[ -n $strip ]] && id -u "$u" > /dev/null 2>&1; then
-            _rutorrent_profile_folders "$u" "$d"
-            # what the user now owns loses www-data's entries too
-            _rutorrent_profile_acl "$readers" "$u" "$u" "$d" "$strip"
-        fi
-    done
-
-    git config --global --unset-all safe.directory '^/srv/rutorrent/?$' 2> /dev/null
-    # also retried at the next run after a failed fetch, from the tag root kept
-    if [[ -n $main_git || -f /install/.rutorrent.tag ]]; then
-        if [[ -f /install/.rutorrent.tag ]]; then
-            _rutorrent_git_again "$(< /install/.rutorrent.tag)"
-        else
-            rm -rf "$r/.git"
-            echo_warn "ruTorrent's version could not be read, box rtx cannot restore its own plugins until ruTorrent is reinstalled"
-        fi
-    fi
-    if [[ -n $theme_git ]]; then
-        rutorrent_club_quickbox
-    fi
-}
-
-# ruTorrent's own .git, fetched again at tag $1, replaces the one www-data owned once it is there. Until then
-# there is none: root git never uses the old one
-function _rutorrent_git_again() {
-    local r=/srv/rutorrent tmp
-    tmp=$(mktemp -d -p /srv) || return 1
-    if [[ $1 =~ ^v?[0-9][0-9A-Za-z.+-]*$ ]] &&
-        git clone -q --no-checkout --depth 1 -b "$1" https://github.com/Novik/ruTorrent.git "$tmp/r" >> "$log" 2>&1; then
-        rm -rf "$r/.git"
-        mv "$tmp/r/.git" "$r/.git"
-        rm -f /install/.rutorrent.tag
-        _rutorrent_report_changes "$1"
-    else
-        rm -rf "$r/.git"
-        echo_warn "ruTorrent's git data could not be fetched again, box rtx cannot restore its own plugins until the next box update"
-    fi
-    rm -rf "$tmp"
-}
-
-# Code a www-data compromise changed before root took it over stays. The plugin files swizzin changes are
-# written again from the release; conf/config.php, which an admin may have edited, is compared with
-# swizzin's. Then the tracked files that differ from release $1 and the added PHP files (and .user.ini) are
-# reported. Not checked: the plugins and themes swizzin and rtx clone from elsewhere (file manager,
-# ratiocolor, geoip-dbip, club-QuickBox...), and the writable profiles
-function _rutorrent_report_changes() {
-    local changed f r=/srv/rutorrent
-    # --no-checkout left the index empty: filled from the release, the files are left as they are
-    rutorrent_git reset -q >> "$log" 2>&1 || return 0
-    for f in plugins/create/conf.php plugins/spectrogram/conf.php plugins/geoip/conf.php plugins/diskspace/action.php; do
-        # a plugin removed with box rtx stays removed
-        [[ -d $r/${f%/*} ]] && rutorrent_git checkout -q -- "$f" >> "$log" 2>&1
-    done
-    rutorrent_plugin_confs
-    if [[ -f /install/.quota.lock ]]; then rutorrent_fix_quota; fi
-    if [[ $(< "$r/conf/config.php") != "$(rutorrent_config_php)" ]]; then
-        echo_warn "$r/conf/config.php is not the one swizzin writes: check it, or write it again as root with: bash -c '. /etc/swizzin/sources/functions/rutorrent; rutorrent_config_php > $r/conf/config.php'"
-    fi
-    changed=$(rutorrent_git diff --name-only --diff-filter=MT -- . ':!share' ':!conf/users' ':!conf/config.php' \
-        ':!plugins/create/conf.php' ':!plugins/spectrogram/conf.php' ':!plugins/geoip/conf.php' ':!plugins/diskspace/action.php' 2>> "$log")
-    if [[ -n $changed ]]; then
-        echo_warn "These ruTorrent files differ from its release $1, check them or reinstall ruTorrent: ${changed//$'\n'/, }"
-    fi
-    changed=$(rutorrent_git ls-files --others -- '*.php' '*.user.ini' ':!share' ':!conf/users' ':!plugins/filemanager*' \
-        ':!plugins/ratiocolor' ':!plugins/geoip-dbip' ':!plugins/theme/themes' 2>> "$log")
-    if [[ -n $changed ]]; then
-        echo_warn "These PHP files are not part of ruTorrent $1, check them or reinstall ruTorrent: ${changed//$'\n'/, }"
-    fi
+    find "$r" \( -path "$r/share" -o -path "$r/conf/users" \) -prune -o ! -user root -execdir chown -h root:root {} +
+    find "$r" \( -path "$r/share" -o -path "$r/conf/users" \) -prune -o ! -type l \( ! -perm -a+r -o -perm /022 \) -execdir chmod a+rX,go-w {} +
 }
 
 # The first ruTorrent release that handles what rTorrent 0.16 changed, up to the 0.16 release swizzin builds: the
@@ -409,67 +214,201 @@ rutorrent_rtorrent016_min=5.3.27
 function rutorrent_too_old_for_016() {
     local tag
     [[ -f /install/.rutorrent.lock ]] || return 1
-    # root git only reads ruTorrent's clone once it is root's
-    if rutorrent_perms_needed; then rutorrent_perms; fi
     tag=$(rutorrent_git describe --tags --abbrev=0 2> /dev/null)
     [[ -z $tag ]] || dpkg --compare-versions "${tag#v}" lt "$rutorrent_rtorrent016_min"
 }
 
-# git as root on ruTorrent's own clone only: never a repository found another way, such as a bare one
-# www-data could have planted in /srv/rutorrent while it owned it
+# git as root on ruTorrent's own clone only, while it is root's: never on one another account could have prepared
 function rutorrent_git() {
     [[ -d /srv/rutorrent/.git && ! -L /srv/rutorrent/.git && $(stat -c %u /srv/rutorrent/.git) == 0 ]] || return 128
     git -C /srv/rutorrent --git-dir=/srv/rutorrent/.git --work-tree=/srv/rutorrent "$@"
 }
 
-# A user can place a link in their own profile that ruTorrent would follow into another user's: share/users
-# is mounted again over itself without following links (Linux 5.10+). Where it cannot be, that is recorded
-# with the kernel's version and said once: tried again after a kernel change
-function _rutorrent_profiles_nosymfollow() {
-    local d=/srv/rutorrent/share/users unit=srv-rutorrent-share-users.mount
-    _rutorrent_nosymfollow_on && return 0
-    [[ $(cat /install/.rutorrent.nosymfollow.failed 2> /dev/null) == "$(uname -r)" ]] && return 0
-    cat > "/etc/systemd/system/$unit" << EOF
-[Unit]
-Description=ruTorrent profiles, links in them are not followed
-Before=nginx.service
-
-[Mount]
-What=$d
-Where=$d
-Type=none
-Options=bind,nosymfollow
-
-[Install]
-WantedBy=local-fs.target
-EOF
-    systemctl daemon-reload
-    systemctl enable -q --now "$unit" >> "$log" 2>&1
-    if _rutorrent_nosymfollow_on; then
-        rm -f /install/.rutorrent.nosymfollow.failed
-        return 0
+# _rutorrent_user_dirs <user>: what is the user's in ruTorrent, closed to the other accounts: their profile
+# (share/users/<user>), their conf, which they read only, and their log. Root's folders hold all three: a user cannot put a
+# link in place of another's
+function _rutorrent_user_dirs() {
+    local u=$1 r=/srv/rutorrent d=/srv/rutorrent/share/users/$1 l=/var/log/rutorrent/errors-$1.log
+    install -d -o root -g root -m 0755 "$r/share" /var/log/rutorrent
+    install -d -o root -g root -m 0711 "$r/share/users"
+    if [[ ! -e $d ]] && ! install -d -o "$u" -g "$u" -m 0700 "$d" "$d"/settings "$d"/torrents "$d"/tmp; then
+        echo_warn "Could not create the ruTorrent profile of $u"
+        return 1
     fi
-    rutorrent_profiles_unmount
-    systemctl reset-failed "$unit" > /dev/null 2>&1
-    uname -r > /install/.rutorrent.nosymfollow.failed
-    echo_warn "$d could not be mounted without following links (Linux 5.10 or later): a user can still place a link in their ruTorrent profile that ruTorrent follows into another user's"
+    # the profile of an earlier account of that name, kept by box remove. Its top folder last: until then it is not theirs
+    [[ $(stat -c %U "$d") == "$u" ]] || find "$d" -depth ! -user "$u" \( -type d -o -links 1 \) -execdir chown -h "$u:$u" {} +
+    [[ $(stat -c %a "$d") == 700 ]] || chmod 0700 "$d"
+    chown -R "root:$u" "$r/conf/users/$u"
+    chmod -R u=rwX,g=rX,o= "$r/conf/users/$u"
+    [[ -e $l ]] || install -o "$u" -g "$u" -m 0600 /dev/null "$l"
 }
 
-function _rutorrent_nosymfollow_on() {
-    findmnt -rno OPTIONS --mountpoint /srv/rutorrent/share/users 2> /dev/null | grep -qE '(^|,)nosymfollow(,|$)'
+# Each user's ruTorrent runs in a PHP of their own, as them: it can do nothing they could not do themselves. Root's systemd
+# opens its two sockets, in a folder of root's and for nginx only, and starts it at the first request: one for the page, one
+# for the public share links, as a download holds a PHP process until it is sent. It shares /tmp with their rTorrent, as
+# ruTorrent reads there what the commands it runs through it leave
+# in config.php: each user's own log, as it quotes refused requests, with the keys of their trackers
+rutorrent_log_file="'/var/log/rutorrent/errors-' . posix_getpwuid(posix_geteuid())['name'] . '.log'"
+rutorrent_unit=/etc/systemd/system/swizzin-rutorrent@
+rutorrent_php_conf=/etc/php/swizzin-rutorrent.conf
+rutorrent_logrotate=/etc/logrotate.d/swizzin-rutorrent
+
+function _rutorrent_php_conf() {
+    cat << 'EOF'
+; written by swizzin, again at each box update: the PHP of each user's ruTorrent (swizzin-rutorrent@<user>)
+[global]
+error_log = syslog
+log_level = warning
+daemonize = no
+
+[page]
+listen = /run/swizzin-rutorrent/${RUTORRENT_USER}.sock
+pm = ondemand
+pm.max_children = 20
+pm.process_idle_timeout = 60s
+env[PATH] = /usr/local/bin:/usr/bin:/bin
+
+[share]
+listen = /run/swizzin-rutorrent/${RUTORRENT_USER}.share.sock
+pm = ondemand
+pm.max_children = 10
+pm.process_idle_timeout = 60s
+env[PATH] = /usr/local/bin:/usr/bin:/bin
+EOF
+}
+
+function _rutorrent_php_socket() {
+    cat << 'EOF'
+[Unit]
+Description=Sockets of the ruTorrent of %i
+Before=nginx.service
+
+[Socket]
+# in this order in FPM_SOCKETS, of the service. No user has a "." in their name
+ListenStream=/run/swizzin-rutorrent/%i.sock
+ListenStream=/run/swizzin-rutorrent/%i.share.sock
+# nginx, not the group: an admin may have put users in it
+SocketUser=www-data
+SocketGroup=root
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
+EOF
+}
+
+# PartOf: an update of PHP restarts its own service only, and these would keep the former one
+function _rutorrent_php_service() {
+    local v
+    v=$(php_service_version)
+    cat << EOF
+[Unit]
+Description=ruTorrent of %i
+PartOf=php${v}-fpm.service
+
+[Service]
+Type=notify
+User=%i
+Group=%i
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+$(unit_hide_keys %i)
+Environment=RUTORRENT_USER=%i FPM_SOCKETS=/run/swizzin-rutorrent/%i.sock=3,/run/swizzin-rutorrent/%i.share.sock=4
+ExecStart=/usr/sbin/php-fpm${v} --nodaemonize --fpm-config ${rutorrent_php_conf}
+Restart=on-failure
+EOF
+}
+
+# A user whose rTorrent is down, with a tab left open, writes in their log every few seconds
+function _rutorrent_logrotate() {
+    cat << 'EOF'
+# written by swizzin
+/var/log/rutorrent/*.log {
+    weekly
+    maxsize 10M
+    rotate 4
+    compress
+    missingok
+    notifempty
+    create
+}
+EOF
+}
+
+# _rutorrent_write <file> <content>: writes a file when it does not hold that, in the array written then
+function _rutorrent_write() {
+    [[ $(cat "$1" 2> /dev/null) != "$2" ]] || return 0
+    printf '%s\n' "$2" > "$1" && written+=("$1")
+}
+
+# _rutorrent_users: the users ruTorrent is set up for: those with a conf (rutorrent_user_config) and an account
+function _rutorrent_users() {
+    local u
+    for u in $(_get_user_list); do
+        if [[ -d /srv/rutorrent/conf/users/$u ]] && id -u "$u" > /dev/null 2>&1; then echo "$u"; fi
+    done
+}
+
+# rutorrent_php: the PHP of each user, in the PHP version swizzin uses (php_service_version), started again when its files
+# changed. Warns about each one that does not start, and fails when none does
+function rutorrent_php() {
+    local u up=() written=()
+    _rutorrent_write "$rutorrent_php_conf" "$(_rutorrent_php_conf)"
+    _rutorrent_write "$rutorrent_logrotate" "$(_rutorrent_logrotate)"
+    _rutorrent_write "${rutorrent_unit}.socket" "$(_rutorrent_php_socket)"
+    _rutorrent_write "${rutorrent_unit}.service" "$(_rutorrent_php_service)"
+    if ((${#written[@]})); then
+        systemctl daemon-reload
+        rutorrent_php_restart
+    fi
+    for u in $(_rutorrent_users); do
+        if ! systemctl is-active -q "swizzin-rutorrent@${u}.socket" || ! systemctl is-enabled -q "swizzin-rutorrent@${u}.socket"; then
+            # a service that failed too often closes its socket
+            systemctl reset-failed "swizzin-rutorrent@${u}.service" "swizzin-rutorrent@${u}.socket" 2> /dev/null
+            # started now rather than at the first page: one that cannot start is said here
+            if ! { systemctl enable -q --now "swizzin-rutorrent@${u}.socket" && systemctl start "swizzin-rutorrent@${u}.service"; } >> "$log" 2>&1; then
+                echo_warn "The ruTorrent of $u does not start: journalctl -u swizzin-rutorrent@${u}"
+                continue
+            fi
+        fi
+        up+=("$u")
+    done
+    ((${#up[@]})) || [[ -z $(_rutorrent_users) ]]
+}
+
+# rutorrent_php_restart: has them read ruTorrent's code and PHP's settings again. Their sockets stay open: a request waits
+function rutorrent_php_restart() {
+    systemctl try-restart 'swizzin-rutorrent@*.service' >> "$log" 2>&1
+}
+
+function _rutorrent_php_remove() {
+    systemctl disable -q --now "swizzin-rutorrent@$1.socket" >> "$log" 2>&1
+    systemctl stop -q "swizzin-rutorrent@$1.service" >> "$log" 2>&1
+    systemctl reset-failed "swizzin-rutorrent@$1.service" "swizzin-rutorrent@$1.socket" 2> /dev/null
+}
+
+# rutorrent_user_remove <user>: box deluser: their PHP, profile, conf and log, and their share links
+function rutorrent_user_remove() {
+    _rutorrent_php_remove "$1"
+    rm -rf "/srv/rutorrent/conf/users/${1:?}" "/srv/rutorrent/share/users/${1:?}"
+    rm -f "/var/log/rutorrent/errors-$1.log"*
+    rutorrent_nginx_update
 }
 
 # rutorrent_keep_profiles: asks whether box remove deletes the users' ruTorrent settings and share links (RUTORRENT_PURGE).
 # Kept, share/users moves to $rutorrent_kept, the share key stays and so do the share plugin's settings
-# ($rutorrent_kept_share_conf) when it is installed, so the next install opens the old links again.
-# What the rutorrent account owned there becomes the profile's user's (root's when that user is gone), without its
-# entries, as that account and its uid go. Call it with share/users unmounted, before rutorrent_remove_account. Fails,
-# share/users left where it is, when it cannot be moved: the caller must not delete /srv/rutorrent then
+# ($rutorrent_kept_share_conf) when it is installed, so the next install opens the old links again. Fails, share/users
+# left where it is, when it cannot be moved: the caller must not delete /srv/rutorrent then
 function rutorrent_keep_profiles() {
-    local d=/srv/rutorrent/share/users p u
+    local d=/srv/rutorrent/share/users
     if ask_purge rutorrent "Delete the users' ruTorrent settings and share links in ${d}?"; then
         rm -rf "$rutorrent_kept"
-        rm -f /install/.rutorrent.share.key "$rutorrent_kept_share_conf"
+        rm -f "$rutorrent_share_key" "$rutorrent_kept_share_conf"
         return 0
     fi
     [[ -d $d && ! -L $d ]] || return 0
@@ -481,336 +420,169 @@ function rutorrent_keep_profiles() {
     fi
     chown root:root "$rutorrent_kept"
     chmod 0700 "$rutorrent_kept"
-    setfacl -b "$rutorrent_kept"
-    # no new process can reach it now, but one already inside (working folder or open folder) can still swap a folder for
-    # a link while root walks it: -execdir names each file from its own folder, never through that link. A file with other
-    # hard links stays root's: the kernel (fs.protected_hardlinks) refuses one to a file they could not write
-    if rutorrent_account_ok; then
-        for p in "$rutorrent_kept"/*; do
-            u=${p##*/}
-            { [[ -d $p && ! -L $p ]] && id -u "$u" > /dev/null 2>&1; } || continue
-            find "$p" -user rutorrent \( -type d -o -links 1 \) -execdir chown -h "$u:$u" {} + 2>> "$log"
-        done
-        {
-            find "$rutorrent_kept" -user rutorrent -execdir chown -h root:root {} +
-            find "$rutorrent_kept" ! -type l -execdir setfacl -P -x u:rutorrent {} +
-            find "$rutorrent_kept" -type d -execdir setfacl -P -x d:u:rutorrent {} +
-        } 2>> "$log"
-    fi
     if [[ -f /srv/rutorrent/plugins/filemanager-share/conf.php ]] && ! cp -p /srv/rutorrent/plugins/filemanager-share/conf.php "$rutorrent_kept_share_conf" 2>> "$log"; then
         rm -f "$rutorrent_kept_share_conf"
         echo_warn "Could not keep the settings of the share plugin: the next install will not put it back"
     fi
-    # its group goes with the rutorrent account: a group created later could get its number
-    [[ -f /install/.rutorrent.share.key ]] && chgrp root /install/.rutorrent.share.key
     echo_info "The users' ruTorrent settings and share links stay in ${rutorrent_kept} (root only): a new install uses them again, and puts the share plugin back if it was installed"
 }
 
-# Before /srv/rutorrent is removed: rm would empty the profiles through the mount and fail on its point.
-# Fails when it is still mounted
-function rutorrent_profiles_unmount() {
-    local unit=srv-rutorrent-share-users.mount d=/srv/rutorrent/share/users
-    if [[ -f /etc/systemd/system/$unit ]]; then
-        systemctl disable -q --now "$unit" >> "$log" 2>&1
-        rm -f "/etc/systemd/system/$unit"
+# rutorrent_shared_account: until 2026-12-27 one account, rutorrent, ran the ruTorrent of every user (www-data when an account
+# of that name was not swizzin's), with an entry on each user's home, session, downloads, profile and rTorrent socket.
+# Fails when nothing is left of it
+function rutorrent_shared_account() {
+    [[ -f /install/.rutorrent.account || -f /install/.rutorrent.account.foreign || -f /install/.rutorrent.nosymfollow.failed || -f /etc/systemd/system/srv-rutorrent-share-users.mount ]] ||
+        compgen -G '/etc/php/*/fpm/pool.d/rutorrent.conf' > /dev/null
+}
+
+# rutorrent_shared_drop: takes it away, once nginx no longer sends anything there or before ruTorrent is removed: its pool,
+# the mount of the profiles, its entries, what it owns in the profiles, which goes to their users, then the account: a uid
+# given to a later one would inherit them. As each user, who owns what was changed; a folder linked elsewhere got its
+# entries on its target. -n: the mask, recalculated, would give their group what it holds back. Fails, to be tried again,
+# when the profiles are still mounted or the entries could not all be taken back
+function rutorrent_shared_drop() {
+    # shellcheck disable=SC2034 # user_limit, read by _limit_user_commands: the walk of the downloads takes long
+    local u p r uid mount=srv-rutorrent-share-users.mount d=/srv/rutorrent/share/users user_limit=3600 cut=""
+    rutorrent_shared_account || return 0
+    if compgen -G '/etc/php/*/fpm/pool.d/rutorrent.conf' > /dev/null; then
+        rm -f /etc/php/*/fpm/pool.d/rutorrent.conf /etc/php/*/fpm/conf.d/99-swizzin-rutorrent.ini
+        restart_php_fpm
+    fi
+    # once no pool loads it
+    rm -f /etc/php/swizzin-rutorrent-prepend.php
+    if [[ -f /etc/systemd/system/$mount ]]; then
+        systemctl disable -q --now "$mount" >> "$log" 2>&1
+        rm -f "/etc/systemd/system/$mount"
         systemctl daemon-reload
     fi
     if mountpoint -q "$d"; then umount -l "$d" >> "$log" 2>&1; fi
-    ! mountpoint -q "$d"
-}
-
-# Sets, as $2, the ACL on the files $2 owns in the profile $4 of user $3: the accounts in $1 (ruTorrent's,
-# comma separated) and $3 only; www-data's entries removed when $5 is set. A file with other hard links is
-# left out
-function _rutorrent_profile_acl() {
-    local readers=$1 owner=$2 u=$3 d=$4 acl="" dacl="" a run xd=() xf=()
-    if [[ -n $5 ]]; then
-        # shellcheck disable=SC2054 # one setfacl argument
-        xd=(-x u:www-data,d:u:www-data)
-        xf=(-x u:www-data)
+    if mountpoint -q "$d"; then
+        echo_warn "$d is still mounted, ruTorrent's former account stays: run box update again"
+        return 1
     fi
-    for a in ${readers//,/ } $(id -u "$u" > /dev/null 2>&1 && echo "$u"); do
-        acl+="u:$a:rwX,"
-        dacl+="d:u:$a:rwX,"
+    # its logs, which only it could write
+    if [[ -d /var/log/rutorrent && $(stat -c %U /var/log/rutorrent) != root ]]; then rm -rf /var/log/rutorrent; fi
+    if [[ -f $rutorrent_share_key ]]; then
+        chown root:root "$rutorrent_share_key"
+        chmod 0600 "$rutorrent_share_key"
+    fi
+    uid=$(cat /install/.rutorrent.account 2> /dev/null)
+    for u in $(_get_user_list); do
+        id -u "$u" > /dev/null 2>&1 || continue
+        (
+            cd / || exit
+            runuser -u "$u" -- setfacl -P -nx u:www-data,d:u:www-data "/run/$u"
+            if [[ -S /run/$u/.rtorrent.sock ]]; then runuser -u "$u" -- setfacl -P -nx u:www-data "/run/$u/.rtorrent.sock"; fi
+        ) >> "$log" 2>&1
     done
-    acl+="g::-,o::-"
-    dacl+="d:g::-,d:o::-"
-    case $owner in
-        rutorrent) run=(_as_rutorrent) ;;
-        www-data) run=(_as_www_data) ;;
-        *) run=(runuser -u "$owner" --) ;;
-    esac
-    (cd / && "${run[@]}" find -P "$d" -user "$owner" \( -type d -exec setfacl -P "${xd[@]}" -m "$acl,$dacl" {} + \
-        -o -type f -links 1 -exec setfacl -P "${xf[@]}" -m "$acl" {} + \)) 2>> "$log"
-}
-
-# The folders of profile $2 (itself, settings, torrents, tmp) www-data made go to its user $1: ruTorrent's
-# diagnostics read the owner's mode bits, not the ACL. Only once www-data can no longer reach share/users,
-# and by file descriptor: the profile is opened without following a link and must be www-data's or the
-# user's (one rutorrent made is left alone), its folders are opened from it, each checked to be a folder
-# of www-data (a folder has no hard link) and then given away: a name swapped meanwhile changes nothing.
-# Files stay www-data's, reached by ruTorrent and the user through the ACL
-function _rutorrent_profile_folders() {
-    local u=$1 d=$2
-    id -u "$u" > /dev/null 2>&1 || return 0
-    (cd / && perl -MFcntl -e '
-        my ($d, $uid, $gid, $w) = @ARGV;
-        sysopen(my $dh, $d, O_RDONLY | O_DIRECTORY | O_NOFOLLOW) or exit 0;
-        my @st = stat($dh);
-        exit 0 unless -d _ && ($st[4] == $w || $st[4] == $uid);
-        chdir($dh) or die "$d: $!\n";
-        for my $p ("settings", "torrents", "tmp") {
-            sysopen(my $fh, $p, O_RDONLY | O_DIRECTORY | O_NOFOLLOW) or next;
-            my @s = stat($fh);
-            next unless -d _ && $s[4] == $w;
-            chown($uid, $gid, $fh) or warn "$d/$p: $!\n";
-        }
-        if ($st[4] == $w) { chown($uid, $gid, $dh) or warn "$d: $!\n"; }
-        ' "$d" "$(id -u "$u")" "$(id -g "$u")" "$(id -u www-data)") 2>> "$log"
-}
-
-# The account rutorrent is created by swizzin, which records its uid. One of that name made by someone
-# else (an admin, LDAP) is refused: it would drive every user's rTorrent
-function rutorrent_account() {
-    local members
-    rutorrent_account_ok && return 0
-    if id -u rutorrent > /dev/null 2>&1; then
-        echo_error "An account named rutorrent exists that swizzin did not create: ruTorrent cannot run as it"
-        return 1
+    if [[ -n $uid && $uid == "$(id -u rutorrent 2> /dev/null)" ]]; then
+        for u in $(_get_user_list); do
+            id -u "$u" > /dev/null 2>&1 || continue
+            (
+                rc=0
+                cd / || exit
+                for p in "/home/$u" "/home/$u/.sessions" "/run/$u" "/home/$u/torrents" "/home/$u/torrents/rtorrent"; do
+                    r=$(runuser -u "$u" -- readlink -f "$p") || continue
+                    [[ -d $r && $(stat -c %U "$r") == "$u" ]] || continue
+                    runuser -u "$u" -- setfacl -P -nx u:rutorrent,d:u:rutorrent "$r"
+                    case $p in
+                        */.sessions) runuser -u "$u" -- find "$r" -maxdepth 1 -type f -user "$u" -exec setfacl -nx u:rutorrent {} + ;;
+                        */torrents/rtorrent) runuser -u "$u" -- find "$r" -xdev ! -type l -user "$u" \( -type d -exec setfacl -P -nx u:rutorrent,d:u:rutorrent {} + \
+                            -o -exec setfacl -P -nx u:rutorrent {} + \) || rc=$? ;;
+                        *) ;;
+                    esac
+                done
+                [[ -S /run/$u/.rtorrent.sock ]] && runuser -u "$u" -- setfacl -P -nx u:rutorrent "/run/$u/.rtorrent.sock"
+                # what timeout ends: a file that cannot be read is no reason to keep the account
+                [[ $rc != 124 && $rc != 137 ]]
+            ) >> "$log" 2>&1 || cut+=" $u"
+        done
     fi
-    local group=(--user-group)
-    if getent group rutorrent > /dev/null; then
-        members=$(getent group rutorrent | cut -d: -f4)
-        if [[ -n $members ]] || getent passwd | awk -F: -v g="$(getent group rutorrent | cut -d: -f3)" '$4 == g {f = 1} END {exit !f}'; then
-            echo_error "A group named rutorrent exists with members: ruTorrent cannot run under it"
-            return 1
+    # a user can swap a folder of theirs for a link while root walks it: -execdir names each file from its own folder, never
+    # through that link. A file with other hard links may be one of the system
+    for p in "$d"/*/; do
+        p=${p%/}
+        u=${p##*/}
+        [[ -d $p && ! -L $p ]] || continue
+        if ! id -u "$u" > /dev/null 2>&1; then
+            # the profile of an account that is gone
+            chown -h root:root "$p"
+            setfacl -b "$p"
+            chmod 0700 "$p"
+            continue
         fi
-        group=(-g rutorrent)
+        # only what ruTorrent made: a user could move there a file that is not theirs
+        for r in rutorrent www-data; do
+            id -u "$r" > /dev/null 2>&1 || continue
+            find "$p" -user "$r" \( -type d -o -links 1 \) -execdir chown -h "$u:$u" {} + 2>> "$log"
+        done
+        (cd / && runuser -u "$u" -- find "$p" -user "$u" ! -type l -exec setfacl -P -b {} +) 2>> "$log"
+    done
+    if [[ -d $d ]]; then
+        setfacl -b "$d"
+        chmod 0711 "$d"
     fi
-    useradd --system "${group[@]}" --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin rutorrent >> "$log" 2>&1 || {
-        echo_error "Could not create the rutorrent account"
+    if [[ -d /srv/rutorrent/conf/users ]]; then setfacl -R -P -b /srv/rutorrent/conf/users; fi
+    if [[ -n $cut ]]; then
+        echo_warn "The access of ruTorrent's former account to the downloads of${cut} could not all be taken back in an hour: run box update again"
         return 1
-    }
-    id -u rutorrent > /install/.rutorrent.account
-    if [[ -f /install/.quota.lock ]]; then
-        #shellcheck source=sources/functions/quota
-        . /etc/swizzin/sources/functions/quota
-        quota_sudoers
     fi
-}
-
-function _as_rutorrent() {
-    setpriv --reuid=rutorrent --regid=rutorrent --clear-groups -- "$@"
-}
-
-# The pool, in the PHP version swizzin uses (php_service_version). Its socket is outside /run/php/, where
-# update/nginx.sh points swizzin's confs at the current version, and only nginx (www-data, named in its ACL)
-# connects (php_pool_set).
-# The pools share one opcache: without validate_permission, a script one pool cached is served to the
-# other even if it cannot read the file
-function rutorrent_php_pool() {
-    local restart=""
-    rutorrent_account || return 1
-    install -d -o rutorrent -g rutorrent -m 0750 /var/log/rutorrent
-    _rutorrent_logrotate > "$RUTORRENT_LOGROTATE"
-    # before the pool that loads it: PHP stops on a missing one
-    if [[ ! -f $RUTORRENT_PHP_PREPEND || $(< "$RUTORRENT_PHP_PREPEND") != "$(_rutorrent_php_prepend)" ]]; then
-        # renamed into place: a request never reads it half written
-        _rutorrent_php_prepend > "$RUTORRENT_PHP_PREPEND.new" && chmod 0644 "$RUTORRENT_PHP_PREPEND.new" &&
-            mv -f "$RUTORRENT_PHP_PREPEND.new" "$RUTORRENT_PHP_PREPEND"
-        restart=1
+    if [[ -n $uid && $uid == "$(id -u rutorrent 2> /dev/null)" ]] && ! userdel rutorrent >> "$log" 2>&1; then
+        echo_warn "Could not remove the rutorrent account, see $log"
+        return 1
     fi
-    php_pool_set rutorrent ruTorrent "$(_rutorrent_php_pool_conf)" "$(_rutorrent_php_ini)" "$restart" /run/php-fpm-rutorrent.sock /run/php-fpm-rutorrent-share.sock
+    rm -f /install/.rutorrent.{account,account.foreign,nosymfollow.failed,tag}
 }
 
-# Two pools, both ruTorrent's account: a download holds a PHP process until it is sent, so a few of them, one public
-# share link opened several times, kept every user's page and API clients waiting. The public links have their own. An
-# idle process stops after a minute (ondemand)
-function _rutorrent_php_pool_conf() {
-    echo "; ruTorrent, written by swizzin: rewritten at each box update"
-    _rutorrent_php_pool_section rutorrent 30
-    _rutorrent_php_pool_section rutorrent-share 10
+# _rutorrent_share_id <user>: prints the first part of the address of their share links, which tells nginx whose ruTorrent
+# opens it without giving the user's name. The same at each install, as the key stays: the links open again
+function _rutorrent_share_id() {
+    if [[ ! -s $rutorrent_share_key ]]; then
+        (umask 077 && tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 > "$rutorrent_share_key")
+    fi
+    printf '%s %s' "$(< "$rutorrent_share_key")" "$1" | sha256sum | head -c 16
 }
 
-# _rutorrent_php_pool_section <name> <processes>: a pool that listens on /run/php-fpm-<name>.sock
-function _rutorrent_php_pool_section() {
-    php_pool_section "$1" rutorrent "$2"
-    cat << 'EOF'
-; a .user.ini in a folder ruTorrent's PHP can write would change its settings
-php_admin_value[user_ini.filename] = ""
-; each request reads the files of its user only
-php_admin_value[auto_prepend_file] = /etc/php/swizzin-rutorrent-prepend.php
-; ruTorrent checks its temp folder's parent: /tmp/. has /tmp, where / is outside open_basedir
-php_admin_value[upload_tmp_dir] = /tmp/.
-; open_basedir checks paths through this cache, set only by ini_set: a folder seen once, then replaced by
-; a link, would pass as the folder
-php_admin_value[realpath_cache_size] = 0
-EOF
-}
-
-RUTORRENT_PHP_PREPEND=/etc/php/swizzin-rutorrent-prepend.php
-RUTORRENT_LOGROTATE=/etc/logrotate.d/swizzin-rutorrent
-RUTORRENT_GEOIP_DB=/var/lib/swizzin-geoip/dbip-city-lite.mmdb
-RUTORRENT_GEOIP_BIN=/usr/local/sbin/swizzin-rutorrent-geoip
-
-# ruTorrent's account reads every user's downloads, and its PHP follows links: a link a user placed in their
-# own folders, to another user's file, let them download it (file manager, data, share link, media player...).
-# Each request is confined by open_basedir, which PHP checks on the path with its links resolved, to its user's
-# home and their downloads folder (wherever it was moved, while it is theirs), their profile and conf, ruTorrent's
-# code and what it reads. open_basedir can only be narrowed: the public share link (filemanager-share) loads
-# ruTorrent and calls swizzin_rutorrent_confine itself once it knows its user. A defence in depth, not a wall: a link swapped in
-# between PHP's check and its open() still wins a race, and programs ruTorrent's account runs itself are not
-# confined (rTorrent runs the plugins' tasks as the user), and /tmp is shared. Only a pool per user would be a wall
-function _rutorrent_php_prepend() {
-    cat << 'EOF'
-<?php
-// written by swizzin, see _rutorrent_php_prepend in /etc/swizzin/sources/functions/rutorrent
-function swizzin_rutorrent_confine($user)
-{
-    $r = '/srv/rutorrent/';
-    $named = is_string($user) && preg_match('/^[a-z0-9_-]+$/', $user);
-    // PHP tries them in order at each file it opens: the most used first
-    $dirs = [$r . 'plugins/', $r . 'php/'];
-    if ($named) {
-        $dirs[] = $r . 'share/users/' . $user . '/';
-        $dirs[] = $r . 'conf/users/' . $user . '/';
-    }
-    // the rest of ruTorrent, never share nor conf/users whole: they hold the other users' profiles (tracker logins,
-    // cookies) and confs. A folder lets through all it holds, with or without a slash at its end
-    $others = [$r . 'plugins/', $r . 'php/', $r . 'share/', $r . 'conf/', $r . 'conf/users/'];
-    $dirs = array_merge($dirs, array_diff(glob($r . '{,conf/}*', GLOB_BRACE | GLOB_MARK), $others));
-    // /proc/self would give the worker's memory, other users' requests
-    array_push($dirs, '/tmp/', '/var/tmp/', '/usr/', '/bin/', '/proc/loadavg',
-        '/install/.quota.lock', '/install/.rutorrent.share.key', '/var/lib/swizzin-geoip/');
-    $home = '/home/' . $user;
-    $st = $named ? @stat($home) : false;
-    if ($st !== false && $st['uid'] > 0) {
-        $dirs[] = $home . '/';
-        foreach (['/var/run/', '/run/'] as $run) {
-            $dirs[] = $run . $user . '/';
-        }
-        // their downloads folder, when it was moved out of the home. PHP resolves the path again at each file it opens, and
-        // the user can hold a request while they put a link in its place: only a folder they cannot replace, so their
-        // highest one, when nobody but its owner can write in any folder above it: a group may be theirs, and an ACL shows as
-        // the group's rights
-        $dl = @realpath($home . '/torrents/rtorrent');
-        $top = '';
-        if ($dl !== false && @fileowner($dl) === $st['uid'] && strpos($dl . '/', @realpath($home) . '/') !== 0) {
-            for ($dir = $dl; $dir !== '/'; $dir = dirname($dir)) {
-                $at = @stat($dir);
-                if ($at !== false && $at['uid'] === $st['uid']) {
-                    $top = $dir;
-                } elseif ($at === false || $at['mode'] & 0022) {
-                    $top = '';
-                    break;
-                }
-            }
-        }
-        // the user names it, and a ":" would add an entry of their choice to the list, "/" included
-        if ($top !== '' && strpos($top, ':') === false) {
-            $dirs[] = $top . '/';
-        }
-    }
-    // a log per user: it quotes refused requests, with the keys of their trackers. Made first, as PHP checks the folder of
-    // a file that is not there. Never in /tmp, where anyone could make it a link to a folder
-    global $log_file;
-    if ($named && !empty($log_file) && !(@fileperms(dirname($log_file)) & 0002)) {
-        $log_file = preg_replace('/\.log$/', '-' . $user . '.log', $log_file);
-        @touch($log_file);
-        $dirs[] = $log_file;
-    }
-    if (ini_set('open_basedir', implode(':', $dirs)) === false) {
-        http_response_code(500);
-        exit('open_basedir');
-    }
-}
-
-// as ruTorrent reads its user (php/util.php, User::getLoginInstance), nginx having checked the login
-if (@realpath($_SERVER['SCRIPT_FILENAME'] ?? '') !== '/srv/rutorrent/plugins/filemanager-share/share.php') {
-    // first: it resolves /srv/rutorrent, which PHP can only allow with every profile in it. Without that path ruTorrent
-    // finds no plugin script and serves the disabled plugins
-    require_once '/srv/rutorrent/php/util.php';
-    $user = $_SERVER['REMOTE_USER'] ?? $_SERVER['PHP_AUTH_USER'] ?? $_SERVER['REDIRECT_REMOTE_USER'] ?? '';
-    swizzin_rutorrent_confine(preg_replace('/[^a-z0-9\-_]/', '_', strtolower((string) $user)));
-    unset($user);
-}
-EOF
-}
-
-# The users' logs: a user whose rTorrent is down, with a tab left open, writes in theirs every few seconds. A file of its own:
-# logrotate refuses one that names an account the server does not have
-function _rutorrent_logrotate() {
-    cat << 'EOF'
-# written by swizzin
-/var/log/rutorrent/*.log {
-    weekly
-    maxsize 10M
-    rotate 4
-    compress
-    missingok
-    notifempty
-    su rutorrent rutorrent
-    create 640 rutorrent rutorrent
-}
-EOF
-}
-
-function _rutorrent_php_ini() {
-    cat << 'EOF'
-; written by swizzin: ruTorrent has its own pool, whose opcache is shared with the other PHP apps
-opcache.validate_permission = 1
-EOF
-}
-
-# True when the pool, its socket or the rotation of its logs is missing, or was written for another PHP version
-function rutorrent_php_needed() {
-    local v
-    v=$(php_service_version)
-    [[ ! -f /etc/php/$v/fpm/pool.d/rutorrent.conf || $(< "/etc/php/$v/fpm/pool.d/rutorrent.conf") != "$(_rutorrent_php_pool_conf)" ]] ||
-        [[ ! -f /etc/php/$v/fpm/conf.d/99-swizzin-rutorrent.ini || $(< "/etc/php/$v/fpm/conf.d/99-swizzin-rutorrent.ini") != "$(_rutorrent_php_ini)" ]] ||
-        [[ ! -f $RUTORRENT_PHP_PREPEND || $(< "$RUTORRENT_PHP_PREPEND") != "$(_rutorrent_php_prepend)" ]] ||
-        [[ $(cat "$RUTORRENT_LOGROTATE" 2> /dev/null) != "$(_rutorrent_logrotate)" ]] ||
-        [[ -n $(find /etc/php -path "/etc/php/$v" -prune -o \( -path '*/fpm/pool.d/rutorrent.conf' -o -path '*/fpm/conf.d/99-swizzin-rutorrent.ini' \) -print -quit 2> /dev/null) ]] ||
-        [[ ! -S /run/php-fpm-rutorrent.sock || ! -S /run/php-fpm-rutorrent-share.sock ]]
-}
-
-# ruTorrent's public share links (rtx: filemanager-share) run its code for the user who shared: as its
-# account too, which alone reads the profiles, in the pool of their own
+# ruTorrent's public share links (rtx: filemanager-share): /fancyindex/share.php/<id>-<token>, opened by the PHP of the user
+# who shared, whose id it is. Nothing else is served there. ^~: longer than /fancyindex, whose own .php location is not used
 function _rutorrent_nginx_public() {
-    # nginx -t does not check that a socket exists: while PHP refused the pools (another broken pool file is enough),
-    # the links stay on the one it has
-    local name=rutorrent
-    if grep -qs '^\[rutorrent-share\]' /etc/php/*/fpm/pool.d/rutorrent.conf; then name=rutorrent-share; fi
-    echo "# written by swizzin: ruTorrent's public links run in a PHP pool of their own, as ruTorrent"
-    # ^~: longer than /fancyindex and no regex after it, so its own .php location is not used. The link
-    # carries its token as PATH_INFO: /fancyindex/share.php/<token>
+    echo "# written by swizzin: ruTorrent's public links, each opened as the user who shared"
     cat << 'EOF'
 location ^~ /fancyindex/share.php {
-    fastcgi_split_path_info ^(.+?\.php)(/.+)$;
-    try_files $fastcgi_script_name =404;
-    set $path_info $fastcgi_path_info;
-    fastcgi_param PATH_INFO $path_info;
-    include fastcgi_params;
-    fastcgi_param HTTP_AUTHORIZATION "";
-    fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
-    # as in rutorrent.conf
-    fastcgi_max_temp_file_size 0;
-    # the tries on a share's password, sent by POST; the downloads are not slowed down
+    location ~ "^/fancyindex/share\.php/(?<swizzin_rt_id>[0-9a-f]{16})-(?<swizzin_rt_token>[A-Za-z0-9]{32})$" {
+        if ($swizzin_rt_owner = "") {
+            return 404;
+        }
+        include fastcgi_params;
+        fastcgi_param HTTP_AUTHORIZATION "";
+        fastcgi_param REMOTE_USER $swizzin_rt_owner;
+        fastcgi_param PATH_INFO $swizzin_rt_token;
+        fastcgi_param SCRIPT_FILENAME /srv/rutorrent/plugins/filemanager-share/share.php;
+        # as in rutorrent.conf
+        fastcgi_max_temp_file_size 0;
+        # the tries on a share's password, sent by POST; the downloads are not slowed down
 EOF
+    printf '        '
     nginx_login_limit post
-    printf '    fastcgi_pass unix:/run/php-fpm-%s.sock;\n}\n' "$name"
+    cat << 'EOF'
+        fastcgi_pass unix:/run/swizzin-rutorrent/$swizzin_rt_owner.share.sock;
+    }
+    return 404;
+}
+EOF
 }
 
-# _rutorrent_nginx_conf <PHP socket>: prints /etc/nginx/apps/rutorrent.conf. conf and share, the profiles and per-user confs, are
+# _rutorrent_nginx_conf: prints /etc/nginx/apps/rutorrent.conf: each request goes to the PHP of the user nginx checked
+# (rutorrent_php). conf and share, the profiles and per-user confs, are
 # for PHP only: served, they gave any web user another user's tracker logins, and a .php file a user placed in their profile
 # ran as PHP. PHP gets the user nginx checked as REMOTE_USER, which it maps to their rTorrent, not the Authorization header,
 # from which it gives every script their password; the site itself as Referer for a request without one
-# (_rutorrent_referer_map); and as PATH_INFO what follows a script's name: the file manager's media plugin plays a file
+# (_rutorrent_maps); and as PATH_INFO what follows a script's name: the file manager's media plugin plays a file
 # as view.php/<path>. Without a temporary file, nginx reads a download from PHP as fast as the visitor takes it: it copied up to
 # 1 GB of each to /var/lib/nginx
 function _rutorrent_nginx_conf() {
     nginx_bare_redirect rutorrent
-    cat << EOF
+    cat << 'EOF'
 location /rutorrent {
   auth_basic "What's the password?";
   auth_basic_user_file /etc/htpasswd;
@@ -819,15 +591,15 @@ location /rutorrent {
     deny all;
   }
 
-  location ~ \.php(/|\$) {
-    fastcgi_split_path_info ^(.+\.php)(/.+)\$;
-    fastcgi_pass unix:$1;
-    fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
-    fastcgi_param PATH_INFO \$fastcgi_path_info;
+  location ~ \.php(/|$) {
+    fastcgi_split_path_info ^(.+\.php)(/.+)$;
+    fastcgi_pass unix:/run/swizzin-rutorrent/$swizzin_rt_user.sock;
+    fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    fastcgi_param PATH_INFO $fastcgi_path_info;
     include fastcgi_params;
     fastcgi_param HTTP_AUTHORIZATION "";
-    fastcgi_param REMOTE_USER \$remote_user;
-    fastcgi_param HTTP_REFERER \$swizzin_rt_referer if_not_empty;
+    fastcgi_param REMOTE_USER $remote_user;
+    fastcgi_param HTTP_REFERER $swizzin_rt_referer if_not_empty;
     fastcgi_max_temp_file_size 0;
     fastcgi_index index.php;
   }
@@ -835,11 +607,11 @@ location /rutorrent {
 EOF
 }
 
-# _rutorrent_nginx_wanted <PHP socket>: prints that conf with the access rules an admin added to the present one (allow, deny,
+# _rutorrent_nginx_wanted: prints that conf with the access rules an admin added to the present one (allow, deny,
 # satisfy, include, another password file): without them ruTorrent would be open to more people
 function _rutorrent_nginx_wanted() {
     if [[ ! -f $rutorrent_nginx_conf ]]; then
-        _rutorrent_nginx_conf "$1"
+        _rutorrent_nginx_conf
         return
     fi
     awk '
@@ -861,27 +633,34 @@ function _rutorrent_nginx_wanted() {
         /^  auth_basic/ && $1 in auth { print auth[$1]; if ($1 == "auth_basic_user_file") printf "%s", rules; next }
         { print }
         /^  auth_basic_user_file / { printf "%s", rules }
-    ' "$rutorrent_nginx_conf" <(_rutorrent_nginx_conf "$1")
+    ' "$rutorrent_nginx_conf" <(_rutorrent_nginx_conf)
 }
 
-# _rutorrent_referer_map: prints the map of that Referer. ruTorrent's CSRF check refuses a POST with neither Origin nor
-# Referer naming its host, which is what API clients send (the *arr apps, autobrr, qui, phone apps); a browser always sends an
-# Origin with a cross-site POST ("null" without referrer), so that one stays refused
-function _rutorrent_referer_map() {
+# _rutorrent_maps: prints the maps nginx reads for ruTorrent.
+# The Referer: ruTorrent's CSRF check refuses a POST with neither Origin nor Referer naming its host, which is what API
+# clients send (the *arr apps, autobrr, qui, phone apps); a browser always sends an Origin with a cross-site POST ("null"
+# without referrer), so that one stays refused.
+# The user, in the name of a socket: with an admin's "satisfy any", nginx lets through a name it did not check, "../" in it.
+# The user each share id is of (_rutorrent_share_id)
+function _rutorrent_maps() {
+    local u
     cat << 'EOF'
 # Written by swizzin, again by box update: the Referer ruTorrent's PHP gets, the site itself for a request without Origin or Referer
 map "$http_origin$http_referer" $swizzin_rt_referer {
   "" "https://$host/";
   default $http_referer;
 }
-EOF
+# the user whose ruTorrent answers
+map $remote_user $swizzin_rt_user {
+  default "";
+  "~^(?<swizzin_rt_name>[a-z0-9_-]+)$" $swizzin_rt_name;
 }
-
-# _rutorrent_nginx_sock: prints the PHP socket ruTorrent's conf names, that of every PHP app without a conf
-function _rutorrent_nginx_sock() {
-    local sock
-    sock=$(sed -nE 's|^\s*fastcgi_pass\s+unix:([^;]*);.*|\1|p' "$rutorrent_nginx_conf" 2> /dev/null | head -n 1)
-    echo "${sock:-/run/php/php$(php_service_version)-fpm.sock}"
+# the user of each share link
+map $swizzin_rt_id $swizzin_rt_owner {
+  default "";
+EOF
+    for u in $(_rutorrent_users); do echo "  $(_rutorrent_share_id "$u") ${u};"; done
+    echo "}"
 }
 
 # Prints the lines of a rutorrent.conf on stdin, without their indentation
@@ -898,9 +677,9 @@ function _rutorrent_nginx_lacks() {
 # swizzin's
 function rutorrent_nginx_needed() {
     [[ -f $rutorrent_nginx_conf ]] || return 1
-    _rutorrent_nginx_lacks "$(_rutorrent_nginx_wanted "$(_rutorrent_nginx_sock)")" ||
-        [[ $(cat "$rutorrent_referer_map" 2> /dev/null) != "$(_rutorrent_referer_map)" ]] ||
-        [[ -f $rutorrent_public_conf && $(< "$rutorrent_public_conf") != "$(_rutorrent_nginx_public)" ]]
+    _rutorrent_nginx_lacks "$(_rutorrent_nginx_wanted)" ||
+        [[ $(cat "$rutorrent_maps" 2> /dev/null) != "$(_rutorrent_maps)" ]] ||
+        [[ $(cat "$rutorrent_public_conf" 2> /dev/null) != "$(_rutorrent_nginx_public)" ]]
 }
 
 # _rutorrent_nginx_edited <new conf>: true when an admin changed ruTorrent's conf: it has a line no version of swizzin wrote,
@@ -914,12 +693,11 @@ function _rutorrent_nginx_edited() {
         [[ $(grep -E "$always" <<< "$old") != "$(grep -E "$always" <<< "$new")" ]]
 }
 
-# _rutorrent_nginx_write <PHP socket>: writes ruTorrent's conf for that socket when it lacks a line (always for box upgrade
-# nginx), its map and, in its own pool, its public links (nginx_edit_confs). A conf an admin changed is kept as
-# rutorrent.conf.bak. Reloads nothing
+# _rutorrent_nginx_write: writes ruTorrent's conf when it lacks a line (always for box upgrade nginx), its maps and its public
+# links (nginx_edit_confs). A conf an admin changed is kept as rutorrent.conf.bak. Reloads nothing
 function _rutorrent_nginx_write() {
     local new edited=""
-    new=$(_rutorrent_nginx_wanted "$1")
+    new=$(_rutorrent_nginx_wanted)
     if [[ -f $rutorrent_nginx_conf ]]; then
         if [[ -z $SWIZZIN_NGINX_BATCH ]] && ! _rutorrent_nginx_lacks "$new"; then
             new=$(< "$rutorrent_nginx_conf")
@@ -928,208 +706,68 @@ function _rutorrent_nginx_write() {
             edited=1
         fi
     fi
-    nginx_edit_confs "ruTorrent's nginx config" "$rutorrent_nginx_conf" "$rutorrent_public_conf" "$rutorrent_referer_map" -- \
-        _rutorrent_nginx_files "$1" "$new" || return 1
+    nginx_edit_confs "ruTorrent's nginx config" "$rutorrent_nginx_conf" "$rutorrent_public_conf" "$rutorrent_maps" -- \
+        _rutorrent_nginx_files "$new" || return 1
     [[ -z $edited ]] || echo_warn "$rutorrent_nginx_conf had changes of yours: swizzin wrote it again and kept only its allow, deny, satisfy and include lines and its password file, your version is in $rutorrent_nginx_conf.bak: any other access rule (if, auth_request) must be added again. Lines you add to it again stay until swizzin has to change its own"
 }
 
 function _rutorrent_nginx_files() {
-    printf '%s\n' "$2" > "$rutorrent_nginx_conf" && _rutorrent_referer_map > "$rutorrent_referer_map" || return 1
-    [[ $1 == "$rutorrent_sock" || -f $rutorrent_public_conf ]] || return 0
+    printf '%s\n' "$1" > "$rutorrent_nginx_conf" && _rutorrent_maps > "$rutorrent_maps" || return 1
     # the request limit they use
     nginx_login_zone
     _rutorrent_nginx_public > "$rutorrent_public_conf"
 }
 
-# rutorrent_nginx_update: brings ruTorrent's conf up to date when it needs it, and reloads nginx. Fails when nginx refuses it
+# rutorrent_nginx_update: brings ruTorrent's confs up to date when they need it, and reloads nginx. Fails when nginx refuses
+# them
 function rutorrent_nginx_update() {
     rutorrent_nginx_needed || return 0
-    _rutorrent_nginx_write "$(_rutorrent_nginx_sock)" || return 1
-    nginx_reload || echo_warn "nginx did not reload (see $log): ruTorrent may refuse API clients, and gets the users' passwords, until systemctl reload nginx"
+    _rutorrent_nginx_write || return 1
+    nginx_reload || echo_warn "nginx did not reload (see $log): ruTorrent keeps its former config until systemctl reload nginx"
 }
 
-# Sends nginx's /rutorrent and the public links to ruTorrent's pool. Fails, the confs as they were, when nginx refuses them
-function _rutorrent_nginx_switch() {
-    # the running nginx keeps the config it loaded while it refuses a file, another app's included: it would go on
-    # sending ruTorrent to www-data, which rutorrent_setup then shuts out. A batch checks at its end, and nginx does not
-    # serve ruTorrent yet during its install
-    if [[ -z $SWIZZIN_NGINX_BATCH && -f /install/.rutorrent.lock ]] && ! nginx_config_ok; then
-        echo_warn "ruTorrent keeps running as www-data, the account of the other PHP apps, while nginx refuses its config (above): fix it, then run box update"
-        return 1
-    fi
-    _rutorrent_nginx_write "$rutorrent_sock" || return 1
-    nginx_reload || echo_warn "nginx did not reload (see $log): ruTorrent does not work until systemctl reload nginx"
-    return 0
-}
-
-# What ruTorrent's PHP needs of user $1, as rutorrent: list the home (folder picker), drive rTorrent through
-# its socket, read its session (Get .torrent) and send its downloads (data, file manager)
-function rutorrent_user_access() {
-    local u=$1 out
-    id -u "$u" > /dev/null 2>&1 && rutorrent_account_ok || return 0
-    (cd / && runuser -u "$u" -- setfacl -P -m u:rutorrent:rx "/home/$u") >> "$log" 2>&1 ||
-        echo_warn "Could not let ruTorrent list /home/$u"
-    rtorrent_socket_acl "$u"
-    rtorrent_session_acl "$u" >> "$log" 2>&1 || echo_warn "Could not let ruTorrent read /home/$u/.sessions, Get .torrent will fail"
-    out=$(_www_acl_served "$u" torrents/rtorrent rutorrent 2>&1) || echo_warn "ruTorrent cannot send the downloads of $u: ${out##*$'\n'}"
-    echo "$out" >> "$log"
-}
-
-function rutorrent_user_access_needed() {
-    local s=/home/$1/.sessions
-    id -u "$1" > /dev/null 2>&1 && rutorrent_account_ok || return 1
-    ! getfacl -cp "/home/$1" 2> /dev/null | grep -q '^user:rutorrent:r-x' ||
-        rtorrent_socket_acl_needed "$1" ||
-        { [[ -d $s ]] && ! getfacl -cp "$s" 2> /dev/null | grep -q '^default:user:rutorrent:r'; } ||
-        { [[ -d $s && $(rutorrent_web_account) == rutorrent ]] && getfacl -cp "$s" 2> /dev/null | grep -q '^user:www-data:'; }
-}
-
-# True once ruTorrent's PHP pool answers, set up when it needs it. Not under an account of that name swizzin did not create
-function _rutorrent_pool() {
-    ! _rutorrent_account_foreign && { ! rutorrent_php_needed || rutorrent_php_pool; }
-}
-
-# Grants rutorrent what ruTorrent needs next to www-data, sends nginx to the pool once it answers, and
-# only then removes www-data. Each step only when it has something to do
+# rutorrent_setup: sets up the ruTorrent of each user who has a conf: its code root's, their PHP, nginx sent there, then what
+# is theirs. Leaves alone what is right. A server where one account ran them all (rutorrent_shared_account) keeps it until
+# the running nginx uses the new ones. Fails, with a message, when a step does
 function rutorrent_setup() {
-    local u pool=""
-    if _rutorrent_pool; then pool=1; fi
-    if rutorrent_perms_needed; then rutorrent_perms; fi
-    for u in $(_get_user_list); do
-        if rutorrent_user_access_needed "$u"; then rutorrent_user_access "$u"; fi
-    done
-    _rutorrent_switch_pending || return 0
-    [[ -n $pool ]] || return 0
-    _rutorrent_nginx_switch || return 0
-    # www-data's /tmp/errors.log would block its log
-    sed -i "s|^\(\s*\\\$log_file\s*=\s*\)'/tmp/errors.log';|\1'/var/log/rutorrent/errors.log';|" /srv/rutorrent/conf/config.php
+    local u rc=0
     rutorrent_perms
-    for u in $(_get_user_list); do
-        if rutorrent_user_access_needed "$u"; then rutorrent_user_access "$u"; fi
-    done
-}
-
-# True while nginx still sends ruTorrent to www-data's pool
-function _rutorrent_switch_pending() {
-    [[ -f $rutorrent_nginx_conf ]] && rutorrent_account_ok && [[ $(rutorrent_web_account) == www-data ]]
-}
-
-# An account named rutorrent swizzin did not create: said once (per uid), then left alone
-function _rutorrent_account_foreign() {
-    local uid
-    uid=$(id -u rutorrent 2> /dev/null) && ! rutorrent_account_ok || return 1
-    if [[ $(cat /install/.rutorrent.account.foreign 2> /dev/null) != "$uid" ]]; then
-        echo "$uid" > /install/.rutorrent.account.foreign
-        echo_warn "An account named rutorrent exists that swizzin did not create: ruTorrent keeps running as www-data. Remove or rename that account, then box update"
+    sed -i "s|^\(\s*\\\$log_file\s*=\s*\)'/var/log/rutorrent/errors\.log';|\1$rutorrent_log_file;|" /srv/rutorrent/conf/config.php
+    rutorrent_php || return 1
+    rutorrent_nginx_update || return 1
+    if rutorrent_shared_account; then
+        # box upgrade nginx reloads it at its end: the next box update goes on
+        [[ -z $SWIZZIN_NGINX_BATCH ]] || return 0
+        nginx_reload || {
+            echo_warn "nginx did not reload (see $log): ruTorrent keeps its former account. Fix that, then run box update"
+            return 1
+        }
+        rutorrent_shared_drop || rc=1
     fi
-}
-
-function rutorrent_setup_needed() {
-    local u
-    _rutorrent_account_foreign && ! rutorrent_perms_needed && return 1
-    rutorrent_php_needed || rutorrent_perms_needed && return 0
-    _rutorrent_switch_pending && return 0
-    for u in $(_get_user_list); do
-        rutorrent_user_access_needed "$u" && return 0
-    done
-    return 1
-}
-
-# box remove rutorrent: the pool, then every entry the account was given, then the account. A uid given to
-# a later account would otherwise inherit them. As each user, who owns what was changed; a folder linked
-# elsewhere got its entries on its target
-function rutorrent_remove_account() {
-    local u p r units=()
-    rm -f /etc/php/*/fpm/pool.d/rutorrent.conf /etc/php/*/fpm/conf.d/99-swizzin-rutorrent.ini
-    readarray -t units < <(systemctl list-units --all --no-legend --plain 'php*-fpm.service' 2> /dev/null | awk '{print $1}')
-    ((${#units[@]})) && systemctl try-restart "${units[@]}" >> "$log" 2>&1
-    # once no pool loads it
-    rm -f "$RUTORRENT_PHP_PREPEND"
-    # before the account: logrotate would refuse the file
-    rm -rf "$RUTORRENT_LOGROTATE" /var/log/rutorrent
-    rutorrent_account_ok || return 0
-    for u in $(_get_user_list); do
-        id -u "$u" > /dev/null 2>&1 || continue
-        (
-            cd / || exit
-            for p in "/home/$u" "/home/$u/.sessions" "/run/$u" "/home/$u/torrents" "/home/$u/torrents/rtorrent"; do
-                r=$(runuser -u "$u" -- readlink -f "$p") || continue
-                [[ -d $r && $(stat -c %U "$r") == "$u" ]] || continue
-                runuser -u "$u" -- setfacl -P -x u:rutorrent,d:u:rutorrent "$r"
-                case $p in
-                    */.sessions) runuser -u "$u" -- find "$r" -maxdepth 1 -type f -user "$u" -exec setfacl -x u:rutorrent {} + ;;
-                    */torrents/rtorrent) runuser -u "$u" -- find "$r" -xdev ! -type l -user "$u" \( -type d -exec setfacl -P -x u:rutorrent,d:u:rutorrent {} + \
-                        -o -exec setfacl -P -x u:rutorrent {} + \) ;;
-                    *) ;;
-                esac
-            done
-            [[ -S /run/$u/.rtorrent.sock ]] && runuser -u "$u" -- setfacl -P -x u:rutorrent "/run/$u/.rtorrent.sock"
-        ) >> "$log" 2>&1
-    done
-    if ! userdel rutorrent >> "$log" 2>&1; then
-        echo_warn "Could not remove the rutorrent account, see $log"
-        return 1
-    fi
-    rm -f /install/.rutorrent.account
-    if [[ -f /install/.quota.lock ]]; then
-        #shellcheck source=sources/functions/quota
-        . /etc/swizzin/sources/functions/quota
-        quota_sudoers
-    fi
+    for u in $(_rutorrent_users); do _rutorrent_user_dirs "$u" || rc=1; done
+    rtorrent_socket_acl_sync
+    return "$rc"
 }
 
 # rutorrent_teardown [keep-files]: what box remove rutorrent and box remove nginx take away besides the users' settings, once
-# rutorrent_profiles_unmount and rutorrent_keep_profiles did theirs: the confs, the download listing, the account, the code, the
-# lock. With keep-files, when one of those failed: /srv/rutorrent stays, closed until ruTorrent is installed again, as a
-# later box install nginx serves /srv as plain files, and so does the account, which owns files there
+# rutorrent_keep_profiles did its part: the users' PHP, the confs, the download listing, the code, the lock. With
+# keep-files, when it failed: /srv/rutorrent stays, closed until ruTorrent is installed again, as a later box install nginx
+# serves /srv as plain files
 function rutorrent_teardown() {
+    local u
+    for u in $(_get_user_list); do _rutorrent_php_remove "$u"; done
+    rm -f "$rutorrent_unit".{socket,service} "$rutorrent_php_conf" "$rutorrent_logrotate"
+    systemctl daemon-reload
     _download_listing_drop rindex torrents/rtorrent
-    nginx_app_remove rutorrent "$rutorrent_nginx_conf"{,.bak} "$rutorrent_public_conf" "$rutorrent_referer_map"
+    nginx_app_remove rutorrent "$rutorrent_nginx_conf"{,.bak} "$rutorrent_public_conf" "$rutorrent_maps"
     rutorrent_geoip_remove
-    # the public pages of its file manager's plugins
-    rm -f /srv/fancyindex/share.php /srv/fancyindex/stream.php
     if [[ $1 == keep-files ]]; then
         chmod 700 /srv/rutorrent
     else
-        rutorrent_remove_account
-        rm -rf /srv/rutorrent
+        rm -rf /srv/rutorrent /var/log/rutorrent
     fi
     rtorrent_socket_acl_sync
-    rm -f /install/.rutorrent.nosymfollow.failed /install/.rutorrent.tag /install/.rutorrent.account.foreign /install/.rutorrent.lock
-}
-
-# True when rutorrent_perms has something to do
-function rutorrent_perms_needed() {
-    local r=/srv/rutorrent w d u
-    [[ -d $r ]] || return 1
-    w=$(rutorrent_web_account)
-    # shellcheck disable=SC2016 # matches the PHP variable as written
-    [[ -n $(find "$r" -path "$r/share" -prune -o \( ! -user root -o -type f -links +1 \) -print -quit) ]] ||
-        [[ $(stat -c %U "$r/share" 2> /dev/null) != root || $(stat -c %U "$r/share/users" 2> /dev/null) != root || ! -k $r/share/users ]] ||
-        ! getfacl -cp "$r/share/users" 2> /dev/null | grep -q "^user:$w:rwx" ||
-        [[ -f /install/.rutorrent.tag ]] ||
-        grep -qE '^\s*\$profileMask\s*=\s*0777;' "$r/conf/config.php" ||
-        { ! _rutorrent_nosymfollow_on && [[ $(cat /install/.rutorrent.nosymfollow.failed 2> /dev/null) != "$(uname -r)" ]]; } && return 0
-    rutorrent_account_ok || return 1
-    for d in "$r"/share/users/*/; do
-        d=${d%/}
-        # a profile left by a removed account is not changed again at every update
-        if [[ ! -d $d || -L $d ]] || ! id -u "${d##*/}" > /dev/null 2>&1; then continue; fi
-        getfacl -cp "$d" 2> /dev/null | grep -q '^user:rutorrent:rwx' || return 0
-    done
-    for d in "$r"/conf/users/*/config.php; do
-        [[ -f $d ]] || continue
-        getfacl -cp "$d" 2> /dev/null | grep -q '^user:rutorrent:r' || return 0
-    done
-    [[ $w == rutorrent ]] || return 1
-    # www-data shut out of share/users, each user let through, their profile folders theirs
-    (((0$(stat -c %a "$r/share/users") & 7) == 0)) && ! getfacl -cp "$r/share/users" 2> /dev/null | grep -q '^user:www-data:' || return 0
-    for u in $(_get_user_list); do
-        id -u "$u" > /dev/null 2>&1 || continue
-        getfacl -cp "$r/share/users" 2> /dev/null | grep -qx "user:$u:--x" || return 0
-        [[ ! -d $r/share/users/$u || -L $r/share/users/$u || $(stat -c %U "$r/share/users/$u") != www-data ]] || return 0
-    done
-    return 1
+    rm -f /install/.rutorrent.lock
 }
 
 # The club-QuickBox repository: swizzin's fork, which carries fixes QuickBox's release lacks
@@ -1304,11 +942,11 @@ function rutorrent_geoip_remove() {
     rm -rf /var/lib/swizzin-geoip /srv/rutorrent/plugins/geoip-dbip
 }
 
-# ruTorrent 5 or later, from its git clone or the tag kept while that is fetched again. Unknown is not 5: the
+# ruTorrent 5 or later, from its git clone. Unknown is not 5: the
 # file manager plugins below are for 5, and box upgrade rutorrent never moves a v3 or v4 install to it
 function _rutorrent_v5() {
     local t
-    t=$(rutorrent_git describe --tags --abbrev=0 2> /dev/null) || t=$(cat /install/.rutorrent.tag 2> /dev/null)
+    t=$(rutorrent_git describe --tags --abbrev=0 2> /dev/null)
     [[ -n $t && ! $t =~ ^v[34]\. ]]
 }
 
@@ -1341,39 +979,13 @@ function _rutorrent_vendor_plugin() {
     return "$rc"
 }
 
-# The file manager's share plugin, swizzin's corrected copy, and its public link. The conf.php of an installed one
+# The file manager's share plugin, swizzin's corrected copy. The conf.php of an installed one
 # stays, or the one box remove rutorrent kept is used again: an admin may have set its limits
 function rutorrent_fm_share_install() {
     local conf=/srv/rutorrent/plugins/filemanager-share/conf.php
     [[ -f $conf ]] || conf=$rutorrent_kept_share_conf
     _rutorrent_vendor_plugin filemanager-share "$conf" || return 1
     rm -f "$rutorrent_kept_share_conf"
-    rutorrent_fm_share_link
-}
-
-# Its key and public link as installed. Silent unless one fails: run at each box update, where ruTorrent may have moved
-# to its own account
-function rutorrent_fm_share_link() {
-    if ! rutorrent_fm_share_key; then
-        echo_warn "Could not write the key of ruTorrent's share links, they will not open"
-        return 1
-    fi
-    [[ -d /srv/fancyindex ]] || return 0
-    [[ $(readlink /srv/fancyindex/share.php) == /srv/rutorrent/plugins/filemanager-share/share.php ]] ||
-        ln -sfn /srv/rutorrent/plugins/filemanager-share/share.php /srv/fancyindex/share.php >> "$log" 2>&1 || {
-        echo_warn "Could not link /srv/fancyindex/share.php, share links will not open"
-        return 1
-    }
-}
-
-# The key of the share links, readable by ruTorrent's PHP account only: in /srv/rutorrent, rutorrent_perms
-# makes every file readable by all. Its group follows that account
-function rutorrent_fm_share_key() {
-    local k=/install/.rutorrent.share.key
-    if [[ ! -s $k ]]; then
-        (umask 077 && tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 > "$k")
-    fi
-    [[ -s $k ]] && chown root:"$(rutorrent_web_account)" "$k" && chmod 0640 "$k"
 }
 
 # True when the installed share plugin is not swizzin's copy. Its conf.php, which an admin may tune, is left out
@@ -1393,18 +1005,12 @@ function rutorrent_fm_media_install() {
     rm -f /srv/fancyindex/stream.php
 }
 
-# rutorrent_nginx_config: writes ruTorrent's conf when it is missing or needs it, or when box upgrade nginx writes every app's,
-# and its download listing when it is missing. Fails when nginx refuses one. Reloads nothing
+# rutorrent_nginx_config: writes ruTorrent's confs when they are missing or need it, or when box upgrade nginx writes every
+# app's, and its download listing when it is missing. Fails when nginx refuses one. Reloads nothing
 function rutorrent_nginx_config() {
-    local u r sock
-    sock=$(_rutorrent_nginx_sock)
-    # nothing serves ruTorrent yet: straight to its own pool, or rutorrent_setup would give www-data every profile and rTorrent,
-    # then take them back. Unless the profiles have files of www-data, which has to share them itself before that
-    if [[ ! -f $rutorrent_nginx_conf && -z $(find /srv/rutorrent/share/users -user www-data -print -quit 2> /dev/null) ]] && _rutorrent_pool; then
-        sock=$rutorrent_sock
-    fi
+    local u r
     if [[ ! -f $rutorrent_nginx_conf || -n $SWIZZIN_NGINX_BATCH ]] || rutorrent_nginx_needed; then
-        _rutorrent_nginx_write "$sock" || return 1
+        _rutorrent_nginx_write || return 1
     fi
 
     if _download_listing_conf rindex rtorrent.downloads torrents/rtorrent; then
@@ -1417,14 +1023,15 @@ function rutorrent_nginx_config() {
     fi
 }
 
-# Writes the ruTorrent config of each user who has none (their home, their rTorrent socket); fails if one could not be
+# Writes the ruTorrent config of each user who has none (their home, their rTorrent socket), and the id of their share links;
+# fails if one could not be
 function rutorrent_user_config() {
-    local rc=0
-    mapfile -t users < <(_get_user_list)
-    for user in "${users[@]}"; do
-        if [[ ! -f /srv/rutorrent/conf/users/${user}/config.php ]]; then
-            mkdir -p "/srv/rutorrent/conf/users/${user}/"
-            cat > "/srv/rutorrent/conf/users/${user}/config.php" << RUU || rc=1
+    local rc=0 user d id
+    for user in $(_get_user_list); do
+        d=/srv/rutorrent/conf/users/$user
+        id=$(_rutorrent_share_id "$user")
+        mkdir -p "$d"
+        [[ -f $d/config.php ]] || cat > "$d/config.php" << RUU || rc=1
 <?php
 \$topDirectory = '/home/${user}';
 \$scgi_port = 0;
@@ -1432,7 +1039,7 @@ function rutorrent_user_config() {
 \$quotaUser = "${user}";
 ?>
 RUU
-        fi
+        [[ $(cat "$d/share.id" 2> /dev/null) == "$id" ]] || echo "$id" > "$d/share.id" || rc=1
     done
     return "$rc"
 }
@@ -1441,13 +1048,13 @@ RUU
 function rutorrent_fix_quota() {
     cat > /srv/rutorrent/plugins/diskspace/action.php << 'DSKSP'
 <?php
-// written by swizzin: the user's quota. $quotaUser and $topDirectory come from conf/users/<user>/config.php
+// written by swizzin: the user's quota, as whom it runs. $quotaUser and $topDirectory come from conf/users/<user>/config.php
 require_once( '../../php/util.php' );
 $total = disk_total_space($topDirectory);
 $free = disk_free_space($topDirectory);
 if (isset($quotaUser) && file_exists('/install/.quota.lock')) {
     // the last line, in KB: file system, used (with a * when over), limit. "...: none" without a limit
-    $lines = explode("\n", trim((string) shell_exec('sudo /usr/bin/quota -wu '.escapeshellarg($quotaUser))));
+    $lines = explode("\n", trim((string) shell_exec('/usr/bin/quota -w')));
     $quota = preg_split('/\s+/', trim(end($lines)));
     if (count($quota) > 3 && ctype_digit($quota[2]) && $quota[2] > 0) {
         $total = $quota[2] * 1024;

@@ -1,5 +1,5 @@
 #!/bin/bash
-# rTorrent: version menu, libtorrent and rTorrent builds (or apt packages), its config, port ranges, socket and session ACLs
+# rTorrent: version menu, libtorrent and rTorrent builds (or apt packages), its config, port ranges, socket ACLs
 
 #shellcheck source=sources/functions/utils
 . /etc/swizzin/sources/functions/utils
@@ -81,12 +81,9 @@ function rtorrent_rc_convert() {
     else
         e+=(-e 's/\bschedule\.remove\b/schedule_remove2/g')
     fi
-    # from 0.16.25 the session files are written 0600, a mask no ACL entry gets past (rtorrent_session_acl)
-    if rtorrent_installed_atleast 0.16.26; then
-        _user_file_lacks "$u" -E '^\s*session\.umask\.set\b' "$rc" && e+=(-e '/^\s*session(\.path\.set)?\s*=/a session.umask.set = 0027')
-    else
-        e+=(-e '/^\s*session\.umask\.set\b/d')
-    fi
+    # swizzin wrote it while ruTorrent read the session files as another account
+    e+=(-e '/^\s*session\.umask\.set\s*=\s*0027\s*$/d')
+    rtorrent_installed_atleast 0.16.26 || e+=(-e '/^\s*session\.umask\.set\b/d')
     _rewrite_file "$u" "$rc" sed -E "${e[@]}"
 }
 
@@ -262,31 +259,14 @@ function remove_rtorrent() {
     apt_remove "${pkgs[@]}"
 }
 
-# rTorrent runs any command its socket is sent, as its user. Besides them only ruTorrent's PHP reaches it:
-# as www-data while nginx still sends ruTorrent to www-data's pool (which every PHP app shares), as
-# rutorrent once its account exists, not at all without ruTorrent. Flood runs as the user
-function _rtorrent_socket_readers() {
-    [[ -f /etc/nginx/apps/rutorrent.conf ]] || return 0
-    if [[ $(rutorrent_web_account) == www-data ]]; then echo www-data; fi
-    if rutorrent_account_ok; then echo rutorrent; fi
-}
-
-# The tmpfiles line giving those accounts user $1's socket folder. Root, who reaches it anyway, always has
-# an entry: the socket keeps an ACL, so the g+w rTorrent gives it at each start (.rtorrent.rc) only widens
-# the mask those accounts need, never the user's group (media servers may be in the master's)
-function _rtorrent_socket_line() {
-    local a acl=""
-    for a in root $(_rtorrent_socket_readers); do acl+=",u:$a:x,d:u:$a:rw"; done
-    echo "a+ /run/$1 - - - - ${acl#,}"
-}
-
-# Named entries on /run/<user> (those accounts are in no user's group), kept by tmpfiles at boot, whose
-# default entries the socket recreated at each start inherits. tmpfiles only adds: www-data's entries, once
-# it no longer needs them, are removed here. As the user: they could have swapped the socket for a link
+# rTorrent runs any command its socket is sent, as its user: only they reach it, their ruTorrent and Flood included, which run
+# as them. Named entries on /run/<user>, kept by tmpfiles at boot, whose default entries the socket recreated at each start
+# inherits. Root, who reaches it anyway, has one: the g+w rTorrent gives the socket at each start (.rtorrent.rc) then only
+# widens the mask, never the user's group (media servers may be in the master's). As the user: they could have swapped the
+# socket for a link
 function rtorrent_socket_acl() {
-    local u=$1 a line readers sacl="g::r-x,u:root:rw" f s=/run/${1}/.rtorrent.sock
+    local u=$1 line f s=/run/${1}/.rtorrent.sock
     f=$(_user_tmpfiles "$u")
-    readers=$(_rtorrent_socket_readers)
     line=$(_rtorrent_socket_line "$u")
     [[ -f $f ]] || echo "D /run/${u} 0750 ${u} ${u} -" > "$f"
     if ! grep -qxF "$line" "$f"; then
@@ -295,76 +275,22 @@ function rtorrent_socket_acl() {
         echo "$line" >> "$f"
     fi
     systemd-tmpfiles --create "$f" >> "$log" 2>&1
-    for a in $readers; do sacl+=",u:$a:rw"; done
     (
         cd / || exit
-        if ! grep -qx www-data <<< "$readers"; then
-            runuser -u "$u" -- setfacl -P -x u:www-data,d:u:www-data "/run/$u"
-            if [[ -S $s ]]; then runuser -u "$u" -- setfacl -P -x u:www-data "$s"; fi
-        fi
-        if [[ -S $s ]]; then runuser -u "$u" -- setfacl -P -m "$sacl" "$s"; fi
+        if [[ -S $s ]]; then runuser -u "$u" -- setfacl -P -m "g::r-x,u:root:rw" "$s"; fi
     ) >> "$log" 2>&1
 }
 
-# True when rTorrent is installed, user $1 exists and its socket entries are not what rtorrent_socket_acl sets
-function rtorrent_socket_acl_needed() {
-    local line
-    [[ -f /install/.rtorrent.lock ]] && id -u "$1" > /dev/null 2>&1 || return 1
-    line=$(_rtorrent_socket_line "$1")
-    grep -qxF "$line" "$(_user_tmpfiles "$1")" 2> /dev/null || return 0
-    [[ $line != *u:www-data:* ]] && getfacl -cp "/run/$1" 2> /dev/null | grep -q 'user:www-data:'
+function _rtorrent_socket_line() {
+    echo "a+ /run/$1 - - - - u:root:x,d:u:root:rw"
 }
 
-# Every user's socket entries brought in line with ruTorrent's state: installed, in its own pool, removed
+# rtorrent_socket_acl_sync: gives every user's socket its entries, where rTorrent is installed and they are not there
 function rtorrent_socket_acl_sync() {
     local u
+    [[ -f /install/.rtorrent.lock ]] || return 0
     for u in $(_get_user_list); do
-        if rtorrent_socket_acl_needed "$u"; then rtorrent_socket_acl "$u"; fi
+        id -u "$u" > /dev/null 2>&1 || continue
+        grep -qxF "$(_rtorrent_socket_line "$u")" "$(_user_tmpfiles "$u")" 2> /dev/null || rtorrent_socket_acl "$u"
     done
-}
-
-# The account rutorrent, as swizzin created it (rutorrent_account records its uid): any other account of
-# that name gets nothing
-function rutorrent_account_ok() {
-    local uid
-    uid=$(id -u rutorrent 2> /dev/null) && [[ -f /install/.rutorrent.account && $uid == "$(< /install/.rutorrent.account)" ]]
-}
-
-# The account ruTorrent's PHP runs as: rutorrent once nginx sends it to its own pool (rutorrent_setup
-# only does after the pool answered), www-data before
-function rutorrent_web_account() {
-    if rutorrent_account_ok && grep -qs 'fastcgi_pass unix:/run/php-fpm-rutorrent.sock;' /etc/nginx/apps/rutorrent.conf; then
-        echo rutorrent
-    else
-        echo www-data
-    fi
-}
-
-# ruTorrent (Get .torrent, edit, retrackers) reads <hash>.torrent in the session folder as its account: a
-# named entry and its default, rTorrent writes each file anew so it inherits it. From 0.16.25 they are written
-# 0600, which no entry gets past: session.umask.set (rtorrent_rc_convert) makes them 0640, and the default
-# group entry keeps the owning group out (media servers are in the master's group). rutorrent is given it
-# as soon as its account exists, www-data's entries are removed once ruTorrent runs as rutorrent.
-# As the user, on their own files only: a link they placed there only reaches their own files
-function rtorrent_session_acl() {
-    local readers x=""
-    [[ -d /home/$1/.sessions ]] || return 0
-    readers=$(rutorrent_web_account)
-    if [[ $readers == rutorrent ]]; then
-        x=u:www-data
-    elif rutorrent_account_ok; then
-        readers+=" rutorrent"
-    fi
-    # shellcheck disable=SC2016,SC2086 # expanded by the user's sh; one argument per account
-    (cd / && runuser -u "$1" -- sh -c 'd=$1 x=$2 rc=0
-        shift 2
-        if [ -n "$x" ]; then
-            setfacl -P -x "$x,d:$x" "$d" || rc=1
-            find "$d" -maxdepth 1 -type f -user "$(id -u)" -exec setfacl -x "$x" {} + || rc=1
-        fi
-        for a in "$@"; do
-            setfacl -P -m "u:$a:rx,d:u:$a:r,d:g::-" "$d" || rc=1
-            find "$d" -maxdepth 1 -type f -user "$(id -u)" -name "*.torrent" -exec setfacl -m "u:$a:r" {} + || rc=1
-        done
-        exit $rc' sh "/home/$1/.sessions" "$x" $readers)
 }

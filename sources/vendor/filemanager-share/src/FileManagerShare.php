@@ -9,7 +9,6 @@ use LFS;
 use rCache;
 use ReflectionMethod;
 use SendFile;
-use User;
 
 class FileManagerShare extends WebController
 {
@@ -30,7 +29,6 @@ class FileManagerShare extends WebController
     //private $limits;
 
     protected $storage;
-    protected $encoder;
     /**
      * @var string
      */
@@ -42,7 +40,6 @@ class FileManagerShare extends WebController
         parent::__construct($config);
 
         $this->storage = new rCache('/' . (new \ReflectionClass($this))->getShortName());
-        $this->encoder = new Crypt();
 
         # we need the full path from the storage engine
         $r = new ReflectionMethod('rCache', 'getName');
@@ -92,7 +89,7 @@ class FileManagerShare extends WebController
             }
 
             do {
-                $token = Crypt::randomChars();
+                $token = self::randomToken();
             } while ($this->read(self::getStoreFile($token)));
 
             $now = time();
@@ -112,6 +109,18 @@ class FileManagerShare extends WebController
         return array_merge($this->show(), ['error' => 0, 'new' => $this->getStoreFile($token)]);
     }
 
+    // random_int: rand() can be predicted from the tokens a user sees, and a token opens a share
+    protected static function randomToken(): string
+    {
+        $chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+        $token = '';
+        for ($i = 0; $i < 32; $i++) {
+            $token .= $chars[random_int(0, strlen($chars) - 1)];
+        }
+
+        return $token;
+    }
+
     public function islimited($name, $cur)
     {
         $conf = $this->config()->limits;
@@ -124,16 +133,15 @@ class FileManagerShare extends WebController
 
         $r = [];
 
-        Crypt::setEncryptionKey($this->config()->key);
+        // whose share it is, for nginx: written by swizzin
+        $owner = trim((string) file_get_contents(\FileUtil::getConfFile('share.id')));
 
         foreach ($files as $filepath) {
 
             $entry = $this->read(basename($filepath));
             unset($entry->credentials);
 
-            $id = pathinfo($filepath, PATHINFO_FILENAME);
-            $id = $this->encoder->setString(json_encode([User::getUser(), $id]))->getEncoded();
-            $r[$id] = $entry;
+            $r[$owner . '-' . pathinfo($filepath, PATHINFO_FILENAME)] = $entry;
         }
 
         return $r;

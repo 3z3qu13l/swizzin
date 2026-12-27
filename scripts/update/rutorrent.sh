@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# ruTorrent's disk indicator read the quota through it until 2026-12-27
+rm -f /etc/sudoers.d/quota
+rc=0
 if [ -f /install/.rutorrent.lock ]; then
     cqbdir="/srv/rutorrent/plugins/theme/themes/club-QuickBox"
     #shellcheck source=sources/functions/rutorrent
@@ -8,11 +11,19 @@ if [ -f /install/.rutorrent.lock ]; then
     . /etc/swizzin/sources/functions/php
     #shellcheck source=sources/functions/rtorrent
     . /etc/swizzin/sources/functions/rtorrent
-    # also after a PHP version change, and before the theme update below: git then runs as root on it
-    if rutorrent_setup_needed; then
-        echo_progress_start "Running ruTorrent's PHP under its own account, its code root's, each profile its user's"
-        rutorrent_setup
-        echo_progress_done
+    # swizzin's disk indicator read the quota through sudo, which the PHP of each user cannot use
+    if [[ -f /install/.quota.lock ]] && grep -qs 'sudo /usr/bin/quota' /srv/rutorrent/plugins/diskspace/action.php; then rutorrent_fix_quota; fi
+    # also after a PHP version change. What a step refuses is said, and tried again at the next box update
+    if rutorrent_shared_account; then
+        echo_progress_start "Running the ruTorrent of each user as that user"
+        if rutorrent_user_config && rutorrent_setup; then
+            echo_progress_done
+        else
+            rc=1
+        fi
+        if rutorrent_shared_account; then echo_warn "ruTorrent still has one account for all its users: fix what is said above, then run box update"; fi
+    else
+        rutorrent_user_config && rutorrent_setup || rc=1
     fi
 
     # Only a clone of its own: a copy without .git would make git act on /srv/rutorrent itself.
@@ -40,9 +51,9 @@ if [ -f /install/.rutorrent.lock ]; then
         rutorrent_fm_share_install
         fmplugs=1
         echo_progress_done
-    elif [[ -d /srv/rutorrent/plugins/filemanager-share ]] && _rutorrent_v5; then
-        rutorrent_fm_share_link
     fi
+    # the share plugin's link of before 2026-12-27, which nginx no longer reads
+    if [[ -L /srv/fancyindex/share.php ]]; then rm -f /srv/fancyindex/share.php; fi
     if [[ -d /srv/rutorrent/plugins/geoip ]] && [[ ! -f /etc/systemd/system/swizzin-rutorrent-geoip.timer || ! -d /srv/rutorrent/plugins/geoip-dbip ]]; then
         # added with box rtx before swizzin downloaded a database for it, or geoip-dbip could not be installed
         rutorrent_plugin_confs
@@ -60,14 +71,9 @@ if [ -f /install/.rutorrent.lock ]; then
     if [[ -d /srv/rutorrent/plugins/geoip ]] && ! check_installed "php${phpv}-sqlite3"; then
         echo_progress_start "Installing PHP's SQLite module for ruTorrent's peer comments"
         apt_install "php${phpv}-sqlite3"
-        reload_php_fpm
+        rutorrent_php_restart
         echo_progress_done
     fi
-    # refused by nginx: it says so, the conf stays as it was, and box update tries again
-    if rutorrent_nginx_needed; then
-        echo_progress_start "Updating ruTorrent's nginx config"
-        rutorrent_nginx_update
-        echo_progress_done
-    fi
-    if [[ $fmplugs == 1 ]]; then reload_php_opcache; fi
+    if [[ $fmplugs == 1 ]]; then rutorrent_php_restart; fi
 fi
+exit "$rc"

@@ -20,8 +20,6 @@ fi
 #shellcheck source=sources/functions/php
 . /etc/swizzin/sources/functions/php
 _check_for_rutorrent
-# git runs as root on ruTorrent's clone below: only once it is root's
-if rutorrent_perms_needed; then rutorrent_perms; fi
 
 # ruTorrent is a git clone of the installed release: its own plugins and themes come back from it
 function _rtx_restore() {
@@ -122,7 +120,7 @@ function _rtx_apply() {
         "$action" "$name" || rc=1
     done
     if [[ $action == _rtx_install_* ]]; then rutorrent_perms; fi
-    reload_php_opcache
+    rutorrent_php_restart
     (($#)) || _function
     return "$rc"
 }
@@ -243,12 +241,6 @@ function _rmplugs() {
 function _rtx_remove_plugin() {
     _rtx_remove plugin /srv/rutorrent/plugins "$1" || return 1
     case $1 in
-        filemanager-share)
-            rm -f /srv/fancyindex/share.php
-            ;;
-        filemanager-media)
-            rm -f /srv/fancyindex/stream.php
-            ;;
         geoip)
             rutorrent_geoip_remove
             ;;

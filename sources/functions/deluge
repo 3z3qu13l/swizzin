@@ -350,7 +350,7 @@ function _dconf() {
             dweb_interface=127.0.0.1
             dweb_https=false
         fi
-        # ~/.config stays 700: www-data and rutorrent can list the home, other apps keep API keys there
+        # ~/.config stays 700: www-data can list the home, other apps keep API keys there
         _home_private "$u" >> "$log" 2>&1
         ltconfig
         # written as the user: root must not follow links planted in the user's home

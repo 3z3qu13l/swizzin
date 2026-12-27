@@ -111,8 +111,6 @@ function _installquota() {
 
 _installquota
 
-quota_sudoers || exit 1
-
 echo "${QUOTA_MOUNT}" > /install/.quota.lock
 
 echo_success "Quotas installed"

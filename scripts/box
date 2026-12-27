@@ -556,7 +556,7 @@ function _list() {
 # its units to started
 function _adduser_app() {
     local app=$1 unit units=()
-    # none for ruTorrent, which serves every user
+    # none for ruTorrent, whose install starts its own
     for unit in $(app_units "$app"); do units+=("$(app_unit_for "$unit" "$2")"); done
     # disabled too: a first try may have enabled them, and this one fail
     ((${#units[@]})) && systemctl -q disable --now "${units[@]}" >> "$log" 2>&1
@@ -746,11 +746,9 @@ function _deluser() {
                     systemctl stop deluged@"${user}" deluge-web@"${user}"
                     ;;
                 rutorrent)
-                    rm -rf "/srv/rutorrent/conf/users/${user}"
-                    rm -rf "/srv/rutorrent/share/users/${user}"
-                    rm -f "/var/log/rutorrent/errors-${user}.log"*
-                    # a later account given this uid would cross share/users
-                    setfacl -x "u:${user}" /srv/rutorrent/share/users 2> /dev/null
+                    #shellcheck source=sources/functions/rutorrent
+                    . /etc/swizzin/sources/functions/rutorrent
+                    rutorrent_user_remove "$user"
                     ;;
                 wireguard)
                     systemctl disable --now wg-quick@wg"$(id -u "$user")"

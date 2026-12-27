@@ -10,15 +10,14 @@
 . /etc/swizzin/sources/functions/rtorrent
 #shellcheck source=sources/functions/rutorrent
 . /etc/swizzin/sources/functions/rutorrent
-rutorrent_profiles_unmount || {
-    echo_error "/srv/rutorrent/share/users is still mounted, ruTorrent was not removed"
+# a server box update did not finish: rm would empty the profiles through their mount
+rutorrent_shared_drop || {
+    echo_error "ruTorrent was not removed"
     exit 1
 }
 # the users' settings and share links stay unless the master asks; RUTORRENT_PURGE=yes answers without a question
 if ! rutorrent_keep_profiles; then
-    # as it was
-    _rutorrent_profiles_nosymfollow
-    echo_error "Could not move the users' ruTorrent settings to ${rutorrent_kept} (full disk? see $log), ruTorrent was not removed. RUTORRENT_PURGE=yes deletes them"
+    echo_error "Could not move the users' ruTorrent settings to ${rutorrent_kept} (full disk? see $log), ruTorrent was not removed: box update sets it up again, RUTORRENT_PURGE=yes deletes them"
     exit 1
 fi
 # shellcheck disable=SC2119 # its argument is optional, not needed here

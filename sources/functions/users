@@ -402,8 +402,8 @@ function _htpasswd_set() {
 }
 export -f _htpasswd_set
 
-# Homes are 750 and www-data (nginx, PHP) is in no user's group. www-data lists the home, for ruTorrent's
-# folder picker, so it also reads the world-readable files there.
+# Homes are 750 and www-data (nginx) is in no user's group. www-data enters the home, for the download listings, so it also
+# reads the world-readable files there.
 # setfacl runs as the user: a symlink they placed in their home never makes root change another file
 function _home_acl() {
     (cd / && runuser -u "$1" -- setfacl -P -m u:www-data:rx "/home/$1")
@@ -411,16 +411,15 @@ function _home_acl() {
 export -f _home_acl
 
 # The clients keep WebUI password hashes, API keys and secrets there, often world-readable: www-data
-# lists the home (ruTorrent's folder picker) and the media servers are in the master's group for the
-# libraries, neither needs them. Only these entries, never recursively, never the downloads. ~/.sessions
-# stays open: ruTorrent reads rtorrent.lock there. As the user, so a link they placed only reaches their
-# own files. Prints what it closed, and on stderr what it could not close
+# lists the home (the download listings) and the media servers are in the master's group for the
+# libraries, neither needs them. Only these entries, never recursively, never the downloads. As the user, so a link they
+# placed only reaches their own files. Prints what it closed, and on stderr what it could not close
 function _home_private() {
     # shellcheck disable=SC2016 # expanded by the user's sh
     (cd / && runuser -u "$1" -- sh -c '
         cd "/home/$1" || exit 1
         mkdir -p -m 700 .config .local .cache
-        for f in .config .local .cache .flood .rtorrent.rc nzbget/nzbget.conf; do
+        for f in .config .local .cache .flood .sessions .rtorrent.rc nzbget/nzbget.conf; do
             if [ -e "$f" ]; then
                 find -H "$f" -maxdepth 0 -perm /077 -user "$(id -u)" -exec chmod go-rwx {} \; -print
                 find -H "$f" -maxdepth 0 -perm /077 ! -user "$(id -u)" -printf "%p belongs to %u, it stays readable\n" >&2
@@ -663,10 +662,9 @@ export -f _served_rel
 # the user (~/torrents -> /mnt/disk2/u) is remade by the user, who could replace it anyway.
 # A missing folder, or one behind a broken link (an unmounted disk), is skipped with a message.
 # Prints what it skipped, and fails with the reason when www-data still cannot read the folder.
-# $3 names another account in place of www-data: rutorrent, whose PHP sends downloads from ruTorrent.
 # What www-data gets is recorded in swizdb (www-acl/<user>), for _www_acl_drop
 function _www_acl_served() {
-    local u=$1 rel=$2 who=${3:-www-data} c=/home/$1 r part parts rec=() old
+    local u=$1 rel=$2 who=www-data c=/home/$1 r part parts rec=() old
     [[ -e /home/$u/$rel || -L /home/$u/$rel ]] || return 0
     (
         cd / || exit 1
@@ -689,10 +687,8 @@ function _www_acl_served() {
             fi
         done
         _acl_tree "$u" "$r" "u:$who:rx,d:u:$who:rX" "u:$who:rX"
-        if [[ $who == www-data ]]; then
-            old=$(swizdb get "www-acl/$u" 2> /dev/null)
-            swizdb set "www-acl/$u" "$(printf '%s\n' "$old" "${rec[@]}" "tree"$'\t'"$rel"$'\t'"$r" | awk 'NF && !s[$0]++')"
-        fi
+        old=$(swizdb get "www-acl/$u" 2> /dev/null)
+        swizdb set "www-acl/$u" "$(printf '%s\n' "$old" "${rec[@]}" "tree"$'\t'"$rel"$'\t'"$r" | awk 'NF && !s[$0]++')"
         _test_as "$who" -r "$r" -a -x "$r" || {
             echo "$who still cannot read $r"
             exit 1

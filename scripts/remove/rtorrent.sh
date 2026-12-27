@@ -39,7 +39,7 @@ echo_progress_start "Removing old rTorrent binaries and libraries ... "
 remove_rtorrent
 echo_progress_done
 
-# the socket folder's entries (rtorrent_socket_acl), once ruTorrent no longer changes them
+# the socket folder's entries (rtorrent_socket_acl)
 for u in "${users[@]}"; do
     sed -i "\|^a+ /run/${u} |d" "$(_user_tmpfiles "$u")" 2> /dev/null
 done
