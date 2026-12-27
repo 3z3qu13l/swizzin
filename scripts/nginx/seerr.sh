@@ -11,7 +11,8 @@ nginx_own_head seerr Seerr "$seerr_nginx_conf" "$port"
 # master's site password stays in front, and local_guard_update keeps the other local accounts off its port. Afterwards
 # Seerr's own login only, which its users and the apps calling its API with its key go through
 if seerr_setup_done; then
-    auth="auth_basic off;"
+    auth="auth_basic off;
+  $(nginx_error_quiet)"
 else
     auth="auth_basic \"What's the password?\";
   auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username);"
@@ -41,6 +42,6 @@ ${head}
 NGINX
 
 # once written only: after a write that failed, the timer tries again. There is none yet during an install
-if [[ $auth == "auth_basic off;" ]]; then
+if [[ $auth == "auth_basic off;"* ]]; then
     systemctl disable -q --now seerr-setup.timer 2> /dev/null || true
 fi

@@ -27,6 +27,7 @@ location /emby/ {
   proxy_set_header Upgrade \$http_upgrade;
   proxy_set_header Connection \$http_connection;
   proxy_pass        http://127.0.0.1:8096/;
+  $(nginx_error_quiet)
 
   # Emby's own login and password reset, which nothing else slows down. Matched by the start of their names, after any
   # prefix: its web client puts /emby once more, and older Embys also took /mediabrowser, a trailing slash, .json and .xml

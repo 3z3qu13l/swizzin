@@ -28,6 +28,7 @@ nginx_app_conf /etc/nginx/apps/jfago.conf "jfa-go" <<- NGINXCONF || exit 1
 location ^~ /jfa-go {
     proxy_pass http://127.0.0.1:8056/jfa-go;
     include /etc/nginx/snippets/proxy-app.conf;
+    $(nginx_error_quiet)
     proxy_set_header X-Forwarded-Protocol \$scheme;
     proxy_set_header X-Forwarded-Host \$http_host;
     # its logins, the admin's and the users' own page, which nothing else slows down

@@ -12,6 +12,8 @@ location /calibreweb {
         proxy_set_header        X-Scheme        \$scheme;
         proxy_set_header        X-Script-Name   /calibreweb;  # IMPORTANT: path has NO trailing slash
         
+        $(nginx_error_quiet)
+
         # Add Kobo Support. See https://github.com/janeczku/calibre-web/issues/1891#issuecomment-801886803
         proxy_buffer_size       1024k;
         proxy_buffers           4 512k;

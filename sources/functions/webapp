@@ -76,7 +76,7 @@ function first_admin() {
 # has an admin, then none, as it has its own
 function first_admin_auth() {
     if [[ -f $1 ]]; then
-        echo "auth_basic off;"
+        echo "auth_basic off; $(nginx_error_quiet)"
     else
         echo "auth_basic \"What's the password?\"; auth_basic_user_file /etc/htpasswd.d/htpasswd.$(_get_master_username); proxy_set_header Authorization \"\";"
     fi

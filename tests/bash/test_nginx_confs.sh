@@ -72,6 +72,23 @@ check "the site stays a link" "$site" "$(readlink "$link")"
 printf '%s\n' 'server {' '  listen 443 ssl http2;' >"$site"
 check_rc "a site whose braces do not match" 1 _nginx_http2_edit "$site"
 check "is left alone" 1 "$(grep -c 'ssl http2;' "$site")"
+open=('http { # {')
+# logs <line>...: with these lines in the http block of nginx.conf, the log lines of a site of swizzin's
+logs() {
+    printf '%s\n' '# access_log none;' 'stream {' '    access_log /stream.log basic;' '}' "${open[@]}" "$@" '    server {' '        access_log /nested.log;' '    }' '}' >/etc/nginx/nginx.conf
+    nginx_access_log | sed 's/^ *//' | grep -v swizzin_refused
+}
+check "nginx's usual log, without the keys" "access_log /var/log/nginx/access.log swizzin_access;" "$(logs '	access_log /var/log/nginx/access.log;')"
+check "with the refused logins" 2 "$(nginx_access_log | grep -c swizzin_refused)"
+check "the admin's second log stays" "access_log /var/log/nginx/access.log swizzin_access;
+access_log syslog:server=unix:/dev/log main;" "$(logs 'access_log /var/log/nginx/access.log;' 'access_log syslog:server=unix:/dev/log main;')"
+check "their own format too" "access_log /var/log/nginx/access.log main;" "$(logs 'access_log /var/log/nginx/access.log main;')"
+check "not a line cut in two" "" "$(logs 'access_log /var/log/nginx/access.log' '    main;')"
+open=(http '{')
+check "the brace on its own line" "access_log off;" "$(logs 'access_log off;')"
+check "and no log at all" "access_log off;" "$(logs 'access_log off;')"
+rm -f /etc/nginx/nginx.conf /etc/nginx/conf.d/swizzin.login-limit.conf
+
 # the tests that follow share this /etc
 rm -f "$apps/one.conf" "$apps/two.conf" "$site" "$link"
 rmdir "$apps"

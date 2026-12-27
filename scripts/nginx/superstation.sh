@@ -31,6 +31,7 @@ ${head}
   location / {
     proxy_pass http://127.0.0.1:${port};
     include /etc/nginx/snippets/proxy-app.conf;
+    $(nginx_error_quiet)
     # live streams and recordings: no time limit on a long watch
     proxy_read_timeout 1d;
 

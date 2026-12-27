@@ -27,6 +27,7 @@ nginx_app_conf /etc/nginx/apps/filebrowserquantum.conf "FileBrowser Quantum" <<-
 	    proxy_pass http://127.0.0.1:${port};
 	    include /etc/nginx/snippets/proxy-app.conf;
 	    auth_basic off;
+	    $(nginx_error_quiet)
 
 	    # setting up the second factor takes the password, without the limits of its login
 	    location ~* ^/filebrowserquantum/api/auth/otp/generate {

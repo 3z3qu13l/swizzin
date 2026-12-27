@@ -34,6 +34,7 @@ nginx_app_conf /etc/nginx/apps/gotify.conf "Gotify" <<- NGX || exit 1
 	    # its session cookie, made for /, stays with Gotify
 	    proxy_cookie_path / /gotify/;
 	    auth_basic off;
+	    $(nginx_error_quiet)
 	    # its API takes the password anywhere, and nothing else slows down the tries
 	    $(nginx_login_limit basic)
 	}

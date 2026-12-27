@@ -128,12 +128,52 @@ map "$status:$http_x_share_password:$uri" $swizzin_refused_share {
     default 0;
     "~^401:.+:/filebrowserquantum/public/" 1;
 }
+# the usual lines of access.log, with *** in place of the API keys, tokens and passwords that apps take in an address: what
+# follows its ? (or a & or an encoded ? written instead), a long random part of its path, and the shorter keys of Kavita,
+# Komga, calibre-web and Uptime Kuma, known by what comes before them
+map $request $swizzin_request {
+    default $request;
+    "~*^(?<swizzin_req>[^?]*?/)(?:(?<=/kobo/|/api/opds/|/api/koreader/|/api/push/)[^/? ]+|[A-Za-z0-9_-]{32,})(?:[/?][^ ]*)?(?<swizzin_req_end> HTTP/[0-9.]+)?$" "$swizzin_req***$swizzin_req_end";
+    "~^(?<swizzin_ask>[^?&]*?(?:[?&]|%3[Ff])).*?(?<swizzin_ask_end> HTTP/[0-9.]+)?$" "$swizzin_ask***$swizzin_ask_end";
+}
+map $http_referer $swizzin_referer {
+    default $http_referer;
+    "" -;
+    "~*^(?<swizzin_ref>[^?]*?/)(?:(?<=/kobo/|/api/opds/|/api/koreader/|/api/push/)[^/? ]+|[A-Za-z0-9_-]{32,})(?:[/?]|$)" "$swizzin_ref***";
+    "~^(?<swizzin_from>[^?&]*?(?:[?&]|%3[Ff]))" "$swizzin_from***";
+}
+log_format swizzin_access '"'"'$remote_addr - $remote_user [$time_local] "$swizzin_request" $status $body_bytes_sent "$swizzin_referer" "$http_user_agent"'"'"';
 log_format swizzin_refused '"'"'$time_iso8601 $remote_addr "$request_method $uri"'"'"';
 access_log '"$nginx_refused_log"' swizzin_refused if=$swizzin_refused;
 access_log '"$nginx_refused_log"' swizzin_refused if=$swizzin_refused_share;'
     [[ $(cat "$nginx_login_zone_conf" 2> /dev/null) == "$zone" ]] && return 0
     mkdir -p "${nginx_login_zone_conf%/*}"
     printf '%s\n' "$zone" > "$nginx_login_zone_conf"
+}
+
+# nginx_access_log: prints the log lines of a server block of swizzin's, which replace those of the http block: the same ones
+# (the refused logins of nginx_login_zone, the admin's own, off too), but nginx's usual access.log, without the keys of the
+# addresses (swizzin_access). Written by nginx_login_zone first, its formats are there
+function nginx_access_log() {
+    nginx_login_zone
+    # conf.d is read in the http block; one level down is a server block. Not those of nginx.conf's other blocks (stream)
+    awk 'FNR == 1 { http = FILENAME != "/etc/nginx/nginx.conf"; depth = http }
+        !depth && /[{a-z]/ && !/^[ \t]*#/ { http = /^[ \t]*http([ \t{]|$)/ || (http && /^[ \t]*[{]/) }
+        http && depth == 1 && /^[ \t]*access_log[ \t].*;[ \t]*(#.*)?$/ {
+            line = $0
+            sub(/^[ \t]+/, "", line)
+            sub(/^access_log[ \t]+\/var\/log\/nginx\/access\.log;/, "access_log /var/log/nginx/access.log swizzin_access;", line)
+            print "  " line
+        }
+        { sub(/#.*/, ""); depth += gsub(/[{]/, "") - gsub(/[}]/, "") }' /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2> /dev/null
+    return 0
+}
+
+# nginx_error_quiet: prints the line that keeps a location open to API keys or passwords in the address out of error.log,
+# whose lines name the whole address when the app does not answer: crit leaves almost none, access.log still has the 502. Never
+# where nginx asks for the site password: fail2ban reads the wrong ones there (nginx_f2b_jail_write)
+function nginx_error_quiet() {
+    echo "error_log /var/log/nginx/error.log crit;"
 }
 
 # nginx_login_limit <login|post|basic>: prints the line that puts these limits on a location (429 beyond a burst)
@@ -223,6 +263,7 @@ server {
   listen [::]:80 default_server;
   server_name _;
   server_tokens off;
+$(nginx_access_log)
 
   location / {
     return 301 https://\$host\$request_uri;
@@ -238,6 +279,7 @@ $(nginx_ssl_listen 443 default_server)
   include snippets/ssl-params.conf;
   client_max_body_size 40M;
   server_tokens off;
+$(nginx_access_log)
   root /srv/;
 
   include /etc/nginx/apps/*.conf;
@@ -348,13 +390,13 @@ function nginx_conf_port() {
     grep -oP 'listen \K[0-9]+' "$1" 2> /dev/null | head -1
 }
 
-# nginx_drop_site_password <app>: turns the site password off in /etc/nginx/apps/<app>.conf (auth_basic off), for an
-# app that has its own login, and reloads nginx; nothing when it is already off
+# nginx_drop_site_password <app>: turns the site password off in /etc/nginx/apps/<app>.conf (auth_basic off,
+# nginx_error_quiet), for an app that has its own login, and reloads nginx; nothing when it is already off
 function nginx_drop_site_password() {
     local conf=/etc/nginx/apps/$1.conf
     grep -q 'auth_basic off;' "$conf" && return 0
     # the Authorization header then carries the app's own login, which it needs
-    sed -E -i 's|auth_basic "[^"]*"; auth_basic_user_file [^;]*;( proxy_set_header Authorization "";)?|auth_basic off;|' "$conf"
+    sed -E -i 's|auth_basic "[^"]*"; auth_basic_user_file [^;]*;( proxy_set_header Authorization "";)?|auth_basic off; '"$(nginx_error_quiet)"'|' "$conf"
     nginx_reload
 }
 
@@ -562,6 +604,7 @@ function nginx_ssl_server_head() {
     nginx_ssl_listen "$1"
     printf '  server_name _;\n  ssl_certificate %s;\n  ssl_certificate_key %s;\n  include snippets/ssl-params.conf;\n  server_tokens off;\n' "$cert" "$key"
     nginx_hsts "$cert"
+    nginx_access_log
 }
 
 # nginx_own_head <app> <Name> <conf> <app port>...: sets head to the start of the server block of an app on its own HTTPS port
