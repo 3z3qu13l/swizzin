@@ -23,4 +23,6 @@ for user in "${users[@]}"; do
         check_accounts "The Deluge daemon of $user" "$user" localclient || BAD=true
 done
 
+check_app_jail deluge "run box upgrade deluge" || BAD=true
+
 evaluate_bad "deluge"

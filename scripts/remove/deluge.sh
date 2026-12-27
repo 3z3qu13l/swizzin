@@ -15,7 +15,10 @@
 . /etc/swizzin/sources/functions/utils
 #shellcheck source=sources/functions/libtorrent
 . /etc/swizzin/sources/functions/libtorrent
+#shellcheck source=sources/functions/fail2ban
+. /etc/swizzin/sources/functions/fail2ban
 
+f2b_app_jail_remove deluge
 # the downloads always stay
 remove_units=(deluged@ deluge-web@)
 remove_instances deluge "Deluge torrents, settings and watch folders" "a new install uses them again, with new settings" .config/deluge dwatch

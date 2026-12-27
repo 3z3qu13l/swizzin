@@ -26,6 +26,8 @@ case ${DELUGE_VERSION} in
         ;;
 esac
 
+# the installs made before it, and a port changed since
+deluge_jail_write
 # in a subshell: a conf nginx refuses does not end the upgrade
 (nginx_app_setup deluge Deluge)
 

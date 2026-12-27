@@ -139,6 +139,32 @@ function f2b_jails_run() {
     return "$ret"
 }
 
+# f2b_app_jail_write <app> <ports> <failregex> <line>...: the jail swizzin-<app>, with its filter, of an app that listens on
+# every address itself with a password that also opens SSH: 5 wrong ones in 10 minutes ban the address from these ports
+# (4242,10001) for 1 hour, never from SSH. The lines say where the app writes them: backend, then logpath or journalmatch
+function f2b_app_jail_write() {
+    local jail=swizzin-$1 ports=$2 failregex=$3
+    shift 3
+    f2b_file "/etc/fail2ban/filter.d/${jail}.conf" "# Written by swizzin
+[Definition]
+failregex = ${failregex}"
+    f2b_jails_write "/etc/fail2ban/jail.d/${jail}.conf" "# Written by swizzin. Your changes go in ${jail}.local, which overrides it
+[${jail}]
+enabled = true
+filter = ${jail}
+$(printf '%s\n' "$@")
+port = ${ports}
+maxretry = 5
+findtime = 10m
+bantime = 1h
+ignoreself = true" "$jail"
+}
+
+# f2b_app_jail_remove <app>: deletes that jail and its filter, before the log it reads goes
+function f2b_app_jail_remove() {
+    f2b_jail_remove "/etc/fail2ban/jail.d/swizzin-$1.conf" "/etc/fail2ban/filter.d/swizzin-$1.conf"
+}
+
 # f2b_jail_remove <jail file> [<its filter or action>...]: deletes a jail file and what it alone uses, then reloads
 # fail2ban, which no longer starts once the log file a jail reads is gone. Starts it when it had failed, maybe on that jail
 # shellcheck disable=SC2154 # log is exported by globals.sh

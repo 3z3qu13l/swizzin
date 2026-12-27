@@ -1,7 +1,12 @@
 #!/bin/bash
-# Quassel core helpers: its storage and accounts set from its command line, as the quasselcore user of the package
+# Quassel core helpers: its storage and accounts set from its command line, as the quasselcore user of the package, and the
+# fail2ban jail of its wrong passwords
+
+#shellcheck source=sources/functions/fail2ban
+. /etc/swizzin/sources/functions/fail2ban
 
 quassel_dir=/var/lib/quassel
+quassel_log=/var/log/quassel/core.log
 quassel_core=(runuser -u quasselcore -- quasselcore --configdir="$quassel_dir")
 
 # Succeeds once the core has a storage backend: until then the first client to connect sets it up and creates the admin
@@ -40,4 +45,18 @@ function quassel_setup() {
 function quassel_chpasswd() {
     while_stopped quasselcore quassel_set_password "$1" "$2" ||
         echo_warn "Could not change the Quassel password: does the core have an account named $1? (see $log)"
+}
+
+# quassel_port: prints the port the core listens on, set in the package's /etc/default/quasselcore
+function quassel_port() {
+    local port
+    port=$(sed -n "s/^PORT=[\"']\?\([0-9]\+\).*/\1/p" /etc/default/quasselcore 2> /dev/null | tail -n1)
+    echo "${port:-4242}"
+}
+
+# quassel_jail_write: has fail2ban ban who guesses the core's passwords: it listens on every address, with no limit of its own
+function quassel_jail_write() {
+    # fail2ban does not start with a jail whose log is missing
+    [[ -e $quassel_log ]] || install -D -o quasselcore -g quassel -m 600 /dev/null "$quassel_log"
+    f2b_app_jail_write quassel "$(quassel_port)" '^\s*\[Info \] Invalid login attempt from <ADDR> as "' "backend = auto" "logpath = ${quassel_log}"
 }

@@ -20,9 +20,8 @@ _setenv_transmission() {
     watch_dir_enabled=${watch_dir_enabled:-true}
     rpc_whitelist=${rpc_whitelist:-*.*.*.*}
     rpc_whitelist_enabled=${rpc_whitelist_enabled:-0}
-    # behind nginx, only nginx needs to reach it; without nginx this port is the only way in
-    rpc_bind_address=0.0.0.0
-    [[ -f /install/.nginx.lock ]] && rpc_bind_address=127.0.0.1
+    rpc_bind_address=127.0.0.1
+    if [[ ! -f /install/.nginx.lock ]] && transmission_remote; then rpc_bind_address=0.0.0.0; fi
     # above Jackett's 9117
     rpc_port=${rpc_port:-$(port 9118 9490)}
     peer_port=${peer_port:-$(transmission_peer_port)}
@@ -149,8 +148,10 @@ EOF
         return 1
     }
     echo_progress_done "Config created"
-    if [[ ! -f /install/.nginx.lock ]]; then
+    if [[ $rpc_bind_address != 127.0.0.1 ]]; then
         echo_warn_open "Transmission of ${user}" "http://<your server>:${rpc_port}"
+    elif [[ ! -f /install/.nginx.lock ]]; then
+        transmission_says_local "$user" "$rpc_port"
     fi
 }
 

@@ -1,5 +1,46 @@
 #!/bin/bash
-# ZNC: its accounts are its own, box chpasswd changes none
+# ZNC: the wrong passwords it logs, the fail2ban jail that reads them, and box chpasswd, which changes none: its accounts are
+# its own
+
+#shellcheck source=sources/functions/fail2ban
+. /etc/swizzin/sources/functions/fail2ban
+
+znc_conf=/home/znc/.znc/configs/znc.conf
+# where its adminlog module writes when nothing says otherwise. Not the journal: Ubuntu 26.04's AppArmor profile refuses it
+znc_log=/home/znc/.znc/moddata/adminlog/znc.log
+znc_logrotate=/etc/logrotate.d/swizzin-znc
+
+# znc_jail_write: has ZNC log its logins, from its next start, and fail2ban ban who guesses its passwords on its ports: it
+# listens on every address, and has no limit of its own
+function znc_jail_write() {
+    local ports
+    if ! _as_user znc grep -qiE '^LoadModule\s*=\s*adminlog\b' "$znc_conf"; then
+        _rewrite_file znc "$znc_conf" sed '1i LoadModule = adminlog' || {
+            echo_warn "Could not have ZNC log its logins (see $log): who guesses its passwords is not banned"
+            return 0
+        }
+    fi
+    # fail2ban does not start with a jail whose log is missing
+    if ! { _as_user znc mkdir -p -m 700 "${znc_log%/*}" && _as_user znc touch "$znc_log"; } 2>> "$log"; then
+        echo_warn "Could not make ZNC's log ${znc_log} (see $log): who guesses its passwords is not banned"
+        return 0
+    fi
+    printf '%s\n' "# written by swizzin" "$znc_log {" "    su znc znc" "    weekly" "    rotate 4" "    compress" "    missingok" \
+        "    notifempty" "    create 600 znc znc" "}" > "$znc_logrotate"
+    ports=$(_as_user znc sed -nE '/<Listener/,/<\/Listener>/ s/^\s*Port\s*=\s*([0-9]+)\s*$/\1/p' "$znc_conf" | sort -u | paste -sd,)
+    if [[ -z $ports ]]; then
+        echo_warn "No port found in ${znc_conf}: who guesses ZNC's passwords is not banned"
+        return 0
+    fi
+    # the name tried is what the visitor sent, and can hold this very text: the address is the one at the end
+    f2b_app_jail_write znc "$ports" '^\[\] \[.*\] failed to login from <ADDR>$' "backend = auto" "logpath = ${znc_log}"
+}
+
+# znc_jail_remove: box remove znc: before its account and its log go
+function znc_jail_remove() {
+    f2b_app_jail_remove znc
+    rm -f "$znc_logrotate"
+}
 
 # znc_chpasswd: box chpasswd
 function znc_chpasswd() { chpasswd_by_hand ZNC; }
