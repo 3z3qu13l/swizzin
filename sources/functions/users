@@ -499,6 +499,21 @@ function _as_user() {
 }
 export -f _as_user
 
+# _as_builder <user> <folder> <command...>: runs in that folder, as the user, a command that runs the code of others (npm,
+# pip, gem), without the variables box has: setup.sh --env leaves tokens and passwords in them, which any package could read
+function _as_builder() (
+    local who=$1 var
+    cd "$2" || exit 1
+    shift 2
+    # before runuser, not with env -i after it: what runs as the user can read the variables a process of theirs starts with
+    while read -r var; do
+        [[ $var =~ ^(HOME|PATH|LANG|LANGUAGE|LC_[A-Z]+|TERM|TZ|GIT_HTTP_LOW_SPEED_(LIMIT|TIME)|GIT_TERMINAL_PROMPT|(https?|ftp|all|no)_proxy|(HTTPS?|FTP|ALL|NO)_PROXY)$ ]] ||
+            export -n "${var?}"
+    done < <(compgen -e)
+    runuser -u "$who" -- "$@"
+)
+export -f _as_builder
+
 # _limit_user_commands: from here on, in this script and those it starts, ends what runs as an account (runuser, setpriv)
 # after 60 seconds, or $user_limit where it takes longer: a user could hold root up for good, and box's lock, with a FIFO
 # in place of their file or by stopping their own process. timeout runs as root, out of their reach, and what it ends has

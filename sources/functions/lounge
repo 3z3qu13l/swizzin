@@ -40,10 +40,10 @@ function lounge_download_latest() {
     # the packages' install scripts run as the lounge account, not root; the npm cache goes away with the build
     chown lounge:lounge "$new"
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    if ! (cd "$new" && runuser -u lounge -- env HOME="$new" npm_config_cache="$new/.npm-cache" \
-        /usr/bin/npm install --prefix "$new" --omit=dev --no-audit --no-fund "thelounge@${version#v}") >> "$log" 2>&1 ||
+    if ! _as_builder lounge "$new" env HOME="$new" npm_config_cache="$new/.npm-cache" \
+        /usr/bin/npm install --prefix "$new" --omit=dev --no-audit --no-fund "thelounge@${version#v}" >> "$log" 2>&1 ||
         [[ ! -f $new/node_modules/thelounge/index.js ]] ||
-        ! (cd "$new/node_modules/thelounge" && runuser -u lounge -- /usr/bin/node -e 'require("irc-framework"); require("express")') >> "$log" 2>&1; then
+        ! _as_builder lounge "$new/node_modules/thelounge" /usr/bin/node -e 'require("irc-framework"); require("express")' >> "$log" 2>&1; then
         rm -rf "$new"
         echo_error "Could not install The Lounge ${version#v} (see $log)"
         exit 1

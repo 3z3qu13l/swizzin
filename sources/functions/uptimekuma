@@ -51,7 +51,7 @@ function uptimekuma_download_latest() {
     # fetches its native module, checked below
     if ! node_app_build "$user" "$new" '/usr/bin/npm ci --omit=dev --no-audit --no-fund && /usr/bin/npm run download-dist' ||
         [[ ! -f $new/dist/index.html ]] ||
-        ! (cd "$new" && runuser -u "$user" -- "$uptimekuma_node" -e 'require("@louislam/sqlite3")') >> "$log" 2>&1; then
+        ! _as_builder "$user" "$new" "$uptimekuma_node" -e 'require("@louislam/sqlite3")' >> "$log" 2>&1; then
         rm -rf "$new"
         echo_error "Could not install the Uptime Kuma dependencies (see $log)"
         exit 1
@@ -88,7 +88,7 @@ function uptimekuma_set_password() {
 # _uptimekuma_write_password <user>: writes the account with the password given on stdin, Uptime Kuma stopped, through its
 # own modules
 function _uptimekuma_write_password() {
-    (cd "$uptimekuma_dir" && runuser -u "$1" -- env DATA_DIR="$(_uptimekuma_datadir)/" "$uptimekuma_node" -e '
+    _as_builder "$1" "$uptimekuma_dir" env DATA_DIR="$(_uptimekuma_datadir)/" "$uptimekuma_node" -e '
         const fs = require("fs");
         const Database = require("./server/database");
         const { R } = require("redbean-node");
@@ -117,7 +117,7 @@ function _uptimekuma_write_password() {
         })().catch((e) => {
             console.error(e);
             process.exit(1);
-        });' "$1")
+        });' "$1"
 }
 
 # uptimekuma_open_ping: lets every account ping where the system does not (Debian 12), as systemd does on the other

@@ -18,7 +18,7 @@ calibreweb_kept_key=/opt/calibreweb-key.kept
 function calibreweb_set_admin() {
     local code
     code=$(swizpy_code swizlogin) || return 1
-    _as_user calibreweb /opt/.venv/calibreweb/bin/python3 -I -c "$code" calibreweb-set-admin /opt/calibreweb/app.db "$1"
+    _as_builder calibreweb / /opt/.venv/calibreweb/bin/python3 -I -c "$code" calibreweb-set-admin /opt/calibreweb/app.db "$1"
 }
 
 # calibreweb_change_admin: changes the password of calibre-web's admin from the old to the new one, given on stdin as
@@ -27,7 +27,7 @@ function calibreweb_set_admin() {
 function calibreweb_change_admin() {
     local code
     code=$(swizpy_code swizlogin) || return 1
-    _as_user calibreweb /opt/.venv/calibreweb/bin/python3 -I -c "$code" calibreweb-change-admin /opt/calibreweb/app.db
+    _as_builder calibreweb / /opt/.venv/calibreweb/bin/python3 -I -c "$code" calibreweb-change-admin /opt/calibreweb/app.db
 }
 
 # calibreweb_admin_state: prints "default" while calibre-web's admin, or an administrator when no account has that name,
@@ -37,7 +37,7 @@ function calibreweb_admin_state() {
     local code
     code=$(swizpy_code swizlogin) || return 1
     # shellcheck disable=SC2154 # log is exported by globals.sh
-    _as_user calibreweb /opt/.venv/calibreweb/bin/python3 -I -c "$code" calibreweb-admin-state /opt/calibreweb/app.db 2>> "$log"
+    _as_builder calibreweb / /opt/.venv/calibreweb/bin/python3 -I -c "$code" calibreweb-admin-state /opt/calibreweb/app.db 2>> "$log"
 }
 
 # kepubify_install: installs the latest kepubify release for this server's architecture as
