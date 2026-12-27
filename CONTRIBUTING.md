@@ -151,6 +151,7 @@ We have developed our own internal set of functions for handling `apt` packages 
   * `apt_repo_add <name> <app name> <key URL> <keyring> <source list> "<URL> <suite> <component>..." <package pattern>...`: an app's third-party repository, with its key and `apt_pin_origin`, then `apt_update`; all of it is taken back when apt cannot read it. Never write a file of `/etc/apt/sources.list.d` by hand
   * `apt_key_install <url> <keyring>`
   * `apt_pin_origin <name> <origin host> <package pattern>...`: right after an app's third-party apt source, limits that repository to the app's own packages (`/etc/apt/preferences.d/swizzin-<name>`, which its remove script deletes)
+  * `apt_purge_keeping <folder>... -- <package>...`: purges packages whose scripts delete these folders, which stay
   * `apt_dependants <package>...`: the packages apt would remove along with these, one per line
   * `get_candidate_version`
   * `_get_last_apt_log`
@@ -305,6 +306,8 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `git_update_kept <dir>` to update a git checkout a remove kept (`git pull --ff-only` as its owner, a warning when it fails);
     - `git_reset_to_release <dir> <owner/repo>` to put a new clone at the repo's latest GitHub release, still on its branch (for apps whose own updater follows the branch);
     - `tmp_cleanup_add <path>...` right after each `mktemp` (the file or folder is removed when the script ends, failed or not, by the EXIT trap it shares with `tmp_exec`; a script that sets its own EXIT trap calls `tmp_exit` in it).
+  - `sources/functions/fail2ban`: `f2b_app_jail_write <app> <ports> <failregex> <line>...` and `f2b_app_jail_remove <app>` for an app that listens on every address itself with a password that also opens SSH.
+  - `sources/functions/redis`: `redis_install` and `redis_remove`, the Redis packages of an app that runs its own in a unit named `<app>-redis`.
   - `sources/functions/npm`: `node_package_field <package.json> <key>` to read a field of a Node.js package without running it.
   - `sources/functions/units`: `unit_peruser_write <unit> <description> <ExecStart> [<[Service] line>...]` for the unit of an app each user runs, with its sandbox.
   - `sources/functions/fpm`: `install_fpm`, `build_deb <name> <version> <folder> <description> [<fpm option>...]` and `install_deb <name> <version> [hold]` (a build packaged in `/root/dist`, then installed), and `apply_root_patch <file> <label>` (applies the admin's own `/root/<file>` patch to a source tree before a build, when it exists).
@@ -317,6 +320,7 @@ An application is a set of scripts named after it (`<app>` below), which `box` f
     - `servarr_set_login <app> <user> <password> [own]` and `servarr_login_on <app> <user> <password>` (the app's own login);
     - `servarr_nginx_config <app>` (the `config.xml` settings behind nginx, rewritten only when one swizzin enforces is wrong).
   - `sources/functions/users`:
+    - `_as_builder <user> <folder> <command...>` for a command that runs the code of others (npm, pip, uv, gem): without the variables of box, the secrets of `setup.sh --env` among them;
     - `_as_user <user> <command...>`, `_rewrite_file <owner> <file> <filter...>`, `_keep_user_conf <owner> <file> <key>...` (an app's fresh config on stdin: when `box remove` kept one, only these keys of it change) and `_write_user_file <owner> <file>` (content on stdin, replaced through a temporary file) for anything root reads or writes in a user's home;
     - `_user_conf_port <user> <file> <key>` to read a port from a user's config and `_valid_port <value>` to check one (1-65535);
     - `_bcrypt [<cost>]` for a bcrypt hash of the password on stdin;

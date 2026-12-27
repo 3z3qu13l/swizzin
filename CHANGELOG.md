@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Security
+- The passwords of ZNC, Quassel and Deluge can no longer be tried without limit from the Internet. ZNC and Quassel listen there themselves, and so do Deluge's web interface without nginx and its daemon with remote connections allowed. Most of these passwords also open SSH. Five wrong ones in 10 minutes now ban the address, or its /64 over IPv6, from the app's ports for 1 hour, never from SSH: `fail2ban-client set swizzin-znc unbanip <address>` lifts a ban (`swizzin-quassel`, `swizzin-deluge`). Existing servers: `box upgrade deluge`; for the other two, `box remove <app>` (answer no: its settings stay), then `box install <app>`. The daemon of a Deluge older than 2.2 (the distribution's, on Debian 12 and Ubuntu 24.04) does not log these tries, so nothing limits them there: `box` says so when a user allows remote connections.
+- **Without nginx, Transmission now listens on 127.0.0.1 only.** Nothing limits the tries on its password, which also opens SSH, and it does not log them. The install and `box remove nginx` print the `ssh -L` command that reaches it. To open it to every address as before: `TRANSMISSION_REMOTE=yes box install transmission`, `box adduser` or `box remove nginx`. A Transmission already open stays as it is until then.
+- The passwords and tokens of a `setup.sh --env` file (Cloudflare, DuckDNS, Plex, MariaDB) no longer reach the packages that npm, pip, uv and gem download and run while an app is installed: any of them could read them.
 - A ruTorrent user could download another user's ruTorrent files through ruTorrent: the logins and cookies of their trackers, their RSS feeds, their uploaded torrents. Each request now opens its own user's profile only, a downloads folder moved out of the home needs parent folders only root can write (not a group's), else ruTorrent's page no longer sends its files, each user has their own error log (`/var/log/rutorrent/errors-<user>.log`), and `box test rutorrent` checks it. Existing servers: `box update`. On a server with several ruTorrent users, change the tracker passwords and keys saved in ruTorrent. ruTorrent still runs under one account for all its users: this is a limit, not a wall between users who do not trust each other.
 - A user connected to the server could become root when the admin removed ruTorrent, rTorrent or nginx and kept the users' ruTorrent settings, on a server with `/srv` and `/root` on the same disk. A session left open in their ruTorrent folder followed it to where root kept it, and could make root give them a system file. The same way of changing owners is gone from the installs of Bazarr and Dispatcharr.
 - The master's password could be tried without nginx's limit, nor a ban, through the API of Bazarr and Sportarr, and of Prowlarr set to Basic. Existing servers: `box upgrade nginx`.
@@ -42,6 +45,13 @@
 - A user can no longer hold up a `box update` for good, and every other `box` command with it: a special file in place of one of their settings, or a process of theirs they stop, made it wait without end. What `box update` runs as a user now ends after 60 seconds (1 hour for the access rights of a whole download folder).
 
 ### Changed
+- `box remove nginx` keeps a copy of `/etc/nginx` and `/etc/php` in `/root/nginx-saved-<date>-<random>`, and removes nothing when it cannot make it: the sites, certificates and PHP settings you had added were deleted without a word.
+- `box remove webmin` and `box remove netdata` ask before deleting their settings and history, as the other apps do. The default is no, and a new install uses them again. `WEBMIN_PURGE` and `NETDATA_PURGE` answer without a question.
+- `box upgrade deluge` and `box upgrade qbittorrent` no longer ask whether to compile libtorrent again when the right version is already built, and no longer do it without a terminal. `LIBTORRENT_REBUILD=yes` compiles it.
+- New installs of Nextcloud have a cache in memory (Redis), which only Nextcloud's own account can reach.
+- New installs of The Lounge keep the last 10,000 messages of each channel in memory, its default, no longer all of them until its next restart. The logs on disk stay whole. Existing servers: delete the line `maxHistory: -1,` of `/opt/lounge/.thelounge/config.js`, then `systemctl restart lounge`.
+- With quotas, ruTorrent's disk indicator starts three programs at each refresh, no longer a dozen, and shows the disk to a user without a limit: it showed them a full disk. Existing servers: `box upgrade rutorrent`.
+- `box` prints and logs its messages, and completes its commands, without starting a dozen programs each time.
 - `box install` and `box remove` call apt once for all the packages of an app, not once for each. When another apt still holds its lock after 10 minutes, they stop and name it.
 - `box upgrade <app>` no longer runs every update script again when swizzin has not changed since they last succeeded. `box update` always does.
 - `box status` asks systemd and apt once for all the apps, and `box update` asks fail2ban its questions once.
@@ -72,6 +82,7 @@
 - `box upgrade mylar` keeps the last copy of `config.ini` and `mylar.db` next to them (`.bak`). Delete the older `~/.config/mylar/swizzin-backup-*` folders: they hold the password.
 
 ### Fixed
+- Nextcloud can be installed again after `box remove nextcloud`, then `box remove nginx`: PHP no longer loaded its images module (`gd`), and the install stopped. A server already in that state: `ucf --purge /etc/php/<version>/mods-available/gd.ini`, then `apt install --reinstall php<version>-gd`.
 - **Nextcloud updates itself again from its administration page (Administration settings > Overview).** Its code belonged to root, and that page refused to start: its security updates never came. Existing servers: `box update`, then update Nextcloud there.
 - `box upgrade nginx`, cut by a lost connection or a full disk, no longer loses the main site and its host name: the former site is put back.
 - `box update` no longer cuts the install of calibre-web's Python packages after 60 seconds, which could stop it from starting.
