@@ -43,12 +43,14 @@ function _local_guard_running() {
 # _local_guard_service_uid <port> <unit>...: prints the uid of the account that answers on the port for these units (an
 # app's): the uid of its listener when that runs in a system service no other swizzin user can start (not one of
 # their <app>@<user> instances), else the User= the units there are share (a template's %i: the master; none: root).
-# Fails when neither tells
+# Fails when neither tells. A caller that asks for many ports sets listening to the output of ss -Hltnep first: each ss looks
+# through all the processes
 function _local_guard_service_uid() {
     local port=$1 line pid cgunit u users master
     shift
     master=$(_get_master_username)
-    line=$(ss -Hltnep "sport = :$port" 2> /dev/null | head -n 1)
+    line=$({ if [[ -n $listening ]]; then echo "$listening"; else ss -Hltnep "sport = :$port" 2> /dev/null; fi; } |
+        awk -v p=":$port" 'substr($4, length($4) - length(p) + 1) == p && !n++')
     pid=$(grep -oP 'pid=\K[0-9]+' <<< "$line" | head -n 1)
     if [[ -n $pid ]]; then
         cgunit=$(grep -oP '^0::/system\.slice/(.*/)?\K[^/]+\.service$' "/proc/$pid/cgroup" 2> /dev/null)
@@ -77,12 +79,24 @@ function _local_guard_service_uid() {
 # Tautulli, which count them by the address nginx sends: anyone who reaches their port could make one up. loopback: Emby's, one of them, which other
 # machines then no longer reach
 function _local_guard_nginx_apps() {
-    local conf app p uid units mode master
+    local conf confs=() names app p ports uid units mode master unit_files listening
     master=$(_get_master_username)
     for conf in /etc/nginx/apps/*.conf /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
-        [[ -f $conf && $conf != /etc/nginx/conf.d/swizzin-*.*.conf ]] || continue
+        [[ -f $conf && $conf != /etc/nginx/conf.d/swizzin-*.*.conf ]] && confs+=("$conf")
+    done
+    # one systemctl and one ss for all of them, read by app_units and _local_guard_service_uid
+    names=("${confs[@]##*/}")
+    unit_files=$(unit_files_list "${names[@]%.conf}")
+    listening=$(ss -Hltnep 2> /dev/null)
+    for conf in "${confs[@]}"; do
         app=${conf##*/}
         app=${app%.conf}
+        ports=$({
+            # it listens on both, plain HTTP and HTTPS, and nginx uses one of them
+            [[ $app == jellyfin ]] && printf '127.0.0.1:%s\n' 8096 8920
+            grep -E '^\s*(proxy_pass|server|uwsgi_pass|fastcgi_pass|grpc_pass)\s' "$conf"
+        } | grep -oE '(127\.0\.0\.1|localhost|\[::1\]):[0-9]+' | grep -oE '[0-9]+$' | sort -u)
+        [[ -n $ports ]] || continue
         mapfile -t units < <(app_units "$app")
         mode=answer
         # Emby has no setting to listen on 127.0.0.1 only: its port would bypass nginx's HTTPS, in plain HTTP
@@ -98,11 +112,7 @@ function _local_guard_nginx_apps() {
             { _valid_port "$p" && ((10#$p >= 1024)); } || continue
             uid=$(_local_guard_service_uid "$((10#$p))" "${units[@]}") || continue
             echo "$((10#$p)) $uid $app $mode system $([[ $mode == answer ]] || echo "$master")"
-        done 3< <({
-            # it listens on both, plain HTTP and HTTPS, and nginx uses one of them
-            [[ $app == jellyfin ]] && printf '127.0.0.1:%s\n' 8096 8920
-            grep -E '^\s*(proxy_pass|server|uwsgi_pass|fastcgi_pass|grpc_pass)\s' "$conf"
-        } | grep -oE '(127\.0\.0\.1|localhost|\[::1\]):[0-9]+' | grep -oE '[0-9]+$' | sort -u)
+        done 3<<< "$ports"
     done
 }
 
@@ -118,10 +128,10 @@ function _local_guard_entries() (
     master=$(_get_master_username)
     # the master's only, whose page shows their own clients
     [[ -f /install/.organizr.lock ]] && id -u swizzin-organizr > /dev/null 2>&1 && homepage=swizzin-organizr
-    for app in qbittorrent transmission deluge flood qui autobrr seerr jfago plex; do
+    for app in qbittorrent transmission deluge flood qui autobrr seerr jfago plex dispatcharr; do
         [[ -f /install/.$app.lock || " $* " == *" $app "* ]] || _local_guard_running "$app" || continue
         case $app in
-            qbittorrent | transmission | deluge | flood | seerr | plex)
+            qbittorrent | transmission | deluge | flood | seerr | plex | dispatcharr)
                 # shellcheck source=/dev/null
                 . "/etc/swizzin/sources/functions/$app"
                 ;;
@@ -132,6 +142,11 @@ function _local_guard_entries() (
             seerr)
                 { p=$(seerr_port) && _valid_port "$p"; } || continue
                 echo "$((10#$p)) $master seerr guard system $([[ -f /install/.jfago.lock ]] && echo jfago) $homepage"
+                ;;
+            # its Redis, which carries the tasks it runs: whoever took the port while it restarts would get its password
+            dispatcharr)
+                { p=$(_dispatcharr_env REDIS_PORT) && _valid_port "$p"; } || continue
+                echo "$((10#$p)) $master dispatcharr guard system"
                 ;;
             # the port its install starts it on
             jfago) echo "8056 jfago jfago guard system $master $homepage" ;;

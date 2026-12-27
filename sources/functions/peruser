@@ -127,7 +127,7 @@ function peruser_reopen() {
     peruser_open_filter "$app"
     for user in $(_get_user_list); do
         conf=/home/${user}/.config/${app}/config.toml
-        _as_user "$user" timeout 5 grep -qsxE '[Hh]ost = "127\.0\.0\.1"' "$conf" || continue
+        _as_user "$user" grep -qsxE '[Hh]ost = "127\.0\.0\.1"' "$conf" || continue
         # shellcheck disable=SC2154 # peruser_open is set by peruser_open_filter
         _reopen "$name of $user" "http://<your server>:$(_user_conf_port "$user" "$conf" '[Pp]ort')${path}" "${app}@${user}" "$user" "$conf" "${peruser_open[@]}"
     done

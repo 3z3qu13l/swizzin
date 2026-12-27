@@ -55,7 +55,7 @@ function _komga_wait() {
 function _komga_api() {
     local config base
     config=$(_komga_config)/application.yml
-    base=$(sed -n 's/^    context-path: \(.*\)$/\1/p' "$config")
+    base=$(_as_user "$(_get_master_username)" sed -n 's/^    context-path: \(.*\)$/\1/p' "$config")
     echo "http://127.0.0.1:$(_komga_port)${base%/}"
 }
 

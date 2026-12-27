@@ -37,7 +37,7 @@ function _install() {
     port=$(port_again "$(_user_conf_port "$u" "$conf" ControlPort)" 10001 32001 "$u") || return 1
     # only empty values: a kept conf already has its own. AuthorizedIP always empty: NZBGet's default 127.0.0.1, kept
     # or not, lets every local account in without the login
-    (cd / && runuser -u "$u" -- sed -i -e "s/^SecureControl=no$/SecureControl=yes/" -e "s/^AuthorizedIP=.*/AuthorizedIP=/" -e "s/^ControlPort=.*/ControlPort=${port}/" -e "s|^SecureCert=$|SecureCert=/home/$u/.ssl/$u-self-signed.crt|" -e "s|^SecureKey=$|SecureKey=/home/$u/.ssl/$u-self-signed.key|" "$conf")
+    _as_user "$u" sed -i -e "s/^SecureControl=no$/SecureControl=yes/" -e "s/^AuthorizedIP=.*/AuthorizedIP=/" -e "s/^ControlPort=.*/ControlPort=${port}/" -e "s|^SecureCert=$|SecureCert=/home/$u/.ssl/$u-self-signed.crt|" -e "s|^SecureKey=$|SecureKey=/home/$u/.ssl/$u-self-signed.key|" "$conf"
     # the home private first: nzbget.conf keeps the password in clear
     _home_private "$u" >> "$log" 2>&1
     # NZBGet's published default login (nzbget/tegbzn6789) would let anyone in; a kept random one stays, so the

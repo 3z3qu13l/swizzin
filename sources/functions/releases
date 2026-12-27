@@ -152,9 +152,11 @@ function _release_check() {
 # release_installed_version <folder>: prints the version of the release in that folder, from the file its install wrote
 # there (three names, by age) or its package.json, nothing without one
 function release_installed_version() {
-    local version
-    version=$(cat "$1"/{.swizzin-version,.swizzin_version,VERSION} 2> /dev/null | head -n 1)
-    [[ -n $version ]] || version=$(jq -r '.version // empty' "$1/package.json" 2> /dev/null)
+    local file version=''
+    for file in "$1"/{.swizzin-version,.swizzin_version,VERSION}; do
+        [[ -n $version || ! -f $file ]] || version=$(_read_owned "$file" | head -n 1)
+    done
+    [[ -n $version ]] || version=$(_read_owned "$1/package.json" | jq -r '.version // empty' 2> /dev/null)
     echo "$version"
 }
 

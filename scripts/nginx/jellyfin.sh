@@ -11,7 +11,7 @@ owner=$(stat -c %U /etc/jellyfin)
 edit=(sed -z -e 's|<LocalNetworkAddresses />|<LocalNetworkAddresses>\n    <string>127.0.0.1</string>\n  </LocalNetworkAddresses>|g' -e 's#<BaseUrl />#<BaseUrl>/jellyfin</BaseUrl>#g'
     -e 's|<KnownProxies />|<KnownProxies>\n    <string>127.0.0.1</string>\n  </KnownProxies>|'
     -e '/<string>127\.0\.0\.1<\/string>\s*\(<string>[^<]*<\/string>\s*\)*<\/KnownProxies>/! s|<KnownProxies>|<KnownProxies>\n    <string>127.0.0.1</string>|')
-port=$(xml_value InternalHttpPort 2> /dev/null < "$jellyfin_xml")
+port=$(_read_owned "$jellyfin_xml" | xml_value InternalHttpPort 2> /dev/null)
 _valid_port "$port" || port=8096
 # plain HTTP inside this server: a video is not encrypted twice. Jellyfin only sends plain HTTP to its HTTPS port when no
 # proxy it knows says that the visitor came over HTTPS

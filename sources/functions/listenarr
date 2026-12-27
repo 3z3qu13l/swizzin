@@ -71,7 +71,7 @@ function listenarr_no_account() {
 
 # listenarr_has_login: true when Listenarr has an account and asks for its login
 function listenarr_has_login() {
-    _as_user "$(_get_master_username)" timeout 5 jq -e '.AuthenticationRequired | tostring | ascii_downcase == "true"' \
+    _as_user "$(_get_master_username)" jq -e '.AuthenticationRequired | tostring | ascii_downcase == "true"' \
         "$(_listenarr_datadir)/config/config.json" > /dev/null 2>&1 && [[ $(_listenarr_accounts) =~ ^[1-9] ]]
 }
 

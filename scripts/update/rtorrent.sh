@@ -18,7 +18,7 @@ for u in "${users[@]}"; do
     if [[ -f /home/${u}/.rtorrent.rc ]]; then
         # ruTorrent's Get .torrent reads the session folder, which rTorrent 0.16.25+ writes 0600: also after an OS
         # upgrade that brings a newer distribution rTorrent (repo), which no box upgrade rtorrent converts
-        if rtorrent_installed_atleast 0.16.26 && ! _as_user "${u}" grep -qE '^\s*session\.umask\.set\b' "/home/${u}/.rtorrent.rc"; then
+        if rtorrent_installed_atleast 0.16.26 && _user_file_lacks "${u}" -E '^\s*session\.umask\.set\b' "/home/${u}/.rtorrent.rc"; then
             rtorrent_rc_convert "${u}"
             _as_user "${u}" grep -qE '^\s*session\.umask\.set\b' "/home/${u}/.rtorrent.rc" && restart=1
         fi

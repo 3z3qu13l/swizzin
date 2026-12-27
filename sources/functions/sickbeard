@@ -56,19 +56,21 @@ UNIT
     firststart_offline "$app" 8081
     sickbeard_port_back "$app"
     systemctl enable -q --now "$app" 2>&1 | tee -a "$log"
-    if [[ $app == sickgear ]]; then
-        sleep 5
-        # Restart because first start doesn't always generate the config.ini
-        systemctl restart "$app"
-        # Sleep to allow time for background processes
-        sleep 10
+    # stopped only once its first start is over, for its login, its address and its URL base in one go
+    sickbeard_answers "$app" || install_no_login "$app" "$name"
+    systemctl stop -q "$app"
+    # SickGear's first start does not always write its config.ini
+    if ! _as_user "$user" test -s "/opt/$app/config.ini"; then
+        systemctl start -q "$app"
+        sickbeard_answers "$app" || install_no_login "$app" "$name"
+        systemctl stop -q "$app"
     fi
     echo_progress_done "${name} started"
 
     echo_progress_start "Setting the ${name} login (the master's)"
     # behind nginx too: other local accounts reach 127.0.0.1 without going through it
     # a kept config.ini may hold a login swizzin cannot rewrite (encrypted): it is kept
-    if ! sickbeard_set_login "$app" "$user" "$(_get_user_password "$user")"; then
+    if ! sickbeard_set_login "$app" "$user" "$(_get_user_password "$user")" set 0; then
         sickbeard_has_login "$app" || install_no_login "$app" "$name"
         echo_warn "${name} keeps the login it already has: it could not be made the master's (see $log)"
     fi
@@ -76,6 +78,7 @@ UNIT
 
     nginx_app_setup "$app" "$name" || echo_warn_open "$name" "http://<your server>:8081"
     firststart_online "$app"
+    systemctl start -q "$app"
     app_must_start "$name" "$app" sickbeard_answers "$app"
 
     touch "/install/.${app}.lock"
@@ -175,7 +178,7 @@ function sickbeard_answers() {
 
 # sickbeard_has_login <app>: true when the app's config.ini has a web password (SickChill indents its keys)
 function sickbeard_has_login() {
-    (cd / && runuser -u "$(stat -c %U "/opt/$1")" -- sed -n 's/^[[:space:]]*web_password = //p' "/opt/$1/config.ini" 2> /dev/null) |
+    _as_user "$(stat -c %U "/opt/$1")" sed -n 's/^[[:space:]]*web_password = //p' "/opt/$1/config.ini" 2> /dev/null |
         grep -qvxE "|\"\"|''"
 }
 

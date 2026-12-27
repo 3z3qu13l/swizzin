@@ -532,7 +532,7 @@ function peruser_down() {
 function user_app_answers() {
     local file=/home/$2/.config/$1/config.toml host port
     # as _user_conf_port: not the host of a PostgreSQL server
-    host=$(_as_user "$2" timeout 5 sed -nE '/^\[database\]/,/^\[/d; s/^[Hh]ost[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$file" 2> /dev/null | head -1)
+    host=$(_as_user "$2" sed -nE '/^\[database\]/,/^\[/d; s/^[Hh]ost[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$file" 2> /dev/null | head -1)
     port=$(_user_conf_port "$2" "$file" '[Pp]ort') && wait_http "$(local_url http "$host" "$port")" 120
 }
 

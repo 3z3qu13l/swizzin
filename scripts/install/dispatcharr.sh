@@ -8,6 +8,8 @@
 . /etc/swizzin/sources/functions/dispatcharr
 #shellcheck source=sources/functions/redis
 . /etc/swizzin/sources/functions/redis
+#shellcheck source=sources/functions/localguard
+. /etc/swizzin/sources/functions/localguard
 
 # its web interface, WebSockets and static files share one address only through nginx
 if [[ ! -f /install/.nginx.lock ]]; then
@@ -168,6 +170,7 @@ cat > "$dispatcharr_unit" <<- SERV
 	WantedBy=multi-user.target
 SERV
 systemctl daemon-reload
+local_guard_update dispatcharr
 # restarted: a new install wrote a new password and port
 systemctl enable -q dispatcharr-redis >> "$log" 2>&1
 systemctl restart dispatcharr-redis >> "$log" 2>&1

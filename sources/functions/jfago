@@ -23,7 +23,9 @@ function jfago_local_only() {
 # jfago_setup_done: succeeds once the admin has saved jfa-go's setup page. jfa-go writes its default config with
 # first_run = true on its first start, and the setup page sets it to false
 function jfago_setup_done() {
-    [[ -f $jfago_config ]] && ! grep -qE '^first_run\s*=\s*true' "$jfago_config"
+    local conf
+    # not when it cannot be read: box remove nginx would open the setup page
+    conf=$(_read_owned "$jfago_config") && [[ -n $conf ]] && ! grep -qE '^first_run\s*=\s*true' <<< "$conf"
 }
 
 # jfago_off_nginx: box remove nginx: back on its own port, open to the network, once its setup is done: its setup page asks

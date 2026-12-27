@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Reads one value from an XML document on stdin: the config.xml of the *arr apps, Plex's Preferences.xml, Jellyfin's
+"""Reads values from an XML document on stdin: the config.xml of the *arr apps, Plex's Preferences.xml, Jellyfin's
 network.xml, a plex.tv answer.
 
 Usage: swizxml.py <tag> prints the text of the first <tag> element, swizxml.py @<name> the <name> attribute of the root
 element; entities (&amp;...) decoded. Prints nothing and exits 1 when there is none, or when the document is not XML.
+With several queries, prints one line for each, in their order, empty when there is none; a value of several lines is
+joined into one. Exits 1 when it found none of them.
 Run with xml_value (sources/functions/swizpy). Standard library only: expat loads no external entity.
 """
 
@@ -28,12 +30,17 @@ def xml_value(document: str, query: str) -> str | None:
 
 
 def main(argv: list[str]) -> None:
-    if len(argv) != 1 or argv[0] in ("", "@"):
-        sys.exit("usage: swizxml.py <tag>|@<attribute> < document")
-    value = xml_value(sys.stdin.read(), argv[0])
-    if value is None:
+    if not argv or any(query in ("", "@") for query in argv):
+        sys.exit("usage: swizxml.py <tag>|@<attribute>... < document")
+    document = sys.stdin.read()
+    values = [xml_value(document, query) for query in argv]
+    if len(argv) == 1 and values[0] is not None:
+        print(values[0])
+    elif len(argv) > 1:
+        for value in values:
+            print(" ".join((value or "").splitlines()))
+    if all(value is None for value in values):
         sys.exit(1)
-    print(value)
 
 
 if __name__ == "__main__":

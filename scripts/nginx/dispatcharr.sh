@@ -30,6 +30,10 @@ ${head}
   proxy_buffer_size 16k;
   # its default, twice the above, is more than the default proxy_buffers allow: nginx would refuse to start
   proxy_busy_buffers_size 16k;
+  # Xtream Codes clients put the user's XC password in many forms of address (/live/<user>/<password>/, /<user>/<password>/,
+  # player_api.php?password=): kept out of nginx's logs. Its error lines name the address too: crit leaves almost none
+  access_log off;
+  error_log /var/log/nginx/error.log crit;
 
   location / {
     proxy_pass http://127.0.0.1:${port};
@@ -38,12 +42,6 @@ ${head}
   # its logins, which it limits itself, but for each IPv6 address apart
   location ~ ^/api/accounts/(?:token|auth/login)/?$ {
     $(nginx_login_limit login)
-    proxy_pass http://127.0.0.1:${port};
-  }
-
-  # Xtream Codes clients put the user's XC password in these addresses: kept out of nginx's access log
-  location ~ ^/(?:(?:get|xmltv|player_api)\.php$|(?:output|live|movie|series|timeshift)/) {
-    access_log off;
     proxy_pass http://127.0.0.1:${port};
   }
 

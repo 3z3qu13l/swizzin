@@ -84,10 +84,10 @@ function filebrowserquantum_off_nginx() {
     local user conf
     user=$(_get_master_username)
     conf=$(_fbq_config)
-    if _as_user "$user" grep -qE '^\s+noauth:\s*true' "$conf"; then
-        _stays_closed "FileBrowser Quantum" "$(yaml_port "$conf")"
-    else
+    if _user_file_lacks "$user" -E '^\s+noauth:\s*true' "$conf"; then
         _reopen "FileBrowser Quantum" "http://<your server>:$(yaml_port "$conf")" filebrowserquantum "$user" "$conf" \
             "${fbq_no_proxy[@]}" -e 's|^  listen: .*|  listen: 0.0.0.0|' -e 's|^  baseURL: .*|  baseURL: /|'
+    else
+        _stays_closed "FileBrowser Quantum" "$(yaml_port "$conf")"
     fi
 }

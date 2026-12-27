@@ -33,33 +33,18 @@ _systemd() {
 
 		# See https://www.freedesktop.org/software/systemd/man/systemd.exec.html
 		DevicePolicy=closed
-		NoNewPrivileges=yes
+		# it reads the music wherever it is, and writes nowhere but in its own folder
+		$(unit_sandbox "/home/${user}/.config/navidrome")
 		$(unit_hide_keys "$user")
-		PrivateTmp=yes
 		PrivateUsers=yes
-		ProtectControlGroups=yes
-		ProtectKernelModules=yes
-		ProtectKernelTunables=yes
 		RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 		RestrictNamespaces=yes
 		RestrictRealtime=yes
 		SystemCallFilter=~@clock @debug @module @mount @obsolete @reboot @setuid @swap
-		ReadWritePaths=/home/${user}/.config/navidrome/
 
 		# You can uncomment the following line if you're not using the jukebox This
 		# will prevent navidrome from accessing any real (physical) devices
 		#PrivateDevices=yes
-
-		# You can change the following line to strict instead of full if you don't
-		# want navidrome to be able to write anything on your filesystem outside of
-		# /var/lib/navidrome.
-		ProtectSystem=full
-
-		# You can uncomment the following line if you don't have any media in /home/*.
-		# This will prevent navidrome from ever reading/writing anything there.
-		#ProtectHome=true
-
-		# You can customize some Navidrome config options by setting environment variables here. Ex:
 	SERV
     echo_progress_done "Navidrome service installed"
 } 2>> "${log}"

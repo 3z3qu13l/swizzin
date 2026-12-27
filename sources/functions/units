@@ -4,7 +4,7 @@
 
 # app_units <app>: prints the app's units, one per line, a template (run as <name>@<user>) ending in @. Nothing for an
 # app without one (ffmpeg, a PHP page). Default: <app>@ or <app>, whichever unit file exists; the others are listed here.
-# A caller that asks for many apps sets unit_files to the output of unit_files_list first: one systemctl for all of them
+# A caller that asks for many apps sets unit_files to the output of unit_files_list <app>... first: one systemctl for all of them
 function app_units() {
     case $1 in
         btsync) echo resilio-sync ;;
@@ -20,15 +20,17 @@ function app_units() {
         wireguard) echo wg-quick@ ;;
         x2go) echo x2goserver ;;
         *)
-            { if [[ -n $unit_files ]]; then echo "$unit_files"; else unit_files_list "$1.service" "$1@.service"; fi; } |
+            { if [[ -n $unit_files ]]; then echo "$unit_files"; else unit_files_list "$1"; fi; } |
                 awk -v a="$1" '$1 == a ".service" || $1 == a "@.service" {sub(/\.service$/, "", $1); print $1}'
             ;;
     esac
 }
 
-# unit_files_list [<unit file>...]: prints the unit files systemd has, or those among the ones given, one line each
+# unit_files_list <app>...: prints the unit files named after these apps (<app>.service, <app>@.service), one line each.
+# Never all those systemd has: it takes seconds to list them
 function unit_files_list() {
-    timeout 10 systemctl list-unit-files --no-legend "$@" 2> /dev/null
+    (($#)) || return 0
+    timeout 10 systemctl list-unit-files --no-legend -- "${@/%/.service}" "${@/%/@.service}" 2> /dev/null
 }
 
 # app_unit_for <unit> <user>: a unit of app_units, as the user's instance when it is a template (WireGuard's is named

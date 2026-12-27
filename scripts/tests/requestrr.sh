@@ -16,7 +16,7 @@ check_nginx --open "requestrr/" || BAD=true
 check_login_guard "Requestrr" "$(requestrr_port)" || BAD=true
 check_login_limit "Requestrr" requestrr/api/auth/login{,/} || BAD=true
 # nginx asks no password for Requestrr: its own login is the only one
-if runuser -u "$(_get_master_username)" -- jq -e '.DisableAuthentication == true' "$(_requestrr_confdir)/settings.json" > /dev/null 2>&1; then
+if _as_user "$(_get_master_username)" jq -e '.DisableAuthentication == true' "$(_requestrr_confdir)/settings.json" > /dev/null 2>&1; then
     echo_warn "Requestrr's login is disabled: anyone can open it and read your Discord token and API keys. Untick \"Disable web portal authentication\" in its settings"
     BAD=true
 fi

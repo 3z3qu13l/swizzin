@@ -86,7 +86,7 @@ apt_repo_add jellyfin Jellyfin "https://repo.jellyfin.org/$(_os_distro)/jellyfin
 #
 # install jellyfin (it pulls its own jellyfin-ffmpeg) using apt functions.
 # before its first start: an admin found later, unless swizdb already says so, comes from an earlier install
-grep -qs '<IsStartupWizardCompleted>true</IsStartupWizardCompleted>' /etc/jellyfin/system.xml || swizdb set jellyfin/new yes
+mediabrowser_kept /etc/jellyfin/system.xml || swizdb set jellyfin/new yes
 # the package starts it: its wizard answers no other machine or local account until the master is its admin
 firststart_offline jellyfin 8096 8920
 apt_install jellyfin

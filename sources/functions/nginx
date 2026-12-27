@@ -330,7 +330,7 @@ function nginx_main_host() {
 function nginx_sum() {
     local owner=$1
     shift
-    (cd / && runuser -u "$owner" -- timeout 5 cat -- "$@" 2> /dev/null) | sha256sum
+    _as_user "$owner" cat -- "$@" 2> /dev/null | sha256sum
 }
 
 # nginx_filter_changes <owner> <file> <filter...>: succeeds when the filter, as _rewrite_file runs it, would change the
@@ -339,7 +339,7 @@ function nginx_sum() {
 function nginx_filter_changes() {
     local owner=$1 file=$2 old
     shift 2
-    old=$(cd / && runuser -u "$owner" -- timeout 5 cat -- "$file" 2> /dev/null) || return 0
+    old=$(_as_user "$owner" cat -- "$file" 2> /dev/null) || return 0
     [[ $(printf '%s\n' "$old" | "$@") != "$old" ]]
 }
 

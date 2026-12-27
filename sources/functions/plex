@@ -5,7 +5,7 @@ plex_prefs="/var/lib/plexmediaserver/Library/Application Support/Plex Media Serv
 
 # getPref <key>: prints a setting of Preferences.xml (an attribute of its root element), read as plex, whose folder it is
 function getPref() {
-    _as_user plex timeout 5 cat "$plex_prefs" 2> /dev/null | xml_value "@$1"
+    _as_user plex cat "$plex_prefs" 2> /dev/null | xml_value "@$1"
 }
 
 # setPref <key> <value>: sets a setting of Preferences.xml, empty or missing before. Plex must be stopped: it writes

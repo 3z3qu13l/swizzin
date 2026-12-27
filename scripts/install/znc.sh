@@ -121,6 +121,6 @@ fi
 znc_jail_write
 systemctl enable -q --now znc >> "$log" 2>&1
 app_must_start ZNC znc unit_stays_up znc
-grep Port /home/znc/.znc/configs/znc.conf | sed -e 's/^[ \t]*//' > /install/.znc.lock
-grep SSL /home/znc/.znc/configs/znc.conf | sed -e 's/^[ \t]*//' >> /install/.znc.lock
+_as_user znc grep Port /home/znc/.znc/configs/znc.conf | sed -e 's/^[ \t]*//' > /install/.znc.lock
+_as_user znc grep SSL /home/znc/.znc/configs/znc.conf | sed -e 's/^[ \t]*//' >> /install/.znc.lock
 echo_success "ZNC installed"

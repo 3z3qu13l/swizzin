@@ -58,7 +58,7 @@ NZBGD
 # Fails, the file left alone, when it has no login lines
 function nzbget_new_login() {
     local user=$1 conf="/home/$1/nzbget/nzbget.conf" pass
-    if ! (cd / && runuser -u "$user" -- grep -qs '^ControlUsername=' "$conf" && runuser -u "$user" -- grep -qs '^ControlPassword=' "$conf"); then
+    if ! _as_user "$user" grep -qs '^ControlUsername=' "$conf" || ! _as_user "$user" grep -qs '^ControlPassword=' "$conf"; then
         echo_warn "NZBGet of ${user} keeps its login: no ControlUsername or ControlPassword in ${conf}"
         return 1
     fi
@@ -74,7 +74,7 @@ function nzbget_new_login() {
 # or empty
 function nzbget_password() {
     local p
-    p=$(cd / && runuser -u "$1" -- grep -m1 '^ControlPassword=' "/home/$1/nzbget/nzbget.conf" 2> /dev/null) || return 1
+    p=$(_as_user "$1" grep -m1 '^ControlPassword=' "/home/$1/nzbget/nzbget.conf" 2> /dev/null) || return 1
     p=${p#ControlPassword=}
     [[ -n $p ]] || return 1
     printf '%s' "$p"
