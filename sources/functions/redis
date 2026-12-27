@@ -1,0 +1,35 @@
+#!/bin/bash
+# The Redis packages, for the apps that run a Redis of their own (Dispatcharr, Nextcloud), in a unit named <app>-redis
+
+# redis_install: installs Redis, which redis_remove takes away. The package's own server, which would wait on localhost
+# without a password, never starts. A Redis already there is the admin's
+function redis_install() {
+    apt_record_added redis/packages redis-server redis-tools
+    check_installed redis-server && return 0
+    apt_install_masked redis-server -- redis-server
+    # shellcheck disable=SC2154 # log is exported by globals.sh
+    systemctl disable --now -q redis-server >> "$log" 2>&1
+}
+
+# redis_remove: once the app's own unit is gone, purges the packages redis_install added, unless another app runs its own,
+# the server's own was turned on since, or another package needs them
+function redis_remove() {
+    local packages needed
+    read -ra packages <<< "$(swizdb get redis/packages 2> /dev/null)"
+    ((${#packages[@]})) || return 0
+    if compgen -G '/etc/systemd/system/*-redis.service' > /dev/null; then return 0; fi
+    # the package's own was off since the install: one that runs or is enabled (redis-server, an instance of
+    # redis-server@) is someone else's
+    if systemctl -q is-enabled redis-server 2> /dev/null || pgrep -x redis-server > /dev/null ||
+        [[ -n $(systemctl list-unit-files --state=enabled --no-legend 'redis-server@?*.service' 2> /dev/null) ]]; then
+        echo_info "Redis stays: the server's own was turned on since. To remove it with its data: apt-get purge ${packages[*]}"
+        return 0
+    fi
+    needed=$(apt_dependants "${packages[@]}")
+    if [[ -n $needed ]]; then
+        echo_info "Redis stays: ${needed//$'\n'/, } needs it. To remove all of them: apt-get purge ${packages[*]}"
+        return 0
+    fi
+    apt_remove --purge "${packages[@]}"
+    swizdb clear redis/packages
+}

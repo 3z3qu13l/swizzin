@@ -28,7 +28,7 @@ else
     IFS= read -rs 'password' < /dev/tty
     echo
 fi
-remove_unit swizzin-nextcloud-cron.timer swizzin-nextcloud-cron
+remove_unit swizzin-nextcloud-cron.timer swizzin-nextcloud-cron swizzin-nextcloud-redis
 rm -rf /srv/nextcloud
 nginx_app_remove nextcloud /etc/nginx/apps/nextcloud.conf /root/nextcloud.nginx.conf
 #shellcheck source=sources/functions/php
@@ -48,6 +48,9 @@ unset password
 rm -f /install/.nextcloud.lock
 
 # the install's packages; php-mysql is also Organizr's
-packages=(php-gd)
+packages=(php-gd php-redis)
 [[ -f /install/.organizr.lock ]] || packages+=(php-mysql)
 apt_remove "${packages[@]}"
+#shellcheck source=sources/functions/redis
+. /etc/swizzin/sources/functions/redis
+redis_remove
