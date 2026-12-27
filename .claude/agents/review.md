@@ -45,7 +45,7 @@ You modify **no** file in the repository. `Write` and `Edit` are for your agent 
 - `lint` runs `pre-commit` on every file of the repository, on each PR and push to master (`.pre-commit-config.yaml`, `.shellcheckrc`, `ruff.toml`): `shellcheck` at every severity (info and style notes and the optional checks of `.shellcheckrc` included), `shfmt`, `ruff check` and `ruff format` on Python, `mypy` on `sources/python` and `tests/python`, and `check-executables-have-shebangs`.
 - Its `python` job runs `python3 -m unittest discover -s tests/python` on Python 3.11 and the latest, over the whole tree: the tests of the modules in `sources/python`.
 - Its `php` job runs `php -l` on every tracked `*.php` file.
-- `check-permissions` runs on every push, over the whole tree: every file and folder under `scripts/` at 755, every file under `sources/` at 644 and its folders at 755. Commits made from Windows record new files as 644: check `git ls-files -s` for new scripts, fixed with `git update-index --chmod=+x <file>`. A new file under `scripts/` also needs a shebang (`#!/bin/bash`).
+- `check-permissions` runs on each PR and push to master, over the whole tree: every file and folder under `scripts/` at 755, every file under `sources/` at 644 and its folders at 755. Commits made from Windows record new files as 644: check `git ls-files -s` for new scripts, fixed with `git update-index --chmod=+x <file>`. A new file under `scripts/` also needs a shebang (`#!/bin/bash`).
 - Manual tests run on one Debian 13 VM, from a fresh install that succeeds. Debian 12, Ubuntu and arm64 are rarely tested. Your review is worth most on what that VM does not see:
   - failure paths;
   - servers already in service;
