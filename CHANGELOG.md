@@ -93,6 +93,8 @@
 - `box upgrade mylar` keeps the last copy of `config.ini` and `mylar.db` next to them (`.bak`). Delete the older `~/.config/mylar/swizzin-backup-*` folders: they hold the password.
 
 ### Fixed
+- `box install letsencrypt` no longer gives Cloudflare the private address of a server behind a NAT (a home router, some hosts): the certificate was issued, all looked fine, and the domain led nowhere. It asks for the public address, or takes it from `LE_IP`; without either, it stops before it creates the record, as an unattended `setup.sh` does. A record made before keeps its address: change it in Cloudflare.
+- `box remove nginx` says that browsers which opened the site with its Let's Encrypt certificate only use HTTPS for that name for 6 months: the `http://` addresses it gives do not open there with the name. The server's IP address does.
 - Emby can be installed on a server whose Jellyfin is behind nginx: the firewall kept the port they share for Jellyfin, disabled for it, and the install stopped after 5 minutes. The port now goes to the one that runs, or is being installed.
 - A full disk or a power cut while `box` writes a password file (`/root/.master.info`, `/root/.swizzin/users/<user>.info`) no longer empties it: the `box` commands that need the master failed from then on.
 - Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, Medusa, SickChill, SickGear, NZBHydra and NZBGet, installed again without nginx over the settings they had behind it, are open on their own port again: they stayed on 127.0.0.1, and the install gave an address that did not answer. One you put on 127.0.0.1 yourself is opened too, always with its login. `box remove nginx` no longer changes the address you gave Bazarr, Medusa, SickChill or SickGear yourself.
