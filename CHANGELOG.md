@@ -91,6 +91,7 @@
 - `box upgrade mylar` keeps the last copy of `config.ini` and `mylar.db` next to them (`.bak`). Delete the older `~/.config/mylar/swizzin-backup-*` folders: they hold the password.
 
 ### Fixed
+- Seerr no longer stays behind the site password when nginx refuses its new config once at the end of its setup: it tries again every minute.
 - `box remove nginx` goes on when apt refuses to remove PHP: it stopped there, nginx already gone, the apps closed to the network and swizzin sure that nginx was still installed. PHP then stays, and a message gives the command to remove it.
 - Nextcloud can be installed again after `box remove nextcloud`, then `box remove nginx`: PHP no longer loaded its images module (`gd`), and the install stopped. A server already in that state: `ucf --purge /etc/php/<version>/mods-available/gd.ini`, then `apt install --reinstall php<version>-gd`.
 - **Nextcloud updates itself again from its administration page (Administration settings > Overview).** Its code belonged to root, and that page refused to start: its security updates never came. Existing servers: `box update`, then update Nextcloud there.
