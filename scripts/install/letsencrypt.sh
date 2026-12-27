@@ -19,7 +19,6 @@ fi
 . /etc/swizzin/sources/functions/letsencrypt
 #shellcheck source=sources/functions/nginx
 . /etc/swizzin/sources/functions/nginx
-ip=$(server_ip)
 
 if [[ -z $LE_HOSTNAME ]]; then
     echo_query "Enter domain name to secure with LE"
@@ -143,6 +142,7 @@ if [[ ${cf} == yes ]]; then
         elif jq -e --arg name "$hostname" 'any(.result[]?; .name == $name)' <<< "$records" > /dev/null 2>&1; then
             echo_info "DNS record for $hostname already exists, left unchanged"
         else
+            le_record_ip "$hostname" || exit 1
             # not proxied: Cloudflare's proxy only passes a few HTTP ports, and would cut SSH, FTP and the apps on their own port
             addrecord=$(le_cf_api POST "zones/$zoneid/dns_records" \
                 "$(jq -nc --arg name "$hostname" --arg ip "$ip" '{type: "A", name: $name, content: $ip, proxied: false}')")

@@ -99,4 +99,27 @@ served=1
 check_rc "one the main site answers for" 0 le_webroot_answers other.example.com
 check "its test file is gone" "" "$(find "$le_webroot" -type f)"
 
+server_ip() { echo "$address"; }
+# record <server's address> <LE_IP> <typed>: the address of the DNS record, or the failure
+record() {
+    address=$1
+    local LE_IP=$2 ip='' rc
+    le_record_ip new.example.com <<<"$3" >/dev/null 2>&1
+    rc=$?
+    echo "$rc $ip"
+}
+_no_terminal() { return 0; }
+check "a public address" "0 203.0.113.7" "$(record 203.0.113.7 "" "")"
+check "172.32 and 100.128 are public" "0 172.32.0.1 0 100.128.0.1" "$(record 172.32.0.1 "" "") $(record 100.128.0.1 "" "")"
+for private in 10.0.0.4 192.168.1.20 172.16.0.1 172.31.255.1 100.64.0.1 169.254.1.1; do
+    check "a private one, nobody to ask: $private" "1 " "$(record "$private" "" "")"
+done
+check "LE_IP goes first" "0 203.0.113.7" "$(record 192.168.1.20 203.0.113.7 "")"
+check "the own network, on purpose" "0 192.168.1.20" "$(record 192.168.1.20 192.168.1.20 "")"
+_no_terminal() { return 1; }
+check "asked for" "0 203.0.113.7" "$(record 192.168.1.20 "" 203.0.113.7)"
+for typed in "" 203.0.113 203.0.113.256 203.0.113.7. 203.0.113.07 "203.0.113.7 x" example.com 2001:db8::1; do
+    check "not an address: '$typed'" 1 "$(record 192.168.1.20 "" "$typed" | cut -c1)"
+done
+
 exit "$fails"

@@ -1,5 +1,6 @@
 #!/bin/bash
-# Let's Encrypt helpers: acme.sh's checked install, certificate check, Cloudflare API calls, the folder nginx serves acme.sh's
+# Let's Encrypt helpers: acme.sh's checked install, certificate check, Cloudflare API calls, the address of the
+# record made there, the folder nginx serves acme.sh's
 # answers from, renewal hooks giving the new certificate to vsftpd and ZNC, taking them away, and removing acme.sh
 
 #shellcheck source=sources/functions/nginx
@@ -71,6 +72,26 @@ function le_cf_api() {
     # headers on stdin: on the command line the key would show in the process list
     printf '%s\nContent-Type: application/json\n' "$auth" |
         curl -sS --max-time 30 -X "$1" "https://api.cloudflare.com/client/v4/$2" -H @- "${data[@]}"
+}
+
+# le_record_ip <host>: sets ip to the IPv4 address of the DNS record of that name: LE_IP, else the server's own. Behind a NAT
+# that one is private, and asked for: the domain would lead nowhere from the internet. Fails without a valid one
+function le_record_ip() {
+    local private='^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2[0-9]|3[01])|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\.' own
+    own=$(server_ip)
+    ip=${LE_IP:-$own}
+    if [[ -z $LE_IP && $own =~ $private ]]; then
+        echo_warn "The address of this server, ${own}, is private: it is behind a NAT (a home router, some hosts), and ${1} would lead nowhere from the internet"
+        ip=
+        if [[ $UNATTEND != true ]] && ! _no_terminal; then
+            echo_query "Public IPv4 address for ${1} (or ${own}, for your own network only)"
+            read -re ip
+        fi
+    fi
+    # each number without a leading zero, which some programs read as octal
+    [[ $ip =~ ^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\.|$)){4}$ && $ip != *. ]] && return 0
+    echo_error "No valid public IPv4 address for ${1}${ip:+: ${ip}}. Give it with LE_IP=<address> box install letsencrypt"
+    return 1
 }
 
 # where acme.sh writes the answers Let's Encrypt asks for, for a certificate other than the main site's. Not in /var/lib/swizzin, closed to nginx
