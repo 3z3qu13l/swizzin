@@ -23,10 +23,7 @@ if ! _as_user "$user" mkdir -p -m 700 "$datadir"; then
     exit 1
 fi
 
-# The socket's folder is the master's, group www-data, setgid: the socket gets group www-data (nginx), and no other
-# account can reach it. Not a RuntimeDirectory=, which systemd gives back to the master's group before each start
-echo "d ${maintainerr_socket%/*} 2750 ${user} www-data -" > "$maintainerr_tmpfiles"
-systemd-tmpfiles --create "$maintainerr_tmpfiles" >> "$log" 2>&1
+maintainerr_socket_dir || exit 1
 
 # TELEMETRY=off: no weekly usage report, whatever its settings page says. A socket left by a crash would stop the next start
 cat > "$maintainerr_unit" <<- SERV

@@ -11,7 +11,6 @@ maintainerr_dir=/opt/maintainerr
 # shellcheck disable=SC2034 # read by the scripts that source this file
 maintainerr_unit=/etc/systemd/system/maintainerr.service
 # creates the socket's folder at boot
-# shellcheck disable=SC2034 # read by the scripts that source this file
 maintainerr_tmpfiles=/etc/tmpfiles.d/maintainerr.conf
 # The Node.js npm_install puts in /usr/bin, never an nvm one in root's PATH (see swizdash)
 maintainerr_node=/usr/bin/node
@@ -20,6 +19,20 @@ maintainerr_base=/maintainerr
 # It has no login: a socket only the master and nginx (www-data) can reach, never a port every local account can.
 # Node listens on a path when UI_PORT is not a number
 maintainerr_socket=/run/maintainerr/http.sock
+
+# maintainerr_socket_dir: creates the socket's folder, the master's, and its tmpfiles.d entry for the next boots. The user
+# www-data is named in an ACL, never its group, in which an admin may have put users: nginx enters the folder, and its
+# default entries let it open the socket made there, whose UMask=0007 keeps their mask open. Not a RuntimeDirectory=, which
+# systemd gives back its own mode before each start
+function maintainerr_socket_dir() {
+    local user dir=${maintainerr_socket%/*}
+    user=$(_get_master_username)
+    printf '%s\n' "d ${dir} 0700 ${user} ${user} -" \
+        "a+ ${dir} - - - - u:www-data:x,m::x,d:u::rwx,d:u:www-data:rwx,d:g::-,d:m::rwx,d:o::-" > "$maintainerr_tmpfiles" &&
+        systemd-tmpfiles --create "$maintainerr_tmpfiles" >> "$log" 2>&1 && return 0
+    echo_warn "Could not create ${dir} for nginx (see $log)"
+    return 1
+}
 
 function _maintainerr_datadir() {
     echo "/home/$(_get_master_username)/.config/maintainerr"

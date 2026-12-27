@@ -411,6 +411,21 @@ check_local_guard() {
     fi
 }
 
+# check_socket_closed <Name> <socket> <url> <repair command>: fails unless the socket of an app without a login refuses another
+# local account, even one in the group www-data, where older installs, or an admin, put users, or in the master's, where
+# media servers may be. An app that does not run refuses it too: check that it answers first
+check_socket_closed() {
+    local group ret=0
+    for group in nogroup www-data "$(id -gn "$(_get_master_username)")"; do
+        (cd / && runuser -u nobody -g "$group" -- curl -s --max-time 10 --unix-socket "$2" "$3" -o /dev/null)
+        # 7: curl could not connect
+        [[ $? == 7 ]] && continue
+        echo_warn "An account of group $group can open the socket of $1, $2: run $4"
+        ret=1
+    done
+    return "$ret"
+}
+
 # check_php_account <app> <name>: fails while nginx sends a PHP app to the PHP that runs as its own account, www-data, not
 # to the app's pool (php_app_pool): a flaw in it would open the other apps
 check_php_account() {
