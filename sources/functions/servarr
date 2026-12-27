@@ -88,9 +88,7 @@ function servarr_api() {
     local app=$1 xml key port base
     [[ -f /install/.${app}.lock ]] || return 1
     xml=$(servarr_config "$app") || return 1
-    key=$(xml_value ApiKey <<< "$xml")
-    port=$(xml_value Port <<< "$xml")
-    base=$(xml_value UrlBase <<< "$xml")
+    { read -r key && read -r port && read -r base; } < <(xml_value ApiKey Port UrlBase <<< "$xml")
     # the values go into a URL and a header: anything but what the app writes is refused, a URL base ignored
     [[ $base =~ ^[A-Za-z0-9_/-]*$ ]] || base=
     [[ $key =~ ^[0-9a-f]{32}$ && $port =~ ^[0-9]+$ ]] || return 1
@@ -169,18 +167,24 @@ function _servarr_login_on() {
 # servarr_nginx_config <app>: behind nginx, makes an *arr app swizzin installed (lidarr, prowlarr, radarr, sonarr), after
 # _servarr_app, answer on 127.0.0.1 and its port under /<app>, with an API key and a login: the master's (Forms), the one
 # nginx asks, unless one is already on. When one of these is wrong (UrlBase with or without slashes), only the keys swizzin
-# enforces are replaced in config.xml (the branch and log level only when missing), the app restarted once if it ran
+# enforces are replaced in config.xml (the branch and log level only when missing), the app restarted once if it ran. Fails,
+# nothing changed, when a config.xml that is there cannot be read
 function servarr_nginx_config() {
-    local app=$1 master xml apikey base auth active='' pass stopped='' config
+    local app=$1 master xml apikey base auth active='' pass stopped='' config bind port method required branch level
     master=$(_get_master_username)
-    xml=$(servarr_config "$app")
-    apikey=$(xml_value ApiKey <<< "$xml")
+    if ! xml=$(servarr_config "$app") && _as_user "$master" test -e "$(_servarr_file "$app")"; then
+        echo_warn "${app^}'s config.xml could not be read: its settings are left as they are"
+        return 1
+    fi
+    {
+        read -r apikey && read -r base && read -r bind && read -r port && read -r method && read -r required &&
+            read -r branch && read -r level
+    } < <(xml_value ApiKey UrlBase BindAddress Port AuthenticationMethod AuthenticationRequired Branch LogLevel <<< "$xml")
     # written back into config.xml: only the 32 hex characters the app makes, else the app makes a new key
     [[ $apikey =~ ^[0-9a-f]{32}$ ]] || apikey=
-    base=$(xml_value UrlBase <<< "$xml")
     base=${base#/}
     base=${base%/}
-    auth=$(servarr_login_method "$app")
+    auth=$method
     [[ $(systemctl is-active "$app") =~ ^(active|activating)$ ]] && active=1
     if [[ $auth != Forms && $auth != Basic ]]; then
         # the master's login in the app too: other local accounts reach 127.0.0.1 without going through nginx. Stopped
@@ -198,9 +202,8 @@ function servarr_nginx_config() {
                 echo_warn "${app^} has no login of its own (see $log): any local account can open it on 127.0.0.1. Set one in its Settings > General"
         fi
     fi
-    if [[ -z $stopped && -n $apikey && $base == "$app" ]] && [[ $(xml_value BindAddress <<< "$xml") == 127.0.0.1 ]] &&
-        [[ $(xml_value Port <<< "$xml") == "$servarr_port" && $(xml_value AuthenticationMethod <<< "$xml") == "$auth" ]] &&
-        [[ $(xml_value AuthenticationRequired <<< "$xml") == Enabled ]]; then
+    if [[ -z $stopped && -n $apikey && $base == "$app" && $bind == 127.0.0.1 && $port == "$servarr_port" ]] &&
+        [[ $method == "$auth" && $required == Enabled ]]; then
         return 0
     fi
     # only the keys swizzin enforces are replaced: the admin's other settings (instance name, PostgreSQL...) stay
@@ -208,8 +211,8 @@ function servarr_nginx_config() {
         "<SslPort>$servarr_ssl_port</SslPort>" "<EnableSsl>False</EnableSsl>" "<LaunchBrowser>False</LaunchBrowser>"
         "<ApiKey>${apikey}</ApiKey>" "<AuthenticationMethod>${auth}</AuthenticationMethod>"
         "<AuthenticationRequired>Enabled</AuthenticationRequired>" "<UrlBase>$app</UrlBase>")
-    [[ $(xml_value Branch <<< "$xml") =~ ^[A-Za-z0-9._-]+$ ]] || config+=("<Branch>$servarr_branch</Branch>")
-    [[ $(xml_value LogLevel <<< "$xml") =~ ^[a-z]+$ ]] || config+=("<LogLevel>info</LogLevel>")
+    [[ $branch =~ ^[A-Za-z0-9._-]+$ ]] || config+=("<Branch>$servarr_branch</Branch>")
+    [[ $level =~ ^[a-z]+$ ]] || config+=("<LogLevel>info</LogLevel>")
     if [[ -z $stopped && -n $active ]]; then
         echo_log_only "Stopping $app"
         systemctl stop -q "$app"
@@ -310,6 +313,8 @@ EOF
         return 1
     fi
     echo_progress_done "Loading finished"
+    # its login, its address and its URL base in one stop
+    systemctl stop -q "$app"
 
     if SERVARR_INSTALL=1 nginx_app_setup "$app" "${app^}"; then
         # its nginx config sets the master's login when it has none: other local accounts reach 127.0.0.1 directly
@@ -323,6 +328,7 @@ EOF
         echo_warn_open "${app^}" "http://<your server>:${servarr_port}"
     fi
     firststart_online "$app"
+    systemctl start -q "$app"
     app_must_start "${app^}" "$app" wait_http "http://127.0.0.1:${servarr_port}" 300 -IL
 
     touch "/install/.${app}.lock"
@@ -366,7 +372,7 @@ function servarr_nginx() {
     local app=$1 match="^~" api host='' note="The API"
     _servarr_app "$app" || return 1
     # first: a conf nginx refuses then leaves the app on 127.0.0.1
-    servarr_nginx_config "$app"
+    servarr_nginx_config "$app" || return 1
     api="^~ /${app}/api/"
     if [[ $app == prowlarr ]]; then
         match=''

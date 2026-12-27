@@ -65,19 +65,19 @@ systemctl enable -q --now nzbhydra 2>&1 | tee -a "$log"
 echo_progress_done "Service installed and nzbhydra started"
 
 echo_progress_start "Setting the NZBHydra login (the master's)"
-# stopped only once its first start is over. Behind nginx too: other local accounts reach 127.0.0.1 without going
-# through it
+# stopped only once its first start is over, for its login, its address and its URL base in one go. Behind nginx too: other
+# local accounts reach 127.0.0.1 without going through it
 wait_http http://127.0.0.1:5076 300 || install_no_login nzbhydra NZBHydra
-if ! nzbhydra_set_login "$username" "$(_get_user_password "$username")"; then
+systemctl stop -q nzbhydra
+if ! nzbhydra_set_login "$username" "$(_get_user_password "$username")" set 0; then
     nzbhydra_has_login "$username" || install_no_login nzbhydra NZBHydra
     echo_warn "NZBHydra keeps the login it already has: it could not be made the master's (see $log)"
 fi
 echo_progress_done
 
-# its nginx config stops it again: not in the middle of a start
-_nzbhydra_answers
 nginx_app_setup nzbhydra NZBHydra || echo_warn_open NZBHydra "http://<your server>:5076"
 firststart_online nzbhydra
+systemctl start -q nzbhydra
 app_must_start NZBHydra nzbhydra _nzbhydra_answers
 
 echo_success "Nzbhydra installed"

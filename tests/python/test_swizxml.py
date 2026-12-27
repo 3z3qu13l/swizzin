@@ -63,13 +63,23 @@ class MainTest(unittest.TestCase):
     def test_prints_the_value(self) -> None:
         self.assertEqual(self.run_main(["ApiKey"], SERVARR), "0123456789abcdef0123456789abcdef\n")
 
+    def test_several_values(self) -> None:
+        self.assertEqual(self.run_main(["Port", "SslPort", "UrlBase"], SERVARR), "8989\n\n/sonarr\n")
+        # one line each, whatever the value
+        self.assertEqual(self.run_main(["A", "B"], "<X><A>1\n2</A><B>3</B></X>"), "1 2\n3\n")
+
+    def test_fails_when_none_is_there(self) -> None:
+        with self.assertRaises(SystemExit) as e:
+            self.run_main(["SslPort", "Missing"], SERVARR)
+        self.assertEqual(e.exception.code, 1)
+
     def test_fails_when_missing(self) -> None:
         with self.assertRaises(SystemExit) as e:
             self.run_main(["SslPort"], SERVARR)
         self.assertEqual(e.exception.code, 1)
 
     def test_usage(self) -> None:
-        for argv in ([], ["@"], ["a", "b"]):
+        for argv in ([], ["@"], ["a", ""]):
             with self.assertRaises(SystemExit) as e:
                 self.run_main(argv, SERVARR)
             self.assertIn("usage", str(e.exception.code))

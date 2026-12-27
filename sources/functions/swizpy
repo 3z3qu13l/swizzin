@@ -16,9 +16,10 @@ function swizpy_code() {
 }
 export -f swizpy_code
 
-# xml_value <tag>|@<attribute>: prints the text of the first <tag> element, or an attribute of the root element, of
-# the XML document on stdin, entities decoded. Nothing, and a failure, when there is none
+# xml_value <tag>|@<attribute>...: prints the text of the first <tag> element, or an attribute of the root element, of
+# the XML document on stdin, entities decoded. Nothing, and a failure, when there is none. Several: one line each, in their
+# order, empty when there is none, with one start of Python: mapfile -t values < <(xml_value Port ApiKey <<< "$xml")
 function xml_value() {
-    swizpy swizxml "$1"
+    swizpy swizxml "$@"
 }
 export -f xml_value
