@@ -41,31 +41,49 @@ function flood_build() {
 }
 
 # _flood_answers: restarts the Flood of the users in _flood_others (running before the swap), then waits up to a
-# minute for each running Flood, _flood_main's first, to answer on its port
+# minute in all for the running Floods, _flood_main's first, to answer on their ports. Fails when none does: the release is
+# then at fault, while one user's settings or full quota stop only theirs. Sets _flood_down to those that do not, and names them
 function _flood_answers() {
-    local u port
+    local u port up=0 end left
+    _flood_down=()
     for u in "${_flood_others[@]}"; do
         systemctl restart "flood@${u}"
     done
+    end=$((SECONDS + 60))
     for u in "$_flood_main" "${_flood_others[@]}"; do
         port=$(flood_port "$u") || continue
-        wait_http "http://127.0.0.1:${port}/" 60 || return 1
+        left=$((end - SECONDS))
+        if wait_http "http://127.0.0.1:${port}/" $((left > 5 ? left : 5)); then up=1; else _flood_down+=("$u"); fi
     done
+    ((${#_flood_down[@]})) || return 0
+    ((up)) || return 1
+    echo_warn "Flood does not answer for ${_flood_down[*]}, while it does for others: look at their disk space and ~/.config/flood (journalctl -u flood@${_flood_down[0]}), then systemctl restart flood@${_flood_down[0]}"
 }
 
 # flood_download_latest: builds the latest release (flood_build) and swaps it in place of $flood_dir (release_swap, on
-# the first user whose Flood runs, with a copy of their accounts file); the other running ones restart on it, and on
-# the previous release when it is put back. Exits on failure, the current release left in place or put back
+# the first user whose Flood runs and whose accounts file can be copied, with that copy); the other running ones restart
+# on it, and on the previous release when it is put back. Exits on failure, the current release left in place or put back
 function flood_download_latest() {
-    local u
+    local u old running=()
     flood_build
-    _flood_main='' _flood_others=()
+    old=$(release_installed_version "$flood_dir")
+    _flood_main='' _flood_others=() _flood_down=()
     for u in $(_get_user_list); do
         systemctl -q is-active "flood@${u}" || continue
-        if [[ -z $_flood_main ]]; then _flood_main=$u; else _flood_others+=("$u"); fi
+        running+=("$u")
+        [[ -z $_flood_main ]] || continue
+        # tried here: release_swap, which copies it again, changes nothing for anyone when it cannot
+        if release_backup "$u" "/home/${u}/.config/flood" "${old:-old}.bak" db/users.db >> "$log" 2>&1; then
+            _flood_main=$u
+        else
+            echo_warn "Could not copy the Flood accounts of ${u} (full quota or disk?): their Flood is upgraded without a copy"
+        fi
     done
-    [[ -n $_flood_main ]] || _flood_main=$(_get_master_username)
-    release_swap Flood "flood@${_flood_main}" "$flood_dir" "$flood_version" "$(release_installed_version "$flood_dir")" _flood_answers \
+    [[ -n $_flood_main ]] || _flood_main=${running[0]:-$(_get_master_username)}
+    for u in "${running[@]}"; do
+        [[ $u == "$_flood_main" ]] || _flood_others+=("$u")
+    done
+    release_swap Flood "flood@${_flood_main}" "$flood_dir" "$flood_version" "$old" _flood_answers \
         "$_flood_main" "/home/${_flood_main}/.config/flood" db/users.db
 }
 

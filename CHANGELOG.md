@@ -93,6 +93,7 @@
 - `box upgrade mylar` keeps the last copy of `config.ini` and `mylar.db` next to them (`.bak`). Delete the older `~/.config/mylar/swizzin-backup-*` folders: they hold the password.
 
 ### Fixed
+- `box upgrade flood` is no longer undone for everyone when the Flood of one user no longer starts (their quota is full, their settings are damaged): it upgrades the others, names that user and ends with an error. It goes back to the previous release only when no Flood answers.
 - `box install letsencrypt` no longer gives Cloudflare the private address of a server behind a NAT (a home router, some hosts): the certificate was issued, all looked fine, and the domain led nowhere. It asks for the public address, or takes it from `LE_IP`; without either, it stops before it creates the record, as an unattended `setup.sh` does. A record made before keeps its address: change it in Cloudflare.
 - `box remove nginx` says that browsers which opened the site with its Let's Encrypt certificate only use HTTPS for that name for 6 months: the `http://` addresses it gives do not open there with the name. The server's IP address does.
 - Emby can be installed on a server whose Jellyfin is behind nginx: the firewall kept the port they share for Jellyfin, disabled for it, and the install stopped after 5 minutes. The port now goes to the one that runs, or is being installed.
