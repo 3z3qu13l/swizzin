@@ -1021,11 +1021,10 @@ function _status_version() {
     elif [[ -n $dpkg ]]; then
         installed=$(dpkg-query -W -f='${Version}' -- "$dpkg" 2> /dev/null)
     elif [[ -n $file ]]; then
-        # an app's files can sit on a mount that hangs
-        installed=$(timeout 5 head -n 1 -- "$file" 2> /dev/null)
+        installed=$(_read_owned "$file" | head -n 1)
     elif [[ -n $json ]]; then
         # shellcheck disable=SC2016 # the $ are jq's
-        installed=$(timeout 5 jq -r --arg k "$key" '.[$k] // empty' -- "$json" 2> /dev/null)
+        installed=$(_read_owned "$json" | jq -r --arg k "$key" '.[$k] // empty' 2> /dev/null)
     elif [[ -f /install/.$app.tag ]]; then
         installed=$(head -n 1 "/install/.$app.tag")
     fi
@@ -1139,7 +1138,7 @@ function _status() {
         [[ -f /etc/swizzin/scripts/tests/$app.sh || -f /etc/swizzin/scripts/install/$app.sh ]] && apps+=("$app")
     done
     # systemd and apt are asked once for all the apps: a call for each took most of the time
-    unit_files=$(unit_files_list)
+    unit_files=$(unit_files_list "${apps[@]}")
     running=$(timeout 10 systemctl list-units --all --type=service --plain --no-legend 2> /dev/null | awk '{print $1}')
     for app in "${apps[@]}"; do
         insts=()

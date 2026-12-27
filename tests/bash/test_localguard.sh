@@ -12,11 +12,19 @@ uid2=$(id -u user2)
 masteruid=$(id -u master1)
 # port -> "<uid of its listener> <pid>", what the stub of ss answers
 declare -A listeners=()
+# listener <port>: its line, as ss prints it
+listener() {
+    [[ -n ${listeners[$1]} ]] || return 0
+    echo "LISTEN 0 128 127.0.0.1:$1 0.0.0.0:* users:((\"app\",pid=${listeners[$1]#* },fd=3)) uid:${listeners[$1]% *} ino:1 sk:1"
+}
 ss() {
     local port=${*: -1}
-    port=${port##*:}
-    [[ -n ${listeners[$port]} ]] || return 0
-    echo "LISTEN 0 128 127.0.0.1:$port 0.0.0.0:* users:((\"app\",pid=${listeners[$port]#* },fd=3)) uid:${listeners[$port]% *} ino:1 sk:1"
+    echo "ss $port" >>/root/asked
+    if [[ $port == sport* ]]; then
+        listener "${port##*:}"
+    else
+        for port in "${!listeners[@]}"; do listener "$port"; done
+    fi
 }
 declare -A unit_user=()
 # timeout runs a program, never a function of the test
@@ -26,7 +34,10 @@ systemctl() {
     case "$*" in
     *LoadState*) [[ -v unit_user[${*: -1}] ]] && echo loaded || echo not-found ;;
     *-p\ User*) echo "${unit_user[${*: -1}]}" ;;
-    *list-unit-files*) [[ -v unit_user[${*: -2:1}] ]] && echo "${*: -2:1} enabled" ;;
+    list-unit-files*)
+        echo systemctl >>/root/asked
+        for unit in "${@:4}"; do [[ -v unit_user[$unit] ]] && echo "$unit enabled"; done
+        ;;
     *) ;;
     esac
 }
@@ -116,5 +127,11 @@ done
 check "nor Navidrome's, which believes the address nginx sends" 1 "$(grep -c "tcp dport 4533 reject" "$local_guard_file")"
 check "nginx and the master do" "meta skuid { $(printf '%s\n' 0 "$www" "$masteruid" | sort -n | paste -sd, | sed 's/,/, /g') } accept" \
     "$(grep "dport 4533" "$local_guard_file" | grep -oE 'meta skuid.*' | head -n 1)"
+
+rm -f /root/asked
+echo "# no port" >/etc/nginx/apps/empty.conf
+listeners[3000]="$uid2 999999999"
+_local_guard_nginx_apps >/dev/null
+check "systemd and ss asked once for all the confs" "ss -Hltnep systemctl" "$(sort /root/asked | paste -sd ' ')"
 
 exit "$fails"
