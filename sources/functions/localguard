@@ -71,13 +71,30 @@ function _local_guard_service_uid() {
     [[ -n $users && $users != *$'\n'* ]] && id -u "$users" 2> /dev/null
 }
 
-# _local_guard_nginx_apps: prints "<port> <uid> <app> <answer|login|loopback> system [<master>]" for each local TCP
+# _local_guard_media_app <emby|jellyfin> [<app>...]: prints which of the two answers on 8096, the port of both: they never run
+# together (disable_rival_apps), and the nginx conf of the disabled one stays. The one given, unless the other is being installed
+# (<app>), or runs or starts at boot when the one given does neither
+function _local_guard_media_app() {
+    local app=$1 rival=emby
+    [[ $app != emby ]] || rival=jellyfin
+    shift
+    if [[ " $* " == *" $rival "* ]] || { ! _local_guard_media_on "$app" && _local_guard_media_on "$rival"; }; then app=$rival; fi
+    echo "$app"
+}
+
+# _local_guard_media_on <emby|jellyfin>: true when it runs or starts at boot
+function _local_guard_media_on() {
+    local unit=${1/#emby/emby-server}
+    systemctl -q is-active "$unit" 2> /dev/null || systemctl -q is-enabled "$unit" 2> /dev/null
+}
+
+# _local_guard_nginx_apps [<app>...]: prints "<port> <uid> <app> <answer|login|loopback> system [<master>]" for each local TCP
 # port nginx hands requests to (proxy_pass, an upstream's server, in /etc/nginx/apps, sites-enabled and conf.d), the
 # users' upstreams left to their own rules, from 1024 up. <uid> is the account of the app's service (_local_guard_service_uid, its units from
 # the file's name); a port without one is left out. login: the apps that limit no password try themselves (their nginx
 # confs do, nginx_login_zone, or the site password in front of them), and Dispatcharr, Navidrome, Superstation and
 # Tautulli, which count them by the address nginx sends: anyone who reaches their port could make one up. loopback: Emby's, one of them, which other
-# machines then no longer reach
+# machines then no longer reach. <app>: the apps being installed
 function _local_guard_nginx_apps() {
     local conf confs=() names app p ports uid units mode master unit_files listening
     master=$(_get_master_username)
@@ -86,11 +103,12 @@ function _local_guard_nginx_apps() {
     done
     # one systemctl and one ss for all of them, read by app_units and _local_guard_service_uid
     names=("${confs[@]##*/}")
-    unit_files=$(unit_files_list "${names[@]%.conf}")
+    unit_files=$(unit_files_list "${names[@]%.conf}" jellyfin)
     listening=$(ss -Hltnep 2> /dev/null)
     for conf in "${confs[@]}"; do
         app=${conf##*/}
         app=${app%.conf}
+        [[ $app != emby && $app != jellyfin ]] || app=$(_local_guard_media_app "$app" "$@")
         ports=$({
             # it listens on both, plain HTTP and HTTPS, and nginx uses one of them
             [[ $app == jellyfin ]] && printf '127.0.0.1:%s\n' 8096 8920
@@ -168,7 +186,7 @@ function _local_guard_entries() (
         esac
     done
     # login and loopback before answer: a site of the admin's own on the same port would leave only its answer rule
-    _local_guard_nginx_apps | sort -s -r -k 4,4
+    _local_guard_nginx_apps "$@" | sort -s -r -k 4,4
 )
 
 # _local_guard_checked: keeps the entries on stdin that may be guarded. A port read from a user's file names any port
