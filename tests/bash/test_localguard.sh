@@ -40,6 +40,7 @@ systemctl() {
         done
         ;;
     list-units*) [[ -z $running ]] || echo "$running loaded active running x" ;;
+    show\ -p\ UID\ --value*) id -u "${unit_user[${*: -1}]}" 2>/dev/null || echo "[not set]" ;;
     enable*) echo "enable ${*: -1}" >>/root/asked ;;
     list-unit-files*)
         echo systemctl >>/root/asked
@@ -58,6 +59,10 @@ check "an app of the server has it" "9000:master1" "$(kept "9000 master1 seerr g
 
 echo "proxy_pass http://127.0.0.1:8989;" >/etc/nginx/apps/sonarr.conf
 check "an nginx conf hands requests to it" "" "$(kept "8989 user1 autobrr guard user")"
+
+echo "proxy_pass http://[::1]:8990;" >/etc/nginx/sites-enabled/books
+check "nor over IPv6" "" "$(kept "8990 user1 autobrr guard user")"
+rm /etc/nginx/sites-enabled/books
 
 echo "server 127.0.0.1:10600;" >/etc/nginx/conf.d/swizzin-user2.autobrr.conf
 check "another user's upstream" "" "$(kept "10600 user1 autobrr guard user")"
@@ -204,12 +209,22 @@ sleep 300 &
 pid=$!
 : >/root/cgroup
 mount --bind /root/cgroup "/proc/$pid/cgroup"
-listeners[12500]="$uid2 $pid"
-unit_user[sonarr]=master1
-echo "0::/system.slice/sonarr.service" >/root/cgroup
-check "the account that listens, in a system service" "$uid2" "$(_local_guard_service_uid 12500 sonarr)"
-echo "0::/system.slice/system-autobrr.slice/autobrr@user2.service" >/root/cgroup
-check "not in a user's own instance: the unit's" "$masteruid" "$(_local_guard_service_uid 12500 sonarr)"
+id books >/dev/null 2>&1 || useradd books
+unit_user[sonarr]=daemon unit_user[vault.service]=books unit_user[own.service]=user2 unit_user[cron.service]=
+# answers <account> <unit>: who answers on Sonarr's port when this account listens there, in this unit
+answers() {
+    listeners[12500]="$(id -u "$1") $pid"
+    echo "0::/system.slice/$2" >/root/cgroup
+    id -nu "$(_local_guard_service_uid 12500 sonarr)"
+}
+check "a system account that listens, in a system service" www-data "$(answers www-data other.service)"
+check "the master" master1 "$(answers master1 other.service)"
+check "root" root "$(answers root other.service)"
+check "the account a service is for" books "$(answers books vault.service)"
+check "a user, in a service that runs what users ask: Sonarr's own account" daemon "$(answers user2 cron.service)"
+check "any person's account there" daemon "$(answers books cron.service)"
+check "a user, in a service of their own" daemon "$(answers user2 own.service)"
+check "a user, in their instance of an app" daemon "$(answers user2 system-autobrr.slice/autobrr@user2.service)"
 umount "/proc/$pid/cgroup"
 kill "$pid"
 listeners=()

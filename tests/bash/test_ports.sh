@@ -45,6 +45,31 @@ check "every address, IPv6 included" 1003 "$(who "LISTEN 0 1 *:9200 *:* uid:1003
 check "neither another address nor IPv6 only" "" "$(who "LISTEN 0 1 127.0.0.2:9200 0.0.0.0:* uid:1001 ino:1 sk:1
 LISTEN 0 1 [::1]:9200 [::]:* uid:1002 ino:2 sk:2")"
 check "nobody" "" "$(who "")"
+# a program's name, with what ss prints of the next one after it
+check "a name on two lines hides no uid, and adds no listener" "1001 7" "$(
+    declare -a local_uid=() first_uid=() first_pid=()
+    _ports_listeners < <(printf '%s\n' 'LISTEN 0 1 127.0.0.1:9200 0.0.0.0:* users:(("' '. . . *:9300 ",pid=7,fd=3)) uid:1001 ino:1 sk:1')
+    echo "${local_uid[*]} ${first_pid[*]}"
+)"
+
+# whose process listens, before the master's password goes there: the one ss names, whatever name it gave itself
+sleep 300 &
+other=$!
+systemctl() { echo /system.slice/ombi.service; }
+: >/root/cgroup
+mount --bind /root/cgroup "/proc/$$/cgroup"
+echo "0::/system.slice/ombi.service" >/root/cgroup
+# has_port <users of the socket>: whether Ombi has the port
+has_port() {
+    local users=$1
+    ss() { echo "LISTEN 0 1 127.0.0.1:3000 0.0.0.0:* users:($users)"; }
+    unit_has_port ombi 3000 && echo yes || echo no
+}
+check "the app has its port" yes "$(has_port "(\"Ombi\",pid=$$,fd=3)")"
+check "another process has it" no "$(has_port "(\"x\",pid=$other,fd=3)")"
+check "another process, named as the app's" no "$(has_port "(\"x\",pid=$$,fd=3\",pid=$other,fd=3)")"
+umount "/proc/$$/cgroup"
+kill "$other"
 
 settings() {
     _as_user "$1" mkdir -p "/home/$1/.config/transmission-daemon"

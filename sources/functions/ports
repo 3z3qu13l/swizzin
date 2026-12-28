@@ -27,21 +27,28 @@ function _ports_taken() {
     _nginx_ports
 }
 
+# _ss_pid <line>: sets pid to the first process a line of ss -p names, empty without one. Only a pid followed by the closing
+# bracket is ss's own
+function _ss_pid() {
+    pid=
+    if [[ $1 =~ ,pid=([0-9]+),fd=[0-9]+\) ]]; then pid=${BASH_REMATCH[1]}; fi
+}
+export -f _ss_pid
+
 # _ports_listeners: reads the output of ss -Hltne (or -Hltnep) on stdin into arrays the caller declares, indexed by port.
 # local_uid: the uid of the account whose program takes the connections to 127.0.0.1:<port>, not of one on another address
 # (127.0.0.2, IPv6 only), which any account can take beside it. first_uid and first_pid: those of the port's first line,
 # whatever its address, the pid with -p only
 function _ports_listeners() {
-    local addr rest port uid pid wide=()
+    local addr rest more port uid pid wide=()
     while read -r _ _ _ addr _ rest; do
         [[ $addr =~ ^(.*):([0-9]+)$ ]] || continue
         addr=${BASH_REMATCH[1]} port=${BASH_REMATCH[2]}
         [[ $addr =~ ^(.*)%[a-z0-9]+$ ]] && addr=${BASH_REMATCH[1]}
-        pid=
-        if [[ $rest == users:* ]]; then
-            [[ $rest =~ ,pid=([0-9]+),fd=[0-9]+\) ]] && pid=${BASH_REMATCH[1]}
-            rest=${rest#*))}
-        fi
+        # the list of processes ends with "))", even on another line
+        while [[ $rest == users:* && $rest != *"))"* ]] && read -r more; do rest+=$more; done
+        _ss_pid "$rest"
+        [[ $rest != users:* ]] || rest=${rest#*))}
         # root's shows no uid
         uid=0
         [[ $rest =~ ^[[:space:]]*uid:([0-9]+) ]] && uid=${BASH_REMATCH[1]}
