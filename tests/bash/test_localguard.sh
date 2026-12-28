@@ -27,13 +27,20 @@ ss() {
     fi
 }
 declare -A unit_user=()
+running=
 # timeout runs a program, never a function of the test
-timeout() { "${@:2}"; }
+timeout() { if [[ $2 == systemctl ]]; then "${@:2}"; else command timeout "$@"; fi; }
 # a unit there is not has no entry; one without User= runs as root
 systemctl() {
+    local unit
     case "$*" in
-    *LoadState*) [[ -v unit_user[${*: -1}] ]] && echo loaded || echo not-found ;;
-    *-p\ User*) echo "${unit_user[${*: -1}]}" ;;
+    show*LoadState*User*)
+        for unit in "${@:6}"; do
+            if [[ -v unit_user[$unit] ]]; then printf '%s\n' "User=${unit_user[$unit]}" LoadState=loaded ""; else printf '%s\n' LoadState=not-found ""; fi
+        done
+        ;;
+    list-units*) [[ -z $running ]] || echo "$running loaded active running x" ;;
+    enable*) echo "enable ${*: -1}" >>/root/asked ;;
     list-unit-files*)
         echo systemctl >>/root/asked
         for unit in "${@:4}"; do [[ -v unit_user[$unit] ]] && echo "$unit enabled"; done
@@ -149,8 +156,63 @@ rm -f /etc/nginx/apps/emby.conf
 rm -f /root/asked
 echo "# no port" >/etc/nginx/apps/empty.conf
 listeners[3000]="$uid2 999999999"
-_local_guard_nginx_apps >/dev/null
+(_local_guard_nginx_apps) >/dev/null
 check "systemd and ss asked once for all the confs" "ss -Hltnep systemctl" "$(sort /root/asked | paste -sd ' ')"
+
+# the users' own instances
+rm -f /etc/nginx/apps/* /etc/nginx/sites-enabled/* /root/asked "$local_guard_link"
+listeners=()
+touch /install/.autobrr.lock /install/.organizr.lock
+id swizzin-organizr >/dev/null 2>&1 || useradd --system swizzin-organizr
+port=12000
+for name in master1 user1 user2; do
+    _as_user "$name" mkdir -p "/home/$name/.config/autobrr"
+    port=$((port + 1))
+    echo "port = $port" | _as_user "$name" tee "/home/$name/.config/autobrr/config.toml" >/dev/null
+done
+# shellcheck disable=SC2119 # its arguments are optional
+local_guard_update
+# connects <port>: the accounts that connect to it
+connects() { grep "dport $1 meta" "$local_guard_file" | grep -oP 'skuid { \K[^}]+(?= })'; }
+sorted() { printf '%s\n' "$@" | sort -n | paste -sd, | sed 's/,/, /g'; }
+check "a user's instance: root, nginx and them" "$(sorted 0 "$www" "$uid1")" "$(connects 12002)"
+check "another user's: not the first" "$(sorted 0 "$www" "$uid2")" "$(connects 12003)"
+check "the master's: Organizr's page too" "$(sorted 0 "$www" "$masteruid" "$(id -u swizzin-organizr)")" "$(connects 12001)"
+check "ss asked once for all the ports" 1 "$(grep -c '^ss' /root/asked)"
+check "the service enabled" "enable swizzin-local-guard" "$(grep enable /root/asked)"
+rm -f /root/asked
+mkdir -p "${local_guard_link%/*}"
+ln -sfn "$local_guard_unit" "$local_guard_link"
+# shellcheck disable=SC2119 # its arguments are optional
+local_guard_update
+check "not again when it is" "" "$(grep enable /root/asked)"
+check "each pass asks who listens again" 1 "$(grep -c '^ss' /root/asked)"
+check "the ports of one user, for box deluser" "autobrr 12002" "$(local_guard_user_ports user1)"
+listeners[12002]="$uid2 1"
+# shellcheck disable=SC2119 # its arguments are optional
+local_guard_update 2>/dev/null
+check "a listener that came since the last pass is seen" "" "$(connects 12002)"
+listeners=()
+rm -f /install/.autobrr.lock /install/.organizr.lock
+check "an app neither installed nor running" "" "$(local_guard_user_ports user1)"
+running=autobrr@user2.service
+check "one that runs, its install failed" "autobrr 12002" "$(local_guard_user_ports user1)"
+running=
+
+# a listener in a system service: a process of this test, given its cgroup file (systemd does not run in the CI)
+sleep 300 &
+pid=$!
+: >/root/cgroup
+mount --bind /root/cgroup "/proc/$pid/cgroup"
+listeners[12500]="$uid2 $pid"
+unit_user[sonarr]=master1
+echo "0::/system.slice/sonarr.service" >/root/cgroup
+check "the account that listens, in a system service" "$uid2" "$(_local_guard_service_uid 12500 sonarr)"
+echo "0::/system.slice/system-autobrr.slice/autobrr@user2.service" >/root/cgroup
+check "not in a user's own instance: the unit's" "$masteruid" "$(_local_guard_service_uid 12500 sonarr)"
+umount "/proc/$pid/cgroup"
+kill "$pid"
+listeners=()
 
 # Dispatcharr's Redis, which no nginx conf names
 touch /install/.dispatcharr.lock

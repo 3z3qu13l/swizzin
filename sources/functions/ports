@@ -27,28 +27,59 @@ function _ports_taken() {
     _nginx_ports
 }
 
+# _ports_listeners: reads the output of ss -Hltne (or -Hltnep) on stdin into arrays the caller declares, indexed by port.
+# local_uid: the uid of the account whose program takes the connections to 127.0.0.1:<port>, not of one on another address
+# (127.0.0.2, IPv6 only), which any account can take beside it. first_uid and first_pid: those of the port's first line,
+# whatever its address, the pid with -p only
+function _ports_listeners() {
+    local addr rest port uid pid wide=()
+    while read -r _ _ _ addr _ rest; do
+        [[ $addr =~ ^(.*):([0-9]+)$ ]] || continue
+        addr=${BASH_REMATCH[1]} port=${BASH_REMATCH[2]}
+        [[ $addr =~ ^(.*)%[a-z0-9]+$ ]] && addr=${BASH_REMATCH[1]}
+        pid=
+        if [[ $rest == users:* ]]; then
+            [[ $rest =~ ,pid=([0-9]+),fd=[0-9]+\) ]] && pid=${BASH_REMATCH[1]}
+            rest=${rest#*))}
+        fi
+        # root's shows no uid
+        uid=0
+        [[ $rest =~ ^[[:space:]]*uid:([0-9]+) ]] && uid=${BASH_REMATCH[1]}
+        [[ -n ${first_uid[$port]} ]] || first_uid[port]=$uid first_pid[port]=$pid
+        case $addr in
+            127.0.0.1 | '[::ffff:127.0.0.1]') local_uid[port]=$uid ;;
+            0.0.0.0 | '*') wide[port]=$uid ;;
+            *) ;;
+        esac
+    done
+    for port in "${!wide[@]}"; do
+        [[ -n ${local_uid[port]} ]] || local_uid[port]=${wide[port]}
+    done
+}
+
 # port_listener_uid <port>: prints the uid of the account whose program takes the connections to 127.0.0.1:<port>, nothing
-# when none does. Not of one on another address (127.0.0.2, IPv6 only), which any account can take beside it
+# when none does
 function port_listener_uid() {
-    # root's shows no uid
-    ss -Hltne "sport = :$1" 2> /dev/null | awk '
-        {addr = $4; sub(/(%[a-z0-9]+)?:[0-9]+$/, "", addr); uid = match($0, /uid:[0-9]+/) ? substr($0, RSTART + 4, RLENGTH - 4) : 0}
-        addr == "127.0.0.1" || addr == "[::ffff:127.0.0.1]" {own = uid; found = 1}
-        addr == "0.0.0.0" || addr == "*" {any = uid; wide = 1}
-        END {if (found) print own; else if (wide) print any}'
+    # shellcheck disable=SC2034 # filled by _ports_listeners
+    local local_uid=() first_uid=() first_pid=()
+    _ports_listeners < <(ss -Hltne "sport = :$1" 2> /dev/null)
+    [[ -z ${local_uid[$1]} ]] || echo "${local_uid[$1]}"
 }
 
 # port_again <port> <low> <high> [<user>]: prints the port a kept config gives the app of the running script (its name
 # without .sh), or <user>'s instance of it, stopped first, when it is still free: nothing listens on it, port did not
-# hand it out to another app, and no nginx config but this app's own names it. Else, with a warning, a new one of that
-# range (port), which the caller writes in the config. A port of the range is recorded, as port does
+# hand it out to another app, no nginx config but this app's own names it, and it is not one of ports_claimed, those of the
+# instances the caller set up and has not started yet. Else, with a warning, a new one of that range (port), which the
+# caller writes in the config. A port of the range is recorded, as port does
 function port_again() {
     local app p=$1
     app=$(basename "$0" .sh)
     [[ -z $4 ]] || systemctl -q stop "${app}@${4}" 2> /dev/null
     if _valid_port "$p" && ((10#$p >= 1024)); then
         p=$((10#$p))
+        # shellcheck disable=SC2154 # ports_claimed is the caller's
         if [[ -z $(ss -Htln "sport = :$p") ]] && ! grep -sqvxF "$app" "$dbdir/ports/$p" &&
+            [[ " ${ports_claimed[*]} " != *" $p "* ]] &&
             ! _nginx_ports --exclude="$app.conf" --exclude="*$4.$app.conf" | grep -qxF "$p"; then
             ((p < $2 || p > $3)) || swizdb set "ports/$p" "$app"
             echo "$p"

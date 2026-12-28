@@ -185,7 +185,7 @@ function _remove() {
     _function
 }
 
-# _stop_leftover_units <app>: stops the units of an app that is not installed, left running by an install that failed
+# _stop_leftover_units <app>: stops and disables the units of an app that is not installed, left running by an install that failed
 # after their start: the new install gives the app another port, which it would then wait for in vain. Only units
 # swizzin wrote: a package's (nginx, Webmin...) is stopped or restarted by its own install
 function _stop_leftover_units() {
@@ -195,7 +195,8 @@ function _stop_leftover_units() {
         while read -r unit _; do
             [[ $(systemctl show -p FragmentPath --value "$unit") =~ ^/(etc|usr/local/lib)/systemd/system/ ]] || continue
             echo_info "Stopping ${unit%.service}, left running by an install that did not finish"
-            systemctl stop "$unit"
+            # not started at boot either, without the firewall rule of its port, if this install fails too
+            systemctl disable -q --now "$unit"
         done < <(systemctl list-units --state=active,activating --no-legend --plain "$unit.service" 2> /dev/null)
     done
 }
