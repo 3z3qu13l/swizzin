@@ -22,7 +22,21 @@ check "no conf is written twice" "" "$(
     rutorrent_user_config
     diff <(echo "$before") <(stat -c %y "$r"/conf/users/*/*)
 )"
-for name in master1 user1; do _rutorrent_user_dirs "$name"; done
+# who could enter the profile when its folders were made, and what was given to the user last
+made=$(mktemp)
+bin=$(mktemp -d)
+printf '#!/bin/sh\necho "$@" >>%s\nexec %s "$@"\n' "$bin/log" "$(command -v chown)" >"$bin/chown"
+chmod 755 "$bin/chown"
+install() {
+    command install "$@" || return
+    [[ $* != *share/users/user1* ]] || stat -c '%U %a' "$r/share/users/user1" >>"$made"
+}
+for name in master1 user1; do PATH=$bin:$PATH _rutorrent_user_dirs "$name"; done
+unset -f install
+check "a profile is root's until it is whole" "root 700" "$(cat "$made")"
+check "then given to the user, its top folder last" "-h user1:user1 ./user1" "$(grep '^-h user1:' "$bin/log" | tail -n 1)"
+rm -rf "$made" "$bin"
+check "all of it, closed" "user1 700,user1 700,user1 700,user1 700" "$(stat -c '%U %a' "$r"/share/users/user1{,/settings,/torrents,/tmp} | paste -sd ,)"
 # opens <user> <path>: yes when the user reads or writes it
 opens() { if _test_as "$1" -r "$2" || _test_as "$1" -w "$2"; then echo yes; else echo no; fi; }
 for path in share/users conf/users; do

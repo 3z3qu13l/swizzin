@@ -229,12 +229,17 @@ function _rutorrent_user_dirs() {
     local u=$1 r=/srv/rutorrent d=/srv/rutorrent/share/users/$1 l=/var/log/rutorrent/errors-$1.log
     install -d -o root -g root -m 0755 "$r/share" /var/log/rutorrent
     install -d -o root -g root -m 0711 "$r/share/users"
-    if [[ ! -e $d ]] && ! install -d -o "$u" -g "$u" -m 0700 "$d" "$d"/settings "$d"/torrents "$d"/tmp; then
+    # root's, and closed, until all of it is there
+    if [[ ! -e $d ]] && ! install -d -m 0700 "$d" "$d"/settings "$d"/torrents "$d"/tmp; then
         echo_warn "Could not create the ruTorrent profile of $u"
         return 1
     fi
-    # the profile of an earlier account of that name, kept by box remove. Its top folder last: until then it is not theirs
-    [[ $(stat -c %U "$d") == "$u" ]] || find "$d" -depth ! -user "$u" \( -type d -o -links 1 \) -execdir chown -h "$u:$u" {} +
+    # given to them: a new one, or that of an earlier account of that name, kept by box remove. Its top folder last: until
+    # then it is not theirs
+    [[ $(stat -c %U "$d") == "$u" ]] || find "$d" -depth ! -user "$u" \( -type d -o -links 1 \) -execdir chown -h "$u:$u" {} + || {
+        echo_warn "Could not give the ruTorrent profile of $u to them"
+        return 1
+    }
     [[ $(stat -c %a "$d") == 700 ]] || chmod 0700 "$d"
     chown -R "root:$u" "$r/conf/users/$u"
     chmod -R u=rwX,g=rX,o= "$r/conf/users/$u"
