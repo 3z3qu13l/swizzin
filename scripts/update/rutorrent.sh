@@ -28,7 +28,7 @@ if [ -f /install/.rutorrent.lock ]; then
         rm -rf "${cqbdir}.new"
     fi
 
-    # rtx's share plugin pinned until 2026 failed with ruTorrent 5.3
+    # swizzin's copy of the share plugin changed, or another one is installed
     fmplugs=0
     if rutorrent_fm_share_needed; then
         echo_progress_start "Installing swizzin's corrected file manager share plugin"

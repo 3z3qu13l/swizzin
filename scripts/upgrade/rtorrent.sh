@@ -73,7 +73,7 @@ else
     remove_rtorrent
     echo_progress_done
     echo_progress_start "Installing rtorrent with apt-get ... "
-    rtorrent_apt
+    apt_install rtorrent
     echo_progress_done
 fi
 # last check before the rollback is dropped: the version asked for is the one installed

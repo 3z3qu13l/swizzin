@@ -39,14 +39,22 @@ if [[ -f /install/.nginx.lock ]]; then
             echo_warn "$path is missing or open to more than nginx: run box update"
             BAD="true"
         done
+        others=() any=()
         for other in "${users[@]}"; do
             [[ $other != "$user" ]] || continue
             for path in "/srv/rutorrent/share/users/$other" "/srv/rutorrent/conf/users/$other" "/run/$other/.rtorrent.sock"; do
-                { _test_as "$user" -r "$path" || _test_as "$user" -w "$path"; } || continue
-                echo_warn "$user can open $path, which is the ruTorrent of $other: run box update"
-                BAD="true"
+                others+=("$path")
+                any+=(-o -r "$path" -o -w "$path")
             done
         done
+        # all of them in one try first: one program for each user, not for each pair of users
+        if ((${#any[@]})) && _test_as "$user" "${any[@]:1}"; then
+            for path in "${others[@]}"; do
+                { _test_as "$user" -r "$path" || _test_as "$user" -w "$path"; } || continue
+                echo_warn "$user can open $path, which is another user's ruTorrent: run box update"
+                BAD="true"
+            done
+        fi
     done
 
     # the users' settings and tracker logins are there. A file name: the folders answer 403 without that rule too

@@ -12,6 +12,9 @@
 
 function _rconf() {
     local piece_mem
+    # low_diskspace closes the downloading torrents when less than 5 GB is free: a full disk makes writes to rTorrent's
+    # memory-mapped files fail (SIGBUS), and the other apps on the disk fail too. Seeding torrents write nothing and keep
+    # running; a closed torrent is started again by hand
     # rTorrent's default ignores the RAM (32 GB on 0.16): a quarter of it per user, from 256 MB to 4 GB
     piece_mem=$(awk '/^MemTotal:/ {m = int($2 / 4096); print (m < 256 ? 256 : m > 4096 ? 4096 : m)}' /proc/meminfo)
     # a config the user wrote, for an rTorrent of their own, is kept aside
@@ -36,7 +39,7 @@ network.tos.set = throughput
 pieces.hash.on_completion.set = no
 pieces.preload.type.set = 1
 pieces.preload.min_rate.set = 50000
-$(rtorrent_low_diskspace)
+schedule = low_diskspace,5,60,((close_low_diskspace,5120M))
 pieces.memory.max.set = ${piece_mem}M
 protocol.pex.set = no
 schedule = watch_directory,5,5,load.start=/home/${user}/rwatch/*.torrent
@@ -73,12 +76,19 @@ function _makedirs() {
     rtorrent_socket_acl "${user}"
 }
 
+# ExecStop: SIGINT is rTorrent's clean shutdown on every version (stopped announces, session saved), then it waits for it to
+# exit before systemd sends SIGTERM to what is left of the unit. Not screen quit: it hangs up rTorrent and returns at once.
+# Matched on its user (one rTorrent each) and command line: libtorrent renames the process (rtorrent-main), and MainPID is
+# unknown when the unit started next to a left-over rTorrent.
+# Restart: screen exits 0 when rTorrent dies, so systemd sees a clean stop and on-failure never fires: always, with a start
+# limit for a crash loop. systemctl stop never triggers it; quitting rTorrent from its screen does
 _systemd() {
     cat > /etc/systemd/system/rtorrent@.service << EOF
 [Unit]
 Description=rTorrent
 After=network.target
-$(rtorrent_unit_startlimit)
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 Type=forking
@@ -88,8 +98,9 @@ NoNewPrivileges=yes
 $(unit_hide_keys %i)
 ExecStartPre=-/bin/rm -f /home/%i/.sessions/rtorrent.lock
 ExecStart=/usr/bin/screen -d -m -fa -S rtorrent /usr/bin/rtorrent
-ExecStop=$(rtorrent_execstop)
-$(rtorrent_unit_restart)
+ExecStop=/bin/sh -c 'pkill -INT -u %i -f ^/usr/bin/rtorrent; while pgrep -u %i -f ^/usr/bin/rtorrent > /dev/null; do sleep 1; done'
+Restart=always
+RestartSec=10
 WorkingDirectory=/home/%i/
 
 [Install]
@@ -118,7 +129,7 @@ if [[ ! $rtorrentver == repo ]]; then
     install_rtorrent
 else
     echo_info "Installing rtorrent with apt-get"
-    rtorrent_apt
+    apt_install rtorrent
 fi
 _systemd
 # every swizzin user gets an instance, as box adduser gives one to a user added later; each its own port range
