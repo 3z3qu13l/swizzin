@@ -26,9 +26,6 @@ if [[ -n $target ]] && dpkg --compare-versions "$target" ge 0.16 && rutorrent_to
     fi
 fi
 
-readarray -t users < <(_get_user_list)
-mapfile -t running < <(units_running "${users[@]/#/rtorrent@}")
-
 # its EXIT trap is replaced by restore_old_rtorrent, which calls tmp_exit, while the packages are replaced
 tmp_exec
 
@@ -46,6 +43,9 @@ done
 old_repo=$(dpkg -l | grep -P 'libtorrent\d+')
 # the build leaves the installed rTorrent alone: one that restarts meanwhile, or after a failed build, still finds it
 [[ $rtorrentver == repo ]] || build_rtorrent
+readarray -t users < <(_get_user_list)
+# after the build, which takes minutes: one started meanwhile gets the new version too
+mapfile -t running < <(units_running "${users[@]/#/rtorrent@}")
 
 # from here until the new rTorrent is installed, put the previous one back if the upgrade stops
 restore_old_rtorrent() {
