@@ -11,14 +11,14 @@ declare -gA rtorrent_sha256=(
     ["0.15.3"]=4d70e381f2dd0c93ceb1d07f0c4ff01dda76461635efa8047cec68642f0210d8
     ["0.15.5"]=ea38383f84ab6de25115febea6849315735c3a6d5f6bfc9d30ea9eff528c1db0
     ["0.15.7"]=d4ff490a5da0b829d544a4d2535588c0d60ae93c8b375031f581b901f51814ed
-    ["0.16.31"]=218da74ac9204a22d9a2807c8aae189196d0a141c8f8a502e91684c354e0f37d
+    ["0.16.32"]=54d3128e19099b90823cbc048f9dae589af7470b0e77ce9c3174a5caa688dfb3
 )
 declare -gA libtorrent_rakshasa_sha256=(
     ["0.15.1"]=27bdd00949ef0b43161002a475f5eeb777929ad96dddd6c9b2f76f14c9be3a69
     ["0.15.3"]=dd0e011dfe0c37b8a41cfc7a778cc92e52352f1091347ab98e63aa8a5c532dad
     ["0.15.5"]=e3c1728c3dba615424db0b7e6ade105a9c041d02b8f5c8443ada06e50d21ed46
     ["0.15.7"]=4958e49c7aa3f288bbd2e96e1aeb4eb523e1f30c7a47747090d62cba268838b9
-    ["0.16.31"]=d679ca5bc3566adb1c12a96e800a23a173223e297e9b484f7184a0d341ae3ce4
+    ["0.16.32"]=a49cbb1178dbfbceebbefb49a7a9a9a0eeef805b29d05513222c24d9652e2cab
 )
 
 # whiptail_rtorrent: sets rtorrentver, one of these versions or repo, from RTORRENT_VERSION or the admin's choice. Exits
