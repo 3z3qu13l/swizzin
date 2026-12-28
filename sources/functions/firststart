@@ -74,7 +74,7 @@ function unit_has_port() {
     local group line pid cgroup found=
     group=$(systemctl show -p ControlGroup --value "$1")
     while read -r line; do
-        pid=$(grep -oP 'pid=\K[0-9]+' <<< "$line" | head -n 1)
+        _ss_pid "$line"
         # cgroup v2, or v1 (some containers)
         cgroup=$(sed -nE 's/^(0:|[0-9]+:name=systemd)://p' "/proc/${pid:-0}/cgroup" 2> /dev/null | head -n 1)
         if [[ -z $group || ($cgroup != "$group" && $cgroup != "$group"/*) ]]; then

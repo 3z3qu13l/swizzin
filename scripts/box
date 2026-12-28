@@ -1201,7 +1201,7 @@ function _status() {
         if [[ -z $web && -f /install/.nginx.lock ]] && port=$(cat "$dbdir/$app/nginx-port" 2> /dev/null) && _valid_port "$port"; then
             web=":$port"
         elif [[ -z $web && $pid =~ ^[1-9][0-9]*$ ]]; then
-            port=$(awk -v p="pid=$pid," 'index($0, p) {n = split($4, a, ":"); print a[n]; exit}' <<< "$listening")
+            port=$(awk -v p=",pid=$pid,fd=[0-9]+[)]" '$0 ~ p {n = split($4, a, ":"); print a[n]; exit}' <<< "$listening")
             web=${port:+:$port}
         fi
         _status_version "$app" "${catalog[$app]}"
