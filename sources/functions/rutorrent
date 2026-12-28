@@ -183,8 +183,8 @@ RUC
 
 # What swizzin sets in the configuration of ruTorrent's own plugins
 function rutorrent_plugin_confs() {
-    [[ -f /srv/rutorrent/plugins/create/conf.php ]] && sed -i 's/useExternal = false;/useExternal = "mktorrent";/' /srv/rutorrent/plugins/create/conf.php
-    [[ -f /srv/rutorrent/plugins/create/conf.php ]] && sed -i 's/pathToCreatetorrent = '\'\''/pathToCreatetorrent = '\''\/usr\/bin\/mktorrent'\''/' /srv/rutorrent/plugins/create/conf.php
+    [[ -f /srv/rutorrent/plugins/create/conf.php ]] &&
+        sed -i -e 's/useExternal = false;/useExternal = "mktorrent";/' -e "s|pathToCreatetorrent = ''|pathToCreatetorrent = '/usr/bin/mktorrent'|" /srv/rutorrent/plugins/create/conf.php
     [[ -f /srv/rutorrent/plugins/spectrogram/conf.php ]] && sed -i "s/\$pathToExternals\['sox'\] = ''/\$pathToExternals\['sox'\] = '\/usr\/bin\/sox'/g" /srv/rutorrent/plugins/spectrogram/conf.php
     # a database the admin set up at ruTorrent's default path (MaxMind's geoipupdate writes it) is kept
     [[ -f /srv/rutorrent/plugins/geoip/conf.php && ! -e /usr/share/GeoIP/GeoLite2-City.mmdb ]] &&
@@ -623,10 +623,13 @@ function rutorrent_nginx_update() {
 # rutorrent_setup: sets up the ruTorrent of each user who has a conf: its code root's, their PHP, nginx sent there, then what
 # is theirs. Leaves alone what is right. Fails, with a message, when a step does
 function rutorrent_setup() {
-    local u rc=0
     rutorrent_perms
-    rutorrent_php || return 1
-    rutorrent_nginx_update || return 1
+    rutorrent_php && rutorrent_nginx_update && rutorrent_users_dirs
+}
+
+# rutorrent_users_dirs: what is each user's in ruTorrent (_rutorrent_user_dirs). Fails when one could not be made
+function rutorrent_users_dirs() {
+    local u rc=0
     for u in $(_rutorrent_users); do _rutorrent_user_dirs "$u" || rc=1; done
     return "$rc"
 }
@@ -876,14 +879,13 @@ function rutorrent_fm_share_needed() {
     ! diff -rq -x conf.php /etc/swizzin/sources/vendor/filemanager-share "$d" > /dev/null 2>&1
 }
 
-# The file manager's media plugin. It plays a file as view.php/<path> under /rutorrent (_rutorrent_nginx_conf),
-# behind its login: the public stream.php earlier versions were linked as is removed
+# The file manager's media plugin. It plays a file as view.php/<path> under /rutorrent (_rutorrent_nginx_conf), behind its
+# login
 function rutorrent_fm_media_install() {
     _rutorrent_plugin_clone filemanager-media https://github.com/nelu/rutorrent-filemanager-media.git cddfd9d4c37a8610ee468e3253dad2b8e7359af4 || {
         echo_warn "Could not download or patch filemanager-media (see $log)"
         return 1
     }
-    rm -f /srv/fancyindex/stream.php
 }
 
 # rutorrent_nginx_config: writes ruTorrent's confs when they are missing or need it, or when box upgrade nginx writes every

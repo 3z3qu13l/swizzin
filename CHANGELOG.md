@@ -94,6 +94,8 @@
 - `box remove rtorrent` keeps each user's `~/.rtorrent.rc` (folders, limits, scripts) as `~/.rtorrent.rc.bak`, or `.bak-<date>` when there is one already, and says so: it deleted it without a word. A new install still writes its own; copy back the lines you want.
 - Transmission's web interface gets a free port from 9118 to 9490, no longer the one after the highest in use. Existing users keep theirs.
 - `box upgrade mylar` keeps the last copy of `config.ini` and `mylar.db` next to them (`.bak`). Delete the older `~/.config/mylar/swizzin-backup-*` folders: they hold the password.
+- On a server with one core, rTorrent is now compiled with the same optimizations as with two (`-O2`, no longer `-O1`): the build takes longer, and a little more memory when less than 512 MB is free. `box upgrade rtorrent` applies it.
+- `box install rtorrent` and `box test rutorrent` no longer read every user's files once for each user, which counted on a server with many.
 
 ### Fixed
 - SABnzbd behind nginx refused every visitor from the Internet ("External internet access denied"), after the site password: it let in only the server's own network. They now reach its login page, and its API still asks for its key. Existing servers: `box upgrade nginx`; until then `box test sabnzbd` fails. Without nginx it still refuses them, and `box remove nginx` sets it back: before SABnzbd 5.2, nothing limits the tries on its password there. swizzin only changes "No access", its default, and "Full Web interface": to keep its web page to your own network behind nginx too, set "External internet access" in its settings to "Add NZB files" or one of the two API choices.
@@ -180,6 +182,7 @@
 - `box test decluttarr` fails when Decluttarr stops and starts again without working: it passed three times out of four.
 - Seerr's timer waits for a running `box` command before it changes nginx's config.
 - Prowlarr behind nginx: a Sonarr or Radarr on another machine can download what it finds, no longer only search. Existing servers: `box upgrade nginx`.
+- `box upgrade rtorrent` starts again on the new version an rTorrent that was started while it compiled: it stayed on the old one until its next restart.
 
 ## [4.1.0] (Dec 24 2026)
 

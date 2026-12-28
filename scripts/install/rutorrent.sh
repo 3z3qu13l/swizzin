@@ -27,6 +27,7 @@ bash /etc/swizzin/scripts/nginx/rutorrent.sh || {
     echo_error "Something went wrong"
     exit 1
 }
+systemctl reload nginx
 
 if [[ ! -f /install/.ffmpeg.lock ]]; then
     echo_progress_start "Installing ffmpeg for ruTorrent"
@@ -35,5 +36,4 @@ if [[ ! -f /install/.ffmpeg.lock ]]; then
     ffmpeg_install
 fi
 
-systemctl reload nginx
 echo_success "ruTorrent installed"

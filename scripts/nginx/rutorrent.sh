@@ -27,17 +27,13 @@ if [[ ! -f /install/.rutorrent.lock ]]; then
     restart_php_fpm
 fi
 rutorrent_user_config
+rutorrent_perms
 # before nginx sends anything there
 rutorrent_php || exit 1
 rutorrent_nginx_config || exit 1
-rutorrent_setup || exit 1
+rutorrent_users_dirs || exit 1
 # kept by box remove
 if [[ -f $rutorrent_kept_share_conf ]]; then
     rutorrent_fm_share_install && echo_info "The share links made before ruTorrent was removed open again"
-fi
-if [[ -z $SWIZZIN_NGINX_BATCH ]]; then
-    echo_progress_start "Reloading nginx"
-    systemctl reload nginx >> "$log" 2>&1
-    echo_progress_done
 fi
 touch /install/.rutorrent.lock
