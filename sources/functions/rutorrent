@@ -43,18 +43,9 @@ function rutorrent_install() {
         rm -rf /srv/rutorrent/conf/config.php
         # the admin deleted the kept settings: nothing of them comes back
         [[ -d $rutorrent_kept ]] || rm -f "$rutorrent_kept_share_conf"
-        if [[ -d $rutorrent_kept ]]; then
-            rm -rf /srv/rutorrent/share/users
-            if mv "$rutorrent_kept" /srv/rutorrent/share/users; then
-                echo_info "ruTorrent uses the users' kept settings again"
-                # kept before swizzin kept the plugin's settings, or the admin removed the plugin
-                if [[ -f $rutorrent_share_key && ! -f $rutorrent_kept_share_conf ]]; then
-                    echo_info "Their share links open again once their plugin is installed: box rtx install-plugin filemanager-share"
-                fi
-            fi
-        fi
         echo_progress_done "ruTorrent cloned"
     fi
+    _rutorrent_take_back || exit 1
 
     echo_progress_start "Cloning some popular themes and plugins"
     rutorrent_plugin_confs
@@ -88,6 +79,42 @@ function rutorrent_install() {
     fi
 
     rutorrent_config_php > /srv/rutorrent/conf/config.php
+}
+
+# _rutorrent_profiles_move <from> <to>: moves the users' profiles, in place of what <to> holds, and makes them root's until
+# _rutorrent_user_dirs gives each one to its user: the number of an account deleted since may be another's then. Stopped at
+# any step, <from> is whole as long as it exists, and so is <to> once it is gone. Fails, <from> left there, when it cannot
+function _rutorrent_profiles_move() {
+    local from=$1 to=$2
+    # the mount too: a folder of the same disk mounted elsewhere (bind) is another one for mv
+    if [[ $(stat -c '%d %m' "$from") == "$(stat -c '%d %m' "${to%/*}")" ]]; then
+        find "$from" \( -type d -o -links 1 \) -execdir chown -h root:root {} + && rm -rf "$to" && mv -T "$from" "$to"
+        return
+    fi
+    # cp goes by path: nobody else may change the tree by then
+    root_own_tree "$from" && find "$from" -maxdepth 1 -type d -exec chmod 700 {} + || return 1
+    # not mv, which deletes file by file once it has copied: stopped there, it leaves a part of them in <from>
+    rm -rf "$to.new" "$from.old"
+    if ! { cp -a "$from" "$to.new" && rm -rf "$to" && mv -T "$to.new" "$to" && mv -T "$from" "$from.old"; }; then
+        rm -rf "$to.new"
+        return 1
+    fi
+    rm -rf "$from.old"
+}
+
+# _rutorrent_take_back: puts the profiles box remove kept, if any, back in share/users. Fails, with a message, when it
+# cannot: the install must stop then, or it would make empty ones
+function _rutorrent_take_back() {
+    [[ -d $rutorrent_kept ]] || return 0
+    if ! _rutorrent_profiles_move "$rutorrent_kept" /srv/rutorrent/share/users 2>> "$log"; then
+        echo_error "Could not put the users' kept ruTorrent settings back (full disk? see $log): they stay in ${rutorrent_kept}. Run box install rutorrent again once it is fixed"
+        return 1
+    fi
+    echo_info "ruTorrent uses the users' kept settings again"
+    # kept before swizzin kept the plugin's settings, or the admin removed the plugin
+    if [[ -f $rutorrent_share_key && ! -f $rutorrent_kept_share_conf ]]; then
+        echo_info "Their share links open again once their plugin is installed: box rtx install-plugin filemanager-share"
+    fi
 }
 
 # ruTorrent's main settings, as swizzin writes them
@@ -393,8 +420,10 @@ function _rutorrent_php_remove() {
     systemctl reset-failed "swizzin-rutorrent@$1.service" "swizzin-rutorrent@$1.socket" 2> /dev/null
 }
 
-# rutorrent_user_remove <user>: box deluser: their PHP, profile, conf and log, and their share links
+# rutorrent_user_remove <user>: box deluser: their PHP, profile, conf and log, and their share links. Once ruTorrent is
+# removed, the profile box remove kept
 function rutorrent_user_remove() {
+    rm -rf "$rutorrent_kept"*/"${1:?}"
     _rutorrent_php_remove "$1"
     rm -rf "/srv/rutorrent/conf/users/${1:?}" "/srv/rutorrent/share/users/${1:?}"
     rm -f "/var/log/rutorrent/errors-$1.log"*
@@ -406,19 +435,27 @@ function rutorrent_user_remove() {
 # ($rutorrent_kept_share_conf) when it is installed, so the next install opens the old links again. Fails, share/users
 # left where it is, when it cannot be moved: the caller must not delete /srv/rutorrent then
 function rutorrent_keep_profiles() {
-    local d=/srv/rutorrent/share/users
-    if ask_purge rutorrent "Delete the users' ruTorrent settings and share links in ${d}?"; then
-        rm -rf "$rutorrent_kept"
+    local d=/srv/rutorrent/share/users former
+    if ask_purge rutorrent "Delete the users' ruTorrent settings and share links in ${d}, and every copy of them in ${rutorrent_kept%/*}?"; then
+        rm -rf "$rutorrent_kept"*
         rm -f "$rutorrent_share_key" "$rutorrent_kept_share_conf"
         return 0
     fi
     [[ -d $d && ! -L $d ]] || return 0
-    rm -rf "$rutorrent_kept"
-    if ! mv "$d" "$rutorrent_kept" 2>> "$log"; then
-        # to another disk, mv copies: the original is whole until all of it is
-        rm -rf "$rutorrent_kept"
-        return 1
+    if [[ -d $rutorrent_kept ]]; then
+        # an install that did not take them back: the profiles it made, if any, hold folders only until they are used
+        if [[ -z $(find "$d" -mindepth 2 -type f -print -quit) ]]; then
+            echo_info "The users' ruTorrent settings are still in ${rutorrent_kept} (root only): a new install uses them again"
+            return 0
+        fi
+        # or its new ones were used since
+        former=$rutorrent_kept.$(date +%Y%m%d-%H%M%S)
+        mv -T "$rutorrent_kept" "$former" 2>> "$log" || return 1
+        echo_warn "The users' ruTorrent settings kept by an earlier removal were never used again: they are now in ${former} (root only). Delete that folder only if nobody misses them"
     fi
+    # until it is deleted, or box update sets it up again when this fails
+    chmod 700 /srv/rutorrent
+    _rutorrent_profiles_move "$d" "$rutorrent_kept" 2>> "$log" || return 1
     chown root:root "$rutorrent_kept"
     chmod 0700 "$rutorrent_kept"
     if [[ -f /srv/rutorrent/plugins/filemanager-share/conf.php ]] && ! cp -p /srv/rutorrent/plugins/filemanager-share/conf.php "$rutorrent_kept_share_conf" 2>> "$log"; then

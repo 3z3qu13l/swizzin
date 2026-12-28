@@ -94,4 +94,94 @@ check_rc "box remove keeps the profiles" 0 rutorrent_keep_profiles
 check "for root only" "700 root" "$(stat -c '%a %U' /srv/kept)"
 check "with their files" kept "$(cat /srv/kept/user1/settings/file)"
 
+# back at the next install, on the disk of /srv then on another one (/root is a mount of its own here), where mv copies.
+# owner <path>: who has it, and none when it is not there
+owner() { stat -c %U "$1" 2>/dev/null || echo none; }
+# rutorrent_install, without its downloads
+install_again() (
+    for f in apt_install rutorrent_plugin_confs rutorrent_fm_clone rutorrent_fm_config rutorrent_ratiocolor_install \
+        rutorrent_club_quickbox git; do eval "$f() { :; }"; done
+    rutorrent_geoip_wanted() { false; }
+    rutorrent_install
+)
+for kept in /srv/kept /root/kept; do
+    [[ $kept == "$rutorrent_kept" ]] || mv "$rutorrent_kept" "$kept"
+    rutorrent_kept=$kept
+    echo "== kept in $kept"
+    # the number of user1's former account is user2's now, and gone's account was deleted
+    mkdir -p "$kept/gone"
+    ln -sfn /srv/system/file "$kept/gone/link"
+    chown -Rh user2: "$kept/user1/settings" "$kept/gone"
+    chown user2: "$kept/user1"
+    # an install that stopped after it made empty ones
+    rm -rf "$r/share/users"
+    _rutorrent_user_dirs user1
+
+    # box remove nginx, then
+    check_rc "a removal before they are back" 0 rutorrent_keep_profiles
+    check "leaves them" kept "$(cat "$kept/user1/settings/file")"
+
+    mv() { return 1; }
+    check_rc "an install that cannot put them back fails" 1 _rutorrent_take_back
+    unset -f mv
+    check "and leaves them" kept "$(cat "$kept/user1/settings/file")"
+
+    # its clone is already there
+    check_rc "the next one puts them back" 0 install_again
+    check "in place of the empty ones" "kept none none" "$(cat "$r/share/users/user1/settings/file") $(owner "$kept") $(owner "$kept.old")"
+    check "root's, whoever has the number of their user" "root root root root" \
+        "$(owner "$r/share/users/user1") $(owner "$r/share/users/user1/settings/file") $(owner "$r/share/users/gone") $(owner "$r/share/users/gone/link")"
+    check "not a file of the system behind a link" root "$(owner /srv/system/file)"
+    _rutorrent_user_dirs user1
+    check "then the user's" "user1 user1" "$(owner "$r/share/users/user1") $(owner "$r/share/users/user1/settings/file")"
+
+    check_rc "box remove keeps them again" 0 rutorrent_keep_profiles
+    check "whole" "kept none" "$(cat "$kept/user1/settings/file") $(owner "$r/share/users")"
+done
+
+# stopped between the two renames, on another disk: both are whole, and the next one starts again
+mkdir -p "$r/share/users"
+mv() { [[ $* != *"$rutorrent_kept.old" ]] && command mv "$@"; }
+check_rc "a move stopped before its end" 1 _rutorrent_take_back
+unset -f mv
+check "both whole" "kept kept" "$(cat "$rutorrent_kept/user1/settings/file") $(cat "$r/share/users/user1/settings/file")"
+check_rc "done by the next one" 0 _rutorrent_take_back
+check "whole" "kept none" "$(cat "$r/share/users/user1/settings/file") $(owner "$rutorrent_kept")"
+
+# to another disk, cp goes by path: it starts once the users can no longer change the tree
+cp() {
+    owner "$r/share/users/user1/settings"
+    stat -c %a "$r" "$r/share/users/user1"
+    command cp "$@"
+} >>/srv/cp.log
+_rutorrent_user_dirs user1
+check_rc "box remove to another disk" 0 rutorrent_keep_profiles
+unset -f cp
+check "copies what is root's, and closed" "root 700 700" "$(paste -sd ' ' /srv/cp.log)"
+
+# an install that did not take them back, and users who went on with new ones: a removal deletes neither
+_rutorrent_user_dirs user1
+echo "new" >"$r/share/users/user1/settings/file"
+touch /install/.rutorrent.lock
+check_rc "box remove with a copy never used again" 0 rutorrent_keep_profiles
+check "keeps the last ones" new "$(cat "$rutorrent_kept/user1/settings/file")"
+check "and the former ones" kept "$(cat "$rutorrent_kept".*/user1/settings/file)"
+
+# box deluser, once ruTorrent is removed
+rm -f /install/.rutorrent.lock "$rutorrent_nginx_conf"
+mkdir -p "$rutorrent_kept/user2"
+rutorrent_user_remove user1 >/dev/null 2>&1
+check "a deleted user's profile goes, in every copy" 0 "$(find "$rutorrent_kept"* -mindepth 1 -maxdepth 1 -name user1 | wc -l)"
+check "not another's" root "$(owner "$rutorrent_kept/user2")"
+
+rm -rf "$rutorrent_kept"*
+mkdir -p "$r/share/users"
+check_rc "box remove when nobody has a profile yet" 0 rutorrent_keep_profiles
+
+# shellcheck disable=SC2034 # read by the function
+RUTORRENT_PURGE=yes
+mkdir -p "$r/share/users"
+check_rc "box remove, when asked, deletes them" 0 rutorrent_keep_profiles
+check "every copy" "" "$(compgen -G "$rutorrent_kept*")"
+
 exit "$fails"

@@ -739,7 +739,8 @@ function _deluser() {
     guarded=$(local_guard_user_ports "$user")
 
     for app in "${peruser_apps[@]}"; do
-        if [[ -f /install/.${app}.lock ]]; then
+        # ruTorrent once removed too: box remove keeps the users' profiles
+        if [[ -f /install/.${app}.lock || $app == rutorrent ]]; then
             case $app in
                 deluge)
                     systemctl disable deluged@"${user}" deluge-web@"${user}"
