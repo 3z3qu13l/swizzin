@@ -33,7 +33,7 @@ mediabrowser_kept "$emby_xml" || swizdb set emby/new yes
 # the package starts it: its wizard answers no other machine or local account until the master is its admin
 firststart_offline emby-server 8096 8920
 # with a Jellyfin behind nginx, only its account could answer on the port they share
-local_guard_update emby
+! grep -qs ' 8096 ' "$local_guard_file" || local_guard_update emby
 dpkg -i "$emby_tmp/emby.deb" >> "$log" 2>&1 || {
     echo_error "Failed to install package"
     exit 1

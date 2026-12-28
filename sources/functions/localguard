@@ -13,6 +13,7 @@
 
 local_guard_file=/var/lib/swizzin/local-guard.nft
 local_guard_unit=/etc/systemd/system/swizzin-local-guard.service
+local_guard_link=/etc/systemd/system/sysinit.target.wants/swizzin-local-guard.service
 local_guard_nft_dropin=/etc/systemd/system/nftables.service.d/swizzin-local-guard.conf
 
 # _local_guard_ports <app> <user>: prints the TCP ports of the user's instance of a per-user app, read as nginx's upstreams
@@ -31,44 +32,86 @@ function _local_guard_ports() {
     esac 2> /dev/null
 }
 
-# _local_guard_running <app>: true when a unit of the app runs, such as the instances an install that failed afterwards
-# already started
-function _local_guard_running() {
-    local units=("$1@*.service" "$1.service")
-    [[ $1 == deluge ]] && units=("deluged@*.service" "deluge-web@*.service")
-    [[ $1 == plex ]] && units=(plexmediaserver.service)
-    [[ -n $(systemctl list-units --state=active --no-legend --plain "${units[@]}" 2> /dev/null) ]]
+# _local_guard_read: reads once what a pass asks for each app or port, into guard_* and the arrays of _ports_listeners: the
+# master, the users, the accounts, the units that run, who listens on each port. Does nothing when it is done: the functions
+# below call it, and local_guard_update declares these variables, so that each pass reads the server again
+function _local_guard_read() {
+    local uid apps=(qbittorrent transmission flood qui autobrr seerr jfago dispatcharr)
+    [[ -z $guard_master ]] || return 0
+    guard_master=$(_get_master_username)
+    mapfile -t guard_users < <(_get_user_list)
+    guard_passwd=$'\n'$(getent passwd)
+    guard_running=$'\n'$(systemctl list-units --state=active --no-legend --plain "${apps[@]/%/.service}" "${apps[@]/%/@*.service}" \
+        "deluged@*.service" "deluge-web@*.service" plexmediaserver.service 2> /dev/null)
+    # the master's only, whose page shows their own clients
+    [[ -f /install/.organizr.lock ]] && _local_guard_uid swizzin-organizr && guard_page=swizzin-organizr
+    # -p: ss looks through all the processes
+    _ports_listeners < <(ss -Hltnep 2> /dev/null)
+}
+
+# _local_guard_uid <account>: sets uid to the account's, fails when there is none
+function _local_guard_uid() {
+    if [[ $guard_passwd =~ $'\n'"$1":[^:]*:([0-9]+): ]]; then uid=${BASH_REMATCH[1]}; else uid=$(id -u "$1" 2> /dev/null); fi
+}
+
+# _local_guard_on <app> [<app>...]: true when the app is installed, one of those being installed (<app>...), or runs, such as
+# the instances an install that failed afterwards already started
+function _local_guard_on() {
+    local unit="$1(@[^ ]*)?"
+    [[ -f /install/.$1.lock || " ${*:2} " == *" $1 "* ]] && return 0
+    [[ $1 == deluge ]] && unit='deluge(d|-web)@[^ ]*'
+    [[ $1 == plex ]] && unit=plexmediaserver
+    [[ $guard_running =~ $'\n'$unit\.service ]]
+}
+
+# _local_guard_listener_uid <port>: sets uid to the one of the port's listener when it runs in a system service no other
+# swizzin user can start (not one of their <app>@<user> instances), else fails
+function _local_guard_listener_uid() {
+    local cgroups=() line unit=
+    [[ -n ${first_pid[$1]} ]] || return 1
+    mapfile -t cgroups 2> /dev/null < "/proc/${first_pid[$1]}/cgroup"
+    for line in "${cgroups[@]}"; do
+        [[ $line =~ ^0::/system\.slice/(.*/)?([^/]+\.service)$ ]] && unit=${BASH_REMATCH[2]}
+    done
+    [[ -n $unit ]] || return 1
+    [[ $unit =~ @([^@]+)\.service$ && ${BASH_REMATCH[1]} != "$guard_master" && " ${guard_users[*]} " == *" ${BASH_REMATCH[1]} "* ]] && return 1
+    uid=${first_uid[$1]}
 }
 
 # _local_guard_service_uid <port> <unit>...: prints the uid of the account that answers on the port for these units (an
-# app's): the uid of its listener when that runs in a system service no other swizzin user can start (not one of
-# their <app>@<user> instances), else the User= the units there are share (a template's %i: the master; none: root).
-# Fails when neither tells. A caller that asks for many ports sets listening to the output of ss -Hltnep first: each ss looks
-# through all the processes
+# app's): its listener's (_local_guard_listener_uid), else the User= the units there are share (a template's %i: the
+# master; none: root). Fails when neither tells
 function _local_guard_service_uid() {
-    local port=$1 line pid cgunit u users master
-    shift
-    master=$(_get_master_username)
-    line=$({ if [[ -n $listening ]]; then echo "$listening"; else ss -Hltnep "sport = :$port" 2> /dev/null; fi; } |
-        awk -v p=":$port" 'substr($4, length($4) - length(p) + 1) == p && !n++')
-    pid=$(grep -oP 'pid=\K[0-9]+' <<< "$line" | head -n 1)
-    if [[ -n $pid ]]; then
-        cgunit=$(grep -oP '^0::/system\.slice/(.*/)?\K[^/]+\.service$' "/proc/$pid/cgroup" 2> /dev/null)
-        if [[ -n $cgunit ]] && ! { [[ $cgunit =~ @([^@]+)\.service$ ]] && [[ ${BASH_REMATCH[1]} != "$master" ]] && _get_user_list | grep -qxF -- "${BASH_REMATCH[1]}"; }; then
-            # ss names no uid for root
-            grep -oP 'uid:\K[0-9]+' <<< "$line" || echo 0
-            return 0
-        fi
+    local unit units=() line state='' user='' account='' uid
+    _local_guard_read
+    if _local_guard_listener_uid "$1"; then
+        echo "$uid"
+        return 0
     fi
+    shift
     # not running, or the port held by something else (an account that took it): the units say who should answer
-    users=$(for u in "$@"; do
-        u=$(app_unit_for "$u" "$master")
-        [[ $(systemctl show -p LoadState --value "$u" 2> /dev/null) == loaded ]] || continue
-        u=$(systemctl show -p User --value "$u" 2> /dev/null)
-        [[ $u == *%* ]] && u=$master
-        echo "${u:-root}"
-    done | sort -u)
-    [[ -n $users && $users != *$'\n'* ]] && id -u "$users" 2> /dev/null
+    for unit in "$@"; do units+=("$(app_unit_for "$unit" "$guard_master")"); done
+    ((${#units[@]})) || return 1
+    # an empty line ends each unit
+    while read -r line; do
+        case $line in
+            LoadState=*) state=${line#*=} ;;
+            User=*) user=${line#*=} ;;
+            '')
+                if [[ $state == loaded ]]; then
+                    [[ $user == *%* ]] && user=$guard_master
+                    [[ -z $account || $account == "${user:-root}" ]] || return 1
+                    account=${user:-root}
+                fi
+                state='' user=''
+                ;;
+            *) ;;
+        esac
+    done < <(
+        systemctl show -p LoadState -p User "${units[@]}" 2> /dev/null
+        echo
+    )
+    [[ -n $account ]] && _local_guard_uid "$account" && echo "$uid"
 }
 
 # _local_guard_media_app <emby|jellyfin> [<app>...]: prints which of the two answers on 8096, the port of both: they never run
@@ -96,26 +139,30 @@ function _local_guard_media_on() {
 # Tautulli, which count them by the address nginx sends: anyone who reaches their port could make one up. loopback: Emby's, one of them, which other
 # machines then no longer reach. <app>: the apps being installed
 function _local_guard_nginx_apps() {
-    local conf confs=() names app p ports uid units mode master unit_files listening
-    master=$(_get_master_username)
+    local conf confs=() names app p ports uid units mode unit_files='' line account
+    local -A conf_ports=()
+    _local_guard_read
     for conf in /etc/nginx/apps/*.conf /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
         [[ -f $conf && $conf != /etc/nginx/conf.d/swizzin-*.*.conf ]] && confs+=("$conf")
     done
-    # one systemctl and one ss for all of them, read by app_units and _local_guard_service_uid
     names=("${confs[@]##*/}")
-    unit_files=$(unit_files_list "${names[@]%.conf}" jellyfin)
-    listening=$(ss -Hltnep 2> /dev/null)
+    while IFS= read -r -d '' conf && read -r line; do
+        while [[ $line =~ (127\.0\.0\.1|localhost|\[::1\]):([0-9]+) ]]; do
+            line=${line#*"${BASH_REMATCH[0]}"}
+            [[ " ${conf_ports[$conf]} " == *" ${BASH_REMATCH[2]} "* ]] || conf_ports[$conf]+=" ${BASH_REMATCH[2]}"
+        done
+    done < <(grep -sHZE '^\s*(proxy_pass|server|uwsgi_pass|fastcgi_pass|grpc_pass)\s' "${confs[@]}" /dev/null)
     for conf in "${confs[@]}"; do
         app=${conf##*/}
         app=${app%.conf}
         [[ $app != emby && $app != jellyfin ]] || app=$(_local_guard_media_app "$app" "$@")
-        ports=$({
-            # it listens on both, plain HTTP and HTTPS, and nginx uses one of them
-            [[ $app == jellyfin ]] && printf '127.0.0.1:%s\n' 8096 8920
-            grep -E '^\s*(proxy_pass|server|uwsgi_pass|fastcgi_pass|grpc_pass)\s' "$conf"
-        } | grep -oE '(127\.0\.0\.1|localhost|\[::1\]):[0-9]+' | grep -oE '[0-9]+$' | sort -u)
+        ports=${conf_ports[$conf]}
+        # it listens on both, plain HTTP and HTTPS, and nginx uses one of them
+        [[ $app == jellyfin ]] && ports+=" 8096 8920"
         [[ -n $ports ]] || continue
-        mapfile -t units < <(app_units "$app")
+        # shellcheck disable=SC2086 # one word per port
+        [[ $ports != *" "*" "* ]] || ports=$(printf '%s\n' $ports | sort -u)
+        units=()
         mode=answer
         # Emby has no setting to listen on 127.0.0.1 only: its port would bypass nginx's HTTPS, in plain HTTP
         case $app in
@@ -126,11 +173,18 @@ function _local_guard_nginx_apps() {
             # not Sonarr, Radarr, Lidarr, Prowlarr, Jackett, NZBHydra nor SABnzbd: another user's autobrr or qui may call them here
             *) ;;
         esac
-        while read -r p <&3; do
+        for p in $ports; do
             { _valid_port "$p" && ((10#$p >= 1024)); } || continue
-            uid=$(_local_guard_service_uid "$((10#$p))" "${units[@]}") || continue
-            echo "$((10#$p)) $uid $app $mode system $([[ $mode == answer ]] || echo "$master")"
-        done 3<<< "$ports"
+            if ! _local_guard_listener_uid "$((10#$p))"; then
+                # one systemctl for the units of all the confs, read by app_units
+                [[ -n $unit_files ]] || unit_files=$(unit_files_list "${names[@]%.conf}" jellyfin)
+                ((${#units[@]})) || mapfile -t units < <(app_units "$app")
+                uid=$(_local_guard_service_uid "$((10#$p))" "${units[@]}") || continue
+            fi
+            account=
+            [[ $mode == answer ]] || account=$guard_master
+            echo "$((10#$p)) $uid $app $mode system $account"
+        done
     done
 }
 
@@ -139,54 +193,61 @@ function _local_guard_nginx_apps() {
 # <owner> answers on it, only <owner>, root, www-data and the <account>s connect to it. answer: only <owner> answers on
 # it. login: answer, and of the users' accounts, only <owner> and the <account>s connect to it; the system's do too (a
 # media server's webhook). loopback: login, and only this server connects to it (Emby, a Plex not claimed yet).
-# user: the port comes from a file of <owner>, system: from root's or the master's. A subshell: the app helpers it
-# sources stay out of the caller
+# user: the port comes from a file of <owner> (_local_guard_user_entries), system: from root's or the master's. A
+# subshell: the app helpers it sources stay out of the caller
 function _local_guard_entries() (
-    local app u p master homepage=''
-    master=$(_get_master_username)
-    # the master's only, whose page shows their own clients
-    [[ -f /install/.organizr.lock ]] && id -u swizzin-organizr > /dev/null 2>&1 && homepage=swizzin-organizr
-    for app in qbittorrent transmission deluge flood qui autobrr seerr jfago plex dispatcharr; do
-        [[ -f /install/.$app.lock || " $* " == *" $app "* ]] || _local_guard_running "$app" || continue
-        case $app in
-            qbittorrent | transmission | deluge | flood | seerr | plex | dispatcharr)
-                # shellcheck source=/dev/null
-                . "/etc/swizzin/sources/functions/$app"
-                ;;
-            *) ;;
-        esac
+    local app u p
+    _local_guard_read
+    _local_guard_user_entries "${guard_users[*]}" "$@"
+    for app in seerr jfago plex dispatcharr; do
+        _local_guard_on "$app" "$@" || continue
+        # shellcheck source=/dev/null
+        [[ $app == jfago ]] || . "/etc/swizzin/sources/functions/$app"
         case $app in
             # an SSH tunnel to its page, until it is set up, comes from the master's sshd; jfa-go asks it for its users
             seerr)
                 { p=$(seerr_port) && _valid_port "$p"; } || continue
-                echo "$((10#$p)) $master seerr guard system $([[ -f /install/.jfago.lock ]] && echo jfago) $homepage"
-                ;;
-            # its Redis, which carries the tasks it runs: whoever took the port while it restarts would get its password
-            dispatcharr)
-                { p=$(_dispatcharr_env REDIS_PORT) && _valid_port "$p"; } || continue
-                echo "$((10#$p)) $master dispatcharr guard system"
+                echo "$((10#$p)) $guard_master seerr guard system $([[ -f /install/.jfago.lock ]] && echo jfago) $guard_page"
                 ;;
             # the port its install starts it on
-            jfago) echo "8056 jfago jfago guard system $master $homepage" ;;
+            jfago) echo "8056 jfago jfago guard system $guard_master $guard_page" ;;
             # it listens on every address, and on 127.0.0.1 only for its second port
             plex)
                 if plex_unclaimed; then
                     # the account of its unit, which an admin can change
                     u=$(_local_guard_service_uid 32400 plexmediaserver) || u=plex
-                    printf '%s\n' {32400,32401}" $u plex loopback system $master"
+                    printf '%s\n' {32400,32401}" $u plex loopback system $guard_master"
                 fi
                 ;;
+            # its Redis, which carries the tasks it runs: whoever took the port while it restarts would get its password
             *)
-                for u in $(_get_user_list); do
-                    for p in $(_local_guard_ports "$app" "$u"); do
-                        _valid_port "$p" && echo "$((10#$p)) $u $app guard user $([[ $u == "$master" ]] && echo "$homepage")"
-                    done
-                done
+                { p=$(_dispatcharr_env REDIS_PORT) && _valid_port "$p"; } || continue
+                echo "$((10#$p)) $guard_master dispatcharr guard system"
                 ;;
         esac
     done
     # login and loopback before answer: a site of the admin's own on the same port would leave only its answer rule
     _local_guard_nginx_apps "$@" | sort -s -r -k 4,4
+)
+
+# _local_guard_user_entries <users> [<app>...]: the entries of these users' (one argument, spaces between them) own
+# instances. A subshell, as _local_guard_entries
+function _local_guard_user_entries() (
+    local app u p page
+    _local_guard_read
+    for app in qbittorrent transmission deluge flood qui autobrr; do
+        _local_guard_on "$app" "${@:2}" || continue
+        # shellcheck source=/dev/null
+        [[ $app == qui || $app == autobrr ]] || . "/etc/swizzin/sources/functions/$app"
+        # one after the other: a process of a user that inherits the pipe of another one's read could take their port out of it
+        for u in $1; do
+            page=
+            [[ $u != "$guard_master" ]] || page=$guard_page
+            for p in $(_local_guard_ports "$app" "$u"); do
+                _valid_port "$p" && echo "$((10#$p)) $u $app guard user $page"
+            done
+        done
+    done
 )
 
 # _local_guard_checked: keeps the entries on stdin that may be guarded. A port read from a user's file names any port
@@ -197,8 +258,9 @@ function _local_guard_entries() (
 # listening there changes nothing), skipped when another account listens on it. An answer, login or loopback entry on a port
 # that already has a rule is dropped (the entries come guard ones first)
 function _local_guard_checked() {
-    local entries port owner app mode src rest uid listener conf user keep
+    local entries port owner app mode src rest uid listener conf user keep given
     local -A system=() owners=() nginx=() upstream=() kept=()
+    _local_guard_read
     entries=$(cat)
     while read -r port owner app mode src rest; do
         [[ -n $port ]] || continue
@@ -212,28 +274,27 @@ function _local_guard_checked() {
         nginx[$port]=1
     done < <(find /etc/nginx -type f ! -path '/etc/nginx/conf.d/swizzin-*' -exec grep -hoE '(127\.0\.0\.1|localhost):[0-9]+' {} + 2> /dev/null | grep -oE '[0-9]+$')
     # swizzin-<user>.<app>.conf: a user name has no dot
-    for conf in /etc/nginx/conf.d/swizzin-*.*.conf; do
-        [[ -f $conf ]] || continue
+    while IFS= read -r -d '' conf && read -r port; do
         user=${conf##*/swizzin-}
-        user=${user%%.*}
-        while read -r port; do
-            upstream[$((10#$port))]=$user
-        done < <(grep -oE '127\.0\.0\.1:[0-9]+' "$conf" | grep -oE '[0-9]+$')
-    done
+        upstream[$((10#${port##*:}))]=${user%%.*}
+    done < <(grep -sHZoE '127\.0\.0\.1:[0-9]+' /etc/nginx/conf.d/swizzin-*.*.conf /dev/null)
     while read -r port owner app mode src rest; do
         [[ -n $port ]] || continue
         [[ $mode != guard && -n ${kept[$port]} ]] && continue
         if [[ $src == user ]]; then
-            uid=$(id -u "$owner" 2> /dev/null) || continue
-            listener=$(port_listener_uid "$port")
+            _local_guard_uid "$owner" || continue
+            listener=${local_uid[port]}
+            # the app port gave it to
+            given=
+            [[ ! -f $dbdir/ports/$port ]] || given=$(< "$dbdir/ports/$port")
             keep=1
-            if ((port < 1024)) || [[ -n ${system[$port]} || -n ${nginx[$port]} ]] || grep -sqvxF "$app" "$dbdir/ports/$port"; then
+            if ((port < 1024)) || [[ -n ${system[$port]} || -n ${nginx[$port]} ]] || [[ -n $given && $given != "$app" ]]; then
                 keep=
             elif [[ -n ${upstream[$port]} ]]; then
                 [[ ${upstream[$port]} == "$owner" ]] || keep=
             elif [[ ${owners[$port]} != " $owner" ]]; then
                 [[ $listener == "$uid" ]] || keep=
-            elif ! grep -sqxF "$app" "$dbdir/ports/$port"; then
+            elif [[ -z $given ]]; then
                 [[ -z $listener || $listener == "$uid" ]] || keep=
             fi
             if [[ -z $keep ]]; then
@@ -249,7 +310,15 @@ function _local_guard_checked() {
 # local_guard_user_ports <user>: prints "<app> <port>" for each port of the user's own instances that the rules cover
 # (deluged's daemon port and Flood's, which no nginx conf names, included). Read while their home and account exist
 function local_guard_user_ports() {
-    _local_guard_entries | awk -v u="$1" '$2 == u && $5 == "user" {print $3, $1}'
+    _local_guard_user_entries "$1" | awk '{print $3, $1}'
+}
+
+# _local_guard_set <number>...: sets set to these numbers as nft writes a set, sorted, each once
+function _local_guard_set() {
+    local n seen=()
+    for n in "$@"; do [[ -z $n ]] || seen[n]=1; done
+    printf -v set '%s, ' "${!seen[@]}"
+    set=${set%, }
 }
 
 # local_guard_update [<app>...]: writes the rules of the ports of _local_guard_entries that _local_guard_checked keeps,
@@ -261,7 +330,9 @@ function local_guard_user_ports() {
 # change of the ports or users. Warns, and returns 1, when the rules cannot be loaded: other local accounts reach
 # these ports then
 function local_guard_update() {
-    local entries port owner app mode src accounts account uid uids syn system fetchers www tmp nft uid_min uid_max loopback=()
+    local entries port owner app mode src accounts account uid uids=() set answer syn system fetchers www tmp nft uid_min uid_max key loopback=()
+    local guard_master='' guard_users=() guard_passwd='' guard_running='' guard_page='' first_uid=() first_pid=() local_uid=()
+    _local_guard_read
     entries=$(_local_guard_entries "$@" | _local_guard_checked)
     if [[ -z $entries ]]; then
         _local_guard_off
@@ -273,15 +344,19 @@ function local_guard_update() {
         echo_warn "nftables could not be installed: every local account can reach the users' web interfaces on 127.0.0.1, and take the ports nginx sends logins to"
         return 1
     }
-    www=$(id -u www-data)
+    _local_guard_uid www-data
+    www=$uid
     # not the users' accounts, nor the uids above 65535, which a user can take in a user namespace
-    uid_min=$(awk '$1 == "UID_MIN" {print $2}' /etc/login.defs)
-    uid_max=$(awk '$1 == "UID_MAX" {print $2}' /etc/login.defs)
+    while read -r key uid _; do
+        [[ $key != UID_MIN ]] || uid_min=$uid
+        [[ $key != UID_MAX ]] || uid_max=$uid
+    done < /etc/login.defs
     system=0-$((${uid_min:-1000} - 1))
     ((${uid_max:=60000} >= 65535)) || system+=", $((uid_max + 1))-65535"
     # these fetch any address a user types, with a login in it (an RSS feed, a link's preview), and tell what it
     # answered
-    fetchers=$(id -u lounge 2> /dev/null)
+    _local_guard_uid lounge
+    fetchers=$uid
     mkdir -p "${local_guard_file%/*}"
     tmp=$(mktemp "${local_guard_file%/*}/.local-guard.XXXXXX") || return 1
     {
@@ -295,17 +370,18 @@ function local_guard_update() {
         # (a SYN-ACK sent with a syncookie), which a != test would let through
         while read -r port owner app mode src accounts; do
             # an answer entry's owner is a uid already
-            if [[ $owner =~ ^[0-9]+$ ]]; then uid=$owner; else uid=$(id -u "$owner" 2> /dev/null) || continue; fi
+            if [[ $owner =~ ^[0-9]+$ ]]; then uid=$owner; else _local_guard_uid "$owner" || continue; fi
             echo "        # ${app}: ${owner}"
+            _local_guard_set 0 "$uid"
+            answer=$set
             if [[ $mode != answer ]]; then
-                uids=$({
-                    printf '%s\n' 0 "$www" "$uid"
-                    for account in $accounts; do id -u "$account" 2> /dev/null; done
-                } | sort -nu | paste -sd, | sed 's/,/, /g')
+                uids=(0 "$www" "$uid")
+                for account in $accounts; do _local_guard_uid "$account" && uids+=("$uid"); done
+                _local_guard_set "${uids[@]}"
                 # a connection from this server (to 127.0.0.1 or to its own address) goes out through lo, its SYN
                 # with its process's uid
                 syn="        oifname \"lo\" tcp flags & (syn | ack) == syn tcp dport ${port}"
-                echo "$syn meta skuid { ${uids} } accept"
+                echo "$syn meta skuid { ${set} } accept"
                 if [[ $mode != guard ]]; then
                     [[ -z $fetchers ]] || echo "$syn meta skuid { ${fetchers} } reject with tcp reset"
                     echo "$syn meta skuid { ${system} } accept"
@@ -313,7 +389,7 @@ function local_guard_update() {
                 echo "$syn reject with tcp reset"
             fi
             # an account that took the port while the app restarted would get the logins nginx passes on
-            echo "        oifname \"lo\" tcp flags & (syn | ack) == syn | ack tcp sport ${port} meta skuid { $(printf '%s\n' 0 "$uid" | sort -nu | paste -sd, | sed 's/,/, /g') } accept"
+            echo "        oifname \"lo\" tcp flags & (syn | ack) == syn | ack tcp sport ${port} meta skuid { ${answer} } accept"
             echo "        oifname \"lo\" tcp flags & (syn | ack) == syn | ack tcp sport ${port} drop"
             [[ $mode == loopback ]] && loopback+=("$port")
         done <<< "$entries"
@@ -321,7 +397,8 @@ function local_guard_update() {
         if ((${#loopback[@]})); then
             echo "    chain input {"
             echo "        type filter hook input priority filter; policy accept;"
-            echo "        iifname != \"lo\" tcp dport { $(printf '%s\n' "${loopback[@]}" | paste -sd, | sed 's/,/, /g') } reject with tcp reset"
+            printf -v set '%s, ' "${loopback[@]}"
+            echo "        iifname != \"lo\" tcp dport { ${set%, } } reject with tcp reset"
             echo "    }"
         fi
         echo "}"
@@ -382,7 +459,8 @@ UNIT
         changed=1
     fi
     [[ -z $changed ]] || systemctl daemon-reload
-    systemctl enable -q swizzin-local-guard >> "$log" 2>&1
+    # not when it is: each enable has systemd read all its units again
+    [[ $local_guard_link -ef $local_guard_unit ]] || systemctl enable -q swizzin-local-guard >> "$log" 2>&1
 }
 
 # _local_guard_off: takes the table, its file, its unit and nftables.service's drop-in away, when there are some

@@ -26,6 +26,26 @@ check "the only free port of the range" 9095 "$(port 9091 9095)"
 check "it is registered" test_ports "$(swizdb get ports/9095)"
 check_rc "no free port left" 1 port 9091 9095
 
+check "a kept port, still free" 9080 "$(port_again 9080 9080 9090 2>/dev/null)"
+# shellcheck disable=SC2034 # read by port_again
+ports_claimed=(9080)
+check "not one of another user's instance of the same install, not started yet" 9081 "$(port_again 9080 9080 9081 2>/dev/null)"
+unset ports_claimed
+
+# who takes the connections to 127.0.0.1, from what ss prints
+who() {
+    local sockets=$1
+    ss() { echo "$sockets"; }
+    port_listener_uid 9200
+}
+check "root's, which shows no uid" 0 "$(who "LISTEN 0 1 0.0.0.0:9200 0.0.0.0:* ino:1 sk:1 cgroup:/x")"
+check "127.0.0.1 before every address" 1001 "$(who "LISTEN 0 1 127.0.0.1:9200 0.0.0.0:* uid:1001 ino:1 sk:1
+LISTEN 0 1 0.0.0.0:9200 0.0.0.0:* uid:1002 ino:2 sk:2")"
+check "every address, IPv6 included" 1003 "$(who "LISTEN 0 1 *:9200 *:* uid:1003 ino:1 sk:1 v6only:0 <->")"
+check "neither another address nor IPv6 only" "" "$(who "LISTEN 0 1 127.0.0.2:9200 0.0.0.0:* uid:1001 ino:1 sk:1
+LISTEN 0 1 [::1]:9200 [::]:* uid:1002 ino:2 sk:2")"
+check "nobody" "" "$(who "")"
+
 settings() {
     _as_user "$1" mkdir -p "/home/$1/.config/transmission-daemon"
     echo "{\"peer-port\": $2}" | _as_user "$1" tee "/home/$1/.config/transmission-daemon/settings.json" >/dev/null

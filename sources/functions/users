@@ -81,13 +81,15 @@ export -f chpasswd_by_hand
 
 # _get_user_list: prints the users managed by swizzin, the master included, one per line
 function _get_user_list() {
-    local file name
+    local file name owner
     {
         for file in "$swizzin_users_dir"/*.info; do
             name=${file##*/}
             name=${name%.info}
+            owner=
+            [[ ! -f $file ]] || IFS=: read -r owner _ < "$file"
             # the file's own name, written by box adduser: a link or a name it refuses is no user
-            [[ -f $file && ! -L $file && $name =~ $swizzin_user_regex && $(head -n 1 "$file" | cut -d: -f1) == "$name" ]] && echo "$name"
+            [[ -f $file && ! -L $file && $name =~ $swizzin_user_regex && $owner == "$name" ]] && echo "$name"
         done
         _get_master_username
     } | sort -u | sed '/^$/d'

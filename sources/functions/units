@@ -20,8 +20,12 @@ function app_units() {
         wireguard) echo wg-quick@ ;;
         x2go) echo x2goserver ;;
         *)
-            { if [[ -n $unit_files ]]; then echo "$unit_files"; else unit_files_list "$1"; fi; } |
-                awk -v a="$1" '$1 == a ".service" || $1 == a "@.service" {sub(/\.service$/, "", $1); print $1}'
+            # shellcheck disable=SC2154 # unit_files is the caller's
+            local file files=$unit_files
+            [[ -n $files ]] || files=$(unit_files_list "$1")
+            while read -r file _; do
+                [[ $file != "$1.service" && $file != "$1@.service" ]] || echo "${file%.service}"
+            done <<< "$files"
             ;;
     esac
 }
